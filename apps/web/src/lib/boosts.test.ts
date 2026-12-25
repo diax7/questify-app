@@ -3,9 +3,11 @@ import {
   blankBoost,
   boostBodyOf,
   boostDraftOf,
-  boostProblem,
+  boostProblems,
   boostStateOf,
+  boostsInOrder,
   boostsOf,
+  refusedBoost,
 } from "#src/lib/boosts.ts";
 
 const BOOST = {
@@ -19,6 +21,11 @@ const BOOST = {
   editable: true,
   paid: 0,
 };
+
+const problems = (draft: Parameters<typeof boostProblems>[0]) =>
+  boostProblems(draft, "Asia/Riyadh");
+const refusal = (...issues: string[]) => refusedBoost({ details: { issues } });
+const at = (id: string, startsAt: string, endsAt: string) => ({ ...BOOST, id, startsAt, endsAt });
 
 describe("the Boosts page (T-307)", () => {
   it("reads the list, and refuses another shape", () => {
@@ -67,21 +74,44 @@ describe("the Boosts page (T-307)", () => {
     });
     const later = boostDraftOf(BOOST, "Asia/Riyadh");
     expect(later).toEqual({
-      id: "b1",
       categoryId: "c1",
-      startNow: false,
-      startsAt: "2030-11-01T10:00",
-      minutes: 30,
+      when: { later: true, local: "2030-11-01T10:00" },
+      minutes: "30",
     });
     expect(boostBodyOf(later, "Asia/Riyadh")).toEqual({
       categoryId: "c1",
       startsAt: "2030-11-01T07:00:00.000Z",
       minutes: 30,
     });
-    expect(boostProblem(now)).toBeUndefined();
-    expect(boostProblem({ ...now, categoryId: "" })).toBe("categoryId");
-    expect(boostProblem({ ...now, startNow: false })).toBe("startsAt");
-    expect(boostProblem({ ...now, minutes: 0 })).toBe("minutes");
-    expect(boostProblem({ ...now, minutes: 1441 })).toBe("minutes");
+    expect(problems(now)).toEqual([]);
+    expect(problems({ ...now, categoryId: "" })).toEqual(["categoryId"]);
+    expect(problems({ ...now, when: { later: true, local: "" } })).toEqual(["startsAt"]);
+    for (const minutes of ["", " ", "0", "1441", "1.5", "ten"]) {
+      expect(problems({ ...now, minutes })).toEqual(["minutes"]);
+    }
+    expect(problems({ categoryId: "", when: { later: true, local: "x" }, minutes: "0" })).toEqual([
+      "categoryId",
+      "startsAt",
+      "minutes",
+    ]);
+  });
+
+  it("knows the field a refusal is about, and leaves the others to the API's words", () => {
+    expect(refusal("outside_event")).toEqual(["startsAt"]);
+    expect(refusal("category", "minutes")).toEqual(["categoryId", "minutes"]);
+    expect(refusal("boost")).toEqual([]);
+    expect(refusedBoost({ code: "boost_overlap" })).toEqual([]);
+  });
+
+  it("puts what runs first, then what comes next, then the latest that is over", () => {
+    const boosts = [
+      at("old", "2030-11-01T01:00:00Z", "2030-11-01T02:00:00Z"),
+      at("next", "2030-11-01T09:00:00Z", "2030-11-01T10:00:00Z"),
+      at("last", "2030-11-01T03:00:00Z", "2030-11-01T04:00:00Z"),
+      at("now", "2030-11-01T07:00:00Z", "2030-11-01T08:00:00Z"),
+      at("soon", "2030-11-01T08:30:00Z", "2030-11-01T08:40:00Z"),
+    ];
+    const order = boostsInOrder(boosts, Date.parse("2030-11-01T07:10:00Z"));
+    expect(order.map(({ id }) => id)).toEqual(["now", "soon", "next", "last", "old"]);
   });
 });

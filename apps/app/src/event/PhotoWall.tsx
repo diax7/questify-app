@@ -1,21 +1,25 @@
-import type { Theme } from "@questify/shared";
-import { useCallback, useEffect, useState } from "react";
-import { Image, Switch, View } from "react-native";
-import { api } from "#src/api/app-session.ts";
-import { AppText } from "#src/components/AppText.tsx";
-import { Button } from "#src/components/Controls.tsx";
-import { Sheet } from "#src/components/Sheet.tsx";
+import { EXPEDITION as c } from "@questify/shared";
+import { useState } from "react";
 import {
-  fetchPhotoWall,
-  keptWall,
-  type WallPhoto,
-  type WallRead,
-} from "#src/event/photo-wall-api.ts";
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { usePlayer } from "#src/auth/player.tsx";
+import { AppText } from "#src/components/AppText.tsx";
+import { Section } from "#src/components/Card.tsx";
+import { Sheet } from "#src/components/Sheet.tsx";
+import { dropPhotosOf } from "#src/event/home-reads.ts";
+import type { WallPhoto } from "#src/event/photo-wall-api.ts";
+import { Slider } from "#src/event/Slider.tsx";
+import { PAGE, WIDE_FROM } from "#src/event/stage.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { BlockButton } from "#src/questify/BlockButton.tsx";
 import { ReportButton } from "#src/questify/ReportButton.tsx";
-import { useTheme, useThemedStyles } from "#src/theme/theme.tsx";
 
 /**
  * The player's choice for one photo (T-504b, ADR-084's per-photo choice): its words name both places the photo can
@@ -34,130 +38,157 @@ export function OnScreenSwitch({
   onChange: (on: boolean) => void;
 }>) {
   const { t } = useI18n();
-  const { theme } = useTheme();
-  const styles = useThemedStyles(makeStyles);
   const name = label ?? t("photoWall.switch");
   return (
-    <View style={styles.row}>
-      <AppText style={styles.label}>{name}</AppText>
+    <View style={s.choice}>
+      <AppText style={s.words}>{name}</AppText>
       <Switch
         accessibilityLabel={name}
         value={on}
         disabled={disabled}
         onValueChange={onChange}
-        trackColor={{ false: theme.colors.border, true: theme.colors.primaryAction }}
+        trackColor={{ false: c.rule, true: c.pine }}
       />
     </View>
   );
 }
 
-/**
- * One photo: the picture, whose it is, Report (the store's UGC report path) and Block; neither on the reader's own photo.
- * Every photo on the wall has a username (its player is active), so the null case is only an older or odd answer.
- */
-function WallItem({
-  photo,
-  mine,
-  onBlocked,
-}: Readonly<{ photo: WallPhoto; mine: boolean; onBlocked: () => void }>) {
-  const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const by = photo.username === null ? null : t("photoWall.photoBy", { name: photo.username });
-  return (
-    <View style={styles.item}>
-      <Image
-        source={{ uri: photo.url }}
-        style={styles.picture}
-        resizeMode="cover"
-        accessibilityLabel={by ?? t("photoWall.title")}
-      />
-      {by === null ? null : <AppText muted>{by}</AppText>}
-      {mine ? null : <ReportButton subject={{ kind: "media", targetId: photo.mediaId }} />}
-      {mine || photo.username === null ? null : (
-        <BlockButton username={photo.username} onChange={(blocked) => blocked && onBlocked()} />
-      )}
-    </View>
-  );
-}
-
-function WallBody({
-  read,
-  reload,
-  drop,
-}: Readonly<{ read: WallRead | undefined; reload: () => void; drop: (id: string) => void }>) {
+/** Whose photo it is, with Report (the store's way to report what players made) and Block; neither on one's own. */
+function Under({ photo, onBlocked }: Readonly<{ photo: WallPhoto; onBlocked: () => void }>) {
   const { t } = useI18n();
   const { state } = usePlayer();
   const me = state.status === "signed_in" ? state.me?.username : undefined;
-  if (read === undefined) return null;
-  if (read.kind === "off") return <AppText>{t("photoWall.offApp")}</AppText>;
-  if (read.kind === "failed") {
-    return (
-      <>
-        <AppText accessibilityRole="alert">{t("photoWall.loadFailed")}</AppText>
-        <Button kind="quiet" label={t("common.retry")} onPress={reload} />
-      </>
-    );
-  }
-  if (read.photos.length === 0) return <AppText>{t("photoWall.emptyApp")}</AppText>;
+  const mine = me !== undefined && photo.username === me;
   return (
     <>
-      {read.photos.map((photo) => (
-        <WallItem
-          key={photo.mediaId}
-          photo={photo}
-          mine={me !== undefined && photo.username === me}
-          onBlocked={() => drop(photo.username ?? "")}
-        />
-      ))}
+      {photo.username === null ? null : (
+        <AppText variant="label" style={s.by}>
+          {t("photoWall.photoBy", { name: photo.username })}
+        </AppText>
+      )}
+      {mine ? null : (
+        <View key={photo.mediaId} style={s.actions}>
+          <ReportButton subject={{ kind: "media", targetId: photo.mediaId }} />
+          {photo.username === null ? null : (
+            <BlockButton username={photo.username} onChange={(blocked) => blocked && onBlocked()} />
+          )}
+        </View>
+      )}
+    </>
+  );
+}
+
+/** The photos one by one, as large as the sheet: the finger or the dots turn to the next one. */
+function Viewer({
+  photos,
+  start,
+  onBlocked,
+}: Readonly<{ photos: readonly WallPhoto[]; start: number; onBlocked: (name: string) => void }>) {
+  const { t } = useI18n();
+  const [at, setAt] = useState(start);
+  const shown = photos[at];
+  return (
+    <>
+      <Slider
+        auto={false}
+        count={photos.length}
+        start={start}
+        onChange={setAt}
+        slide={(index) => (
+          <Image
+            source={{ uri: photos[index]?.url }}
+            accessibilityLabel={t("town.photoOf", { n: index + 1, total: photos.length })}
+            resizeMode="contain"
+            // Android would unpack every photo at its full size first.
+            resizeMethod="resize"
+            style={s.large}
+          />
+        )}
+      />
+      {shown === undefined ? null : (
+        <Under photo={shown} onBlocked={() => onBlocked(shown.username ?? "")} />
+      )}
     </>
   );
 }
 
 /**
- * Home's way into the event's photo wall (T-504b, FR-637): the photos the team picked for the big screen, from players
- * who allowed it, without the players this player blocked. Each photo can be reported to Questify and its owner blocked
- * (STORE_COMPLIANCE 1.2). Read when opened; the links last at most two minutes, so a reopen reads again.
+ * The event's photo wall on Home (T-504b, FR-637): the photos the team picked for the big screen, from players who allowed
+ * it, without the players this player blocked (STORE_COMPLIANCE 1.2). A tap opens one large.
  */
-export function PhotoWallEntry({ eventId }: Readonly<{ eventId: string }>) {
+export function PhotoWall({
+  eventId,
+  photos,
+}: Readonly<{ eventId: string; photos: readonly WallPhoto[] }>) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const [read, setRead] = useState<WallRead | undefined>(undefined);
-  const load = useCallback(async () => {
-    const next = await fetchPhotoWall(api.session, eventId);
-    setRead((before) => keptWall(before, next, Date.now()));
-  }, [eventId]);
-  useEffect(() => {
-    if (open) void load();
-  }, [open, load]);
-  const drop = (username: string) =>
-    setRead((before) =>
-      before?.kind === "photos"
-        ? { kind: "photos", photos: before.photos.filter((one) => one.username !== username) }
-        : before,
-    );
+  const onPhone = useWindowDimensions().width < WIDE_FROM;
+  const [open, setOpen] = useState<number | null>(null);
+  const [first, setFirst] = useState(0);
+  const look = (at: number) => {
+    setFirst(at);
+    setOpen(at);
+  };
+  const close = () => setOpen(null);
   return (
-    <>
-      <Button kind="quiet" label={t("photoWall.title")} onPress={() => setOpen(true)} />
-      <Sheet visible={open} title={t("photoWall.title")} onClose={() => setOpen(false)}>
-        <WallBody read={read} reload={() => void load()} drop={drop} />
+    <Section title={t("photoWall.title")}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[s.strip, onPhone && s.toTheEdge]}
+        contentContainerStyle={[s.photos, onPhone && s.fromTheEdge]}
+      >
+        {photos.map((photo, at) => (
+          <Pressable
+            key={photo.mediaId}
+            accessibilityRole="button"
+            accessibilityLabel={t("town.photoOf", { n: at + 1, total: photos.length })}
+            onPress={() => look(at)}
+            style={({ pressed }) => [s.frame, pressed && s.pressed]}
+          >
+            <Image
+              source={{ uri: photo.smallUrl ?? photo.url }}
+              resizeMode="cover"
+              resizeMethod="resize"
+              style={s.small}
+            />
+          </Pressable>
+        ))}
+      </ScrollView>
+      <Sheet visible={open !== null} compact title={t("photoWall.title")} onClose={close}>
+        <Viewer
+          key={`${first}:${photos.length}`}
+          photos={photos}
+          start={Math.min(first, photos.length - 1)}
+          onBlocked={(name) => {
+            close();
+            dropPhotosOf(eventId, name);
+          }}
+        />
       </Sheet>
-    </>
+    </Section>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  row: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    gap: theme.spacing.md,
+const SMALL = 112;
+
+const s = StyleSheet.create({
+  choice: { flexDirection: "row", alignItems: "center", gap: 12 },
+  words: { flex: 1 },
+  strip: { marginVertical: -6 },
+  photos: { gap: 10, paddingVertical: 6 },
+  // On a phone the photos run out of the screen, so one sees that there are more.
+  toTheEdge: { marginHorizontal: -PAGE },
+  fromTheEdge: { paddingHorizontal: PAGE },
+  // A photo as it hangs on the wall: a white edge around it.
+  frame: {
+    padding: 4,
+    borderRadius: 16,
+    backgroundColor: c.ivory,
+    boxShadow: "0 3px 10px #81572026",
   },
-  label: { flex: 1 },
-  item: { gap: theme.spacing.sm },
-  picture: {
-    width: "100%" as const,
-    aspectRatio: 4 / 3,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.surface,
-  },
+  pressed: { transform: [{ scale: 0.96 }] },
+  small: { width: SMALL, height: SMALL, borderRadius: 12, backgroundColor: c.page },
+  large: { width: "100%", aspectRatio: 1, borderRadius: 16, backgroundColor: c.page },
+  by: { textAlign: "center" },
+  actions: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 },
 });

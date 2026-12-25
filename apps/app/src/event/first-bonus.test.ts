@@ -1,9 +1,6 @@
 import { MESSAGES, createTranslator, type Language } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { paidText } from "#src/event/amount.ts";
-import { celebrationBeats, scanStep, type ScanStep } from "#src/event/celebration.ts";
 import {
-  firstBonusLine,
   firstBonusPaidOf,
   liveFirstBonusOf,
   questFirstBonusOf,
@@ -11,7 +8,6 @@ import {
   withLiveLeft,
 } from "#src/event/first-bonus.ts";
 import { fetchLive, liveStateOf } from "#src/event/polls.ts";
-import { DEFAULT_TERMS } from "@questify/shared";
 import { stationResult } from "#src/operator/station.ts";
 
 const translate = createTranslator(MESSAGES);
@@ -116,46 +112,6 @@ describe("the bonus in words, both languages, Western digits", () => {
     expect(ribbonLines({ ...OPEN, mine: { place: 3 } }, tIn("ar"), "ar").detail).toBe(
       "حصلت على المكافأة رقم 3",
     );
-  });
-
-  it("says the success card's won and missed lines, and adds them to what a play paid", () => {
-    const won = { points: 25, place: 1, slots: 50 };
-    expect(firstBonusLine(tIn("en"), "en", won)).toBe("First 50 bonus! +25");
-    expect(firstBonusLine(tIn("en"), "en", { ...won, place: null })).toBe(
-      "The first-50 bonus is all taken",
-    );
-    expect(firstBonusLine(tIn("ar"), "ar", won)).toBe("مكافأة أول 50! ‎+25");
-    expect(firstBonusLine(tIn("ar"), "ar", { ...won, place: null })).toBe("نفدت مكافأة أول 50");
-    expect(
-      paidText(tIn("en"), DEFAULT_TERMS, "en", {
-        points: 10,
-        bonus: null,
-        item: null,
-        firstBonus: won,
-      }),
-    ).toMatch(/First 50 bonus! \+25$/);
-  });
-
-  it("gives a won bonus its own beat after the points, and a missed one none", () => {
-    const checking: ScanStep = { kind: "checking", questId: "q1", token: "t" };
-    const paid = (place: number | null) =>
-      scanStep(checking, {
-        type: "answered",
-        answer: {
-          kind: "completed",
-          points: 10,
-          score: 35,
-          replayed: false,
-          levelUp: null,
-          bonus: null,
-          item: null,
-          boost: null,
-          firstBonus: { points: 25, place, slots: 50 },
-          streakBonus: null,
-        },
-      }) as Extract<ScanStep, { kind: "celebrating" }>;
-    expect(celebrationBeats(paid(1))).toEqual(["points", "firstBonus"]);
-    expect(celebrationBeats(paid(null))).toEqual(["points"]);
   });
 
   it("tells a practice scan the bonus it would also earn", () => {

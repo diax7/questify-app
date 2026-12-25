@@ -1,21 +1,36 @@
-import { headers } from "next/headers";
-import { LANGUAGE_HEADER, isLanguage, translatorFor } from "#src/lib/language.ts";
-import { PageHeader } from "#src/ui/PageHeader.tsx";
-import { Card } from "#src/ui/Section.tsx";
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { JoinCodeForm } from "#src/components/public/JoinCodeForm.tsx";
+import { OpenEventsLink } from "#src/components/public/OpenEvents.tsx";
+import { translatorFor } from "#src/lib/language.ts";
+import { closedPage } from "#src/lib/page-metadata.ts";
+import { askedLanguage } from "#src/lib/session.ts";
 import { AppShell } from "#src/ui/Shell.tsx";
+import { StateView } from "#src/ui/StateView.tsx";
+
+/** Its own name: what the page of the event would have said is not used once there is no such event. */
+export const generateMetadata = async (): Promise<Metadata> =>
+  closedPage(await askedLanguage(), "visit.noEvent");
 
 /**
- * An unknown, draft or archived event's page (FR-103). A segment's not-found gets no params, so it reads the page's
- * language from the header the proxy sets on every page request.
+ * An unknown, draft or archived event's page (FR-103): the code stands in the field again, to put a typo right, and
+ * whoever has no other one finds the events that are open.
  */
 export default async function EventNotFound() {
-  const requested = (await headers()).get(LANGUAGE_HEADER);
-  const language = isLanguage(requested) ? requested : "en";
+  const language = await askedLanguage();
   return (
-    <AppShell area="public" language={language} path={null} signedIn={false} narrow>
-      <Card as="article">
-        <PageHeader title={translatorFor(language)("eventPage.notAvailable")} />
-      </Card>
+    <AppShell area="public" language={language}>
+      <StateView
+        size="page"
+        art="guide-search"
+        title={translatorFor(language)("visit.noEvent")}
+        action={<JoinCodeForm language={language} />}
+        second={
+          <Suspense fallback={null}>
+            <OpenEventsLink language={language} from="other" />
+          </Suspense>
+        }
+      />
     </AppShell>
   );
 }

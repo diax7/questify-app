@@ -121,7 +121,7 @@ export async function mailApplied(
       to: oldEmail,
       ...ownerEmailChangedOldEmail({
         newMasked: maskEmail(newEmail),
-        stopLink: stopLinkOf(deps, changeId),
+        stopFor: (language) => stopLinkOf(deps, changeId, language),
       }),
     },
   ];
@@ -284,7 +284,7 @@ async function mailHeld(
       ...ownerEmailHeldEmail({
         newMasked: maskEmail(newEmail),
         appliesAt: new Date(appliesAt),
-        stopLink: stopLinkOf(deps, changeId),
+        stopFor: (language) => stopLinkOf(deps, changeId, language),
       }),
     });
     return true;

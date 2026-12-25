@@ -1,21 +1,6 @@
-import {
-  DEFAULT_TERMS,
-  MESSAGES,
-  createTranslator,
-  formatEventTime,
-  type Language,
-} from "@questify/shared";
+import { MESSAGES, createTranslator, type Language } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { paidText } from "#src/event/amount.ts";
-import {
-  boostKey,
-  boostLine,
-  flashKey,
-  flashLine,
-  liveBoostsOf,
-  liveFlashOf,
-  nextDrop,
-} from "#src/event/flash-boost.ts";
+import { boostKey, flashKey, liveBoostsOf, liveFlashOf, nextDrop } from "#src/event/flash-boost.ts";
 import { liveStateOf } from "#src/event/polls.ts";
 import { readQuests } from "#src/event/quests-api.ts";
 
@@ -35,37 +20,10 @@ const BOOST = {
   endsAt: ENDS,
 };
 
-describe("a flash quest's and a boost's lines (T-307)", () => {
-  it("says when a flash quest ends, in the event's zone, and nothing for another quest", () => {
-    const time = formatEventTime(new Date(ENDS), ZONE, "en");
-    expect(flashLine({ flash: { closesAt: ENDS } }, tIn("en"), "en", ZONE)).toBe(`Ends ${time}`);
-    expect(flashLine({ flash: null }, tIn("en"), "en", ZONE)).toBeNull();
-    expect(flashLine({ flash: { closesAt: ENDS } }, tIn("ar"), "ar", ZONE)).toBe(
-      `تنتهي ${formatEventTime(new Date(ENDS), ZONE, "ar")}`,
-    );
-  });
-
-  it("says double points until the boost's end, and nothing without one", () => {
-    const time = formatEventTime(new Date(ENDS), ZONE, "en");
-    expect(boostLine({ multiplier: 2, endsAt: ENDS }, tIn("en"), "en", ZONE)).toBe(
-      `Double points until ${time}`,
-    );
-    expect(boostLine(null, tIn("en"), "en", ZONE)).toBeNull();
-  });
-
+describe("a boost's words (T-307)", () => {
   it("keeps the ×2 badge an isolated run in Arabic, so RTL never reorders it", () => {
     expect(tIn("ar")("quests.boost.badge")).toBe("⁨×2⁩");
     expect(tIn("en")("quests.boost.badge")).toBe("×2");
-  });
-
-  it("puts Double points! first in what a boosted play paid, and nothing more for a plain one", () => {
-    const paid = { points: 20, bonus: null, item: null };
-    expect(paidText(tIn("en"), DEFAULT_TERMS, "en", { ...paid, boost: { multiplier: 2 } })).toBe(
-      `Double points! ${paidText(tIn("en"), DEFAULT_TERMS, "en", paid)}`,
-    );
-    expect(paidText(tIn("en"), DEFAULT_TERMS, "en", { ...paid, boost: null })).toBe(
-      paidText(tIn("en"), DEFAULT_TERMS, "en", paid),
-    );
   });
 });
 

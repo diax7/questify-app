@@ -194,10 +194,21 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operators (database)", () => {
       expect(labels.map((row) => row.label)).toEqual(["Gate crew 1", "Gate crew 2", "Gate crew 3"]);
       expect(new Set(labels.map((row) => row.batch_id)).size).toBe(1);
       const [email] = await invite(event, { kind: "email", email: "crew@najd.sa" });
-      const [stored] = await owner<{ expires_at: Date }>(
-        "SELECT expires_at FROM operator_invite WHERE id = $1",
+      const [stored] = await owner<{ expires_at: Date; label: string }>(
+        "SELECT expires_at, label FROM operator_invite WHERE id = $1",
         [email?.id],
       );
+      // Whatever name the caller gives it, an emailed invite goes by its masked address.
+      expect(stored?.label).toBe("c•••@najd.sa");
+      const [long] = await invite(event, {
+        kind: "email",
+        email: `crew@${"najd-".repeat(15)}events.sa`,
+      });
+      expect(
+        await owner("SELECT length(label) AS letters FROM operator_invite WHERE id = $1", [
+          long?.id,
+        ]),
+      ).toEqual([{ letters: 60 }]);
       expect(stored?.expires_at.getTime()).toBeLessThanOrEqual(Date.now() + 7 * 86_400_000);
 
       expect(await failure(invite(event, {}, editorSeat()))).toMatchObject({ code: "OO403" });
@@ -538,6 +549,57 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operators (database)", () => {
       expect(
         await failure(as({ playerId: player }, "SELECT * FROM operator_stations($1)", [event])),
       ).toMatchObject({ code: "OP403" });
+    });
+
+    it("says when a station opens and closes, and a scan judges by the same times", async () => {
+      const event = await newEvent();
+      const { player: operator } = await newOperator(event);
+      const player = await newPlayer();
+      await enroll(event, player);
+      const now = Date.now();
+      const at = (minutes: number | null) =>
+        minutes === null ? null : new Date(now + minutes * 60_000);
+      // The quest's opening, its category's and the quest's closing, in minutes from now; when the station opens, and
+      // what a scan says now.
+      const cases = [
+        { quest: null, category: null, closes: null, opens: null, said: undefined },
+        { quest: 10, category: null, closes: null, opens: 10, said: "not_started" },
+        { quest: null, category: 10, closes: null, opens: 10, said: "category_not_started" },
+        { quest: -10, category: 10, closes: null, opens: 10, said: "category_not_started" },
+        { quest: 10, category: -10, closes: 20, opens: 10, said: "not_started" },
+        { quest: -20, category: -10, closes: 10, opens: -10, said: undefined },
+        { quest: -20, category: null, closes: -10, opens: -20, said: "ended" },
+      ];
+      const quests: string[] = [];
+      for (const [place, one] of cases.entries()) {
+        const [category] = await owner<{ id: string }>(
+          "INSERT INTO category (event_id, name_en, position, opens_at) VALUES ($1, 'Later', $2, $3) RETURNING id",
+          [event, place + 1, at(one.category)],
+        );
+        const [quest] = await owner<{ id: string }>(
+          `INSERT INTO quest (event_id, category_id, type, title_en, points, opens_at, closes_at, verification)
+           VALUES ($1, $2, 'scan_qr', 'Station', 10, $3, $4, '{my_qr}') RETURNING id`,
+          [event, category?.id, at(one.quest), at(one.closes)],
+        );
+        quests.push(quest?.id ?? "");
+      }
+      expect(
+        await as(
+          { playerId: operator },
+          "SELECT quest_id, opens_at, closes_at FROM operator_stations($1)",
+          [event],
+        ),
+      ).toEqual(
+        cases.map((one, place) => ({
+          quest_id: quests[place],
+          opens_at: at(one.opens),
+          closes_at: at(one.closes),
+        })),
+      );
+      for (const [place, one] of cases.entries()) {
+        const refused = await failure(scan(operator, quests[place] ?? "", player));
+        expect(refused?.detail, JSON.stringify(one)).toBe(one.said);
+      }
     });
   });
 

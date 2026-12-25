@@ -31,3 +31,27 @@ export function qrSvgFile(text: string): string {
     `<rect width="${size}" height="${size}" fill="#ffffff"/><path d="${path}" fill="#000000"/></svg>`
   );
 }
+
+/** Wide enough for a poster, and still a small file. */
+const PICTURE_SIDE = 1200;
+
+/** The same code as a picture any program takes; null when the browser cannot draw one. */
+export function qrPngFile(text: string): Promise<Blob | null> {
+  const { size, path } = qrDrawing(text);
+  // Whole dots for every square: a blurred edge is what a scanner stumbles over.
+  const dots = Math.ceil(PICTURE_SIDE / size);
+  const canvas = document.createElement("canvas");
+  canvas.width = size * dots;
+  canvas.height = size * dots;
+  const pen = canvas.getContext("2d");
+  if (pen === null) {
+    return Promise.resolve(null);
+  }
+  pen.scale(dots, dots);
+  pen.fillStyle = "#ffffff";
+  pen.fillRect(0, 0, size, size);
+  pen.fillStyle = "#000000";
+  // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- a canvas, which has no elements to share it
+  pen.fill(new Path2D(path));
+  return new Promise((resolve) => canvas.toBlob(resolve));
+}

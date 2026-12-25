@@ -33,6 +33,8 @@ const MISSING_STATICS = new Set([
   "Math.sumPrecise",
 ]);
 const MISSING_GLOBALS = new Set(["structuredClone", "FinalizationRegistry"]);
+/** Zod's own functions, which only share a name with a method of `Set`. */
+const NOT_BUILT_IN = new Set(["z.union", "z.intersection"]);
 
 /** Every source file bundled into the app: its screens, its modules and the shared package. */
 const ROOTS = [
@@ -74,6 +76,9 @@ function callee(target: unknown): string | undefined {
   }
   const name = nameOf(target["property"]) ?? "";
   const owner = `${nameOf(target["object"]) ?? ""}.${name}`;
+  if (NOT_BUILT_IN.has(owner)) {
+    return undefined;
+  }
   if (MISSING_STATICS.has(owner)) {
     return owner;
   }
@@ -120,11 +125,14 @@ describe("the app bundle calls only built-ins the release Hermes has", () => {
       "const c = structuredClone(value);",
       "const d = [...list].sort().at(-1);",
       "const e = names.toSorted;",
+      "const f = z.union([one, other]);",
+      "const g = seen.union(others);",
     ].join("\n");
     expect(missingCalls("sample.ts", text)).toEqual([
       "sample.ts:1 .toSorted()",
       "sample.ts:2 Object.groupBy",
       "sample.ts:3 structuredClone",
+      "sample.ts:7 .union()",
     ]);
   });
 });

@@ -1,13 +1,11 @@
-import { AnalyticsPage } from "#src/components/AnalyticsPage.tsx";
+import { AnalyticsPage } from "#src/components/analytics/AnalyticsPage.tsx";
 import { organizerPage } from "#src/lib/organizer-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string; organizerId: string; eventId: string }> }>;
 
-/** The event's analytics (T-607): participation, quests and categories, rewards and points. */
+/** The event's analytics (T-607): the evening as two lines, participation, quests, rewards, and the spreadsheets. */
 export default async function AnalyticsRoute({ params }: Props) {
-  const { lang, organizerId, eventId } = await params;
+  const { lang, organizerId } = await params;
   const page = await organizerPage(lang, organizerId);
-  return page.kind === "member" ? (
-    <AnalyticsPage language={page.language} organizerId={organizerId} eventId={eventId} />
-  ) : null;
+  return page.kind === "member" ? <AnalyticsPage language={page.language} /> : null;
 }

@@ -1,337 +1,281 @@
-import { WORD_LENGTH } from "@questify/shared";
-import type { DailyLanguage, DailyWordGame, MessageKey, Theme } from "@questify/shared";
-import { router } from "expo-router";
-import { useState } from "react";
-import { ScrollView, View } from "react-native";
-import { api } from "#src/api/app-session.ts";
+import type { DailyLanguage, DailyWordGame, LocalizedText } from "@questify/shared";
+import { useEffect, useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 import { usePlayer } from "#src/auth/player.tsx";
-import { AppText } from "#src/components/AppText.tsx";
-import { BackButton } from "#src/components/BackButton.tsx";
-import { Button } from "#src/components/Controls.tsx";
-import { Screen } from "#src/components/Screen.tsx";
-import { postGuess } from "#src/daily/daily-api.ts";
-import { stepAfterMove } from "#src/daily/daily-flow.ts";
-import { nextLine } from "#src/daily/daily-lines.ts";
-import {
-  keyMarks,
-  marksOf,
-  MAX_ATTEMPTS,
-  nextAttempt,
-  withGuess,
-  wordIdFor,
-  wordLanguage,
-} from "#src/daily/daily-state.ts";
-import { gridDirection } from "#src/daily/keyboard.ts";
-import { DailyGate } from "#src/daily/DailyGate.tsx";
-import {
-  useAfterFinish,
-  useCelebrateWhen,
-  useOwnDaily,
-  type DailyRead,
-} from "#src/daily/use-daily.ts";
-import { Legend, SrOnly, Tile, WordKeyboard } from "#src/daily/WordParts.tsx";
+import { gameTitle, noticeText, wayOn, type WayOn } from "#src/daily/daily-lines.ts";
+import { keyMarks, wordLanguage } from "#src/daily/daily-state.ts";
+import { refusesWord } from "#src/daily/daily-flow.ts";
+import { DailyResult } from "#src/daily/DailyResult.tsx";
+import { GamePage, NoGame } from "#src/daily/GamePage.tsx";
+import { useEnding, useOwnDaily, type DailyRead, type Ending } from "#src/daily/use-daily.ts";
+import { useGuessing, type Guessing } from "#src/daily/use-guessing.ts";
+import { boardHeight, type WordBoard } from "#src/daily/word-board.ts";
+import { rowAloud, rowsOf } from "#src/daily/word-rows.ts";
+import { TURNING, WordGrid } from "#src/daily/WordGrid.tsx";
+import { WordKeys } from "#src/daily/WordKeys.tsx";
+import { WordOutline, WordRoom } from "#src/daily/WordRoom.tsx";
+import { WordHeard, WordLanguage, WordMarks, WordNotice } from "#src/daily/WordTools.tsx";
+import { usePause } from "#src/home/use-home-config.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { PopIn } from "#src/components/motion.tsx";
-import type { LevelUp } from "#src/questify/level.ts";
+import { Enter } from "#src/motion/Enter.tsx";
+import { useReduceMotion } from "#src/motion/settings.ts";
+import * as Haptics from "#src/platform/haptics.ts";
+import { sounds } from "#src/platform/sound.ts";
 import { ProfileGate } from "#src/questify/ProfileGate.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
-
-// Each language is named in itself, as on the language switch.
-const LANGUAGE_NAMES: Readonly<Record<DailyLanguage, string>> = { ar: "العربية", en: "English" };
+import { useAloud } from "#src/souk/aloud.ts";
 
 const FIRST_STRONG_ISOLATE = 0x2068;
 const POP_ISOLATE = 0x2069;
-/** How long the last marks stay on screen alone before a level-up card covers them. */
-const LEVEL_UP_DELAY_MS = 1000;
 
-/** Wraps a word in a first-strong isolate, so an Arabic word in an English sentence (or the reverse) keeps its order. */
+/** Keeps the order of an Arabic word in an English line, and the other way round. */
 const isolated = (text: string): string =>
   `${String.fromCodePoint(FIRST_STRONG_ISOLATE)}${text}${String.fromCodePoint(POP_ISOLATE)}`;
 
 type Finished = NonNullable<NonNullable<DailyWordGame["play"]>["finished"]>;
 
-/** The end of the game: how it went, the word as written, the XP and when the next word comes. */
-function ResultCard({ finished, word }: Readonly<{ finished: Finished; word: DailyWordGame }>) {
-  const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.card} accessibilityLiveRegion="polite">
-      <PopIn>
-        <AppText variant="title" accessibilityRole="header">
-          {t(finished.solved ? "daily.word.solvedTitle" : "daily.word.missedTitle")}
-        </AppText>
-        {finished.solved ? (
-          <>
-            <AppText>{t("daily.word.solvedIn", { attempts: finished.attempts })}</AppText>
-            <AppText variant="display">{isolated(finished.word)}</AppText>
-          </>
-        ) : (
-          <AppText variant="title">
-            {t("daily.word.revealed", { word: isolated(finished.word) })}
-          </AppText>
-        )}
-        {finished.xp > 0 ? (
-          <AppText variant="title">{t("daily.xp", { xp: finished.xp })}</AppText>
-        ) : null}
-        <AppText muted>{nextLine("word", word.period, new Date(), t)}</AppText>
-      </PopIn>
-    </View>
-  );
-}
-
-function LanguagePicker(
-  props: Readonly<{
-    languages: readonly DailyLanguage[];
-    chosen: DailyLanguage;
-    onPick: (language: DailyLanguage) => void;
-  }>,
-) {
-  const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.picker}>
-      <AppText variant="label">{t("daily.word.language")}</AppText>
-      <View style={styles.pickerRow}>
-        {props.languages.map((language) => (
-          <View key={language} style={styles.pickerItem}>
-            <Button
-              kind={language === props.chosen ? "primary" : "quiet"}
-              selected={language === props.chosen}
-              label={LANGUAGE_NAMES[language]}
-              onPress={() => props.onPick(language)}
-            />
-          </View>
-        ))}
-      </View>
-      <AppText muted>{t("daily.word.languageOnce")}</AppText>
-    </View>
-  );
-}
-
-type Row = Readonly<{ letters: readonly string[]; marks: ReadonlyArray<0 | 1 | 2> | null }>;
-
-/** Six rows: the guesses played, the one being typed, and empty rows after it. */
-function rowsOf(word: DailyWordGame, typed: readonly string[]): Row[] {
-  const played = word.play?.guesses ?? [];
-  const over = word.play?.finished != null;
-  return Array.from({ length: MAX_ATTEMPTS }, (_, index): Row => {
-    const guess = played[index];
-    if (guess !== undefined) return { letters: [...guess.guess], marks: marksOf(guess.marks) };
-    return { letters: index === played.length && !over ? typed : [], marks: null };
-  });
-}
-
-function Grid(
-  props: Readonly<{ language: DailyLanguage; word: DailyWordGame; typed: readonly string[] }>,
-) {
-  const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.grid}>
-      <SrOnly text={t("daily.word.grid")} />
-      {rowsOf(props.word, props.typed).map((row, rowIndex) => (
-        <View key={rowIndex} style={[styles.row, { direction: gridDirection(props.language) }]}>
-          {Array.from({ length: WORD_LENGTH }, (_, index) => (
-            <Tile
-              key={index}
-              language={props.language}
-              letter={row.letters[index]}
-              mark={row.marks?.[index] ?? null}
-            />
-          ))}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** Typing, sending a guess and what each answer does. */
-function useGuessing(read: DailyRead, word: DailyWordGame, language: DailyLanguage) {
-  const afterFinish = useAfterFinish();
-  const [typed, setTyped] = useState<readonly string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<MessageKey | null>(null);
-  const [levelUp, setLevelUp] = useState<LevelUp | null>(null);
-  // The level-up card follows the last marks by a second, so they are seen first.
-  useCelebrateWhen(levelUp, word.play?.finished != null, LEVEL_UP_DELAY_MS);
-  const wordId = wordIdFor(word, language);
-
-  const send = async () => {
-    if (busy || wordId === null) return;
-    setBusy(true);
-    setNotice(null);
-    const outcome = await postGuess(api.session, {
-      wordId,
-      attempt: nextAttempt(word),
-      guess: typed.join(""),
-    });
-    const step = stepAfterMove(outcome, "word");
-    if (step.leave) {
-      router.replace("/home");
+/**
+ * How many guesses have been seen, the one whose letters turn over now, and the last one that has turned before the
+ * player's eyes. One from before is simply there.
+ */
+function useTurning(count: number) {
+  const moves = useReduceMotion() === false;
+  const [{ seen, turned }, setSeen] = useState({ seen: count, turned: null as number | null });
+  const turns = moves && count > seen;
+  useEffect(() => {
+    if (count === seen) return;
+    const see = () => setSeen({ seen: count, turned: count > seen ? count - 1 : null });
+    if (!turns) {
+      see();
       return;
     }
-    if (outcome.kind === "ok") {
-      const { reply } = outcome;
-      read.update((current) =>
-        current.word === null
-          ? current
-          : { ...current, word: withGuess(current.word, { language, wordId }, reply) },
-      );
-      setTyped([]);
-      if (reply.finished !== null) {
-        setLevelUp(reply.levelUp);
-        afterFinish();
-      }
-    }
-    setNotice(step.notice);
-    if (step.reread) {
-      setTyped([]);
-      await read.load();
-    }
-    setBusy(false);
-  };
-  const onEnter = () => {
-    if (typed.length < WORD_LENGTH) setNotice("daily.word.refusedLength");
-    else void send();
-  };
-  return {
-    typed,
-    busy,
-    notice,
-    onLetter: (letter: string) => {
-      setNotice(null);
-      setTyped((current) => (current.length < WORD_LENGTH ? [...current, letter] : current));
-    },
-    onDelete: () => setTyped((current) => current.slice(0, -1)),
-    onEnter,
-  };
+    sounds.cue("turn");
+    const timer = setTimeout(see, TURNING);
+    return () => clearTimeout(timer);
+  }, [count, seen, turns]);
+  return { seen: Math.min(seen, count), turning: turns ? count - 1 : null, turned };
 }
 
-/** Above the grid: the language choice before the first guess, then which try this is. */
-function PlayHeader(
-  props: Readonly<{
-    word: DailyWordGame;
-    language: DailyLanguage;
-    onPick: (language: DailyLanguage) => void;
-  }>,
-) {
-  const { t } = useI18n();
-  const { word } = props;
-  if (word.play === null && word.languages.length > 1) {
-    return (
-      <LanguagePicker languages={word.languages} chosen={props.language} onPick={props.onPick} />
-    );
-  }
-  if (word.play?.finished != null) return null;
-  return (
-    <AppText muted>
-      {t("daily.word.attempt", { attempt: nextAttempt(word), total: MAX_ATTEMPTS })}
-    </AppText>
-  );
+/** The word was found, or was not taken: heard and felt as well. */
+function useFeel(found: boolean, refusals: number) {
+  useEffect(() => {
+    if (!found) return;
+    sounds.cue("win");
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  }, [found]);
+  useEffect(() => {
+    if (refusals === 0) return;
+    sounds.cue("warn");
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined);
+  }, [refusals]);
 }
 
-function Notice({ notice }: Readonly<{ notice: MessageKey | null }>) {
-  const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  if (notice === null) return null;
+/** Where the words of a refusal lie: under the row they are about, and over the last one, which has no room below. */
+function noticePlace(board: WordBoard, row: number) {
+  const { cell, gap, rim } = board;
+  const top = rim + row * (cell + gap);
+  return row < 5 ? { top: top + cell + 4 } : { bottom: boardHeight(board) - top + 4 };
+}
+
+/** At the open row: why its word was not taken, and else, while play is paused, why none can be. */
+function Refusal({
+  guessing: { notice, refusals },
+  pause,
+  board,
+  row,
+}: Readonly<{ guessing: Guessing; pause: LocalizedText | null; board: WordBoard; row: number }>) {
+  const { t, language } = useI18n();
+  const refused = notice === null ? null : noticeText(notice, language, t);
+  const paused = pause?.[language] ?? null;
+  const text = refused ?? paused;
+  useAloud(paused);
+  useAloud(refused);
   return (
-    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>
-      <AppText>{t(notice)}</AppText>
+    // The box is there before its words are, so a screen reader reads them when they come.
+    <View pointerEvents="none" style={[s.notice, noticePlace(board, row)]}>
+      {text === null ? null : (
+        <Enter key={refusals} rise={6} style={s.said}>
+          <WordNotice text={text} paused={typeof notice !== "string"} />
+        </Enter>
+      )}
     </View>
   );
 }
 
-/** Below the grid: the keyboard while the game is on, the result card once it is over. */
-function WordFooter(
-  props: Readonly<{
-    word: DailyWordGame;
-    language: DailyLanguage;
-    guessing: ReturnType<typeof useGuessing>;
-  }>,
-) {
-  const finished = props.word.play?.finished ?? null;
-  if (finished !== null) return <ResultCard finished={finished} word={props.word} />;
+function WordEnd({
+  finished,
+  ...end
+}: Readonly<{ finished: Finished; endsOn: string; on: WayOn; ending: Ending }>) {
+  const { t } = useI18n();
+  const { solved, xp } = finished;
   return (
-    <WordKeyboard
-      language={props.language}
-      marks={keyMarks(props.word.play?.guesses ?? [])}
-      disabled={props.guessing.busy}
-      onLetter={props.guessing.onLetter}
-      onDelete={props.guessing.onDelete}
-      onEnter={props.guessing.onEnter}
+    <View style={s.end}>
+      <DailyResult
+        kind="word"
+        title={
+          solved
+            ? t("daily.word.solvedTitle")
+            : t("daily.word.revealed", { word: isolated(finished.word.toUpperCase()) })
+        }
+        xp={xp}
+        {...end}
+      />
+    </View>
+  );
+}
+
+type Table = Readonly<{
+  word: DailyWordGame;
+  language: DailyLanguage;
+  guessing: Guessing;
+  /** Why no word can be played now, in Questify's own words. */
+  pause: LocalizedText | null;
+  /** Where the page leads once the game is over. */
+  on: WayOn;
+}>;
+
+const playOf = ({ play }: DailyWordGame) => ({
+  guesses: play?.guesses ?? [],
+  finished: play?.finished ?? null,
+});
+
+/** A guess that has turned over is read out with what the server said about it. How the game ended is said by its card. */
+function useTurnedAloud({ word, language }: Table, turned: number | null): string | null {
+  const { t } = useI18n();
+  const at = playOf(word).finished === null ? turned : null;
+  const row = at === null ? undefined : rowsOf(word, [])[at];
+  const words = row === undefined ? null : rowAloud(row, at ?? 0, language, t);
+  useAloud(words);
+  return words;
+}
+
+/** Where the game is: what has been played and seen of it, and how it ends once the last letters have turned. */
+function useCourse(table: Table) {
+  const { word, guessing } = table;
+  const { guesses, finished } = playOf(word);
+  const { seen, turning, turned } = useTurning(guesses.length);
+  const heard = useTurnedAloud(table, turned);
+  const ending = useEnding(word.period.startsOn, finished !== null, guessing.levelUp);
+  const end = turning === null && seen === guesses.length ? finished : null;
+  const solved = end?.solved === true;
+  useFeel(solved && ending.fresh, guessing.refusals);
+  return { guesses, seen, turning, heard, ending, end, won: solved ? guesses.length - 1 : null };
+}
+
+/** The board and its keys, or how it ended, in the room the page has. */
+function WordTable(table: Table) {
+  const { word, language, guessing, on } = table;
+  const { guesses, seen, turning, heard, ending, end, won } = useCourse(table);
+  const pause = word.play?.finished ? null : table.pause;
+  const { typed, notice, refusals, busy, onLetter, onDelete, onEnter } = guessing;
+  return (
+    <>
+      <WordRoom
+        language={language}
+        board={(board) => (
+          <WordGrid
+            rows={rowsOf(word, typed)}
+            fresh={ending.fresh}
+            refused={refusesWord(notice)}
+            {...{ turning, won, language, board, refusals, busy }}
+          >
+            <Refusal {...{ guessing, pause, board }} row={Math.min(guesses.length, 5)} />
+          </WordGrid>
+        )}
+        below={(board) =>
+          end === null ? (
+            <WordKeys
+              marks={keyMarks(guesses.slice(0, seen))}
+              full={typed.length === word.length}
+              {...{ language, board, busy, onLetter, onDelete, onEnter }}
+            />
+          ) : (
+            <WordEnd finished={end} endsOn={word.period.endsOn} {...{ on, ending }} />
+          )
+        }
+      />
+      <WordHeard words={heard} />
+    </>
+  );
+}
+
+/** What the header offers: the word's language before the first guess, then what the faces of the letters mean. */
+function useAction(
+  { word, language, guessing }: Table,
+  onPick: (language: DailyLanguage) => void,
+): ReactNode {
+  const { t } = useI18n();
+  if (word.play !== null) {
+    if (word.play.finished !== null) return undefined;
+    return <WordMarks title={gameTitle("word", word.period, t)} language={language} />;
+  }
+  return word.languages.length < 2 ? undefined : (
+    <WordLanguage
+      languages={word.languages}
+      chosen={language}
+      onPick={(next) => {
+        guessing.clear();
+        onPick(next);
+      }}
     />
   );
 }
 
-function WordPlay({ read, word }: Readonly<{ read: DailyRead; word: DailyWordGame }>) {
-  const { t, language: appLanguage } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const [picked, setPicked] = useState<DailyLanguage | null>(null);
-  const language = wordLanguage(word, picked ?? appLanguage);
-  const guessing = useGuessing(read, word, language ?? "en");
-  if (language === null) return <AppText muted>{t("daily.word.none")}</AppText>;
+function WordPlay({
+  onPick,
+  read,
+  ...played
+}: Readonly<{
+  read: DailyRead;
+  word: DailyWordGame;
+  language: DailyLanguage;
+  onPick: (language: DailyLanguage) => void;
+}>) {
+  const { t } = useI18n();
+  const guessing = useGuessing(read, played.word, played.language);
+  const table = { ...played, guessing, pause: usePause(), on: wayOn("word", read.daily, t) };
   return (
-    <ScrollView contentContainerStyle={styles.body}>
-      <PlayHeader word={word} language={language} onPick={setPicked} />
-      <Grid language={language} word={word} typed={guessing.typed} />
-      <Notice notice={guessing.notice} />
-      <Legend />
-      <WordFooter word={word} language={language} guessing={guessing} />
-    </ScrollView>
+    <GamePage kind="word" period={played.word.period} action={useAction(table, onPick)}>
+      <WordTable {...table} />
+    </GamePage>
   );
 }
 
-function WordBody() {
-  const { t } = useI18n();
+function Word() {
+  const { language: appLanguage } = useI18n();
+  const [picked, setPicked] = useState<DailyLanguage | null>(null);
   const read = useOwnDaily();
-  return (
-    <DailyGate read={read}>
-      {(daily) =>
-        daily.word === null ? (
-          <AppText muted>{t("daily.word.none")}</AppText>
-        ) : (
-          <WordPlay read={read} word={daily.word} />
-        )
-      }
-    </DailyGate>
-  );
+  const word = read.daily?.word ?? null;
+  const language = word === null ? null : wordLanguage(word, picked ?? appLanguage);
+  if (word === null || language === null) {
+    return (
+      <GamePage kind="word">
+        <NoGame kind="word" read={read} outline={<WordOutline />} />
+      </GamePage>
+    );
+  }
+  return <WordPlay read={read} word={word} language={language} onPick={setPicked} />;
 }
 
 /**
- * The daily word (T-406b, FR-1810): six tries at a five-letter word with the app's own keyboard. The grid and the
- * keyboard follow the word's language, marks use colour and a shape, and nothing counts down (ADR-300).
+ * The daily word (T-406b, FR-1810): six tries at a five-letter word with the app's own keys, all of it on one screen
+ * (PG-21). The board and the keys follow the word's language. A guess turns over letter by letter to what the server said,
+ * and nothing counts down (ADR-300).
  */
 export function DailyWordScreen() {
-  const { t } = useI18n();
   const { state } = usePlayer();
   const me = state.status === "signed_in" ? state.me : undefined;
-  return (
-    <Screen title={t("daily.word.title")} header={<BackButton />}>
-      {me === undefined ? <ProfileGate /> : <WordBody key={me.id} />}
-    </Screen>
+  return me === undefined ? (
+    <GamePage kind="word">
+      <ProfileGate outline={<WordOutline />} />
+    </GamePage>
+  ) : (
+    <Word key={me.id} />
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  body: { gap: theme.spacing.md, paddingBottom: theme.spacing.xl },
-  grid: { gap: 6, alignSelf: "center" as const, width: "100%" as const, maxWidth: 320 },
-  row: { flexDirection: "row" as const, gap: 6 },
-  picker: { gap: theme.spacing.sm },
-  pickerRow: { flexDirection: "row" as const, gap: theme.spacing.sm },
-  pickerItem: { flex: 1 },
-  notice: {
-    padding: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.tierGold,
-    backgroundColor: theme.colors.surface,
-  },
-  card: {
-    gap: theme.spacing.sm,
-    padding: theme.spacing.xl,
-    borderRadius: theme.radius.lg,
-    borderWidth: 2,
-    borderColor: theme.colors.tierGold,
-    backgroundColor: theme.colors.surface,
-  },
+const s = StyleSheet.create({
+  end: { flex: 1, justifyContent: "center", paddingHorizontal: 12, paddingBottom: 4 },
+  notice: { position: "absolute", start: 0, end: 0, alignItems: "center" },
+  // Set here, where the board's width is known: the words then use all of it before they take a second line.
+  said: { maxWidth: "94%" },
 });

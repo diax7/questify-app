@@ -1,7 +1,6 @@
 import {
   HOME_BLOCKS,
   HOME_CARDS_MAX,
-  PAGE_BLOCKS_MAX,
   cardKey,
   checkHomeContent,
   type BannerSlide,
@@ -74,8 +73,6 @@ export function emptyPart(kind: PageBlockKind): PageBlock {
   }
 }
 
-export const canAddPart = (page: CustomPage): boolean => page.blocks.length < PAGE_BLOCKS_MAX;
-
 /** A slide, a text card or the featured item with this organizer image, or with none (the key left out, T-610b). */
 export function withImage<T extends Readonly<{ image?: string }>>(
   item: T,
@@ -102,6 +99,12 @@ export const newCountdownCard = (id: string, at: string): CountdownCard => ({
   message: EMPTY_TEXT,
 });
 
+const HOUR_MS = 3_600_000;
+
+/** Where a new countdown starts: a day from now, on the hour. */
+export const tomorrowOnTheHour = (now: number): string =>
+  new Date(Math.ceil((now + 24 * HOUR_MS) / HOUR_MS) * HOUR_MS).toISOString();
+
 export const canAddCard = (layout: EventLayout): boolean =>
   layout.content.cards.length < HOME_CARDS_MAX;
 
@@ -127,17 +130,6 @@ export function removeCard(layout: EventLayout, id: string): EventLayout {
   };
 }
 
-/** The layout with one card changed. */
-export function replaceCard(layout: EventLayout, card: HomeCard): EventLayout {
-  return {
-    ...layout,
-    content: {
-      ...layout.content,
-      cards: layout.content.cards.map((entry) => (entry.id === card.id ? card : entry)),
-    },
-  };
-}
-
 /** The list with the item at `index` moved one place earlier (-1) or later (1); a move off either end changes nothing. */
 export function moveWithin<T>(items: readonly T[], index: number, step: -1 | 1): T[] {
   const target = index + step;
@@ -150,6 +142,21 @@ export function moveWithin<T>(items: readonly T[], index: number, step: -1 | 1):
     position === index ? other : position === target ? moving : item,
   );
 }
+
+/** The blocks and sections that wait for the organizer's words, and whether they have any. */
+const WRITTEN: Readonly<Partial<Record<string, (content: HomeContent) => boolean>>> = {
+  banner: ({ banner }) => banner.length > 0,
+  quickLinks: ({ quickLinks }) => quickLinks.length > 0,
+  featured: ({ featured }) => featured !== null,
+  page: ({ page }) => page !== null,
+  about: ({ about }) => about.ar !== "" || about.en !== "",
+  faq: ({ faq }) => faq.length > 0,
+  contacts: ({ contacts }) => contacts.length > 0,
+};
+
+/** Whether the app draws nothing for a block or section, shown or not, because nobody has written anything for it yet. */
+export const isUnwritten = (key: string, content: HomeContent): boolean =>
+  WRITTEN[key]?.(content) === false;
 
 /** The label of a Home row: a block's title, or a card's own words (its kind's name while it has none). */
 export function homeLabel(
@@ -192,12 +199,13 @@ const PROBLEMS: readonly Problem[] = [
 
 /** What is wrong with the extra page, by where in it the server's check found it. */
 function pageProblem(path: readonly string[]): Readonly<{ key: MessageKey; n: number }> {
-  const [, , scope, position] = path;
+  const [, , scope, position, field] = path;
   if (scope === "title") {
     return { key: "layout.problem.pageTitle", n: 1 };
   }
   if (scope === "blocks" && /^\d+$/.test(position ?? "")) {
-    return { key: "layout.problem.pagePart", n: Number(position) + 1 };
+    const key = field === "image" ? "design.pictureMissing" : "layout.problem.pagePart";
+    return { key, n: Number(position) + 1 };
   }
   return { key: "layout.problem.pageEmpty", n: 1 };
 }
@@ -221,11 +229,34 @@ export function problemOf(path: string): Readonly<{ key: MessageKey; n: number }
   return { key: rule?.key ?? "layout.problem.other", n };
 }
 
-/** What is wrong with the content, in the organizer's words: the first problem, or null when it can be saved. */
-export function contentProblem(
-  content: HomeContent,
-): Readonly<{ key: MessageKey; n: number }> | null {
+/** The first problem of the content, and where it is put right. */
+export type ContentFault = Readonly<{
+  /** The block, card or info section whose editor holds it. */
+  where: string;
+  /** The place of its entry in that editor (a slide, a link, a part of the page), from 0; null for one outside a list. */
+  entry: number | null;
+  /** The field, by its name in the content. */
+  field: string;
+  says: Readonly<{ key: MessageKey; n: number }>;
+}>;
+
+const placeIn = (position: string | undefined): number | null =>
+  /^\d+$/.test(position ?? "") ? Number(position) : null;
+
+export function contentFault(content: HomeContent): ContentFault | null {
   const checked = checkHomeContent(content);
   const issue = checked.ok ? undefined : checked.issues[0];
-  return issue === undefined ? null : problemOf(issue.path);
+  if (issue === undefined) {
+    return null;
+  }
+  const [, part = "", ...path] = issue.path.split(".");
+  // A text is refused as a whole, or in one of its languages: either way it is the same field.
+  const field = path.filter((step) => step !== "ar" && step !== "en").at(-1) ?? part;
+  const says = problemOf(issue.path);
+  if (part === "cards") {
+    const card = content.cards[Number(path[0])];
+    return { where: card === undefined ? part : cardKey(card.id), entry: null, field, says };
+  }
+  // The extra page's parts stand one level deeper than the entries of the other lists.
+  return { where: part, entry: placeIn(part === "page" ? path[1] : path[0]), field, says };
 }

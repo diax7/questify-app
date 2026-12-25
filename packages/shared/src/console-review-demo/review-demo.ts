@@ -126,14 +126,16 @@ export type ReviewDemoPrepared = z.infer<typeof reviewDemoPreparedSchema>;
 
 /**
  * Lays the registries over what the demo event holds (ADR-568): every quest type and verification the reviewed app
- * offers, then the review-day items, each present or missing.
+ * offers, then the review-day items, each present or missing. A check-in at a spot is only asked for while location
+ * quests are on: off, the app never reads where a phone is, so no reviewer could finish one (ADR-856).
  */
 export function reviewDemoChecklist(
   readiness: ReviewDemoRaw & { exists: true },
+  locationQuests: boolean,
 ): ReviewReadinessItem[] {
   const held = readiness.readiness;
   return [
-    ...QUEST_TYPE_NAMES.map((key) => ({
+    ...QUEST_TYPE_NAMES.filter((key) => key !== "location" || locationQuests).map((key) => ({
       kind: "questType" as const,
       key,
       present: held.questTypes.includes(key),
@@ -152,10 +154,14 @@ export function reviewDemoChecklist(
 }
 
 /** The view of a raw answer: the checklist composed, the readiness counts dropped. */
-export function reviewDemoView(raw: ReviewDemoRaw): ReviewDemoView {
+export function reviewDemoView(raw: ReviewDemoRaw, locationQuests: boolean): ReviewDemoView {
   if (!raw.exists) {
     return raw;
   }
   const { readiness, ...rest } = raw;
-  return { ...rest, overrides: readiness.overrides, checklist: reviewDemoChecklist(raw) };
+  return {
+    ...rest,
+    overrides: readiness.overrides,
+    checklist: reviewDemoChecklist(raw, locationQuests),
+  };
 }

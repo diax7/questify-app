@@ -1,0 +1,144 @@
+/* The daily challenge and the daily words. */
+
+/* The answers of a question in one line: the right one has a check before it. */
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  list-style: none;
+}
+
+.answers li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+}
+
+.right {
+  font-weight: var(--weight-strong);
+  color: var(--pine);
+}
+
+.right svg {
+  flex: none;
+}
+
+/* The options of a question being written: which one is right, its two languages, and the way to take it out. */
+.options {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.texts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-xs) var(--space-sm);
+  min-inline-size: 0;
+}
+
+/* The mark for the right answer: a whole press area around a check that is there or not. */
+.mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: var(--control-height);
+  block-size: var(--control-height);
+  color: transparent;
+  cursor: pointer;
+}
+
+.mark::before {
+  content: "";
+  position: absolute;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  background: var(--color-surface);
+  border: var(--field-edge);
+  border-radius: 50%;
+}
+
+.mark svg {
+  position: relative;
+}
+
+.mark input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.mark:hover::before {
+  background: var(--mist);
+}
+
+.mark:has(input:checked) {
+  color: var(--color-surface);
+}
+
+.mark:has(input:checked)::before {
+  background: var(--pine);
+  border-color: var(--pine);
+}
+
+.mark:has(input:focus-visible)::before {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* What is wrong with them, said once under all of them. */
+.error {
+  margin: 0;
+  padding-inline-start: var(--space-sm);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--error);
+  border-inline-start: 3px solid var(--color-hot);
+}
+
+/* A word of the table, and under it how many have found it. */
+.word {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+
+/* Which list, and the search in it, no wider than the field needs. */
+.asks {
+  display: grid;
+  gap: var(--space-md);
+  max-inline-size: 40rem;
+  min-inline-size: 0;
+}
+
+/* The words of the guess list, as many as fit side by side. */
+.words {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: var(--space-sm) var(--space-md);
+  margin: 0;
+  padding: var(--space-lg);
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  list-style: none;
+}

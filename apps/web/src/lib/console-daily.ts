@@ -70,6 +70,38 @@ export function formatPeriod(startsOn: string, endsOn: string, language: Languag
     : `${formatDay(startsOn, language)} - ${formatDay(endsOn, language)}`;
 }
 
+/**
+ * A period as a list shows it: one day with its weekday, or the first and the last day of a week. The schedule reaches
+ * eight weeks, so no year is needed, not even for the week a year ends in.
+ */
+export function periodText(startsOn: string, endsOn: string, language: Language): string {
+  const one = startsOn === endsOn;
+  const format = new Intl.DateTimeFormat(LOCALES[language], {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    ...(one ? { weekday: "short" as const } : {}),
+  });
+  const [from, to] = [new Date(`${startsOn}T00:00:00Z`), new Date(`${endsOn}T00:00:00Z`)];
+  if (one) {
+    return format.format(from);
+  }
+  return from.getUTCFullYear() === to.getUTCFullYear()
+    ? format.formatRange(from, to)
+    : `${format.format(from)} – ${format.format(to)}`;
+}
+
+/** The last day the content reaches without a gap, counted from today; null when today has none. */
+export const coveredUntil = (today: string, coveredDays: number): string | null =>
+  coveredDays === 0 ? null : addDays(today, coveredDays - 1);
+
+/** As many rows of a schedule as say something at first: it is read week by week, not whole. */
+const FIRST_PERIODS = 8;
+
+/** How many periods a schedule shows at first: the filled ones, and the first empty one after them. */
+export const firstPeriods = (filled: readonly boolean[]): number =>
+  Math.min(filled.lastIndexOf(true) + 2, FIRST_PERIODS);
+
 /** A text in the reader's language, else the other one. */
 export const textIn = (text: Readonly<{ ar: string; en: string }>, language: Language): string =>
   text[language] || text[language === "ar" ? "en" : "ar"];
@@ -136,10 +168,6 @@ const coverOf = (cover: Readonly<{ coveredDays: number; coveredPeriods: number }
   coveredDays: cover.coveredDays,
   coveredPeriods: cover.coveredPeriods,
 });
-
-/** Whether any content is running low, for the console menu badge. */
-export const hasWarning = (status: DailyConsole["status"]): boolean =>
-  warningsOf(status).length > 0;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;

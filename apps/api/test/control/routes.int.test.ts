@@ -123,7 +123,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("control room over HTTP", () =>
     expect(answer.statusCode).toBe(200);
     expect(answer.headers["cache-control"]).toBe("no-store");
     const body = answer.json();
-    expect(Object.keys(body).toSorted()).toEqual(["behind", "counts", "done", "feed"]);
+    expect(Object.keys(body).toSorted()).toEqual(["behind", "counts", "done", "feed", "limit"]);
     expect(body.counts).toEqual({ players: 1, online: 1, lowStock: 0, inbox: 0, flags: 0 });
     expect(body.done).toEqual({ [stage]: 1 });
     expect(body.feed).toHaveLength(1);
@@ -136,6 +136,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("control room over HTTP", () =>
     expect(Object.keys(body.feed[0]).toSorted()).toEqual([
       "at",
       "avatar",
+      "frame",
       "id",
       "method",
       "questId",
@@ -149,10 +150,27 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("control room over HTTP", () =>
     const ev = await newEvent();
     expect((await read(ev)).json()).toEqual({
       counts: { players: 0, online: 0, lowStock: 0, inbox: 0, flags: 0 },
+      limit: null,
       feed: [],
       done: {},
       behind: {},
     });
+  });
+
+  it("answers the event's player limit as it stands at each read, soft or hard", async () => {
+    const ev = await newEvent();
+    for (const [limit, mode] of [
+      [500, "soft"],
+      [40, "hard"],
+      [null, "none"],
+    ] as const) {
+      await owner("UPDATE event SET player_limit = $2, player_limit_mode = $3 WHERE id = $1", [
+        ev,
+        limit,
+        mode,
+      ]);
+      expect((await read(ev)).json().limit, mode).toBe(limit);
+    }
   });
 
   it("refuses a stranger, another organizer's team, a bad id and an unknown event", async () => {

@@ -28,6 +28,10 @@ import {
   registerConsoleDataRequestRoutes,
   type ConsoleDataRequestDeps,
 } from "#src/console/players/data-request-routes";
+import {
+  registerConsoleContactReturnRoutes,
+  type ConsoleContactReturnDeps,
+} from "#src/console/players/contact-return";
 import { registerConsolePlayerRoutes } from "#src/console/players/routes";
 import { registerConsoleSafetyRoutes } from "#src/console/players/safety-routes";
 import { registerConsoleTierRoutes } from "#src/console/players/tiers";
@@ -162,8 +166,11 @@ export type ConsoleRoutesDeps = Readonly<{
   /** Platform health, numbers and the admin accounts with their sessions (T-709), behind the same hook. */
   platform: ConsolePlatformDeps;
   reviewDemo: ConsoleReviewDemoDeps;
-  /** Find a player, the record, the contact reveal, rename, sign-in reset (T-704), ban and word lists (T-705). */
-  players: ConsoleDataRequestDeps;
+  /**
+   * Find a player, the record, the contact reveal, rename, sign-in reset (T-704), the way back for an earlier contact
+   * (ADR-859), ban and word lists (T-705).
+   */
+  players: ConsoleDataRequestDeps & ConsoleContactReturnDeps;
   /** The translation matrix (T-702), behind the same hook; the service the public texts route reads from. */
   translations: TranslationService;
   /** The owner email change (T-701b), behind the same hook. */
@@ -334,7 +341,10 @@ export function registerConsoleRoutes(app: FastifyInstance, deps: ConsoleRoutesD
       registerConsoleFeatureUsageRoutes(scope, deps.platform);
       registerConsoleReviewDemoRoutes(scope, deps.reviewDemo);
       registerConsoleCatalogRoutes(scope, { ...deps.platform, forgetConfig: deps.settings.forget });
-      registerConsoleLegalRoutes(scope, deps.platform);
+      registerConsoleLegalRoutes(scope, {
+        ...deps.platform,
+        dashboardOrigin: deps.dashboardOrigin,
+      });
       registerConsoleSwitchesRoutes(scope, { ...deps.platform, settings: deps.settings });
       registerConsoleOrganizerFeaturesRoutes(scope, { ...deps.platform, settings: deps.settings });
       registerConsoleFeatureRequestRoutes(scope, deps.platform);
@@ -343,6 +353,7 @@ export function registerConsoleRoutes(app: FastifyInstance, deps: ConsoleRoutesD
       registerConsoleNoticesRoutes(scope, { ...deps.platform, settings: deps.settings });
       registerConsoleTranslationRoutes(scope, deps.translations);
       registerConsolePlayerRoutes(scope, deps.players);
+      registerConsoleContactReturnRoutes(scope, deps.players);
       registerConsoleSafetyRoutes(scope, deps.players);
       registerConsoleTierRoutes(scope, deps.players);
       registerConsoleModerationRoutes(scope, deps.players);

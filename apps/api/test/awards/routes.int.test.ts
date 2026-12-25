@@ -155,6 +155,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("manual awards over HTTP", () =
           username: sara.username,
           avatar: expect.any(String),
           active: true,
+          fullName: null,
         },
       });
       expect((await find("0500000301")).json<{ player: Row }>().player["enrollmentId"]).toBe(
@@ -166,6 +167,76 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("manual awards over HTTP", () =
       });
       const inside = `${sara.username.slice(0, 3)}@${sara.username.slice(3)}`;
       expect((await find(inside)).json()).toEqual({ player: null });
+    });
+
+    it("keeps one record of each search by phone number, without the number", async () => {
+      const event = await newEvent();
+      const operator = await newOperator(event);
+      const sara = await newPlayer(event, "+966500000312");
+      const find = (query: string) =>
+        app("POST", `/v1/operator/events/${event}/find-player`, operator.token, { query });
+      for (const query of ["0500000312", sara.username, "0500000313", "nobody_at_all"]) {
+        expect((await find(query)).statusCode).toBe(200);
+      }
+      const rows = await owner<{ after: Row; request_id: string | null }>(
+        "SELECT * FROM audit_log WHERE event_id = $1 AND action = 'operator.player_search' ORDER BY id",
+        [event],
+      );
+      expect(rows.map((row) => row.after)).toEqual(
+        [true, false].map((found) => ({ player: operator.id, door: "award", by: "phone", found })),
+      );
+      expect(rows.every((row) => row.request_id !== null)).toBe(true);
+      expect(JSON.stringify(rows)).not.toMatch(/50000031[23]/);
+    });
+
+    it("names whoever a phone number finds by the rule of a scan, and records each search", async () => {
+      const event = await newEvent();
+      const operator = await newOperator(event);
+      const off = await newOperator(event, ["scan_quests"]);
+      const sara = await newPlayer(event, "+966500000321");
+      await owner(
+        `WITH field AS (
+           INSERT INTO event_join_field (organizer_id, event_id, kind, position) VALUES ($1, $2, 'full_name', 0)
+           RETURNING id)
+         INSERT INTO join_answer (enrollment_id, field_id, organizer_id, event_id, value)
+         SELECT $3, id, $1, $2, 'Sara Ahmed' FROM field`,
+        [organizer, event, sara.enrollment],
+      );
+      const find = (person: typeof operator) =>
+        app("POST", `/v1/operator/events/${event}/find-player`, person.token, {
+          query: "0500000321",
+        });
+      const name = async () => {
+        const { player } = (await find(operator)).json<{ player: Row | null }>();
+        return player === null ? "nobody" : player["fullName"];
+      };
+      // The event shows usernames only.
+      expect(await name()).toBeNull();
+      await owner("UPDATE event SET name_display = 'both', name_audience = 'staff' WHERE id = $1", [
+        event,
+      ]);
+      for (const [standing, said] of [
+        ["active", "Sara Ahmed"],
+        ["pending", "Sara Ahmed"],
+        ["banned", null],
+        ["left", null],
+        ["declined", null],
+        ["removed", "nobody"],
+      ] as const) {
+        await owner("UPDATE enrollment SET status = $2 WHERE id = $1", [sara.enrollment, standing]);
+        expect(await name(), standing).toBe(said);
+      }
+      await owner("UPDATE enrollment SET status = 'active' WHERE id = $1", [sara.enrollment]);
+      const refused = await find(off);
+      expect([refused.statusCode, refused.json<Row>()["code"]]).toEqual([403, "ability_off"]);
+      const records = await owner<{ after: Row }>(
+        "SELECT after FROM audit_log WHERE event_id = $1 AND action = 'operator.player_search' ORDER BY id",
+        [event],
+      );
+      expect(records.map(({ after }) => [after["player"], after["found"]])).toEqual(
+        [true, true, true, true, true, true, false].map((found) => [operator.id, found]),
+      );
+      expect(JSON.stringify(records)).not.toMatch(/500000321|Sara/);
     });
 
     it("limits finds to 30 in 10 minutes", async () => {
@@ -199,7 +270,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("manual awards over HTTP", () =
         capDay: 150,
         leftToday: 150,
         live: true,
-        quests: [{ id: quest, title: { ar: null, en: "Treasure" }, points: 30 }],
+        quests: [{ id: quest, title: { ar: null, en: "Treasure" }, points: 30, type: "scan_qr" }],
       });
       const key = randomUUID();
       const body = { eventId: event, enrollmentId: sara.enrollment, points: 60, reason: "Torn QR" };

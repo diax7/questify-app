@@ -226,9 +226,12 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console player tools (database
       const event = await f.newEvent();
       const enrollment = await f.join(event, target.id);
       await f.earn(event, enrollment, { points: 40 });
+      // Twelve changes, a day apart: the record shows the last ten, newest first.
       await f.owner(
-        `INSERT INTO audit_log (actor_type, action, target_type, target_id, after)
-         VALUES ('system', 'player.contact_change', 'player', $1, '{"channel":"phone","kind":"replaced"}')`,
+        `INSERT INTO audit_log (at, actor_type, action, target_type, target_id, after)
+         SELECT now() - make_interval(days => n), 'system', 'player.contact_change', 'player', $1,
+                jsonb_build_object('channel', CASE WHEN n = 1 THEN 'phone' ELSE 'email' END, 'kind', 'replaced')
+         FROM generate_series(1, 12) n`,
         [target.id],
       );
       await f.signIn(target.id);
@@ -244,7 +247,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console player tools (database
         phone: `${target.phone.slice(0, 5)}•••••${target.phone.slice(-2)}`,
         email: "t•••@example.test",
       });
-      expect(answer["contactsChanged"]).toMatchObject({ channel: "phone", kind: "replaced" });
+      const changes = answer["contactChanges"] as { at: string; channel: string; kind: string }[];
+      expect(changes.map((change) => change.channel)).toEqual([
+        "phone",
+        ...Array<string>(9).fill("email"),
+      ]);
+      expect(changes[0]).toEqual({ at: expect.any(String), channel: "phone", kind: "replaced" });
+      expect(changes.map((change) => Date.parse(change.at))).toEqual(
+        changes.map((change) => Date.parse(change.at)).toSorted((a, b) => b - a),
+      );
       expect(answer["events"]).toEqual([
         expect.objectContaining({ eventId: event, status: "active", score: 40, excluded: false }),
       ]);

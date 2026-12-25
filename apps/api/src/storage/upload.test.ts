@@ -52,6 +52,28 @@ describe("storeUpload", () => {
     expect(called).toEqual(["put"]);
   });
 
+  it("puts the small copy of a photo before the photo, and one failure ends the upload", async () => {
+    const image = { ...IMAGE, small: Buffer.from("small") };
+    const put: string[] = [];
+    const steps = (fails: string) => ({
+      ...stepsWith(undefined).steps,
+      storage: {
+        put: async (key: string, body: Buffer) => {
+          if (key.includes(fails)) throw new StorageError("put", "unavailable");
+          put.push(`${key} ${body.toString()}`);
+        },
+      } as unknown as ObjectStore,
+      encode: async () => image,
+    });
+    await storeUpload(steps("nothing"));
+    expect(put.splice(0)).toEqual([
+      "o/a/e/b/submissionsmall/slot-1.jpg small",
+      "o/a/e/b/submission/slot-1.jpg jpeg",
+    ]);
+    const refused = await refusalOf(storeUpload(steps("submissionsmall")));
+    expect([refused?.status, put]).toEqual([503, []]);
+  });
+
   it("marks the slot stored after a put", async () => {
     const { steps, called } = stepsWith(undefined);
     expect((await storeUpload(steps)).slot).toBe(SLOT);

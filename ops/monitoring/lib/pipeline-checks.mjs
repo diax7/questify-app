@@ -1,6 +1,8 @@
 // The live stages of the monitoring validation: the app runs and receives OTLP the way the API sends it, through its one
 // public port.
-import { METRICS_USER, stackEnv, stackEnvWithoutEmail } from "./context.mjs";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { METRICS_USER, STACK, stackEnv, stackEnvWithoutEmail } from "./context.mjs";
 import {
   docker,
   exitCodeOf,
@@ -186,16 +188,21 @@ export async function checkOffListIsStored(ctx, app) {
   ensure(promoted.length === 0, "A resource attribute was promoted to a label on every series.");
 }
 
+/** How many alerts the rules file holds: counted, so a new alert never makes this check wrong. */
+const alertsInFile = () =>
+  readFileSync(join(STACK, "questify.rules.yml"), "utf8").match(/^\s*- alert:/gm)?.length ?? 0;
+
 /** The rules are loaded and healthy, the Alertmanager is found, and Prometheus asks for the password. */
 export async function checkPrometheus(ctx, stack) {
-  const alerting = await waitFor("every rule to be evaluated", async () => {
+  const expected = alertsInFile();
+  ensure(expected > 0, "The rules file holds no alert.");
+  await waitFor(`${expected} alert rules to be evaluated`, async () => {
     const data = await promJson(ctx, stack, "/api/v1/rules");
     const rules = data.groups
       .flatMap((group) => group.rules)
       .filter((rule) => rule.type === "alerting");
-    return rules.length === 20 && rules.every((rule) => rule.health === "ok") ? rules : undefined;
+    return rules.length === expected && rules.every((rule) => rule.health === "ok");
   });
-  ensure(alerting.length === 20, "Not all 20 alert rules are loaded.");
   await waitFor("the Alertmanager to be found", async () => {
     const data = await promJson(ctx, stack, "/api/v1/alertmanagers");
     return data.activeAlertmanagers.some((found) => found.url.includes("127.0.0.1:9093"));

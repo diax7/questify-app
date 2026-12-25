@@ -6,7 +6,6 @@ import {
   createQuestBody,
   editQuestBody,
   questDraftOf,
-  questProblem,
   type QuestView,
 } from "#src/lib/quests.ts";
 
@@ -55,16 +54,6 @@ describe("the builder's first-N bonus (T-313)", () => {
     const none = questDraftOf({ ...QUEST, firstBonus: null }, "Asia/Riyadh");
     expect(none.firstBonusOn).toBe(false);
     expect(createQuestBody(none)).not.toHaveProperty("firstBonus");
-  });
-
-  it("refuses out-of-range values and fewer players than already got it", () => {
-    const before = questDraftOf(QUEST, "Asia/Riyadh");
-    expect(questProblem(before)).toBeUndefined();
-    expect(questProblem({ ...before, firstBonusPoints: 0 })).toBe("firstBonus");
-    expect(questProblem({ ...before, firstBonusSlots: 1001 })).toBe("firstBonus");
-    expect(questProblem({ ...before, firstBonusSlots: 2 })).toBe("firstBonus");
-    expect(questProblem({ ...before, firstBonusSlots: 3 })).toBeUndefined();
-    expect(questProblem({ ...before, firstBonusOn: false, firstBonusPoints: 0 })).toBeUndefined();
   });
 });
 

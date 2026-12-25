@@ -1,429 +1,234 @@
 "use client";
 
-import { AVATARS, formatNumber, type Language } from "@questify/shared";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { DevicePairing } from "#src/components/DevicePairing.tsx";
-import { QuestHeading, useWakeLock } from "#src/components/StationScreen.tsx";
-import { shutKey, type PairedView } from "#src/lib/device.ts";
-import {
-  KIOSK_CARD_MS,
-  KIOSK_FRAME_MS,
-  ZXING_WASM_PATH,
-  bannerKey,
-  createDecoder,
-  createKioskReader,
-  frameSize,
-  kioskShutKey,
-  reasonKey,
-  storeFacing,
-  storedFacing,
-  type Facing,
-  type KioskCard,
-  type KioskOutcome,
-  type KioskPlayer,
-} from "#src/lib/kiosk.ts";
-import { translatorFor } from "#src/lib/language.ts";
-import { requestJson } from "#src/lib/post-json.ts";
-import { textFor } from "#src/lib/quests.ts";
+import type { Language, MessageKey } from "@questify/shared";
+import { useRef, type RefObject } from "react";
+import { DevicePairing, type PairedDevice } from "#src/components/DevicePairing.tsx";
+import { DeviceStage, EmptySquare, ShutStage } from "#src/components/DeviceStage.tsx";
+import { KioskCover } from "#src/components/KioskCover.tsx";
+import { useCamera, useDecoder, useScans, type Camera } from "#src/components/kiosk-hooks.ts";
+import { Ready } from "#src/components/VenueStage.tsx";
+import { useFreshness, useWakeLock } from "#src/components/venue-hooks.ts";
+import { shutKey } from "#src/lib/device.ts";
+import { coverOf, kioskShutKey, type Facing } from "#src/lib/kiosk.ts";
+import { translatorFor, type Translate } from "#src/lib/language.ts";
+import { useOnline } from "#src/lib/use-online.ts";
+import { WORN_PICTURES } from "#src/lib/venue-art.ts";
+import { Button } from "#src/ui/Button.tsx";
 import styles from "#src/components/device.module.css";
 
-type Camera = "idle" | "starting" | "live" | "denied" | "none";
-type Banner = "slowed" | "reconnecting" | "off" | null;
+/** What the one button under the camera does next. */
+const ACTIONS = {
+  idle: "kiosk.camera.allow",
+  starting: "common.loading",
+  live: "kiosk.camera.switch",
+  denied: "common.retry",
+  none: "common.retry",
+} as const satisfies Record<Camera, MessageKey>;
 
-const localStore = (): Storage | undefined => {
-  try {
-    return window.localStorage;
-  } catch {
-    return undefined;
-  }
-};
-
-/**
- * The camera (FR-315): opened on a tap ("Allow the camera", as iOS Safari wants a gesture), muted and inline, the front
- * one by default. Its frames stay on this page: only a decoded string is ever sent.
- */
-function useCamera(video: RefObject<HTMLVideoElement | null>) {
-  const [camera, setCamera] = useState<Camera>("idle");
-  const stream = useRef<MediaStream | null>(null);
-  const stop = useCallback(() => {
-    stream.current?.getTracks().forEach((track) => track.stop());
-    stream.current = null;
-  }, []);
-  const start = useCallback(
-    async (facing: Facing) => {
-      stop();
-      if (navigator.mediaDevices?.getUserMedia === undefined) {
-        setCamera("none");
-        return;
-      }
-      setCamera("starting");
-      try {
-        const opened = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: facing },
-          audio: false,
-        });
-        stream.current = opened;
-        if (video.current !== null) {
-          video.current.srcObject = opened;
-          await video.current.play().catch(() => undefined);
-        }
-        setCamera("live");
-      } catch (error) {
-        const name = (error as { name?: string }).name;
-        setCamera(name === "NotAllowedError" || name === "SecurityError" ? "denied" : "none");
-      }
-    },
-    [stop, video],
-  );
-  useEffect(() => stop, [stop]);
-  return { camera, start };
-}
-
-/**
- * Decodes the camera 4 times a second on this device (ADR-245): the frame is drawn to a canvas at most 640 pixels on its
- * longest side and read for one QR code by the self-hosted zxing-wasm reader, loaded by this page alone.
- */
-function useDecoder(
-  video: RefObject<HTMLVideoElement | null>,
-  running: boolean,
-  onText: (text: string) => void,
-): boolean {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!running) {
-      return;
-    }
-    let stopped = false;
-    let busy = false;
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    const decoder = createDecoder(
-      async () => {
-        const zxing = await import("zxing-wasm/reader");
-        // Instantiated now, so a wasm that cannot load fails here once rather than on every frame.
-        await zxing.prepareZXingModule({
-          overrides: {
-            locateFile: (path: string, prefix: string) =>
-              path.endsWith(".wasm") ? ZXING_WASM_PATH : `${prefix}${path}`,
-          },
-          fireImmediately: true,
-        });
-        return (image: ImageData) =>
-          zxing.readBarcodes(image, { formats: ["QRCode"], maxNumberOfSymbols: 1 });
-      },
-      (error) => {
-        // The browser console is the only log a kiosk page has; the error's name only, no personal data.
-        // oxlint-disable-next-line no-console
-        console.error(
-          "kiosk.decoder_failed",
-          (error as { name?: string } | null)?.name ?? "unknown",
-        );
-        if (!stopped) {
-          setFailed(true);
-        }
-      },
+/** The square while the kiosk cannot see anyone: the guide with its camera, or why it cannot, and what the team does. */
+function NoCamera({
+  camera,
+  failed,
+  t,
+}: Readonly<{ camera: Camera; failed: boolean; t: Translate }>) {
+  if (failed) {
+    return (
+      <EmptySquare picture="guide-repair" role="alert">
+        {t("kiosk.scannerFailed")}
+      </EmptySquare>
     );
-    const timer = setInterval(() => {
-      const frame = video.current;
-      if (
-        busy ||
-        stopped ||
-        decoder.failed() ||
-        context === null ||
-        frame === null ||
-        frame.videoWidth === 0
-      ) {
-        return;
-      }
-      busy = true;
-      const size = frameSize(frame.videoWidth, frame.videoHeight);
-      canvas.width = size.width;
-      canvas.height = size.height;
-      context.drawImage(frame, 0, 0, size.width, size.height);
-      const image = context.getImageData(0, 0, size.width, size.height);
-      void decoder
-        .read(image)
-        .then((text) => {
-          if (!stopped && text !== undefined) {
-            onText(text);
-          }
-        })
-        .finally(() => {
-          busy = false;
-        });
-    }, KIOSK_FRAME_MS);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [running, onText, video]);
-  return failed;
-}
-
-/** Whether the browser thinks it is online; offline, the camera keeps running but nothing is sent. */
-function useOnline(): boolean {
-  const [online, setOnline] = useState(true);
-  useEffect(() => {
-    const update = () => setOnline(navigator.onLine);
-    update();
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
-    return () => {
-      window.removeEventListener("online", update);
-      window.removeEventListener("offline", update);
-    };
-  }, []);
-  return online;
-}
-
-/** The scans: each decoded string through the kiosk reader, the 4-second card, and the banners it leads to. */
-function useScans(restart: () => void) {
-  const [card, setCard] = useState<KioskCard | null>(null);
-  const [banner, setBanner] = useState<Banner>(null);
-  const until = useRef(0);
-  const cardTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const onOutcome = useCallback(
-    (outcome: KioskOutcome) => {
-      if (outcome.kind === "unpaired") {
-        restart();
-        return;
-      }
-      if (outcome.kind === "card") {
-        setBanner(null);
-        setCard(outcome.card);
-        clearTimeout(cardTimer.current);
-        cardTimer.current = setTimeout(() => setCard(null), KIOSK_CARD_MS);
-        return;
-      }
-      const forMs = outcome.kind === "slowed" ? outcome.forMs : KIOSK_CARD_MS;
-      until.current = Date.now() + forMs;
-      setBanner(outcome.kind);
-      setTimeout(() => setBanner((now) => (Date.now() >= until.current ? null : now)), forMs);
-    },
-    [restart],
-  );
-  const reader = useMemo(
-    () =>
-      createKioskReader({
-        send: (code, key) =>
-          requestJson("POST", "/v1/device/kiosk-scans", { code }, { "idempotency-key": key }),
-        newKey: () => crypto.randomUUID(),
-        now: () => Date.now(),
-        wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-        onOutcome,
-      }),
-    [onOutcome],
-  );
-  useEffect(() => () => clearTimeout(cardTimer.current), []);
-  const read = useCallback(
-    (text: string) => {
-      if (Date.now() >= until.current) {
-        reader.read(text);
-      }
-    },
-    [reader],
-  );
-  return { card, banner, read };
-}
-
-/** A player's avatar on a card: Questify's own picture, or the username's first letter for one this page lacks. */
-function CardAvatar({ player }: Readonly<{ player: KioskPlayer }>) {
-  const known = AVATARS.find((avatar) => avatar === player.avatar);
-  return known === undefined ? (
-    <span className={styles.avatar} aria-hidden="true">
-      {player.username.slice(0, 1).toUpperCase()}
-    </span>
+  }
+  if (camera === "denied") {
+    return (
+      <EmptySquare
+        picture={<CameraBlocked />}
+        role="alert"
+        more={<p className={styles.allow}>{t("venue.cameraPath")}</p>}
+      >
+        {t("venue.cameraBlocked")}
+      </EmptySquare>
+    );
+  }
+  return camera === "none" ? (
+    <EmptySquare picture="guide-photo" role="alert">
+      {t("kiosk.camera.none")}
+    </EmptySquare>
   ) : (
-    <img className={styles.avatar} src={`/avatars/${known}.webp`} alt="" width={96} height={96} />
+    <EmptySquare picture="guide-photo" />
   );
 }
 
-/** The card for 4 seconds after a scan: green with the points, orange, or red with the reason only. */
-function ResultCard({ card, language }: Readonly<{ card: KioskCard; language: Language }>) {
-  const t = translatorFor(language);
-  if (card.kind === "received") {
-    return (
-      <div className={styles.card} role="status" aria-live="assertive">
-        <p className={styles.message}>{t("kiosk.received")}</p>
-      </div>
-    );
-  }
-  if (card.kind === "refused") {
-    return (
-      <div className={`${styles.card} ${styles.cardRed}`} role="status" aria-live="assertive">
-        <p className={styles.message}>{t(reasonKey(card.reason))}</p>
-      </div>
-    );
-  }
-  const tone = card.kind === "paid" ? styles.cardGreen : styles.cardOrange;
+/** A camera with a line through it: this browser does not let the page see. */
+function CameraBlocked() {
   return (
-    <div className={`${styles.card} ${tone}`} role="status" aria-live="assertive">
-      {card.player === null ? null : (
-        <>
-          <CardAvatar player={card.player} />
-          <p className={styles.event} dir="ltr">
-            @{card.player.username}
-          </p>
-        </>
-      )}
-      <p className={styles.message}>
-        {card.kind === "paid"
-          ? t("kiosk.paid", { points: formatNumber(card.points, language) })
-          : t("kiosk.already")}
-        {card.kind === "paid" && card.boosted ? ` ${t("kiosk.boosted")}` : null}
-      </p>
-    </div>
+    <svg
+      className={styles.blocked}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M8 5.2 9 3.5h6l1.4 2.4h2.8a2 2 0 0 1 2 2v9.4M18.6 19.6H4.8a2 2 0 0 1-2-2V7.9a2 2 0 0 1 1.7-2" />
+      <path d="M9.4 9.9a4 4 0 0 0 5.6 5.7M12.7 8.6a4 4 0 0 1 3.2 3.4" />
+      <path d="m3 2.6 18.4 18.8" />
+    </svg>
   );
 }
 
-/** The camera area: Allow, denied, none, or the live view (mirrored for the front camera) with Switch camera. */
-function CameraArea({
+/** The view's classes. It stands in its place before the camera is on, unseen: one that is not laid out may refuse to play. */
+const viewOf = (live: boolean, facing: Facing): string =>
+  `${styles.video} ${live ? styles.on : ""} ${facing === "user" ? styles.mirrored : ""}`;
+
+/**
+ * The camera's square: its picture, mirrored like a mirror for the front camera, or why there is none. A ring around it
+ * says that a code was caught, so on a slow network nobody takes the phone away too early or holds it up in doubt.
+ */
+function CameraSquare({
   camera,
   facing,
+  failed,
+  caught,
   video,
-  start,
-  flip,
-  language,
+  t,
 }: Readonly<{
   camera: Camera;
   facing: Facing;
+  failed: boolean;
+  caught: boolean;
   video: RefObject<HTMLVideoElement | null>;
-  start: () => void;
-  flip: () => void;
-  language: Language;
+  t: Translate;
 }>) {
-  const t = translatorFor(language);
-  const shown = camera === "live" || camera === "starting";
+  const live = camera === "live" && !failed;
   return (
-    <>
+    <div className={`${styles.camera} ${caught ? styles.caught : ""}`}>
       <video
         ref={video}
-        className={styles.camera}
-        style={{
-          display: shown ? "block" : "none",
-          transform: facing === "user" ? "scaleX(-1)" : undefined,
-        }}
+        className={viewOf(live, facing)}
+        aria-hidden={!live}
         muted
         playsInline
         autoPlay
         aria-label={t("kiosk.camera.label")}
       />
-      {camera === "idle" ? (
-        <button type="button" className={styles.bigButton} onClick={start}>
-          {t("kiosk.camera.allow")}
-        </button>
-      ) : camera === "denied" ? (
-        <p className={styles.message} role="alert">
-          {t("kiosk.camera.denied")}
-        </p>
-      ) : camera === "none" ? (
-        <p className={styles.message} role="alert">
-          {t("kiosk.camera.none")}
-        </p>
-      ) : (
-        <button type="button" className={styles.quietButton} onClick={flip}>
-          {t("kiosk.camera.switch")}
-        </button>
-      )}
-    </>
+      {live ? null : <NoCamera camera={camera} failed={failed} t={t} />}
+    </div>
   );
 }
 
-/** Under the camera: the scanner failure, the offline or banner line, and the result card of the last scan. */
-function ScanStatus({
-  language,
-  decoderFailed,
-  offline,
-  banner,
-  card,
+/**
+ * The button under the camera. It is one button whose name and act change with the camera, so a person on the keyboard
+ * is never left without it.
+ */
+function CameraButton({
+  camera,
+  failed,
+  start,
+  flip,
+  t,
 }: Readonly<{
-  language: Language;
-  decoderFailed: boolean;
-  offline: boolean;
-  banner: Banner;
-  card: KioskCard | null;
+  camera: Camera;
+  failed: boolean;
+  start: () => void;
+  flip: () => void;
+  t: Translate;
 }>) {
-  const t = translatorFor(language);
+  const busy = camera === "starting";
+  const live = camera === "live" && !failed;
+  const act = failed ? () => window.location.reload() : live ? flip : start;
   return (
-    <>
-      {decoderFailed ? (
-        <p className={styles.message} role="alert">
-          {t("kiosk.scannerFailed")}
-        </p>
-      ) : null}
-      {offline || banner !== null ? (
-        <p className={styles.message} role="status">
-          {t(bannerKey(banner))}
-        </p>
-      ) : null}
-      {card === null ? null : <ResultCard card={card} language={language} />}
-    </>
+    <Button
+      variant={live ? "secondary" : "primary"}
+      className={live ? styles.quietAction : styles.action}
+      aria-disabled={busy}
+      aria-busy={busy}
+      onClick={busy ? undefined : act}
+    >
+      {t(failed ? "common.retry" : ACTIONS[camera])}
+    </Button>
   );
 }
 
-function Kiosk({
-  view,
+/** An open kiosk. When it closes or is unpaired this goes, and with it the camera and any pending request for it. */
+function LiveReader({
+  device,
+  allowed,
   language,
-  restart,
-}: Readonly<{ view: PairedView; language: Language; restart: () => void }>) {
-  const t = translatorFor(language);
-  useWakeLock();
+  t,
+}: Readonly<{
+  device: PairedDevice;
+  allowed: RefObject<boolean>;
+  language: Language;
+  t: Translate;
+}>) {
   const video = useRef<HTMLVideoElement | null>(null);
-  const [facing, setFacing] = useState<Facing>("user");
-  useEffect(() => setFacing(storedFacing(localStore())), []);
-  const { camera, start } = useCamera(video);
+  const { camera, facing, start, flip } = useCamera(video, allowed);
   const online = useOnline();
-  const { card, banner, read } = useScans(restart);
-  const shut = view.shut;
-  const decoderFailed = useDecoder(video, camera === "live" && online && shut === null, read);
-  const flip = () => {
-    const next: Facing = facing === "user" ? "environment" : "user";
-    storeFacing(localStore(), next);
-    setFacing(next);
-    void start(next);
-  };
-  if (shut === "event_ended") {
-    return (
-      <main className={styles.screen}>
-        <p className={styles.mark}>Questify</p>
-      </main>
-    );
+  const fresh = useFreshness(device.heardAt) === "live";
+  const offline = !online || !fresh;
+  const { card, cards, banner, caught, read } = useScans(device.restart);
+  const failed = useDecoder(video, camera === "live" && !offline, read);
+  const { terms } = device.view;
+  const reads = camera === "live" && !failed;
+  return (
+    <DeviceStage
+      view={device.view}
+      language={language}
+      t={t}
+      cover={
+        <KioskCover
+          cover={coverOf(card, banner, offline)}
+          turn={cards}
+          terms={terms}
+          language={language}
+          t={t}
+        />
+      }
+      hint={reads ? { picture: "kiosk-show", words: t("kiosk.show") } : null}
+    >
+      <CameraSquare
+        camera={camera}
+        facing={facing}
+        failed={failed}
+        caught={caught}
+        video={video}
+        t={t}
+      />
+      <CameraButton camera={camera} failed={failed} start={start} flip={flip} t={t} />
+    </DeviceStage>
+  );
+}
+
+/** The pictures of the cards that come up after a scan or without a network, which are on the screen for seconds. */
+const LATER = [
+  "guide-cheer",
+  "guide-guard",
+  "guide-offline",
+  "guide-wait",
+  "check",
+  ...WORN_PICTURES,
+] as const;
+
+function Kiosk({ device, language }: Readonly<{ device: PairedDevice; language: Language }>) {
+  const { view } = device;
+  useWakeLock();
+  const allowed = useRef(false);
+  if (view.shut !== null) {
+    const why = kioskShutKey(view.shut) ?? shutKey(view.shut);
+    return <ShutStage view={view} shut={view.shut} why={why} language={language} />;
   }
   return (
-    <main className={styles.screen}>
-      <p className={styles.event} dir="auto">
-        {textFor(view.event.name, language)}
-      </p>
-      <QuestHeading quest={view.quest} language={language} />
-      {shut !== null ? (
-        <p className={styles.message} role="status">
-          {t(kioskShutKey(shut) ?? shutKey(shut))}
-        </p>
-      ) : (
-        <>
-          <p className={styles.message}>{t("kiosk.show")}</p>
-          <p className={styles.muted}>{t("kiosk.howTo")}</p>
-          <CameraArea
-            camera={camera}
-            facing={facing}
-            video={video}
-            start={() => void start(facing)}
-            flip={flip}
-            language={language}
-          />
-          <ScanStatus
-            language={language}
-            decoderFailed={decoderFailed}
-            offline={!online}
-            banner={banner}
-            card={card}
-          />
-        </>
-      )}
-      <p className={styles.corner} dir="auto">
-        {view.label}
-      </p>
-    </main>
+    <>
+      <LiveReader
+        device={device}
+        allowed={allowed}
+        language={language}
+        t={translatorFor(language, view.terms)}
+      />
+      <Ready names={LATER} />
+    </>
   );
 }
 
@@ -431,7 +236,7 @@ function Kiosk({
 export function KioskScanner({ language }: Readonly<{ language: Language }>) {
   return (
     <DevicePairing kind="kiosk" language={language}>
-      {(view, restart) => <Kiosk view={view} language={language} restart={restart} />}
+      {(device) => <Kiosk device={device} language={language} />}
     </DevicePairing>
   );
 }

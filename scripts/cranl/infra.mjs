@@ -2,7 +2,9 @@
 //   node scripts/cranl/infra.mjs plan <environment>    read-only: what apply would change, what a person must change
 //                                                      in the dashboard, and what CranL has that the file does not say
 //   node scripts/cranl/infra.mjs apply <environment>   creates and updates until CranL matches ops/cranl/<environment>.json
-// Exit codes: 0 CranL matches the file; 2 there are changes (plan) or changes left for a person (apply); 1 an error.
+//   node scripts/cranl/infra.mjs settings <environment>   asks nobody: which features the file leaves off, and names it lacks
+// Exit codes: 0 CranL matches the file (settings: the file lacks nothing); 2 there are changes (plan), changes left for a
+// person (apply) or names to mend (settings); 1 an error.
 // The API key comes from CRANL_API_KEY or the CranL CLI's sign-in. Operator secrets come from SECRET_<APP>_<NAME>.
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,11 +13,13 @@ import { apply, describe, missingOperatorSecrets } from "./apply.mjs";
 import { createClient, readApiKey } from "./client.mjs";
 import { diff } from "./diff.mjs";
 import { observe } from "./observe.mjs";
+import { reportSettings } from "./settings.mjs";
 import { loadSpec } from "./spec.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
+const CATALOGUE = join(ROOT, "ops", "server", "settings.json");
 const USAGE =
-  "usage: node scripts/cranl/infra.mjs plan|apply <environment>   (a file in ops/cranl/)";
+  "usage: node scripts/cranl/infra.mjs plan|apply|settings <environment>   (a file in ops/cranl/)";
 
 const writeLine = (line) => process.stdout.write(`${line}\n`);
 
@@ -46,11 +50,12 @@ export async function main(
   { env = process.env, fetch: doFetch = fetch, root = ROOT, print = writeLine } = {},
 ) {
   const [command, environment] = args;
-  if (!["plan", "apply"].includes(command) || !/^[a-z]+$/.test(environment ?? "")) {
+  if (!["plan", "apply", "settings"].includes(command) || !/^[a-z]+$/.test(environment ?? "")) {
     print(USAGE);
     return 1;
   }
   const spec = loadSpec(join(root, "ops", "cranl", `${environment}.json`));
+  if (command === "settings") return reportSettings(spec, CATALOGUE, print) ? 0 : 2;
   const client = createClient({ apiKey: readApiKey(env), fetch: doFetch });
   if (command === "plan") return report(diff(spec, await observe(client, spec)), env, print);
   const { done, rest } = await apply({ client, spec, env, log: print });

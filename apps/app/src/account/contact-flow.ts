@@ -25,7 +25,7 @@ export type ContactEvent =
   | Readonly<{ type: "code_sent"; contact: string; challengeToken: string; now: number }>
   | Readonly<{ type: "refused"; problem: Problem }>
   | Readonly<{ type: "wrong_code"; attemptsLeft: number; problem: Problem }>
-  /** The challenge ended (410) or another account took the value meanwhile (409): back to the entry. */
+  /** The code is over, or another account took the value meanwhile (409): back to the entry. */
   | Readonly<{ type: "start_again"; problem: Problem }>
   | Readonly<{ type: "changed" }>;
 
@@ -52,8 +52,11 @@ export function contactStep(state: ContactState, event: ContactEvent): ContactSt
         attemptsLeft: null,
         problem: null,
       };
+    // What is said now is why this try did not go through, not how the one before it went.
     case "refused":
-      return { ...state, problem: event.problem };
+      return state.step === "code"
+        ? { ...state, attemptsLeft: null, problem: event.problem }
+        : { ...state, problem: event.problem };
     case "wrong_code":
       return onCodeStep(state, (code) => ({
         ...code,

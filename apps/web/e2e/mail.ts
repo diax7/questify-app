@@ -56,7 +56,7 @@ export async function codeFor(
   return fresh() ?? "";
 }
 
-/** The newest reset or invite link emailed to this address that differs from `previous`. */
+/** The newest private link emailed to this address that differs from `previous`. */
 export async function linkFor(email: string, previous?: string): Promise<string> {
   const fresh = (): string | undefined => {
     const link = readMailbox().links[email];
@@ -64,18 +64,60 @@ export async function linkFor(email: string, previous?: string): Promise<string>
   };
   await expect
     .poll(fresh, { timeout: 30_000 })
-    .toMatch(/\/(?:reset-password|invite|email-change(?:\/stop)?)#token=/);
+    .toMatch(/\/(?:reset-password|invite|email-change(?:\/stop)?|account-back)#token=/);
   return fresh() ?? "";
+}
+
+/** The two steps of the sign-in page that is open. Where they lead is the caller's to check. */
+export async function signInHere(page: Page, email: string, password = PASSWORD): Promise<void> {
+  const previous = lastCodeFor(email);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Email sign-in code" }).click();
+  await page.getByRole("textbox", { name: "Sign-in code" }).fill(await codeFor(email, previous));
+  await page.getByRole("button", { name: "Sign in" }).click();
 }
 
 /** Signs in through the two steps and waits for the home page. */
 export async function signIn(page: Page, email: string, password = PASSWORD): Promise<void> {
-  const previous = readMailbox().codes[email];
   await page.goto("/en/sign-in");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("textbox", { name: "Sign-in code" }).fill(await codeFor(email, previous));
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signInHere(page, email, password);
   await expect(page).toHaveURL(/\/en$/);
+}
+
+/** Accepts the three documents an organizer agrees to. */
+export async function acceptDocuments(page: Page): Promise<void> {
+  await page.getByLabel("I accept the organizer terms").check();
+  await page.getByLabel("I accept the data processing agreement").check();
+  await page.getByLabel("I accept the content rules").check();
+}
+
+/** The two steps of the sign-up page that is open: a new organizer, whose owner is then signed in at home. */
+export async function signUpHere(
+  page: Page,
+  organizer: string,
+  email: string,
+  password: string,
+): Promise<void> {
+  await page.getByLabel("Organizer name", { exact: true }).fill(organizer);
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Type the password again", { exact: true }).fill(password);
+  await acceptDocuments(page);
+  await page.getByRole("button", { name: "Create the account" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Code", exact: true }).fill(await codeFor(email));
+  await page.getByRole("button", { name: "Create the account" }).click();
+  await expect(page).toHaveURL(/\/en$/);
+}
+
+/** Signs up as a new organizer and waits for the home page. */
+export async function signUp(
+  page: Page,
+  organizer: string,
+  email: string,
+  password: string,
+): Promise<void> {
+  await page.goto("/en/sign-up");
+  await signUpHere(page, organizer, email, password);
 }

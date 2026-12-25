@@ -12,8 +12,9 @@ import type { Pool } from "pg";
 import { z } from "zod";
 import { invalidQuestify, notFound } from "#src/auth/http-errors";
 import { parse } from "#src/auth/request";
+import { loggableError } from "#src/conventions";
 import {
-  listQuestify,
+  createQuestifyReader,
   listSeasons,
   publishCampaign,
   readSeason,
@@ -69,7 +70,15 @@ export function registerConsoleQuestifyRoutes(
   scope: FastifyInstance,
   deps: Readonly<{ pool: Pool }>,
 ): void {
-  scope.get("/questify", read, async (request) => listQuestify(deps.pool, adminIdOf(request)));
+  const questify = createQuestifyReader(deps.pool);
+  scope.get("/questify", read, async (request) =>
+    questify(adminIdOf(request), (error) =>
+      request.log.error({
+        event: "console.questify_uncounted",
+        err: loggableError(error as Error),
+      }),
+    ),
+  );
   // The ranking's seasons (T-408, FR-1786, ADR-323): read only; a season turns over by itself, with no reset.
   scope.get("/questify/seasons", read, async (request) =>
     listSeasons(deps.pool, adminIdOf(request)),

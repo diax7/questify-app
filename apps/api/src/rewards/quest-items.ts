@@ -6,6 +6,7 @@ import type { Actor } from "#src/events/events";
 import { audit, changes } from "#src/quests/builder";
 import { lockBuilderEvent, type Bilingual } from "#src/quests/store";
 import { teamSeat } from "#src/organizers/store";
+import { frameOf } from "#src/players/look";
 
 export type QuestItemDeps = Readonly<{ pool: Pool }>;
 
@@ -40,7 +41,10 @@ export type QuestItemRecord = Readonly<{
 /** One player who completed a source while the item was out (FR-1617): the team can make it up to them by hand. */
 export type QuestItemMiss = Readonly<{
   username: string | null;
+  /** What the player wears: the key of an earned character, or one of the free pictures. */
   avatar: string;
+  /** The frame around it, null when none is worn. */
+  frame: string | null;
   at: string;
   source: "quest" | "category";
   sourceName: Bilingual;
@@ -320,6 +324,7 @@ export function itemMisses(
       rows.map((row) => ({
         username: typeof row["username"] === "string" ? row["username"] : null,
         avatar: String(row["avatar"]),
+        frame: frameOf(row),
         at: (row["at"] as Date).toISOString(),
         source: row["source"] === "category" ? "category" : "quest",
         sourceName: textOf(row["source_ar"], row["source_en"]),

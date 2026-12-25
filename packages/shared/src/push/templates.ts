@@ -1,5 +1,5 @@
 import { announcementRenderable } from "#src/announcements/announcements";
-import { readEventTerms, wordParams } from "#src/config/terms";
+import { DEFAULT_TERMS, readEventTerms, wordParams } from "#src/config/terms";
 import { toWesternDigits, type Language } from "#src/i18n/digits";
 import { MESSAGES, type Messages } from "#src/i18n/messages";
 import { interpolate, placeholdersOf } from "#src/i18n/placeholders";
@@ -8,7 +8,7 @@ import { invitationNameIssue, trimName } from "#src/invitation-campaigns/name-ru
 /**
  * Push and center text (T-501, ADR-346): one fixed template per kind, the same for the push and the center row. A
  * template names only the public names an organizer wrote (frozen on the notice in both languages) and a date or a
- * time in the event's zone, besides the event's own words for quests, categories and players. Never a person, an
+ * time in the event's zone, besides the event's own words (quests, categories, players, operators). Never a person, an
  * amount, a rank, an answer, a ticket, a submission or a reason: the text goes through Apple and Google.
  */
 
@@ -16,9 +16,9 @@ import { invitationNameIssue, trimName } from "#src/invitation-campaigns/name-ru
 export const PUSH_NAME_PLACEHOLDERS = ["event", "quest", "category", "reward", "session"] as const;
 /** A moment frozen on the notice as an ISO instant, shown in the event's zone. */
 export const PUSH_TIME_PLACEHOLDERS = ["date", "time"] as const;
-/** The event's words for quests, categories and players (FR-941): every form `wordParams` gives. */
-export const PUSH_TERM_PLACEHOLDERS: readonly string[] = ["quest", "category", "player"].flatMap(
-  (word) => [`${word}One`, `${word}Many`, `${word}OneCap`, `${word}Cap`],
+/** The words an event can rename (FR-941, FR-942): every form `wordParams` gives. */
+export const PUSH_TERM_PLACEHOLDERS: readonly string[] = Object.keys(
+  wordParams(DEFAULT_TERMS, "en"),
 );
 /** Every placeholder a push template may hold (a unit test enumerates every template against it). */
 export const PUSH_PLACEHOLDERS: readonly string[] = [

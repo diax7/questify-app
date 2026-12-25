@@ -1,4 +1,6 @@
-import { withArabicComma } from "@questify/shared";
+import { eventDayOf, formatEventTime, formatLocalDate, type Language } from "@questify/shared";
+import { historyKeyOf } from "#src/lib/console-history.ts";
+import { SAUDI_ZONE } from "#src/lib/console-questify.ts";
 import { readSuspension, type Suspension } from "#src/lib/staff-api.ts";
 
 /** The console's organizers (T-701): its list, one organizer, and an event's suspension and support grants. */
@@ -23,6 +25,10 @@ export type HistoryEntry = Readonly<{
   bySupport: boolean;
   /** What a person typed for a suspension or its lifting (the entry's reason), else null. */
   reason: string | null;
+  /** The event it is about, when it is about one. */
+  eventId: string | null;
+  /** Both names of an organizer whose owner changed its name. */
+  renamed: Readonly<{ from: string; to: string }> | null;
 }>;
 
 export type OrganizerDetail = Readonly<{
@@ -31,6 +37,7 @@ export type OrganizerDetail = Readonly<{
     name: string;
     slug: string;
     status: string;
+    createdAt: string | null;
     suspension: Suspension | null;
   }>;
   team: readonly Readonly<{
@@ -44,6 +51,7 @@ export type OrganizerDetail = Readonly<{
     joinCode: string;
     name: Text;
     statusNow: string;
+    startsAt: string | null;
     suspension: Suspension | null;
   }>[];
   history: readonly HistoryEntry[];
@@ -148,6 +156,15 @@ export function readOrganizerPage(
   return { organizers, nextCursor: text(value["nextCursor"]) };
 }
 
+function readRenamed(value: unknown): HistoryEntry["renamed"] {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const from = text(value["from"]);
+  const to = text(value["to"]);
+  return from === null || to === null ? null : { from, to };
+}
+
 function readHistory(value: unknown): HistoryEntry[] {
   return records(value).flatMap((entry) =>
     typeof entry["id"] === "string" && typeof entry["at"] === "string"
@@ -159,6 +176,8 @@ function readHistory(value: unknown): HistoryEntry[] {
             action: text(entry["action"]) ?? "",
             bySupport: entry["bySupport"] === true,
             reason: text(entry["reason"]),
+            eventId: text(entry["eventId"]),
+            renamed: readRenamed(entry["renamed"]),
           },
         ]
       : [],
@@ -179,6 +198,7 @@ export function readOrganizerDetail(value: unknown): OrganizerDetail | undefined
       name: organizer["name"],
       slug: text(organizer["slug"]) ?? "",
       status: text(organizer["status"]) ?? "active",
+      createdAt: text(organizer["createdAt"]),
       suspension: readSuspension(organizer["suspension"]),
     },
     team: records(value["team"]).map((member) => ({
@@ -197,6 +217,7 @@ export function readOrganizerDetail(value: unknown): OrganizerDetail | undefined
                 ? { ar: text(event["name"]["ar"]), en: text(event["name"]["en"]) }
                 : { ar: null, en: null },
               statusNow: text(event["statusNow"]) ?? "draft",
+              startsAt: text(event["startsAt"]),
               suspension: readSuspension(event["suspension"]),
             },
           ]
@@ -208,6 +229,29 @@ export function readOrganizerDetail(value: unknown): OrganizerDetail | undefined
       ? value["ownerOtherOrganizers"].filter((name): name is string => typeof name === "string")
       : [],
   };
+}
+
+/** Whether an entry changed something. An admin's look at a page is kept too, but only the Admin log shows it. */
+export const didSomething = ({ action }: HistoryEntry): boolean =>
+  historyKeyOf(action) !== "console.history.read";
+
+type OrganizerEvent = OrganizerDetail["events"][number];
+const NEARNESS = ["live", "scheduled", "draft"];
+
+/** An organizer's events as the team looks for them: live, then the next to start, then drafts, then the latest over. */
+export function byNearness(events: readonly OrganizerEvent[]): readonly OrganizerEvent[] {
+  const rank = ({ statusNow }: OrganizerEvent) => {
+    const at = NEARNESS.indexOf(statusNow);
+    return at === -1 ? NEARNESS.length : at;
+  };
+  // Drafts without a start stand after those with one, and an event that is over shows its latest first.
+  const start = ({ startsAt }: OrganizerEvent) =>
+    startsAt === null ? Number.MAX_SAFE_INTEGER : Date.parse(startsAt);
+  return events.toSorted(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      (rank(a) === NEARNESS.length ? start(b) - start(a) : start(a) - start(b)),
+  );
 }
 
 /** The T-701 part of the console event answer (`{ event: view }`), read beside T-210's own reader. */
@@ -241,14 +285,10 @@ export function readEventOversight(view: unknown): EventOversight | undefined {
   };
 }
 
-/** A clock time in the viewer's language, Western digits always (ADR-018). */
-export function clockOf(iso: string, language: "ar" | "en"): string {
-  const clock = new Intl.DateTimeFormat(
-    language === "ar" ? "ar-SA-u-nu-latn-ca-gregory" : "en-GB",
-    {
-      dateStyle: "medium",
-      timeStyle: "short",
-    },
-  ).format(new Date(iso));
-  return withArabicComma(clock, language);
-}
+/** A moment as every page of Questify shows one: weekday, date and 24-hour time, in Saudi time and saying so (CP21). */
+export const clockOf = (iso: string, language: Language): string =>
+  formatEventTime(new Date(iso), SAUDI_ZONE, language);
+
+/** A day as a fact beside other facts, where the hour says nothing: "24 Dec 2026", in Saudi time. */
+export const dayOf = (iso: string, language: Language): string =>
+  formatLocalDate(eventDayOf(new Date(iso), SAUDI_ZONE, 0), language);

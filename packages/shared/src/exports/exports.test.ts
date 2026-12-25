@@ -1,9 +1,16 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sponsorTotals } from "#src/analytics/sponsor";
+import { DEFAULT_TERMS, wordParams } from "#src/config/terms";
 import {
+  completionPageSchema,
   completionsTable,
   exportBodySchema,
+  playerPageSchema,
   playersTable,
+  redemptionPageSchema,
+  redemptionsTable,
   sponsorRows,
   submissionPageSchema,
   submissionsTable,
@@ -27,7 +34,7 @@ const fields: ExportStart["fields"] = [
   { id: ID, kind: "company", label: { ar: null, en: null } },
   { id: OTHER, kind: "custom", label: { ar: "المدينة", en: "City" } },
 ];
-const player = (username: string, answers: Record<string, string> = {}) => ({
+const player = (username: string | null, answers: Record<string, string> = {}) => ({
   username,
   status: "active",
   joinedAt: "2026-10-31 10:00",
@@ -90,6 +97,53 @@ describe("the completions file", () => {
       "نعم",
     ]);
     expect(table.cells({ ...row, removed: false }).at(-1)).toBe("");
+  });
+});
+
+const pageOfOne = (row: object) => ({ rows: [row], next: null });
+
+describe("a player who deleted their account", () => {
+  const completion = {
+    username: null,
+    quest: { ar: "المسرح", en: "Stage" },
+    category: { ar: null, en: "Hall" },
+    completedAt: "2026-10-31 10:00",
+    occurrence: 1,
+    method: "qr",
+    removed: false,
+  };
+  const redemption = {
+    username: null,
+    reward: { ar: null, en: "Hoodie" },
+    price: 40,
+    status: "cancelled",
+    reservedAt: "2026-10-31 10:00",
+    endedAt: "2026-10-31 11:00",
+  };
+  const submission = {
+    username: null,
+    quest: { ar: null, en: "Snap" },
+    submittedAt: "2026-10-31 10:00",
+    status: "pending",
+    kind: "text" as const,
+    answer: null,
+  };
+
+  it("keeps their row in each of the four files, under the deleted player's name in the file language", () => {
+    expect(playersTable([], "en", english).cells(player(null))[0]).toBe("Deleted account");
+    expect(playersTable([], "ar", arabic).cells(player(null))[0]).toBe("حساب محذوف");
+    expect(completionsTable("en", english).cells(completion)[0]).toBe("Deleted account");
+    expect(redemptionsTable("ar", arabic).cells(redemption)[0]).toBe("حساب محذوف");
+    expect(submissionsTable("en", english).cells(submission)[0]).toBe("Deleted account");
+  });
+
+  it("is a row the four page shapes take, while a row with no username field is still refused", () => {
+    const { username: _, ...unnamed } = completion;
+    expect(playerPageSchema.safeParse(pageOfOne(player(null))).success).toBe(true);
+    expect(completionPageSchema.safeParse(pageOfOne(completion)).success).toBe(true);
+    expect(redemptionPageSchema.safeParse(pageOfOne(redemption)).success).toBe(true);
+    expect(submissionPageSchema.safeParse(pageOfOne(submission)).success).toBe(true);
+    expect(completionPageSchema.safeParse(pageOfOne(unnamed)).success).toBe(false);
   });
 });
 
@@ -201,5 +255,23 @@ describe("the export request", () => {
     expect(exportBodySchema.safeParse({ language: "en", sponsorId: ID }).success).toBe(true);
     expect(exportBodySchema.safeParse({ language: "fr" }).success).toBe(false);
     expect(exportBodySchema.safeParse({ language: "en", email: "x@y.z" }).success).toBe(false);
+  });
+});
+
+describe("the texts the files print", () => {
+  it("wait for no word an event renames: the API writes the files and fills none", () => {
+    const keys = new Set<Key>();
+    for (const file of ["exports.ts", "../survey-results/survey-results.ts"]) {
+      const source = readFileSync(join(import.meta.dirname, file), "utf8");
+      for (const [, key = ""] of source.matchAll(/"([a-z]\w*(?:\.\w+)+)"/g)) {
+        if (Object.hasOwn(MESSAGES, key)) keys.add(key as Key);
+      }
+    }
+    expect(keys.size).toBeGreaterThan(30);
+    const places = Object.keys(wordParams(DEFAULT_TERMS, "en")).map((name) => `{${name}}`);
+    const waiting = [...keys].filter((key) =>
+      places.some((place) => `${MESSAGES[key].ar} ${MESSAGES[key].en}`.includes(place)),
+    );
+    expect(waiting).toEqual([]);
   });
 });

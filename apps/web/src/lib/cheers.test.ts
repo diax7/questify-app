@@ -6,7 +6,7 @@ import {
   runningOf,
   sceneAnswerOf,
 } from "#src/lib/big-screen.ts";
-import { canStartCheers, cheersReadingOf, type CheersReading } from "#src/lib/cheers.ts";
+import { cheersReadingOf, cheersReady, runsUntil, type CheersReading } from "#src/lib/cheers.ts";
 
 const ENDS = "2030-11-01T07:30:00.000Z";
 const NOW = Date.parse("2030-11-01T07:25:00.000Z");
@@ -127,16 +127,19 @@ describe("the dashboard's reading", () => {
     expect(cheersReadingOf(null)).toBeUndefined();
   });
 
-  it("lets the owner start only with the add-on and both switches on and no moment live", () => {
+  it("can start a moment only with the add-on and both switches on", () => {
     const ready: CheersReading = { enabled: true, switchOn: true, platformOn: true, endsAt: null };
-    expect(canStartCheers(ready)).toBe(true);
-    for (const change of [
-      { enabled: false },
-      { switchOn: false },
-      { platformOn: false },
-      { endsAt: ENDS },
-    ]) {
-      expect(canStartCheers({ ...ready, ...change }), JSON.stringify(change)).toBe(false);
+    expect(cheersReady(ready)).toBe(true);
+    for (const change of [{ enabled: false }, { switchOn: false }, { platformOn: false }]) {
+      expect(cheersReady({ ...ready, ...change }), JSON.stringify(change)).toBe(false);
     }
+  });
+
+  it("knows until when a moment runs, and that it is over once its end has passed here", () => {
+    const live: CheersReading = { enabled: true, switchOn: true, platformOn: true, endsAt: ENDS };
+    expect(runsUntil(live, NOW)).toBe(ENDS);
+    expect(runsUntil(live, null)).toBe(ENDS);
+    expect(runsUntil(live, Date.parse(ENDS))).toBeNull();
+    expect(runsUntil({ ...live, endsAt: null }, NOW)).toBeNull();
   });
 });

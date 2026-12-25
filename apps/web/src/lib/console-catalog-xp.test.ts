@@ -1,7 +1,8 @@
-import { MESSAGES, type ItemAdmin, type XpTableAdmin } from "@questify/shared";
+import type { ItemAdmin, XpTableAdmin } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { CATALOG_TABS } from "#src/lib/console-catalog.ts";
+import type { LevelTitleDraft } from "#src/lib/console-catalog.ts";
 import {
+  begunRows,
   canRemoveTop,
   checkNewItem,
   checkXpTable,
@@ -9,14 +10,18 @@ import {
   isItemDirty,
   isXpTableDirty,
   itemDraftOf,
+  itemsInOrder,
   newItemDraft,
   readItems,
   readPreview,
   readXpTable,
   rewardChoices,
-  sourceOf,
+  sentTitles,
+  titleGroups,
+  titleOf,
   withKind,
   withLevelAdded,
+  wrongTitles,
   xpDraftOf,
   xpLoweringOf,
 } from "#src/lib/console-catalog-xp.ts";
@@ -70,6 +75,17 @@ describe("the XP table editor (T-709d)", () => {
     expect(checkXpTable(added).ok).toBe(false);
   });
 
+  it("takes levels that were added and left empty as not there", () => {
+    const rows = xpDraftOf(TABLE);
+    expect(begunRows(rows)).toEqual(rows);
+    expect(begunRows(withLevelAdded(withLevelAdded(rows)))).toEqual(rows);
+    const started = withLevelAdded(rows).map((row) =>
+      row.level === 4 ? { ...row, itemId: "loose" } : row,
+    );
+    expect(begunRows(started)).toEqual(started);
+    expect(begunRows([])).toEqual([]);
+  });
+
   it("removes only an unreached top level, and never below two levels", () => {
     const rows = xpDraftOf(TABLE);
     expect(canRemoveTop(rows)).toBe(true);
@@ -102,16 +118,112 @@ describe("the XP table editor (T-709d)", () => {
   });
 });
 
+const named = (id: string, en: string, source: ItemAdmin["source"]): ItemAdmin => ({
+  ...item(id, source),
+  name: { ar: "عنصر", en },
+});
+
+const titled = (levelFrom: string, name: string): LevelTitleDraft => ({
+  levelFrom,
+  name: name === "" ? { ar: "", en: "" } : { ar: "لقب", en: name },
+});
+
+describe("the titles over the levels", () => {
+  const rows = xpDraftOf(TABLE);
+  const seen = (titles: readonly LevelTitleDraft[]) =>
+    titleGroups(rows, titles).map((group) => [
+      group.at,
+      group.title?.name.en,
+      group.levels.map(({ level }) => level),
+    ]);
+
+  it("puts every level under its title, in the order players climb them", () => {
+    expect(seen([titled("3", "Pathfinder"), titled("1", "Explorer")])).toEqual([
+      [1, "Explorer", [1, 2]],
+      [0, "Pathfinder", [3]],
+    ]);
+  });
+
+  it("keeps a title in sight that names no level: one past the last, and one without a level yet", () => {
+    expect(
+      seen([titled("1", "Explorer"), titled("", "Pathfinder"), titled("9", "Legend")]),
+    ).toEqual([
+      [0, "Explorer", [1, 2, 3]],
+      [2, "Legend", []],
+      [1, "Pathfinder", []],
+    ]);
+  });
+
+  it("shows levels before the first title without one, and an empty title not at all", () => {
+    expect(seen([titled("2", "Pathfinder"), titled("", "")])).toEqual([
+      [null, undefined, [1]],
+      [0, "Pathfinder", [2, 3]],
+    ]);
+    expect(seen([])).toEqual([[null, undefined, [1, 2, 3]]]);
+  });
+
+  it("sends the titles without the empty ones, and names the one of a level", () => {
+    const titles = [titled("3", "Pathfinder"), titled("", ""), titled("1", "Explorer")];
+    expect(sentTitles(titles)).toEqual([titles[0], titles[2]]);
+    expect(titleOf(titles, 2)?.name.en).toBe("Explorer");
+    expect(titleOf(titles, 3)?.name.en).toBe("Pathfinder");
+    expect(titleOf([titled("4", "Pathfinder")], 3)).toBeUndefined();
+  });
+
+  it("says what is wrong by the title's place, not by its place among those that are sent", () => {
+    const right = titled("1", "Explorer");
+    expect([...wrongTitles([right, titled("", ""), titled("3", "Pathfinder")])]).toEqual([]);
+    expect([...wrongTitles([right, titled("", ""), titled("", "Pathfinder")])]).toEqual([
+      "2.levelFrom",
+    ]);
+    expect([
+      ...wrongTitles([right, { levelFrom: "3", name: { ar: "", en: "Pathfinder" } }]),
+    ]).toEqual(["1.name.ar"]);
+  });
+
+  it("asks for all of an empty title only while that one is open", () => {
+    const titles = [titled("1", "Explorer"), titled("", ""), titled("", "")];
+    expect([...wrongTitles(titles)]).toEqual([]);
+    expect([...wrongTitles(titles, 2)].toSorted()).toEqual([
+      "2.levelFrom",
+      "2.name.ar",
+      "2.name.en",
+    ]);
+    expect([...wrongTitles(titles, 0)]).toEqual([]);
+  });
+
+  it("puts a level that is missing or taken twice on the title that can put it right", () => {
+    expect([...wrongTitles([titled("2", "Pathfinder"), titled("3", "Legend")])]).toEqual([
+      "0.levelFrom",
+    ]);
+    expect([
+      ...wrongTitles([titled("1", "Explorer"), titled("3", "Pathfinder"), titled("3", "Legend")]),
+    ]).toEqual(["2.levelFrom"]);
+  });
+});
+
 describe("the items editor (T-709d)", () => {
-  it("reads the list and names each item's source", () => {
+  it("reads the list", () => {
     const list = [item("loose", null), item("level-2", { level: 2 })];
     expect(readItems({ items: list })).toEqual(list);
     expect(readItems({ items: [{ id: 1 }] })).toBeUndefined();
-    expect(sourceOf(item("a", null))).toEqual({ kind: "none" });
-    expect(sourceOf(item("a", { level: 4 }))).toEqual({ kind: "level", level: 4 });
-    expect(sourceOf(item("a", { achievement: { id: "top-ten", tier: "gold" } }))).toEqual({
-      kind: "achievement",
-    });
+  });
+
+  it("lists what levels give by level, then what achievements give, then the rest", () => {
+    const items = [
+      named("loose", "Amber frame", null),
+      named("earned", "Zenith ring", { achievement: { id: "top-ten", tier: "gold" } }),
+      named("level-10", "Desert frame", { level: 10 }),
+      named("other", "Bronze frame", null),
+      named("level-9", "Sand cat", { level: 9 }),
+    ];
+    expect(itemsInOrder(items).map(({ id }) => id)).toEqual([
+      "level-9",
+      "level-10",
+      "earned",
+      "loose",
+      "other",
+    ]);
   });
 
   it("knows when an item's names or art changed", () => {
@@ -135,20 +247,5 @@ describe("the items editor (T-709d)", () => {
     expect(checkNewItem(title).ok).toBe(true);
     expect(checkNewItem({ ...title, visualKey: "frame-01" }).ok).toBe(false);
     expect(withKind(base, "character").visualKey).toBe("chest");
-  });
-
-  it("has words for every tab and every item lock and source in both languages", () => {
-    for (const tab of CATALOG_TABS) {
-      expect(MESSAGES[`console.catalog.tab.${tab}`], tab).toBeDefined();
-    }
-    for (const key of [
-      "console.catalog.items.lock.owned",
-      "console.catalog.items.source.none",
-      "console.catalog.items.source.achievement",
-      "console.catalog.xp.busy",
-    ] as const) {
-      expect(MESSAGES[key].ar.length, key).toBeGreaterThan(0);
-      expect(MESSAGES[key].en.length, key).toBeGreaterThan(0);
-    }
   });
 });

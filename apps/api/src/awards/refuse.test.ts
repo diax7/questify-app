@@ -21,7 +21,13 @@ const CASES: readonly Case[] = [
       due: 5,
       retryAt: "2026-01-01T00:00:00.000Z",
     },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     {
@@ -41,7 +47,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -64,7 +70,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -87,7 +93,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_station",
-      message: "This quest is outside the quests you were given.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
@@ -110,7 +116,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "self_award",
-      message: "You cannot award points to yourself.",
+      message: "You can't award points to yourself.",
       details: {},
       denied: false,
     },
@@ -133,7 +139,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "enrollment_inactive",
-      message: "You cannot take part in this event right now.",
+      message: "You can't take part in this event right now.",
       details: { reason: "why" },
       denied: false,
     },
@@ -156,7 +162,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "quest_not_open",
-      message: "This quest is not open right now.",
+      message: "This isn't open right now.",
       details: { reason: "why" },
       denied: false,
     },
@@ -179,7 +185,7 @@ const CASES: readonly Case[] = [
     {
       status: 409,
       code: "already_completed",
-      message: "You already completed this quest.",
+      message: "You've already done this.",
       details: {},
       denied: false,
     },
@@ -202,7 +208,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "operator_play_off",
-      message: "The organizer has not allowed you to play this event.",
+      message: "The organizer hasn't allowed you to play this event.",
       details: {},
       denied: false,
     },
@@ -271,7 +277,7 @@ const CASES: readonly Case[] = [
     {
       status: 400,
       code: "invalid_request",
-      message: "The request is not valid.",
+      message: "Check what you entered and try again.",
       details: {},
       denied: false,
     },
@@ -294,7 +300,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "idempotency_key_reused",
-      message: "This key was already used with a different request.",
+      message: "That didn't go through. Refresh the page and try again.",
       details: {},
       denied: false,
     },
@@ -340,7 +346,7 @@ const CASES: readonly Case[] = [
     {
       status: 409,
       code: "open_reservation",
-      message: "Cancel this player's reserved prize first.",
+      message: "Cancel the open reservation first.",
       details: {},
       denied: false,
     },
@@ -432,7 +438,7 @@ const CASES: readonly Case[] = [
     {
       status: 400,
       code: "too_many_lines",
-      message: "The list is longer than 2000 lines.",
+      message: "The list is longer than 2,000 lines. Add it in parts.",
       details: {},
       denied: false,
     },

@@ -1,4 +1,4 @@
-import type { Transports } from "@questify/shared";
+import { adminLogQuerySchema, type Transports } from "@questify/shared";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
@@ -6,6 +6,8 @@ import { endOwnSession } from "#src/auth/http-errors";
 import type { AuthKeys } from "#src/auth/keys";
 import { parse } from "#src/auth/request";
 import { BUCKETS } from "#src/auth/throttle";
+import { readAdminLog } from "#src/console/activity";
+import { createOverviewReader } from "#src/console/overview";
 import {
   endAdminSession,
   readAdminAccounts,
@@ -15,6 +17,7 @@ import {
 } from "#src/console/platform";
 import { endStaffAccountSessions } from "#src/console/staff-sessions";
 import { callerOf, throttled } from "#src/console/throttle";
+import { loggableError } from "#src/conventions";
 import type { DeviceLimit } from "#src/devices/limits";
 
 const read = { config: { access: "admin" }, bodyLimit: 1024 } as const;
@@ -31,6 +34,17 @@ export const CONSOLE_HEALTH_LIMIT = {
 } as const satisfies DeviceLimit;
 export const CONSOLE_ADMINS_LIMIT = {
   bucket: BUCKETS.consoleAdmins,
+  max: 60,
+  windowSeconds: 60,
+} as const satisfies DeviceLimit;
+/** 60 reads of the overview and 60 pages of the Admin log a minute per admin. */
+export const CONSOLE_OVERVIEW_LIMIT = {
+  bucket: BUCKETS.consoleOverview,
+  max: 60,
+  windowSeconds: 60,
+} as const satisfies DeviceLimit;
+export const CONSOLE_ACTIVITY_LIMIT = {
+  bucket: BUCKETS.consoleActivity,
   max: 60,
   windowSeconds: 60,
 } as const satisfies DeviceLimit;
@@ -53,8 +67,9 @@ export type ConsolePlatformDeps = Readonly<{
 }>;
 
 /**
- * The console's platform pages (T-709): health (FR-1783), numbers (FR-1419) and the admin accounts with their sessions
- * and the forced sign-out (FR-1785), and the end of every session of one staff account (FR-141, T-810c). Registered inside the console scope, whose hook answers 404 to anyone but an
+ * The console's platform pages: the overview (CP26) and the Admin log (C-08), then T-709's health (FR-1783), numbers
+ * (FR-1419) and the admin accounts with their sessions and the forced sign-out (FR-1785), and the end of every session
+ * of one staff account (FR-141, T-810c). Registered inside the console scope, whose hook answers 404 to anyone but an
  * active platform admin; every door re-reads the admin in the database. Rights are not changed here: an admin is made
  * or removed only by `staff-cli` (ADR-405).
  */
@@ -62,6 +77,24 @@ export function registerConsolePlatformRoutes(
   scope: FastifyInstance,
   deps: ConsolePlatformDeps,
 ): void {
+  const overview = createOverviewReader(deps);
+  scope.get("/overview", read, async (request, reply) => {
+    const caller = await throttled(deps, request, reply, CONSOLE_OVERVIEW_LIMIT);
+    return overview.read(caller, (part, error) =>
+      request.log.error({
+        event: "console.overview_part_unread",
+        part,
+        err: loggableError(error as Error),
+      }),
+    );
+  });
+
+  scope.get("/activity", read, async (request, reply) => {
+    const query = parse(adminLogQuerySchema, request.query);
+    const caller = await throttled(deps, request, reply, CONSOLE_ACTIVITY_LIMIT);
+    return readAdminLog(deps.pool, caller, query, request.id);
+  });
+
   scope.get("/health", read, async (request, reply) => {
     const caller = await throttled(deps, request, reply, CONSOLE_HEALTH_LIMIT);
     return readHealth(deps.pool, caller, deps.transports);

@@ -1,16 +1,6 @@
-import { QUIZ_GRACE_SECONDS, type LocalizedText, type StreakBonus } from "@questify/shared";
+import { QUIZ_GRACE_SECONDS, type LocalizedText } from "@questify/shared";
 import type { AuthedResult, Session } from "#src/api/session.ts";
-import {
-  bonusOf,
-  boostedOf,
-  itemGivenOf,
-  type Bonus,
-  type Boosted,
-  type ItemGiven,
-} from "#src/event/quests-api.ts";
-import { levelUpOf, type LevelUp } from "#src/questify/level.ts";
-import { firstBonusPaidOf, type FirstBonusPaid } from "#src/event/first-bonus.ts";
-import { streakBonusPaidOf } from "#src/streaks/event-streak.ts";
+import { isLost, paidExtrasOf, type PaidExtras } from "#src/event/quests-api.ts";
 
 /** Organizer text as the API sends it: null where a language was not written. */
 export type PlayText = Readonly<{ ar: string | null; en: string | null }>;
@@ -33,10 +23,14 @@ export type PlayFailure =
   | Readonly<{ kind: "network" }>
   | Readonly<{ kind: "signed_out" }>;
 
-const failureOf = (answer: Exclude<AuthedResult, { kind: "ok" }>): PlayFailure =>
-  answer.kind === "error"
-    ? { kind: "refused", code: answer.code, message: answer.message }
-    : { kind: answer.kind };
+export function failureOf(answer: Exclude<AuthedResult, { kind: "ok" }>): PlayFailure {
+  if (answer.kind !== "error") {
+    return { kind: answer.kind };
+  }
+  return isLost(answer)
+    ? { kind: "network" }
+    : { kind: "refused", code: answer.code, message: answer.message };
+}
 
 // ================================================================ the vote
 
@@ -53,23 +47,7 @@ export function voteViewOf(body: unknown): VoteView | undefined {
   return { options: body["options"], mine: body["mine"] };
 }
 
-export type Voted = Readonly<{
-  kind: "voted";
-  points: number;
-  /** The server answered a stored key again (a lost-response retry): a 0-point one is "already recorded". */
-  replayed: boolean;
-  levelUp: LevelUp | null;
-  /** The category bonus this vote paid (T-304), or null. */
-  bonus: Bonus | null;
-  /** The quest item this play gave or missed (T-304d), or null. */
-  item: ItemGiven | null;
-  /** The boost that doubled it (T-307), or null. */
-  boost: Boosted | null;
-  /** The first-N bonus it earned, or missed when `place` is null (T-313); null when none. */
-  firstBonus: FirstBonusPaid | null;
-  /** The event streak bonus it paid (T-405b); null when none. */
-  streakBonus: StreakBonus | null;
-}>;
+export type Voted = PaidExtras & Readonly<{ kind: "voted"; points: number }>;
 
 export function votedOf(answer: AuthedResult): Voted | PlayFailure {
   if (answer.kind !== "ok") {
@@ -79,17 +57,7 @@ export function votedOf(answer: AuthedResult): Voted | PlayFailure {
   if (!isRecord(body) || typeof body["points"] !== "number") {
     return { kind: "network" };
   }
-  return {
-    kind: "voted",
-    points: body["points"],
-    replayed: body["replayed"] === true,
-    levelUp: levelUpOf(body["levelUp"]),
-    bonus: bonusOf(body["bonus"]),
-    item: itemGivenOf(body["item"]),
-    boost: boostedOf(body["boost"]),
-    firstBonus: firstBonusPaidOf(body["firstBonus"]),
-    streakBonus: streakBonusPaidOf(body["streakBonus"]),
-  };
+  return { kind: "voted", points: body["points"], ...paidExtrasOf(body) };
 }
 
 export async function fetchVote(
@@ -220,23 +188,14 @@ export function quizViewOf(body: unknown): QuizView | undefined {
   };
 }
 
-export type QuizStep = Readonly<{
-  kind: "quiz";
-  quiz: QuizView;
-  levelUp: LevelUp | null;
-  /** The category bonus the finished quiz paid, also with no right answers (T-304), or null. */
-  bonus: Bonus | null;
-  /** The quest item a paid finish gave or missed (T-304d), or null. */
-  item: ItemGiven | null;
-  /** The boost that doubled a paid finish (T-307), or null. */
-  boost: Boosted | null;
-  /** The first-N bonus it earned, or missed when `place` is null (T-313); null when none. */
-  firstBonus: FirstBonusPaid | null;
-  /** The event streak bonus a paid finish gave (T-405b); null when none. */
-  streakBonus: StreakBonus | null;
-  /** Set on an answer: whether it was right and the right choice (FR-209). */
-  result: Readonly<{ right: boolean; rightChoiceId: string }> | null;
-}>;
+/** A step of the quiz. Everything it says of a payment is empty until the step that ends the quiz. */
+export type QuizStep = PaidExtras &
+  Readonly<{
+    kind: "quiz";
+    quiz: QuizView;
+    /** Set on an answer: whether it was right and the right choice (FR-209). */
+    result: Readonly<{ right: boolean; rightChoiceId: string }> | null;
+  }>;
 
 export function quizStepOf(answer: AuthedResult): QuizStep | PlayFailure {
   if (answer.kind !== "ok") {
@@ -251,12 +210,7 @@ export function quizStepOf(answer: AuthedResult): QuizStep | PlayFailure {
   return {
     kind: "quiz",
     quiz,
-    levelUp: levelUpOf(body["levelUp"]),
-    bonus: bonusOf(body["bonus"]),
-    item: itemGivenOf(body["item"]),
-    boost: boostedOf(body["boost"]),
-    firstBonus: firstBonusPaidOf(body["firstBonus"]),
-    streakBonus: streakBonusPaidOf(body["streakBonus"]),
+    ...paidExtrasOf(body),
     result:
       isRecord(result) &&
       typeof result["right"] === "boolean" &&
@@ -329,21 +283,33 @@ export async function fetchQuiz(
   return answer.kind === "ok" ? quizViewOf(answer.body) : undefined;
 }
 
-/** Starts or moves the quiz on. Each is idempotent on the server by its own natural key, so a retry is safe. */
+/** Start records the rate. Only Next serves a question and starts the clock. One button does
+ * both for a fresh attempt. A retry or a second device can already have a question or result. */
 export async function quizAction(
   session: Pick<Session, "request">,
   questId: string,
   action: QuizAction,
-  key: string,
+  newKey: () => string,
 ): Promise<QuizStep | PlayFailure> {
-  return quizStepOf(
-    await session.request({
-      method: "POST",
-      path: `/v1/quests/${encodeURIComponent(questId)}/quiz/${action}`,
-      body: {},
-      headers: { "idempotency-key": key },
-    }),
-  );
+  const move = async (step: QuizAction) =>
+    quizStepOf(
+      await session.request({
+        method: "POST",
+        path: `/v1/quests/${encodeURIComponent(questId)}/quiz/${step}`,
+        body: {},
+        headers: { "idempotency-key": newKey() },
+      }),
+    );
+  const result = await move(action);
+  if (
+    action === "start" &&
+    result.kind === "quiz" &&
+    result.quiz.status === "open" &&
+    quizStage(result.quiz).kind === "intro"
+  ) {
+    return move("next");
+  }
+  return result;
 }
 
 export async function answerQuiz(

@@ -1,13 +1,17 @@
-import { MESSAGES, type OperatorActivityRow } from "@questify/shared";
+import { MESSAGES, type OperatorActivityRow, type OperatorRecent } from "@questify/shared";
 import { describe, expect, it } from "vitest";
+import { translatorFor } from "#src/lib/language.ts";
 import {
+  actSays,
   actionKey,
-  agoText,
-  clockOf,
   isQuiet,
   issueKey,
+  messageMax,
+  messageProblem,
   minutesQuiet,
   nextRecent,
+  readActivity,
+  refusedMessage,
   summaryOf,
 } from "#src/lib/operator-activity.ts";
 
@@ -25,6 +29,20 @@ const row = (over: Partial<OperatorActivityRow> = {}): OperatorActivityRow => ({
   stations: [],
   ...over,
 });
+const act = (over: Partial<OperatorRecent>): OperatorRecent => ({
+  at: AS_OF,
+  action: "hand_over",
+  operatorId: "7d1c9d3e-5b0a-4c9e-8d31-5a3f6c2b9e11",
+  username: "nora",
+  questId: null,
+  titleAr: null,
+  titleEn: null,
+  ...over,
+});
+/** The line without the marks that keep a name's own direction. */
+const said = (one: OperatorRecent, language: "ar" | "en"): string =>
+  actSays(one, language, translatorFor(language)).replace(/[\u2068\u2069]/gu, "");
+const refusal = (details: unknown) => ({ code: "invalid_briefing", details });
 const minutesAgo = (minutes: number): string =>
   new Date(new Date(AS_OF).getTime() - minutes * 60_000).toISOString();
 
@@ -78,20 +96,7 @@ describe("the latest-actions steps", () => {
   });
 });
 
-describe("how long ago", () => {
-  it("reads in the language with Western digits and the language's own plural", () => {
-    expect(agoText(12, "en")).toBe("12 minutes ago");
-    expect(agoText(1, "en")).toBe("1 minute ago");
-    expect(agoText(0, "en")).toMatch(/now|this minute|0 minutes ago/);
-    expect(agoText(125, "en")).toBe("2 hours ago");
-    expect(agoText(3 * 1440, "en")).toBe("3 days ago");
-    expect(agoText(12, "ar")).toBe("قبل 12 دقيقة");
-    expect(agoText(5, "ar")).toBe("قبل 5 دقائق");
-    expect(agoText(12, "ar")).toMatch(/^[^٠-٩]*$/);
-  });
-});
-
-describe("words and clock", () => {
+describe("words", () => {
   it("names every action and every issue", () => {
     for (const action of [
       "scan",
@@ -108,8 +113,57 @@ describe("words and clock", () => {
     expect(issueKey("too_long")).toBe("briefing.issue.tooLong");
     expect(issueKey("looks_like_phone")).toBe("briefing.issue.looksLikePhone");
   });
+});
 
-  it("writes a time of day with Western digits", () => {
-    expect(clockOf("2026-11-02T09:05:00Z")).toMatch(/^\d{2}:\d{2}$/);
+describe("one of the latest actions", () => {
+  it("says what was handed over and to whom", () => {
+    const coffee = act({ player: "sara", rewardAr: "قهوة", rewardEn: "Coffee" });
+    expect(said(coffee, "en")).toBe("Handed over: Coffee → @sara");
+    expect(said(coffee, "ar")).toBe("تسليم جائزة: قهوة ← @sara");
+  });
+
+  it("names the station of a scan, and whoever deleted the account since", () => {
+    const quest = { questId: "9a1c9d3e-5b0a-4c9e-8d31-5a3f6c2b9e22", titleAr: "البوابة" };
+    expect(said(act({ action: "scan", ...quest, player: null }), "en")).toBe(
+      "Scanned: البوابة → Deleted account",
+    );
+  });
+
+  it("leaves out what is not known of it", () => {
+    expect(said(act({ action: "answer", player: "sara" }), "en")).toBe("Replied → @sara");
+    expect(said(act({ action: "review" }), "en")).toBe("Reviewed");
+  });
+});
+
+describe("readActivity", () => {
+  it("takes the API's answer, and nothing that is not one", () => {
+    const answer = { asOf: AS_OF, reachable: 1, operators: [row()], recent: [], briefings: [] };
+    expect(readActivity(answer)).toEqual(answer);
+    expect(readActivity({ ...answer, reachable: "1" })).toBeUndefined();
+    expect(readActivity(null)).toBeUndefined();
+  });
+});
+
+describe("a message to the operators", () => {
+  const draft = { titleAr: "اجتماع", titleEn: "Meeting", bodyAr: "الآن", bodyEn: "Now" };
+
+  it("has a title of 60 and a text of 140 characters at most", () => {
+    expect(messageMax("titleAr")).toBe(60);
+    expect(messageMax("bodyEn")).toBe(140);
+    expect(messageProblem(draft, "titleEn")).toBeNull();
+    expect(messageProblem({ ...draft, titleEn: "  " }, "titleEn")).toBe("required");
+    expect(messageProblem({ ...draft, titleEn: "x".repeat(61) }, "titleEn")).toBe("too_long");
+    expect(messageProblem({ ...draft, bodyEn: "x".repeat(140) }, "bodyEn")).toBeNull();
+  });
+
+  it("that was refused says for which field and why", () => {
+    expect(refusedMessage(refusal({ field: "bodyAr", issue: "looks_like_phone" }))).toEqual({
+      field: "bodyAr",
+      issue: "looks_like_phone",
+    });
+    expect(refusedMessage(refusal({ field: "bodyAr", issue: "something_new" }))).toBeNull();
+    expect(refusedMessage(refusal({ field: "other", issue: "required" }))).toBeNull();
+    expect(refusedMessage({ code: "event_closed" })).toBeNull();
+    expect(refusedMessage(undefined)).toBeNull();
   });
 });

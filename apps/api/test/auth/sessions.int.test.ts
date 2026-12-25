@@ -183,6 +183,34 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sessions", () => {
       expect((await stateOf(quiet.id))?.last_seen_at.getTime()).toBeGreaterThan(quietBefore);
     });
 
+    it("answers a request a page's timer made without counting it as activity (CP12)", async () => {
+      const admin = await createStaff(db.owner, { email: newEmail(), admin: true });
+      const session = await seedSession(admin, { idleMinutes: 14 });
+      const before = (await stateOf(session.id))?.last_seen_at.getTime() ?? 0;
+      const console = (value: string) =>
+        test.app.inject({
+          method: "GET",
+          url: "/v1/admin/health",
+          headers: withSession(session.cookie, { "x-questify-background": value }),
+        });
+      expect((await console("1")).statusCode).toBe(200);
+      expect((await me(session.cookie, { "x-questify-background": "1" })).statusCode).toBe(200);
+      expect((await stateOf(session.id))?.last_seen_at.getTime()).toBe(before);
+
+      // Any other value is an ordinary request: it renews the session.
+      expect((await console("0")).statusCode).toBe(200);
+      expect((await stateOf(session.id))?.last_seen_at.getTime()).toBeGreaterThan(before);
+    });
+
+    it("ends an idle session for a timer's request like for any other", async () => {
+      const admin = await createStaff(db.owner, { email: newEmail(), admin: true });
+      const idle = await seedSession(admin, { idleMinutes: 16 });
+      const response = await me(idle.cookie, { "x-questify-background": "1" });
+      expect(response.statusCode).toBe(401);
+      expect(response.json()).toMatchObject({ code: "session_expired" });
+      expect((await stateOf(idle.id))?.revoked_at).not.toBeNull();
+    });
+
     // T-599c: the dashboard's server reads one session in parallel (the event frame, the page, prefetches). A request
     // whose transaction began first touched after a later one had committed, so its `now()` was older than the row's
     // last-seen and the guard trigger refused it (check_violation, a 500 on any staff route).

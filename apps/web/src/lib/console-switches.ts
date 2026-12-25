@@ -1,9 +1,8 @@
 import {
   MESSAGES,
-  featureSwitchBodySchema,
+  maintenanceBodySchema,
   switchesViewSchema,
-  type FeatureRow,
-  type FeatureSwitchBody,
+  type Language,
   type MessageKey,
   type SwitchesView,
   type TuningRow,
@@ -26,44 +25,47 @@ export function readSwitches(body: unknown): SwitchesView | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** The message key of a feature's or number's name, or undefined for one that has no name yet. */
+/** The message key of a feature's or number's name (the newer names are `hq.…`), or undefined for one without a name. */
 export function nameKeyOf(kind: "feature" | "number", key: string): MessageKey | undefined {
-  const id = `console.switches.${kind}.${key}`;
-  return Object.hasOwn(MESSAGES, id) ? (id as MessageKey) : undefined;
+  const ids = [`console.switches.${kind}.${key}`, `hq.${kind}.${key}`];
+  return ids.find((id) => Object.hasOwn(MESSAGES, id)) as MessageKey | undefined;
 }
 
-export type MessageDraft = Readonly<{ ar: string; en: string }>;
+/** What players read in place of something that is off, in both languages. */
+export type MessageDraft = Readonly<Record<Language, string>>;
+export const NO_MESSAGE: MessageDraft = { ar: "", en: "" };
+/** The longest message the API takes. */
+export const MESSAGE_MAX = 300;
 
-export const messageDraftOf = (row: FeatureRow): MessageDraft => row.message ?? { ar: "", en: "" };
+type MessageFaults = Readonly<Partial<Record<Language, MessageKey>>>;
 
-/** What was typed as the players' message: both languages, or neither (no message), or a refusal. */
-export type CheckedMessage =
+/**
+ * What was typed for players to read: both languages, or, where no message is `needed`, neither. What is wrong with it
+ * is said under the language it is about.
+ */
+export function takeMessage(
+  draft: MessageDraft,
+  needed: boolean,
+):
   | Readonly<{ ok: true; message: MessageDraft | null }>
-  | Readonly<{ ok: false; fields: ReadonlySet<string> }>;
-
-export function checkMessage(draft: MessageDraft): CheckedMessage {
+  | Readonly<{ ok: false; faults: MessageFaults }> {
   const message = { ar: draft.ar.trim(), en: draft.en.trim() };
-  if (message.ar === "" && message.en === "") {
+  if (!needed && message.ar === "" && message.en === "") {
     return { ok: true, message: null };
   }
-  const parsed = featureSwitchBodySchema.safeParse({ enabled: false, message });
+  const parsed = maintenanceBodySchema.safeParse({ message });
   if (parsed.success) {
     return { ok: true, message };
   }
-  const fields = new Set(parsed.error.issues.map((issue) => issue.path.map(String).join(".")));
-  return { ok: false, fields };
-}
-
-/** The body that switches a feature on (no message) or off (with the message typed, when it is usable). */
-export function featureBody(enabled: boolean, draft: MessageDraft): FeatureSwitchBody {
-  const checked = enabled ? undefined : checkMessage(draft);
-  return { enabled, message: checked?.ok === true ? checked.message : null };
-}
-
-/** True when the typed message differs from the saved one. */
-export function isMessageDirty(row: FeatureRow, draft: MessageDraft): boolean {
-  const saved = messageDraftOf(row);
-  return saved.ar !== draft.ar.trim() || saved.en !== draft.en.trim();
+  const refused = new Set(parsed.error.issues.map(({ path }) => path.at(-1)));
+  const faults: Partial<Record<Language, MessageKey>> = {};
+  for (const language of ["ar", "en"] as const) {
+    if (refused.has(language)) {
+      faults[language] =
+        message[language] === "" ? "console.messages.issue.required" : "hq.text.signs";
+    }
+  }
+  return { ok: false, faults };
 }
 
 /** Whole numbers only: "12" is 12; "1.5", "" and "1e3" are not numbers the API takes. */

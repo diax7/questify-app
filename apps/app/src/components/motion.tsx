@@ -1,65 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TextVariant } from "@questify/shared";
-import { AccessibilityInfo, Animated, Easing, type ImageSourcePropType } from "react-native";
+import { Animated, type TextStyle } from "react-native";
+import { ART, type ArtName } from "#src/art/registry.ts";
 import { AppText } from "#src/components/AppText.tsx";
+import { useReduceMotion } from "#src/motion/settings.ts";
+import { beat, ease, nativeDriver } from "#src/motion/timing.ts";
 
 /**
- * The phone's Reduce Motion setting (FR-408), followed as it changes; undefined until the phone has said. Nothing moves
- * while it is undefined, so a player who turned motion off never sees a first frame of it.
- */
-export function useReduceMotion(): boolean | undefined {
-  const [reduce, setReduce] = useState<boolean | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((value) => {
-        if (live) {
-          setReduce(value);
-        }
-      })
-      // A phone that cannot say is treated as wanting less motion.
-      .catch(() => live && setReduce(true));
-    const watcher = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduce);
-    return () => {
-      live = false;
-      watcher.remove();
-    };
-  }, []);
-  return reduce;
-}
-
-/** Whether a screen reader is running, followed as it changes; undefined until the phone has said. */
-export function useScreenReader(): boolean | undefined {
-  const [on, setOn] = useState<boolean | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    void AccessibilityInfo.isScreenReaderEnabled()
-      .then((value) => {
-        if (live) {
-          setOn(value);
-        }
-      })
-      // A phone that cannot say is treated as having one, so nothing moves on its own.
-      .catch(() => live && setOn(true));
-    const watcher = AccessibilityInfo.addEventListener("screenReaderChanged", setOn);
-    return () => {
-      live = false;
-      watcher.remove();
-    };
-  }, []);
-  return on;
-}
-
-/**
- * A number that counts up or down to each new value it is given (FR-403), in 600 ms, from the value it shows; it first
- * appears at its value, with no count. Without motion it shows each value at once. The caller formats the text, so
- * digits stay Western in both languages; a screen for another event mounts a new one (`key`).
+ * A number that counts up or down to each new value it is given (FR-403), from the value it shows; it first appears at
+ * its value, with no count. Without motion it shows each value at once. The caller formats the text, so digits stay
+ * Western in both languages; a screen for another event mounts a new one (`key`).
  */
 export function CountingNumber({
   value,
   format,
   variant,
-}: Readonly<{ value: number; format: (shown: number) => string; variant?: TextVariant }>) {
+  style,
+}: Readonly<{
+  value: number;
+  format: (shown: number) => string;
+  variant?: TextVariant;
+  style?: TextStyle;
+}>) {
   const reduce = useReduceMotion();
   const [shown, setShown] = useState(value);
   const shownRef = useRef(value);
@@ -79,23 +41,28 @@ export function CountingNumber({
     animated.setValue(shownRef.current);
     const run = Animated.timing(animated, {
       toValue: value,
-      duration: 600,
-      easing: Easing.out(Easing.cubic),
+      duration: beat.count,
+      easing: ease.out,
       useNativeDriver: false,
     });
     run.start();
     return () => run.stop();
   }, [value, reduce, animated]);
-  return <AppText variant={variant ?? "body"}>{format(shown)}</AppText>;
+  return (
+    <AppText style={style} variant={variant ?? "body"}>
+      {format(shown)}
+    </AppText>
+  );
 }
 
-const COIN: ImageSourcePropType = require("#assets/currency/coin.webp");
-
 /**
- * A coin that turns while the server checks a scan (FR-406); still, facing front, without motion. It is the brand set's
- * coin (`currency/coin.webp`).
+ * A coin that turns while the server checks something (FR-406); still, facing front, without motion. `art` is the
+ * event's own coin where points are what it waits for (`CURRENCY_ART`).
  */
-export function SpinningCoin({ size = 72 }: Readonly<{ size?: number }>) {
+export function SpinningCoin({
+  size = 72,
+  art = "coin-classic",
+}: Readonly<{ size?: number; art?: ArtName }>) {
   const reduce = useReduceMotion();
   const turn = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -106,9 +73,9 @@ export function SpinningCoin({ size = 72 }: Readonly<{ size?: number }>) {
     const loop = Animated.loop(
       Animated.timing(turn, {
         toValue: 1,
-        duration: 900,
-        easing: Easing.linear,
-        useNativeDriver: true,
+        duration: beat.turn,
+        easing: ease.even,
+        useNativeDriver: nativeDriver,
       }),
     );
     loop.start();
@@ -120,9 +87,9 @@ export function SpinningCoin({ size = 72 }: Readonly<{ size?: number }>) {
   const rotateY = turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
   return (
     <Animated.Image
-      accessibilityElementsHidden
+      accessible={false}
       importantForAccessibility="no"
-      source={COIN}
+      source={ART[art]}
       resizeMode="contain"
       style={{ width: size, height: size, alignSelf: "center", transform: [{ rotateY }] }}
     />
@@ -130,7 +97,7 @@ export function SpinningCoin({ size = 72 }: Readonly<{ size?: number }>) {
 }
 
 /** A celebration that grows in once (FR-406, FR-407); it simply appears without motion. */
-export function PopIn({ children }: Readonly<{ children: React.ReactNode }>) {
+export function PopIn({ children }: Readonly<{ children: ReactNode }>) {
   const reduce = useReduceMotion();
   const scale = useRef(new Animated.Value(1)).current;
   const played = useRef(false);
@@ -140,7 +107,7 @@ export function PopIn({ children }: Readonly<{ children: React.ReactNode }>) {
     }
     played.current = true;
     scale.setValue(0.6);
-    Animated.spring(scale, { toValue: 1, friction: 5, useNativeDriver: true }).start();
+    Animated.spring(scale, { toValue: 1, friction: 5, useNativeDriver: nativeDriver }).start();
   }, [reduce, scale]);
   return <Animated.View style={{ transform: [{ scale }], gap: 12 }}>{children}</Animated.View>;
 }

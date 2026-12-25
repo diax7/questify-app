@@ -65,3 +65,24 @@ export function addCounts(into, more) {
   }
   return into;
 }
+
+/**
+ * An empty record of one kind of call: every latency, the answers by status, and the latencies of each status.
+ *
+ * @returns {{ fromIntended: number[]; byStatus: Record<string, number[]>; statuses: Record<string, number> }}
+ */
+export const newCalls = () => ({ fromIntended: [], byStatus: {}, statuses: {} });
+
+/**
+ * Adds one answered call to its record, its latency rounded to 0.1 ms.
+ *
+ * @param {ReturnType<typeof newCalls>} calls
+ * @param {string} status the HTTP code, `timeout` or `network_<code>`
+ * @param {number} ms
+ */
+export function addCall(calls, status, ms) {
+  const latency = Math.round(ms * 10) / 10;
+  addCounts(calls.statuses, { [status]: 1 });
+  calls.fromIntended.push(latency);
+  (calls.byStatus[status] ??= []).push(latency);
+}

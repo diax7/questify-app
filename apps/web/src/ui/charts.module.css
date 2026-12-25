@@ -3,7 +3,7 @@
 /* Four figure tiles across; every card of a row is as tall as the tallest of its row. */
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
   gap: var(--space-lg);
 }
 
@@ -12,10 +12,6 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
   gap: var(--space-lg);
-}
-
-.wide {
-  grid-column: 1 / -1;
 }
 
 .tile {
@@ -31,10 +27,12 @@
   min-inline-size: 0;
 }
 
+/* As high as with an info button, so the names of a row stand on one line whether they have one or not. */
 .tileLabel {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
+  min-block-size: 1.5rem;
 }
 
 .tileTitle {
@@ -48,7 +46,9 @@
 
 .figure {
   margin: 0;
-  font-size: 2rem;
+  color: var(--pine);
+  font-size: clamp(1.75rem, 3vw, 2rem);
+  font-variant-numeric: tabular-nums;
   font-weight: var(--weight-display);
   line-height: 1.1;
   overflow-wrap: anywhere;
@@ -91,7 +91,8 @@
 
 .barValue {
   color: var(--color-text-muted);
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  max-inline-size: 100%;
 }
 
 .barMeta {
@@ -162,6 +163,14 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* Where a new day begins under a line of hours. */
+.cut {
+  stroke: var(--color-border);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
 .wash {
   fill: var(--chart-mark);
   fill-opacity: 0.1;
@@ -188,6 +197,38 @@
   pointer-events: none;
 }
 
+/* The step that runs now can still grow: a ring, and no point that is settled. */
+.dot[data-open] {
+  background: var(--color-surface);
+  border: 2px solid var(--chart-mark);
+}
+
+/* The time and the value of the highest point, over it; the chart keeps their line free above its plot. */
+.chart[data-peak] {
+  padding-block-start: 1.5rem;
+}
+
+.peak {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 8px));
+  padding-inline: 4px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.peak[data-side="start"] {
+  transform: translate(-12px, calc(-100% - 8px));
+}
+
+.peak[data-side="end"] {
+  transform: translate(calc(-100% + 12px), calc(-100% - 8px));
+}
+
 .cross {
   position: absolute;
   inset-block: 0;
@@ -208,7 +249,8 @@
   border: var(--line);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-md);
-  white-space: nowrap;
+  inline-size: max-content;
+  max-inline-size: calc(50% - var(--space-sm));
   pointer-events: none;
 }
 
@@ -228,4 +270,19 @@
   gap: var(--space-md);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+}
+
+/* Each name under the middle of what it names. */
+.names {
+  grid-column: 2;
+  position: relative;
+  block-size: 1.5rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.names > span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
 }

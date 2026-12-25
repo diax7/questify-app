@@ -1,0 +1,151 @@
+/* Pictures of things that are data: a player's avatar, a QR code, a chosen file. */
+
+/* A player's picture. Everything in it is a share of `--size`, so a row and a wall show the same picture. Shares of a
+   length and never percentages: in a grid a percentage of the height is measured on the picture itself. It is no
+   container either: a size that is a share of the card around it would then be measured on the part. */
+.avatar {
+  --round: var(--size);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--size);
+  block-size: var(--size);
+}
+
+/* Every frame leaves two thirds of its width open; the round reaches a little under its edge. */
+.avatar[data-framed] {
+  --round: calc(var(--size) * 0.71);
+}
+
+.round {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  inline-size: var(--round);
+  block-size: var(--round);
+  font-size: max(14px, calc(var(--round) * 0.42));
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  color: var(--ink);
+  background: var(--color-surface);
+  border: 1px solid var(--divider);
+  border-radius: 50%;
+}
+
+/* A frame is the round's edge. */
+.avatar[data-framed] > .round {
+  border: 0;
+}
+
+/* The outline of a person: nobody's face, so only what is around it counts. */
+.round > svg {
+  inline-size: calc(var(--round) * 0.56);
+  block-size: calc(var(--round) * 0.56);
+  color: var(--color-text-muted);
+}
+
+/* It rises from the lower edge of its round, and the edge cuts what stands out (`playerLook`). */
+.character {
+  inline-size: auto;
+  max-inline-size: none;
+  block-size: calc(var(--round) * var(--tall));
+  translate: 0 calc(var(--round) * var(--drop));
+}
+
+/* A picture of their own fills the round. */
+.photo {
+  object-fit: cover;
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  inline-size: var(--size);
+  block-size: var(--size);
+}
+
+/* Without a round it is as large as its place. A thing that hangs low in its own picture is raised to the middle. */
+.free {
+  inline-size: var(--size);
+  block-size: var(--size);
+  object-fit: contain;
+  translate: 0 calc(var(--size) * min(0, var(--drop) / var(--tall)));
+}
+
+/* Black on white in every theme: scanners need that contrast, so it belongs to the code and not to the brand. */
+.qr {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 240px;
+  block-size: auto;
+  background: white;
+}
+
+.qrLarge {
+  max-inline-size: 480px;
+}
+
+/* The browser's own file control, out of sight but still the one that takes the focus, the name and the errors. */
+.file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  position: relative;
+  min-inline-size: 0;
+}
+
+.fileInput {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  opacity: 0;
+  clip-path: inset(50%);
+}
+
+.fileLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-block-size: var(--control-height);
+  padding-block: var(--space-xs);
+  padding-inline: var(--space-lg);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: var(--line-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+
+.fileLabel:hover {
+  background: var(--mist);
+  border-color: var(--pine);
+  color: var(--pine);
+}
+
+.fileInput:focus-visible + .fileLabel {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.fileInput[aria-invalid="true"] + .fileLabel {
+  border: 2px solid var(--color-hot);
+}
+
+.fileInput:disabled + .fileLabel {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fileName {
+  min-inline-size: 0;
+  color: var(--color-text-muted);
+}

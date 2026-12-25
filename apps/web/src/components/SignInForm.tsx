@@ -16,7 +16,13 @@ type Step =
 export function SignInForm({
   language,
   sessionEnded,
-}: Readonly<{ language: Language; sessionEnded: boolean }>) {
+  onward,
+}: Readonly<{
+  language: Language;
+  sessionEnded: boolean;
+  /** Where the person goes once signed in: a page of ours that `returnPath` has let through, or home. */
+  onward: string;
+}>) {
   const t = translatorFor(language);
   const [step, setStep] = useState<Step>({ kind: "password" });
   const [notice, setNotice] = useState<string | null>(
@@ -43,6 +49,7 @@ export function SignInForm({
           language={language}
           email={step.email}
           challengeToken={step.challengeToken}
+          onSignedIn={async () => window.location.assign(onward)}
           onRestart={(reason) => {
             setNotice(reason === "" ? null : reason);
             setStep({ kind: "password" });

@@ -195,6 +195,7 @@ export function registerOperatorAwardRoutes(app: FastifyInstance, deps: AwardsDe
         eventId,
         username: phone === null ? query.replace(/^@/, "") : null,
         phone,
+        requestId: request.id,
       });
       if (result.kind === "throttled") {
         reply.header("retry-after", String(result.retryAfterSeconds));

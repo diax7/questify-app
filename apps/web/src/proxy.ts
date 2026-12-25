@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { splitHostConfig } from "#src/lib/config.ts";
 import { consoleHome, hostKind, routeFor } from "#src/lib/console-host.ts";
+import { decodedPath } from "#src/lib/decoded-path.ts";
+import { refusal } from "#src/lib/forward-headers.ts";
 import {
   LANGUAGE_HEADER,
   isLanguage,
@@ -8,13 +10,16 @@ import {
   negotiateLanguage,
   savedLanguage,
 } from "#src/lib/language.ts";
+import { PATH_HEADER } from "#src/lib/return-path.ts";
 import {
   contentSecurityPolicy,
   isKioskPath,
   isPlayPath,
+  isPlayPreview,
   mediaSource,
   pageHeaders,
   playContentSecurityPolicy,
+  playPreviewPolicy,
 } from "#src/lib/security-headers.ts";
 
 const languageOf = (request: NextRequest) =>
@@ -55,11 +60,30 @@ function languageStep(request: NextRequest, policy: string, nonce: string): Next
   headers.set("x-nonce", nonce);
   // A page that gets no route params (a segment's not-found) reads its language here.
   headers.set(LANGUAGE_HEADER, first);
+  // And its own address, so that signing in can lead back to it.
+  headers.set(PATH_HEADER, `${pathname}${request.nextUrl.search}`);
   const response = NextResponse.next({ request: { headers } });
   for (const cookie of languageCookieUpdates(request.cookies, first)) {
     response.headers.append("set-cookie", cookie);
   }
   return response;
+}
+
+/** A page's policy: the player app's, the dashboard's phone of it, or a page's own with this request's nonce. */
+function policyOf(url: NextRequest["nextUrl"], nonce: string): string {
+  const media = process.env["MEDIA_HOST"];
+  if (isPlayPreview(url)) {
+    return playPreviewPolicy(media);
+  }
+  return isPlayPath(url.pathname)
+    ? playContentSecurityPolicy(media)
+    : contentSecurityPolicy(
+        nonce,
+        process.env.NODE_ENV === "development",
+        isKioskPath(url.pathname),
+        // The photo bucket (T-301b): the team's pages show its signed photos.
+        mediaSource(media),
+      );
 }
 
 /**
@@ -69,25 +93,24 @@ function languageStep(request: NextRequest, policy: string, nonce: string): Next
  * `/play` alone may use the camera and compile their decoder's WebAssembly (ADR-245); links to them are full page
  * loads, so these headers are the ones the page runs under. `/play` (the player web build, T-803) has no language
  * prefix: the language redirect leaves it alone, and it gets its own policy with no nonce, since its page is a static
- * file. Every policy says `frame-ancestors 'none'`, so neither host can frame the other.
+ * file. No page may be framed (`frame-ancestors 'none'`), so neither host can frame the other. The one exception is the
+ * dashboard's phone, `/play/event/{id}?preview=1`, which this origin may frame because it can reach nothing.
+ *
+ * An API path with an escape comes through here only to be read: one that does not decode gets the API's 400 envelope,
+ * since Next answers it with a bare error of its own before any route runs; every other one goes on to the forwarder.
  */
-export function proxy(request: NextRequest): NextResponse {
+export function proxy(request: NextRequest): Response {
   const { pathname } = request.nextUrl;
-  const play = isPlayPath(pathname);
+  if (pathname.startsWith("/v1/")) {
+    return decodedPath(pathname) === undefined ? refusal("invalid_request") : NextResponse.next();
+  }
   const nonce = btoa(crypto.randomUUID());
-  const policy = play
-    ? playContentSecurityPolicy()
-    : contentSecurityPolicy(
-        nonce,
-        process.env.NODE_ENV === "development",
-        isKioskPath(pathname),
-        // The photo bucket (T-301b): the team's pages show its signed photos.
-        mediaSource(process.env["MEDIA_HOST"]),
-      );
+  const policy = policyOf(request.nextUrl, nonce);
   const response =
-    hostRedirect(request) ?? (play ? NextResponse.next() : languageStep(request, policy, nonce));
+    hostRedirect(request) ??
+    (isPlayPath(pathname) ? NextResponse.next() : languageStep(request, policy, nonce));
   response.headers.set("content-security-policy", policy);
-  for (const [name, value] of pageHeaders(pathname)) {
+  for (const [name, value] of pageHeaders(pathname, isPlayPreview(request.nextUrl))) {
     response.headers.set(name, value);
   }
   return response;
@@ -97,8 +120,9 @@ export const config = {
   // Not the API forwarder (it answers `/v1/admin/*` itself on the public host once the console has its own host),
   // Next's own files, `.well-known`, or a file with a known asset extension (robots.txt, icons, the decoder's
   // WebAssembly, the `/play` build). A dot alone does not skip a path: a dynamic segment such as `/en/e/ABC.x` is a page
-  // and still gets the page policy and `no-store`.
+  // and still gets the page policy and `no-store`. The second entry is the API paths with an escape, which are read here.
   matcher: [
     "/((?!v1(?:/|$)|_next/|\\.well-known/|.*\\.(?:avif|css|cjs|eot|gif|ico|jpe?g|js|json|map|mjs|otf|png|svg|ttf|txt|wasm|webmanifest|webp|woff2?|xml)$).*)",
+    "/v1/(.*%.*)",
   ],
 };

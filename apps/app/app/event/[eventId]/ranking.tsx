@@ -1,280 +1,270 @@
-import { termFor, type Theme } from "@questify/shared";
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
-import { AppState, Pressable, View, type LayoutChangeEvent } from "react-native";
-import { api, keyValueStore } from "#src/api/app-session.ts";
-import { AppText } from "#src/components/AppText.tsx";
-import { BackButton } from "#src/components/BackButton.tsx";
-import { Button } from "#src/components/Controls.tsx";
-import { Screen } from "#src/components/Screen.tsx";
-import { useEvent, useTerms } from "#src/event/EventContext.tsx";
-import { fetchRanking, type Ranking, type RankingScope } from "#src/event/home-api.ts";
-import { forget } from "#src/event/launch.ts";
-import { podiumFit, rankingRows, rowHeight } from "#src/event/ranking.ts";
-import { Podium } from "#src/event/RankingPodium.tsx";
-import { RankingRow } from "#src/event/RankingRows.tsx";
+import { formatNumber } from "@questify/shared";
+import { useEffect, useState } from "react";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { keyValueStore } from "#src/api/app-session.ts";
+import { useSignal } from "#src/api/signal.ts";
+import { Art } from "#src/art/Art.tsx";
+import { Guide } from "#src/art/Guide.tsx";
+import { Climb } from "#src/climb/Climb.tsx";
+import { climbKind, type ClimbKind } from "#src/climb/climb-kind.ts";
+import { ClimbNight } from "#src/climb/ClimbNight.tsx";
+import { climbPlan, gatePlan, seatOf, standsApart, type ClimbPlan } from "#src/climb/climb-plan.ts";
+import { AtTheGate, Dark, EmptyStairs } from "#src/climb/ClimbStates.tsx";
+import { nextPlace, type NextPlace } from "#src/climb/next-place.ts";
+import { NoPlace } from "#src/climb/NoPlace.tsx";
+import { recallPlace, usePlaceMemory } from "#src/climb/place-memory.ts";
+import { PrizesButton } from "#src/climb/Prizes.tsx";
+import { useKnownLook } from "#src/climb/use-known-look.ts";
+import { useRanking, type RankingRead } from "#src/climb/use-ranking.ts";
+import { useShownPlace } from "#src/climb/use-shown-place.ts";
+import { useBottomEdge } from "#src/components/PageBody.tsx";
+import { Segmented } from "#src/components/Segmented.tsx";
+import { useSaysLost } from "#src/components/SignalStrip.tsx";
+import { Failed, StateView } from "#src/components/StateView.tsx";
+import { Tag } from "#src/components/Tag.tsx";
+import { useEvent } from "#src/event/EventContext.tsx";
+import { EventPage } from "#src/event/EventScreen.tsx";
+import type { Ranking } from "#src/event/home-api.ts";
+import { rankingRows, type ShownRow } from "#src/event/ranking.ts";
+import { PAGE } from "#src/event/stage.ts";
+import { openWay } from "#src/event/ways.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
 
-const GAP = 6;
-const REFRESH_MS = 15_000;
+/** The page is never wider than this; the stairs run on to the edges of a wider window. */
+const WIDEST = 820;
+/** How many steps wait for somebody while the ranking is on its way. */
+const TOP_TEN = 10;
 
-type Loaded =
-  | Readonly<{ kind: "loading" | "off" | "failed" }>
-  | Readonly<{ kind: "ranking"; ranking: Ranking; stale: boolean }>;
+/** In a window narrower than this, a number with thousands would take the title's last letter into a line of its own. */
+const NARROW = 340;
 
-/**
- * Reads the ranking on focus, on return to the front, and every 15 seconds while it is on screen (until the live stream,
- * T-5xx), one read at a time. A refresh that fails keeps the last good list and says so. Today's ranking (T-216) that
- * is no longer offered falls back to the whole event's. A read that answers after the player switched scope is dropped.
- */
-function useRanking(eventId: string) {
-  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
-  const [scope, setScope] = useState<RankingScope>("event");
-  const [today, setToday] = useState(false);
-  const inFlight = useRef<RankingScope | null>(null);
-  const scopeRef = useRef(scope);
-  scopeRef.current = scope;
-  const left = useRef(false);
-  const load = useCallback(async () => {
-    if (inFlight.current === scope) {
-      return;
-    }
-    inFlight.current = scope;
-    const answer = await fetchRanking(api.session, eventId, scope).finally(() => {
-      if (inFlight.current === scope) {
-        inFlight.current = null;
+/** How many take part, and what the places win. */
+function HeaderEnd({ ranking }: Readonly<{ ranking: Ranking | null }>) {
+  const { t, language } = useI18n();
+  const { width } = useWindowDimensions();
+  const count = ranking?.total ?? 0;
+  const fits = width >= NARROW || count < 1000;
+  const number = formatNumber(count, language);
+  return (
+    <>
+      {count === 0 || !fits ? null : (
+        <View accessible role="img" aria-label={t("board.count", { count: number })}>
+          <Tag icon="people" label={number} />
+        </View>
+      )}
+      {ranking === null ? null : <PrizesButton />}
+    </>
+  );
+}
+
+/** Whether players can still climb: the event runs, has not begun, or is over; undefined until the phone knows. */
+function useStatus(): "live" | "before" | "over" | undefined {
+  const { eventId, events } = useEvent();
+  const now = events?.find((event) => event.id === eventId)?.statusNow;
+  if (now === undefined || now === "live") return now;
+  return now === "ended" || now === "archived" ? "over" : "before";
+}
+
+type Room = Readonly<{ width: number; height: number; edge: number }>;
+type Scene = Readonly<{
+  kind: ClimbKind;
+  rows: readonly ShownRow[];
+  /** The player has no points yet and can still start: a step of their own waits for them. */
+  noPlace: boolean;
+  plan: ClimbPlan;
+}>;
+
+/** How a kind of page lies in its room. */
+function sceneOf(
+  kind: ClimbKind,
+  ranking: Ranking | null,
+  { live, ...given }: Readonly<{ live: boolean; room: number; width: number; podium: boolean }>,
+): Scene {
+  const none = { kind, rows: [], noPlace: false } as const;
+  // When it cannot be read the stairs stay as they are: it asks again by itself, and then they stand where they will.
+  if (kind === "waiting" || kind === "failed")
+    return { ...none, plan: climbPlan({ ...given, rows: TOP_TEN, apart: false, own: -1 }) };
+  if (kind !== "players" || ranking === null)
+    return { ...none, plan: gatePlan(given.room, given.width) };
+  const rows = rankingRows(ranking);
+  const noPlace = live && ranking.me === null;
+  const plan = climbPlan({
+    ...given,
+    rows: rows.length + (noPlace ? 1 : 0),
+    apart: noPlace || standsApart(rows),
+    own: rows.findIndex((row) => row.isMe),
+  });
+  return { kind, rows, noPlace, plan };
+}
+
+/** What the page shows now. */
+function useScene(read: RankingRead, { width, height, edge }: Room): Scene {
+  const { eventId, layout } = useEvent();
+  const memory = usePlaceMemory(eventId);
+  const live = useStatus() === "live";
+  const lost = useSignal() === "lost";
+  useEffect(() => void recallPlace(keyValueStore, eventId), [eventId]);
+  const styled = useKnownLook(read.ranking !== null);
+  const kind = climbKind(read, { lost, ready: memory !== null && styled });
+  return sceneOf(kind, read.ranking, {
+    live,
+    room: height - edge,
+    width,
+    podium: layout.looks.ranking.layout === "podium",
+  });
+}
+
+/** What the player's own step says while points can still be earned; in today's list it is counted from today's. */
+function useNextPlace(ranking: Ranking | null, rows: readonly ShownRow[]): NextPlace | null {
+  const live = useStatus() === "live";
+  return live ? nextPlace(rows, ranking?.me?.nextScore ?? null) : null;
+}
+
+/** The climbs opened since the app started: only the first look lets the first three take their places. */
+const opened = new Set<string>();
+
+/** The players on the stairs. The phone notes where it showed its own, so it can show them come up the next time. */
+function Players({
+  read,
+  scene: { rows, noPlace, plan },
+  room,
+}: Readonly<{ read: RankingRead; scene: Scene; room: Room }>) {
+  const { eventId } = useEvent();
+  const { scope, ranking } = read;
+  const [opening] = useState(!opened.has(eventId));
+  useEffect(() => void opened.add(eventId), [eventId]);
+  // Today's list has places of its own, and nobody comes up in it.
+  const whole = scope === "event";
+  const { from, onArrived } = useShownPlace(eventId, whole ? ranking?.me?.rank : undefined);
+  const next = useNextPlace(ranking, rows);
+  return (
+    <Climb
+      rows={rows}
+      plan={plan}
+      height={room.height}
+      edge={room.edge}
+      scores={ranking?.scores === true}
+      next={next}
+      opening={opening}
+      shown={whole ? from : undefined}
+      onArrived={onArrived}
+      pull={read}
+      last={
+        noPlace ? (
+          <NoPlace seat={seatOf(plan)} onStart={() => openWay("quests", eventId)} />
+        ) : undefined
       }
-    });
-    if (left.current || scopeRef.current !== scope) {
-      return;
-    }
-    if (answer.kind === "gone") {
-      left.current = true;
-      await forget(keyValueStore, eventId);
-      router.replace("/home");
-      return;
-    }
-    if (answer.kind === "signed_out") {
-      left.current = true;
-      router.replace("/home");
-      return;
-    }
-    if (answer.kind === "today_off") {
-      setToday(false);
-      setLoaded({ kind: "loading" });
-      setScope("event");
-      return;
-    }
-    if (answer.kind === "ranking") {
-      setToday(answer.ranking.today);
-    }
-    setLoaded((current) => {
-      if (answer.kind === "ranking") {
-        return { kind: "ranking", ranking: answer.ranking, stale: false };
-      }
-      if (answer.kind === "off") {
-        return { kind: "off" };
-      }
-      return current.kind === "ranking" ? { ...current, stale: true } : { kind: "failed" };
-    });
-  }, [eventId, scope]);
+    />
+  );
+}
 
-  useFocusEffect(
-    useCallback(() => {
-      left.current = false;
-      void load();
-      let timer = setInterval(() => void load(), REFRESH_MS);
-      const watcher = AppState.addEventListener("change", (state) => {
-        clearInterval(timer);
-        if (state === "active") {
-          void load();
-          timer = setInterval(() => void load(), REFRESH_MS);
+/** The gate with nobody on the stairs, and why. */
+function Quiet({
+  read,
+  scene: { kind, plan },
+  room,
+}: Readonly<{ read: RankingRead; scene: Scene; room: Room }>) {
+  const { t } = useI18n();
+  const { eventId } = useEvent();
+  const live = useStatus() === "live";
+  const lost = useSignal() === "lost";
+  useSaysLost(kind === "failed" && lost);
+  const figure = Math.min(150, plan.line * 0.62);
+  const gate = { line: plan.line, edge: room.edge, pull: read };
+  if (kind === "failed")
+    return (
+      <AtTheGate {...gate}>
+        <Failed onRetry={read.again} size="section" />
+      </AtTheGate>
+    );
+  if (kind === "off")
+    return (
+      <AtTheGate {...gate} before={<Art name="podium" size={figure} />}>
+        <StateView size="section" title={t("ranking.off")} />
+      </AtTheGate>
+    );
+  return (
+    <AtTheGate {...gate} before={<Guide pose="crown" size={figure} />}>
+      <StateView
+        size="section"
+        title={t(read.scope === "today" ? "ranking.todayEmpty" : "ranking.empty")}
+        action={
+          live ? { label: t("town.start"), onPress: () => openWay("quests", eventId) } : undefined
         }
-      });
-      return () => {
-        left.current = true;
-        clearInterval(timer);
-        watcher.remove();
-      };
-    }, [load]),
-  );
-  const choose = (next: RankingScope) => {
-    if (next !== scope) {
-      setLoaded({ kind: "loading" });
-      setScope(next);
-    }
-  };
-  return { loaded, load, scope, choose, today };
-}
-
-/** Whole event / Today (FR-610): shown while the event has a today's ranking. */
-function ScopeTabs({
-  scope,
-  onChoose,
-}: Readonly<{ scope: RankingScope; onChoose: (scope: RankingScope) => void }>) {
-  const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View accessibilityRole="tablist" style={styles.tabs}>
-      {(["event", "today"] as const).map((choice) => (
-        <Pressable
-          key={choice}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: choice === scope }}
-          onPress={() => onChoose(choice)}
-          style={[styles.tab, choice === scope && styles.chosen]}
-        >
-          <AppText variant="label">
-            {t(choice === "event" ? "ranking.scopeEvent" : "ranking.scopeToday")}
-          </AppText>
-        </Pressable>
-      ))}
-    </View>
+      />
+    </AtTheGate>
   );
 }
 
-/** The screen before there is a list: loading, switched off, or a failed read with Retry. */
-function UnreadyRanking({
-  kind,
-  retry,
-}: Readonly<{ kind: "loading" | "off" | "failed"; retry: () => void }>) {
-  const { t } = useI18n();
+/** Who stands on the stairs, or the night that lies on them while nobody does. */
+function OnTheStairs({
+  read,
+  scene,
+  room,
+}: Readonly<{ read: RankingRead; scene: Scene; room: Room }>) {
+  const { kind, plan } = scene;
+  const quiet = kind !== "players" && kind !== "waiting";
   return (
     <>
-      {kind === "loading" ? <AppText muted>{t("common.loading")}</AppText> : null}
-      {kind === "off" ? <AppText>{t("ranking.off")}</AppText> : null}
-      {kind === "failed" ? (
-        <>
-          <AppText accessibilityRole="alert">{t("eventHome.rankingFailed")}</AppText>
-          <Button label={t("common.retry")} onPress={retry} />
-        </>
-      ) : null}
-    </>
-  );
-}
-
-/** The notes above the list: a refresh that failed, an empty list, and the player having no place yet. */
-function RankingNotes({
-  stale,
-  empty,
-  unranked,
-  scope,
-  currency,
-}: Readonly<{
-  stale: boolean;
-  empty: boolean;
-  unranked: boolean;
-  scope: RankingScope;
-  currency: string;
-}>) {
-  const { t } = useI18n();
-  return (
-    <>
-      {stale ? <AppText muted>{t("ranking.refreshFailed")}</AppText> : null}
-      {empty ? (
-        <AppText muted>
-          {scope === "today" ? t("ranking.todayEmpty", { currency }) : t("ranking.empty")}
-        </AppText>
-      ) : null}
-      {unranked && !empty ? <AppText muted>{t("eventHome.noRank")}</AppText> : null}
+      {kind === "players" ? (
+        <Players key={read.scope} read={read} scene={scene} room={room} />
+      ) : (
+        <EmptyStairs plan={plan} height={room.height} waiting={kind === "waiting"} />
+      )}
+      <Dark line={plan.line} lies={quiet} />
+      {quiet ? <Quiet read={read} scene={scene} room={room} /> : null}
     </>
   );
 }
 
 /**
- * The event's ranking (FR-601 to FR-605): the top 10, and the player's own row as an 11th when they are ranked lower,
- * always on one screen. Rows share the measured height, so they shrink rather than scroll (FR-603). Public profile
- * details only (FR-604); no player can hide from it (FR-605).
+ * The event's ranking (FR-601 to FR-606) as a climb by night: the first three stand before the lit gate, everybody else
+ * of the first ten on a step, and the player's own step shines, wherever it is. It fits the screen without scrolling
+ * (FR-603) and shows public profile details only (FR-604).
  */
 export default function RankingScreen() {
-  const { t, language } = useI18n();
-  const { eventId, layout } = useEvent();
-  const terms = useTerms();
-  const styles = useThemedStyles(makeStyles);
-  const { loaded, load, scope, choose, today } = useRanking(eventId);
-  const [available, setAvailable] = useState(0);
-  const measure = (event: LayoutChangeEvent) => setAvailable(event.nativeEvent.layout.height);
-
-  const tabs = today ? <ScopeTabs scope={scope} onChoose={choose} /> : null;
-  if (loaded.kind !== "ranking") {
-    return (
-      <Screen title={t("nav.ranking")} header={<BackButton />}>
-        {tabs}
-        <UnreadyRanking kind={loaded.kind} retry={() => void load()} />
-      </Screen>
-    );
-  }
-  const rows = rankingRows(loaded.ranking);
+  const { t } = useI18n();
+  const { eventId } = useEvent();
+  const over = useStatus() === "over";
+  const read = useRanking(eventId);
+  const { width } = useWindowDimensions();
+  const [height, setHeight] = useState(0);
+  const room = { width, height, edge: useBottomEdge() };
+  const scene = useScene(read, room);
+  const { kind, plan } = scene;
+  const sides = -(PAGE + Math.max(0, (width - WIDEST) / 2));
   return (
-    <Screen title={t("nav.ranking")} header={<BackButton />}>
-      {tabs}
-      <RankingNotes
-        stale={loaded.stale}
-        empty={rows.length === 0}
-        unranked={loaded.ranking.me === null}
-        scope={scope}
-        currency={termFor(terms.currency, language, 2)}
-      />
-      <View style={styles.list} onLayout={measure}>
-        {available > 0 ? (
-          <RankingBody
-            rows={rows}
-            layout={layout.looks.ranking.layout}
-            available={available}
-            withScores={loaded.ranking.scores}
-          />
-        ) : null}
+    <EventPage
+      title={t(over ? "town.finalRanking" : "nav.ranking")}
+      tone="night"
+      backdrop={
+        <ClimbNight
+          below={height - plan.line}
+          above={plan.line}
+          final={kind === "players" && over}
+        />
+      }
+      action={<HeaderEnd ranking={kind === "off" ? null : read.ranking} />}
+    >
+      {read.today && kind !== "off" ? (
+        <Segmented
+          label={t("nav.ranking")}
+          choices={[
+            { id: "event", label: t("ranking.scopeEvent") },
+            { id: "today", label: t("ranking.scopeToday") },
+          ]}
+          chosen={read.scope}
+          onChoose={read.choose}
+        />
+      ) : null}
+      <View
+        style={[s.room, { marginHorizontal: sides }]}
+        onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
+      >
+        {height === 0 ? null : <OnTheStairs read={read} scene={scene} room={room} />}
       </View>
-    </Screen>
+    </EventPage>
   );
 }
 
-/**
- * The rows in the event's layout (FR-1832). The list shares the measured height among every row; the podium takes its share
- * for the top three and the rows below it share the rest, so either one fits the screen with no scrolling. An empty ranking
- * draws nothing. An unknown layout is the list (the reader already fell back to it).
- */
-function RankingBody({
-  rows,
-  layout,
-  available,
-  withScores,
-}: Readonly<{
-  rows: ReturnType<typeof rankingRows>;
-  layout: "list" | "podium";
-  available: number;
-  withScores: boolean;
-}>) {
-  if (layout === "podium" && rows.length > 0) {
-    const below = rows.slice(3);
-    const fit = podiumFit(available, below.length, GAP);
-    return (
-      <View style={{ gap: GAP }}>
-        <Podium top={rows.slice(0, 3)} height={fit.podium} withScores={withScores} />
-        {below.map((row) => (
-          <RankingRow key={row.key} row={row} height={fit.row} />
-        ))}
-      </View>
-    );
-  }
-  const height = rowHeight(available, rows.length, GAP);
-  return rows.map((row) => <RankingRow key={row.key} row={row} height={height} />);
-}
-
-const makeStyles = (theme: Theme) => ({
-  // A margin, not padding: the measured height must be the rows' own space.
-  list: { flex: 1, gap: GAP, marginBottom: theme.spacing.lg },
-  tabs: { flexDirection: "row" as const, gap: theme.spacing.sm },
-  tab: {
-    flex: 1,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    minHeight: 44,
-    paddingVertical: theme.spacing.xs,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-  },
-  chosen: { borderColor: theme.colors.highlight },
-});
+const s = StyleSheet.create({ room: { flex: 1 } });

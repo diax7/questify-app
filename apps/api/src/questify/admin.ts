@@ -10,6 +10,7 @@ import type {
 } from "@questify/shared";
 import type { Pool } from "pg";
 import { invalidQuestify, notFound, questifyConflict } from "#src/auth/http-errors";
+import { lastGood, type Patience } from "#src/console/last-good";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 
@@ -56,9 +57,56 @@ async function door<T>(pool: Pool, adminId: string, sql: string, values: unknown
 export type Write<B> = Readonly<{ id: string | null; body: B; requestId: string }>;
 export type Act = Readonly<{ id: string; requestId: string }>;
 
-/** Every always-on quest and the 100 latest-starting campaigns with their quests. */
-export const listQuestify = (pool: Pool, adminId: string): Promise<AdminQuestify> =>
-  door(pool, adminId, "SELECT questify_admin_list() AS r", []);
+/** How long the count of who finished each quest is shared by all admins, as the organizers' analytics are. */
+export const FINISHES_CACHE_MS = 30_000;
+/** How old that count may get while a new one fails or is slow: the list cannot say its age, so then it says none. */
+export const FINISHES_SHOWN_MS = 60_000;
+/** How long the page waits for that count: it reads every award ever paid, and the list is of use without it. */
+const FINISHES_PATIENCE: Patience = { waitMs: 1000, firstMs: 3000 };
+
+/** The console's list for one admin; `uncounted` hears of a count that failed. */
+export type QuestifyReader = (
+  adminId: string,
+  uncounted: (error: unknown) => void,
+) => Promise<AdminQuestify>;
+
+/**
+ * Every always-on quest and the 100 latest-starting campaigns with their quests, each quest with how often it pays and
+ * how many players finished it (`questify_finishes`, 0254). The list is read each time, so a page sees its own changes,
+ * and it is the gate: a caller it refuses has nothing counted. A count that fails or is slow holds up nothing: the page
+ * gets the last one for a minute, and its quests without `finished` while there is none as young as that.
+ */
+export function createQuestifyReader(
+  pool: Pool,
+  now: () => number = Date.now,
+  patience: Patience = FINISHES_PATIENCE,
+): QuestifyReader {
+  const kept = lastGood<Readonly<Record<string, number>>>({
+    keepMs: FINISHES_CACHE_MS,
+    goodForMs: FINISHES_SHOWN_MS,
+    now,
+    ...patience,
+  });
+  return async (adminId, uncounted) => {
+    const list = await door<AdminQuestify>(pool, adminId, "SELECT questify_admin_list() AS r", []);
+    const counts = await kept(
+      () => door(pool, adminId, "SELECT questify_finishes() AS r", []),
+      uncounted,
+    );
+    const shown = (quest: AdminQuest): AdminQuest => ({
+      ...quest,
+      rhythm: quest.campaignId === null ? "once" : "season",
+      ...(counts && { finished: counts.value[quest.id] ?? 0 }),
+    });
+    return {
+      alwaysOn: list.alwaysOn.map(shown),
+      campaigns: list.campaigns.map((campaign) => ({
+        ...campaign,
+        quests: campaign.quests.map(shown),
+      })),
+    };
+  };
+}
 
 /** Creates a draft campaign (`id` null) or replaces a campaign's name and window. */
 export const saveCampaign = (

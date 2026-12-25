@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finished, isOpen, pickUpNext, questState, type MemberQuest } from "#src/home/home";
+import { finished, isOpen, questState, type MemberQuest } from "#src/home/home";
 
 const NOW = new Date("2026-11-01T12:00:00Z");
 const before = new Date("2026-11-01T11:00:00Z");
@@ -21,33 +21,37 @@ const quest = (id: string, fields: Partial<MemberQuest> = {}): MemberQuest => ({
   steps: null,
   item: null,
   place: null,
+  placeName: null,
+  minutes: null,
+  difficulty: null,
+  tip: null,
   meet: null,
   game: null,
   communityLock: null,
   flash: null,
   boost: null,
   firstBonus: null,
+  livePoll: false,
   paused: false,
   submission: null,
   ...fields,
 });
 
 describe("a paused quest (T-603b)", () => {
-  it("is paused after done and not live, before its category's lock, and never Up next", () => {
+  it("is paused after done and not live, before its category's lock, and never open", () => {
     const paused = quest("a", { paused: true, lock: "order_locked", points: 50 });
     expect(questState(paused, "live", NOW)).toBe("paused");
     expect(questState(paused, "scheduled", NOW)).toBe("not_live");
     expect(questState({ ...paused, done: 1 }, "live", NOW)).toBe("done");
     expect(isOpen(paused, "live", NOW)).toBe(false);
-    expect(pickUpNext([paused, quest("b")], "a", "live", NOW)).toMatchObject({ questId: "b" });
   });
 });
 
 describe("a community lock (T-306c)", () => {
-  it("keeps a community-locked quest locked and out of Up next", () => {
+  it("keeps a community-locked quest locked, never open", () => {
     const locked = quest("a", { lock: "community_locked", points: 50 });
     expect(questState(locked, "live", NOW)).toBe("locked");
-    expect(pickUpNext([locked, quest("b")], "a", "live", NOW)).toMatchObject({ questId: "b" });
+    expect(isOpen(locked, "live", NOW)).toBe(false);
   });
 });
 
@@ -106,56 +110,5 @@ describe("questState", () => {
     expect(questState(quest("a", { ...shut, opensAt: after }), "live", NOW)).toBe("locked");
     expect(questState(quest("a", { ...shut, closesAt: before }), "live", NOW)).toBe("locked");
     expect(isOpen(quest("a", { lock: "category_locked" }), "live", NOW)).toBe(false);
-    expect(
-      pickUpNext(
-        [quest("a", { lock: "category_not_started", points: 99 }), quest("b")],
-        null,
-        "live",
-        NOW,
-      ),
-    ).toMatchObject({ questId: "b" });
-  });
-});
-
-describe("pickUpNext", () => {
-  it("names the pinned quest while it is open for this player", () => {
-    const quests = [quest("a", { points: 50 }), quest("b", { points: 5, type: "enter_code" })];
-    expect(pickUpNext(quests, "b", "live", NOW)).toEqual({
-      questId: "b",
-      title: { ar: "مهمة b", en: "Quest b" },
-      points: 5,
-      type: "enter_code",
-    });
-  });
-
-  it("falls back to the most points when the pin is finished, closed, hidden or gone", () => {
-    const open = [quest("a", { points: 20 }), quest("b", { points: 30 })];
-    expect(pickUpNext([...open, quest("p", { done: 1 })], "p", "live", NOW)?.questId).toBe("b");
-    expect(pickUpNext([...open, quest("p", { closesAt: before })], "p", "live", NOW)?.questId).toBe(
-      "b",
-    );
-    expect(pickUpNext(open, "not-in-the-list", "live", NOW)?.questId).toBe("b");
-    expect(pickUpNext(open, null, "live", NOW)?.questId).toBe("b");
-  });
-
-  it("keeps the event's order on a tie", () => {
-    const quests = [quest("first", { points: 30 }), quest("second", { points: 30 })];
-    expect(pickUpNext(quests, null, "live", NOW)?.questId).toBe("first");
-  });
-
-  it("skips finished and closed quests for the best", () => {
-    const quests = [
-      quest("done", { points: 90, done: 1 }),
-      quest("later", { points: 80, opensAt: after }),
-      quest("open", { points: 1 }),
-    ];
-    expect(pickUpNext(quests, null, "live", NOW)?.questId).toBe("open");
-  });
-
-  it("is null with nothing open, or outside a live event", () => {
-    expect(pickUpNext([quest("a", { done: 1 })], null, "live", NOW)).toBeNull();
-    expect(pickUpNext([], null, "live", NOW)).toBeNull();
-    expect(pickUpNext([quest("a")], "a", "scheduled", NOW)).toBeNull();
-    expect(pickUpNext([quest("a")], "a", "ended", NOW)).toBeNull();
   });
 });

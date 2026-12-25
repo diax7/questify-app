@@ -1,0 +1,63 @@
+/* Rows in the order players see them, as on the event's own Layout page. */
+.order {
+  min-inline-size: 0;
+}
+
+.lead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* A handle and a picture need more room than the one picture a row starts with. */
+.order[data-pictured] li > :first-child {
+  inline-size: 92px;
+}
+
+.grip {
+  position: relative;
+  /* Over the row's own press area. */
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  color: var(--color-text-muted);
+  border-radius: var(--radius-sm);
+  touch-action: none;
+  cursor: grab;
+}
+
+.grip:hover {
+  color: var(--pine);
+  background: var(--mist);
+}
+
+.lock {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  color: var(--color-text-muted);
+}
+
+.order[data-carrying] {
+  user-select: none;
+}
+
+.order[data-carrying] .grip {
+  cursor: grabbing;
+}
+
+.order [data-held] {
+  z-index: 2;
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .order[data-carrying] li:not([data-held]) {
+    transition: translate 160ms ease;
+  }
+}

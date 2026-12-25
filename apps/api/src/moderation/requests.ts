@@ -6,7 +6,10 @@ import type { OrganizerContext } from "#src/organizers/store";
 export type JoinRequest = Readonly<{
   enrollmentId: string;
   username: string;
+  /** What the player wears: the key of an earned character, or one of the free pictures. */
   avatar: string;
+  /** The frame around it, null when none is worn. */
+  frame: string | null;
   status: "pending" | "declined";
   /** Asked from the waiting list of a full event (FR-1821), not for approval of a Private event. */
   waitlisted: boolean;
@@ -49,6 +52,7 @@ export async function listRequests(
       status: JoinRequest["status"];
       waitlisted: boolean;
       requested_at: Date;
+      frame: string | null;
     }>("SELECT * FROM join_requests($1, $2, $3)", [
       request.eventId,
       request.afterId,
@@ -63,6 +67,7 @@ export async function listRequests(
         enrollmentId: row.enrollment_id,
         username: row.username,
         avatar: row.avatar,
+        frame: row.frame,
         status: row.status,
         waitlisted: row.waitlisted,
         requestedAt: row.requested_at,

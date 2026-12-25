@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  KIOSK_CARD_MS,
   KIOSK_DROP_MS,
   KIOSK_IN_PROGRESS_WAIT_MS,
-  bannerKey,
+  KIOSK_PAID_MS,
+  cardMsOf,
+  coverOf,
   createDecoder,
   createKioskReader,
   frameSize,
@@ -13,6 +16,7 @@ import {
   reasonKey,
   storeFacing,
   storedFacing,
+  type KioskCard,
   type KioskOutcome,
 } from "#src/lib/kiosk.ts";
 import type { PostResult } from "#src/lib/post-json.ts";
@@ -21,7 +25,11 @@ const CODE = "A".repeat(50);
 const OTHER = "B".repeat(50);
 const PAID: PostResult = {
   ok: true,
-  body: { result: "completed", player: { username: "sara", avatar: "fox" }, points: 10 },
+  body: {
+    result: "completed",
+    player: { username: "sara", avatar: "oryx", frame: "frame-07" },
+    points: 10,
+  },
 };
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -33,6 +41,7 @@ function harness() {
   const outcomes: KioskOutcome[] = [];
   const answers: Array<(result: PostResult) => void> = [];
   const waited: number[] = [];
+  let caught = 0;
   const reader = createKioskReader({
     send: (code, key) => {
       sent.push({ code, key });
@@ -42,6 +51,9 @@ function harness() {
     now: () => now,
     wait: async (ms: number) => {
       waited.push(ms);
+    },
+    onCaught: () => {
+      caught += 1;
     },
     onOutcome: (outcome) => outcomes.push(outcome),
   });
@@ -54,6 +66,7 @@ function harness() {
     sent,
     outcomes,
     waited,
+    caught: () => caught,
     answer,
     advance: (ms: number) => {
       now += ms;
@@ -82,6 +95,16 @@ describe("the kiosk reader", () => {
     expect(run.outcomes).toEqual([
       { kind: "card", card: { kind: "refused", reason: "invalid_code" } },
     ]);
+    expect(run.caught()).toBe(0);
+  });
+
+  it("says at once that a code was caught, before its answer is here", async () => {
+    const run = harness();
+    run.reader.read(CODE);
+    expect([run.caught(), run.outcomes.length]).toEqual([1, 0]);
+    await run.answer(PAID);
+    run.reader.read(CODE);
+    expect([run.caught(), run.outcomes.length]).toEqual([1, 1]);
   });
 
   it("drops a code just sent for 5 seconds: one held-up phone is one scan", async () => {
@@ -95,6 +118,30 @@ describe("the kiosk reader", () => {
     run.advance(1);
     run.reader.read(CODE);
     expect(run.sent).toHaveLength(2);
+  });
+
+  it("counts the 5 seconds from the answer: a phone held up on a slow network is one scan too", async () => {
+    const run = harness();
+    run.reader.read(CODE);
+    run.advance(KIOSK_DROP_MS + 1000);
+    run.reader.read(CODE);
+    await run.answer(PAID);
+    run.reader.read(CODE);
+    expect(run.sent).toHaveLength(1);
+    expect(run.outcomes).toEqual([outcomeOf(PAID)]);
+    run.advance(KIOSK_DROP_MS);
+    run.reader.read(CODE);
+    expect(run.sent).toHaveLength(2);
+  });
+
+  it("reads a phone again at once when its scan had no answer", async () => {
+    const run = harness();
+    run.reader.read(CODE);
+    run.advance(KIOSK_DROP_MS);
+    await run.answer({ ok: false, body: undefined });
+    await run.answer({ ok: false, body: undefined });
+    run.reader.read(CODE);
+    expect(run.sent.map((one) => one.key)).toEqual(["key-1", "key-1", "key-2"]);
   });
 
   it("keeps one scan in flight; the newest code read meanwhile goes next", async () => {
@@ -158,7 +205,7 @@ describe("the kiosk's answers", () => {
     const body = { result: "completed", player: { username: "sara" }, points: 0 };
     expect(kioskCardOf({ ...body, replayed: true })).toEqual({
       kind: "already",
-      player: { username: "sara", avatar: "" },
+      player: { username: "sara", avatar: "", frame: null },
     });
     expect(kioskCardOf({ ...body, replayed: false })).toMatchObject({ kind: "paid", points: 0 });
     expect(kioskCardOf({ ...body, points: 10, replayed: true })).toMatchObject({ kind: "paid" });
@@ -167,13 +214,13 @@ describe("the kiosk's answers", () => {
   it("reads green with the player, orange, and red with the reason only", () => {
     expect(kioskCardOf({ ...(PAID.body as object), boosted: true })).toEqual({
       kind: "paid",
-      player: { username: "sara", avatar: "fox" },
+      player: { username: "sara", avatar: "oryx", frame: "frame-07" },
       points: 10,
       boosted: true,
     });
     expect(kioskCardOf({ result: "already_completed", player: { username: "sara" } })).toEqual({
       kind: "already",
-      player: { username: "sara", avatar: "" },
+      player: { username: "sara", avatar: "", frame: null },
     });
     expect(
       kioskCardOf({ result: "refused", reason: "not_open", player: { username: "sara" } }),
@@ -203,7 +250,7 @@ describe("the kiosk's answers", () => {
   });
 
   it("names every red reason, and an unknown one as not open", () => {
-    expect(reasonKey("needs_live_code")).toBe("kiosk.needsLive");
+    expect(reasonKey("needs_live_code")).toBe("venue.wrongCode");
     expect(reasonKey("self_scan")).toBe("kiosk.selfScan");
     expect(reasonKey("expired")).toBe("kiosk.expired");
     expect(reasonKey("banned")).toBe("kiosk.notOpen");
@@ -213,11 +260,46 @@ describe("the kiosk's answers", () => {
     expect(kioskShutKey("hidden")).toBeUndefined();
   });
 
-  it("names the line under the camera for each banner, offline alone as reconnecting", () => {
-    expect(bannerKey("slowed")).toBe("kiosk.slowDown");
-    expect(bannerKey("off")).toBe("device.notAvailable");
-    expect(bannerKey("reconnecting")).toBe("device.reconnecting");
-    expect(bannerKey(null)).toBe("device.reconnecting");
+  it("covers itself with the card of the last scan, for as long as it takes to read", () => {
+    const player = { username: "sara", avatar: "fox", frame: null };
+    const paid: KioskCard = { kind: "paid", player, points: 10, boosted: false };
+    const already: KioskCard = { kind: "already", player };
+    expect(coverOf(paid, null, false)).toEqual({ kind: "player", card: paid });
+    expect(coverOf(already, null, false)).toEqual({ kind: "player", card: already });
+    expect(coverOf({ kind: "refused", reason: "expired" }, null, false)).toEqual({
+      kind: "saying",
+      picture: "guide-guard",
+      key: "kiosk.expired",
+    });
+    expect(coverOf({ kind: "received" }, null, false)).toMatchObject({ key: "kiosk.received" });
+    expect([paid, already].map(cardMsOf)).toEqual([KIOSK_PAID_MS, KIOSK_CARD_MS]);
+    expect([KIOSK_PAID_MS, KIOSK_CARD_MS]).toEqual([3000, 4000]);
+  });
+
+  it("says to a player with another code where the one is that works here", () => {
+    for (const reason of ["invalid_code", "needs_live_code"]) {
+      expect(coverOf({ kind: "refused", reason }, null, false)).toEqual({
+        kind: "saying",
+        picture: "guide-guard",
+        key: "venue.wrongCode",
+        next: "kiosk.howTo",
+      });
+    }
+  });
+
+  it("says why it reads no one, after the card that is up; offline for as long as that lasts", () => {
+    const refused: KioskCard = { kind: "refused", reason: "expired" };
+    expect(coverOf(null, null, false)).toBeNull();
+    expect(coverOf(null, "slowed", false)).toMatchObject({
+      picture: "guide-wait",
+      key: "kiosk.slowDown",
+    });
+    expect(coverOf(null, "off", false)).toMatchObject({ key: "device.notAvailable" });
+    const offline = { picture: "guide-offline", key: "device.reconnecting" };
+    expect(coverOf(null, "reconnecting", false)).toMatchObject(offline);
+    expect(coverOf(null, null, true)).toMatchObject(offline);
+    expect(coverOf(null, "slowed", true)).toMatchObject(offline);
+    expect(coverOf(refused, "reconnecting", true)).toMatchObject({ key: "kiosk.expired" });
   });
 });
 
@@ -255,14 +337,34 @@ describe("frames and the camera", () => {
 describe("the frame decoder", () => {
   it("reports a reader that cannot load once, and skips every frame after", async () => {
     const failures: unknown[] = [];
+    let ready = 0;
     const decoder = createDecoder<string>(
       () => Promise.reject(new Error("wasm 404")),
       (error) => failures.push(error),
+      () => {
+        ready += 1;
+      },
     );
     expect(await decoder.read("frame")).toBeUndefined();
     expect(await decoder.read("frame")).toBeUndefined();
     expect(decoder.failed()).toBe(true);
     expect(failures).toHaveLength(1);
+    expect(ready).toBe(0);
+  });
+
+  it("says once when the reader is up, which ends what an earlier failure showed", async () => {
+    let ready = 0;
+    const decoder = createDecoder<string>(
+      async () => async () => [],
+      () => expect.unreachable("the reader loads"),
+      () => {
+        ready += 1;
+      },
+    );
+    expect(await decoder.read("frame")).toBeUndefined();
+    expect(await decoder.read("frame")).toBeUndefined();
+    expect(decoder.failed()).toBe(false);
+    expect(ready).toBe(1);
   });
 
   it("reads the first valid code; a frame it cannot read is no code", async () => {

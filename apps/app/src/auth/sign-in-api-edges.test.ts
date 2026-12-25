@@ -74,8 +74,14 @@ describe("this phone's label on the sign-in steps (T-810c)", () => {
 
 describe("a sent code's waits", () => {
   it("reads the waits the API names, not the defaults", () => {
-    const sent = ok({ challengeToken: "t", resendAfterSeconds: 45, emailFallbackAfterSeconds: 20 });
+    const sent = ok({
+      challengeToken: "t",
+      expiresInSeconds: 240,
+      resendAfterSeconds: 45,
+      emailFallbackAfterSeconds: 20,
+    });
     expect(codeSentOf(sent, INPUT, () => 1)).toMatchObject({
+      expiresInSeconds: 240,
       resendAfterSeconds: 45,
       emailFallbackAfterSeconds: 20,
     });
@@ -84,10 +90,12 @@ describe("a sent code's waits", () => {
   it("falls back to the defaults for a wait that is not a finite number", () => {
     const sent = ok({
       challengeToken: "t",
+      expiresInSeconds: null,
       resendAfterSeconds: Number.POSITIVE_INFINITY,
       emailFallbackAfterSeconds: "20",
     });
     expect(codeSentOf(sent, INPUT, () => 1)).toMatchObject({
+      expiresInSeconds: 300,
       resendAfterSeconds: 60,
       emailFallbackAfterSeconds: 30,
     });

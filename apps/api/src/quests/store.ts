@@ -1,6 +1,12 @@
-import { REFRESHING_QUEST_TYPES, type QuestType, type QuestVerification } from "@questify/shared";
+import {
+  REFRESHING_QUEST_TYPES,
+  type QuestFacts,
+  type QuestType,
+  type QuestVerification,
+} from "@questify/shared";
 import type { PoolClient } from "pg";
 import type { EventStatus } from "#src/events/store";
+import { factValues, factsOf, type FactsRow } from "#src/quests/facts";
 
 /** A quest's place (T-303b): the organizer's pin and radius in metres. */
 export type QuestPlace = Readonly<{ lat: number; lng: number; radiusM: number }>;
@@ -67,7 +73,8 @@ export type QuestRecord = Readonly<{
   paused: boolean;
   /** A skipped step of an in-order category (T-603b): it holds nothing after it. */
   skipped: boolean;
-}>;
+}> &
+  Readonly<QuestFacts>;
 
 /** One step of a passport (T-304b): its name and the version its printed code carries. */
 export type PassportStep = Readonly<{
@@ -95,7 +102,8 @@ export type QuestFields = Readonly<{
   itemId: string | null;
   place: QuestPlace | null;
   flash: boolean;
-}>;
+}> &
+  Readonly<QuestFacts>;
 
 /** The event as the builder needs it, read under a lock that serializes builder writes but never blocks joins. */
 export type BuilderEvent = Readonly<{ id: string; timezone: string; statusNow: EventStatus }>;
@@ -141,14 +149,14 @@ type QuestRow = {
   flash_launched_at: Date | null;
   paused: boolean;
   skipped: boolean;
-};
+} & FactsRow;
 
 const CATEGORY_COLUMNS = `id, event_id, name_ar, name_en, position, order_mode, opens_at, unlock_after, completion_bonus,
   refresh, hidden, item_id`;
 const QUEST_COLUMNS = `id, event_id, category_id, type, title_ar, title_en, description_ar, description_en, points,
   repeat_cap, opens_at, closes_at, visible, position, type_config, qr_version, verification, item_id, place_lat, place_lng,
   place_radius_m, poll_sent_at, flash, flash_launched_at, paused_at IS NOT NULL AS paused,
-  skipped_at IS NOT NULL AS skipped`;
+  skipped_at IS NOT NULL AS skipped, place_ar, place_en, minutes, difficulty, tip_ar, tip_en`;
 
 const toCategory = (row: CategoryRow): CategoryRecord => ({
   id: row.id,
@@ -191,6 +199,7 @@ const toQuest = (row: QuestRow): QuestRecord => ({
   flashLaunchedAt: row.flash_launched_at,
   paused: row.paused,
   skipped: row.skipped,
+  ...factsOf(row),
 });
 
 type StepRow = {
@@ -551,8 +560,10 @@ export async function insertQuest(
   const { rows } = await db.query<QuestRow>(
     `INSERT INTO quest (event_id, category_id, type, title_ar, title_en, description_ar, description_en, points,
                         repeat_cap, opens_at, closes_at, visible, position, type_config, verification, item_id,
-                        place_lat, place_lng, place_radius_m, flash)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+                        place_lat, place_lng, place_radius_m, flash, place_ar, place_en, minutes, difficulty, tip_ar,
+                        tip_en)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+             $24, $25, $26)
      RETURNING ${QUEST_COLUMNS}`,
     [
       eventId,
@@ -575,6 +586,7 @@ export async function insertQuest(
       fields.place?.lng ?? null,
       fields.place?.radiusM ?? null,
       fields.flash,
+      ...factValues(fields),
     ],
   );
   return toQuest(rows[0] as QuestRow);
@@ -598,7 +610,8 @@ export async function updateQuest(
     `UPDATE quest SET category_id = $2, title_ar = $3, title_en = $4, description_ar = $5, description_en = $6,
                       points = $7, repeat_cap = $8, opens_at = $9, closes_at = $10, visible = $11, position = $12,
                       type_config = $13, verification = $14, item_id = $15, place_lat = $16, place_lng = $17,
-                      place_radius_m = $18, flash = $19
+                      place_radius_m = $18, flash = $19, place_ar = $20, place_en = $21, minutes = $22, difficulty = $23,
+                      tip_ar = $24, tip_en = $25
      WHERE id = $1 RETURNING ${QUEST_COLUMNS}`,
     [
       current.id,
@@ -620,6 +633,7 @@ export async function updateQuest(
       fields.place?.lng ?? null,
       fields.place?.radiusM ?? null,
       fields.flash,
+      ...factValues(fields),
     ],
   );
   return toQuest(rows[0] as QuestRow);

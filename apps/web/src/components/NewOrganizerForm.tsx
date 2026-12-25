@@ -3,6 +3,7 @@
 import type { Language } from "@questify/shared";
 import { useState, type FormEvent } from "react";
 import { AcceptanceFields, acceptedFrom } from "#src/components/AcceptanceFields.tsx";
+import { SignTitle } from "#src/components/PasswordStep.tsx";
 import { translatorFor } from "#src/lib/language.ts";
 import { requestJson } from "#src/lib/post-json.ts";
 import { describeProblem } from "#src/lib/sign-in-errors.ts";
@@ -44,7 +45,9 @@ export function NewOrganizerForm({ language }: Readonly<{ language: Language }>)
   return (
     <Card as="section" aria-labelledby="new-organizer-title">
       <Form onSubmit={(event) => void submit(event)}>
-        <PageHeader titleId="new-organizer-title" title={t("staff.newOrganizer")} />
+        <SignTitle who={t("staff.account")}>
+          <PageHeader titleId="new-organizer-title" title={t("staff.newOrganizer")} />
+        </SignTitle>
         <Field label={t("staff.organizerName")}>
           <Input
             name="name"

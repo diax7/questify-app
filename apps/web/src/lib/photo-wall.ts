@@ -1,6 +1,8 @@
+import { isRecord } from "#src/lib/is-record.ts";
+
 /** The photo wall's picker on the Big screen page (T-504b, FR-636): what `GET …/photo-wall` answers, and the pick. */
 
-/** One photo the team may pick: a short signed read, its quest's title, and its place on the wall when picked. */
+/** One photo the team may pick: a short signed read of its small copy, and its quest's title. */
 export type PickerPhoto = Readonly<{
   submissionId: string;
   url: string;
@@ -16,15 +18,16 @@ export type PickerRead = Readonly<{
 /** At most this many photos on the wall (migration 0195's cap). */
 export const WALL_MAX = 20;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+/** Where a photo may be loaded from: an encrypted address, or this very machine while the web is tried out on it. */
+export const PHOTO_ADDRESS = /^(?:https:\/\/|http:\/\/localhost[:/])/u;
 
 const textOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
 function photoOf(value: unknown): PickerPhoto | undefined {
   if (!isRecord(value) || typeof value["submissionId"] !== "string") return undefined;
-  const url = value["url"];
-  if (typeof url !== "string" || !url.startsWith("https://")) return undefined;
+  // An older server sends the photo itself only.
+  const url = value["smallUrl"] ?? value["url"];
+  if (typeof url !== "string" || !PHOTO_ADDRESS.test(url)) return undefined;
   const title = isRecord(value["questTitle"]) ? value["questTitle"] : {};
   return {
     submissionId: value["submissionId"],
@@ -55,11 +58,14 @@ export function addPick(
   picked: readonly PickerPhoto[],
   photo: PickerPhoto,
 ): readonly PickerPhoto[] {
-  if (picked.length >= WALL_MAX || picked.some((one) => one.submissionId === photo.submissionId)) {
+  if (picked.length >= WALL_MAX || isPicked(picked, photo.submissionId)) {
     return picked;
   }
   return [...picked, photo];
 }
+
+export const isPicked = (picked: readonly PickerPhoto[], id: string): boolean =>
+  picked.some((one) => one.submissionId === id);
 
 export const removePick = (picked: readonly PickerPhoto[], id: string): readonly PickerPhoto[] =>
   picked.filter((one) => one.submissionId !== id);

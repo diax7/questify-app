@@ -140,6 +140,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rewards and reservations (T-20
       return rows[0] as Reserved;
     });
 
+  /** What the points record says about the hoodies: the amount and the prize of each line, newest first. */
+  const hoodieLines = (player: string) =>
+    asPlayer(player, async (client) => {
+      const { rows } = await client.query(
+        "SELECT balance_delta, reward_id FROM member_activity($1, NULL, 5) WHERE title_en = 'Hoodie'",
+        [ids.eventA],
+      );
+      return rows;
+    });
+
   const sums = async (enrollment: string) => {
     const [row] = await owner<{
       balance: string;
@@ -448,6 +458,18 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rewards and reservations (T-20
       expect(history[0]).toEqual({ kind: "redeem", title_en: "Hoodie" });
     });
 
+    it("names the prize on the points record's lines of a reservation and its return, for the buyer alone", async () => {
+      const reward = await newReward({ price: 100 });
+      const { player } = await newPlayer(300);
+      const other = await newPlayer(300);
+      await cancel(player, (await reserve(player, reward)).redemption_id);
+      expect(await hoodieLines(player)).toEqual([
+        { balance_delta: "100", reward_id: reward },
+        { balance_delta: "-100", reward_id: reward },
+      ]);
+      expect(await hoodieLines(other.player)).toEqual([]);
+    });
+
     it("shows a non-member nothing", async () => {
       const stranger = await newPlayer(0);
       await owner("DELETE FROM enrollment WHERE id = $1", [stranger.enrollment]);
@@ -581,6 +603,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rewards and reservations (T-20
         `SELECT * FROM public.reserve_reward('${randomUUID()}', 'k')`,
         `SELECT * FROM public.cancel_redemption('${randomUUID()}')`,
         "SELECT public.expire_one_reservation()",
+        "SELECT public.due_reservations(1)",
+        `SELECT public.expire_reservation('${randomUUID()}')`,
         `SELECT * FROM public.event_shop('${ids.eventA}')`,
         `SELECT * FROM public.shop_rewards('${ids.eventA}')`,
         `SELECT * FROM public.my_redemptions('${ids.eventA}')`,

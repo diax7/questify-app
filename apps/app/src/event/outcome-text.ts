@@ -1,12 +1,15 @@
-import { formatNumber, type EventTerms, type MessageKey } from "@questify/shared";
-import { completedOutcome } from "#src/event/amount.ts";
+import { formatNumber, type Language, type LocalizedText, type MessageKey } from "@questify/shared";
 import { spanText } from "#src/event/countdown.ts";
 import { meetRefusalText } from "#src/event/meet.ts";
+import type { PlayFailure } from "#src/event/plays.ts";
 import type { CompletionAnswer, NotOpenReason, QuestLock } from "#src/event/quests-api.ts";
-import type { useI18n } from "#src/i18n/provider.tsx";
+import type { Translate } from "#src/i18n/words.ts";
 
-type Translate = ReturnType<typeof useI18n>["t"];
-type Language = "ar" | "en";
+/** An answer that pays nothing, whichever door of a quest it came from. */
+export type Refused = Exclude<CompletionAnswer, { kind: "completed" }> | PlayFailure;
+
+/** What it says. `calm` for a pause of play: nothing went wrong, and nobody can do anything until it ends. */
+export type Told = Readonly<{ text: string; calm: boolean }>;
 
 export const LOCK_TEXT: Readonly<Record<QuestLock, MessageKey>> = {
   community_locked: "questsTab.notOpen.communityLocked",
@@ -32,59 +35,59 @@ const LOCATION_TEXT = {
   imprecise: "location.imprecise",
 } as const;
 
-/** The words for a refused check-in: the player's own distance for not_here, when the server gave it. */
-function locationText(
-  answer: Extract<CompletionAnswer, { kind: "location_refused" }>,
+type Said<K extends Refused["kind"]> = (
+  answer: Extract<Refused, { kind: K }>,
   t: Translate,
   language: Language,
-): string {
-  if (answer.reason === "not_here") {
-    return answer.distanceM === null
-      ? t("location.notHereYet")
-      : t("location.notHere", { distance: formatNumber(answer.distanceM, language) });
-  }
-  return t(answer.reason === undefined ? "location.unavailable" : LOCATION_TEXT[answer.reason]);
-}
-
-function waitText(
-  answer: Extract<CompletionAnswer, { kind: "wait" }>,
-  t: Translate,
-  language: Language,
-): string {
-  const span = answer.seconds === null ? null : spanText(answer.seconds * 1000, language);
-  return span === null ? t("questsTab.waitSoon") : t("questsTab.wait", { span });
-}
-
-type Said<K extends CompletionAnswer["kind"]> = (
-  answer: Extract<CompletionAnswer, { kind: K }>,
-  t: Translate,
-  language: Language,
-  terms: EventTerms,
 ) => string | null;
 
-/** The words for each answer kind; an answer with none (the sheet closes or sign-in shows) is null. */
-const SAID: Readonly<{ [K in CompletionAnswer["kind"]]: Said<K> }> = {
-  completed: (answer, t, language, terms) => completedOutcome(answer, t, language, terms),
-  wrong_code: (answer, t, language) => answer.problem?.[language] ?? t("questsTab.failed"),
+/** The words for a refused check-in: the player's own distance for not_here, when the server gave it. */
+const locationText: Said<"location_refused"> = ({ reason, distanceM }, t, language) => {
+  if (reason === "not_here") {
+    return distanceM === null
+      ? t("location.notHereYet")
+      : t("location.notHere", { distance: formatNumber(distanceM, language) });
+  }
+  return t(reason === undefined ? "location.unavailable" : LOCATION_TEXT[reason]);
+};
+
+const waitText: Said<"wait"> = ({ seconds }, t, language) => {
+  const span = seconds === null ? null : spanText(seconds * 1000, language);
+  return span === null ? t("questsTab.waitSoon") : t("questsTab.wait", { span });
+};
+
+/** The server's own words come first (R25): they name what this app cannot know. */
+const serverText = (
+  said: LocalizedText | null | undefined,
+  otherwise: MessageKey,
+  t: Translate,
+  language: Language,
+): string => said?.[language] ?? t(otherwise);
+
+/** The words for each answer; one with none (the sheet closes, or sign-in shows) is null. */
+const SAID: Readonly<{ [K in Refused["kind"]]: Said<K> }> = {
+  wrong_code: ({ problem }, t, language) => serverText(problem, "questsTab.failed", t, language),
   location_refused: locationText,
   location_off: (_answer, t) => t("location.off"),
   meet_refused: (answer, t) => meetRefusalText(answer, t),
-  not_open: (answer, t) =>
-    answer.reason === undefined ? t("questsTab.notLive") : t(NOT_OPEN_TEXT[answer.reason]),
+  not_open: ({ reason }, t) =>
+    t(reason === undefined ? "questsTab.notLive" : NOT_OPEN_TEXT[reason]),
   limit: (_answer, t) => t("questsTab.limit"),
   wait: waitText,
+  paused: ({ problem }, t, language) => serverText(problem, "questsTab.notLive", t, language),
+  refused: ({ message }, t, language) => serverText(message, "questsTab.failed", t, language),
+  failed: ({ problem }, t, language) => serverText(problem, "questsTab.failed", t, language),
   network: (_answer, t) => t("join.network"),
-  failed: (_answer, t) => t("questsTab.failed"),
   reload: () => null,
   signed_out: () => null,
 };
 
-export function outcomeText(
-  answer: CompletionAnswer,
-  t: Translate,
-  language: Language,
-  terms: EventTerms,
-): string | null {
-  const said = SAID[answer.kind] as Said<CompletionAnswer["kind"]>;
-  return said(answer as never, t, language, terms);
+const isPause = (answer: Refused): boolean =>
+  answer.kind === "paused" || (answer.kind === "refused" && answer.code === "maintenance");
+
+/** What the player reads where they were playing, or null when another part of the screen says it. */
+export function toldOf(answer: Refused, t: Translate, language: Language): Told | null {
+  const said = SAID[answer.kind] as Said<Refused["kind"]>;
+  const text = said(answer as never, t, language);
+  return text === null ? null : { text, calm: isPause(answer) };
 }

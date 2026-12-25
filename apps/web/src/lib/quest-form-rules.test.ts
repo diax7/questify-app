@@ -1,12 +1,13 @@
 import { QUEST_TYPE_NAMES, QUEST_TYPES, type QuestVerification } from "@questify/shared";
 import { describe, expect, it } from "vitest";
+import { NEW_LIVE_BLOCK } from "#src/lib/polls.ts";
 import {
   clashes,
-  flashPatch,
-  listedTypes,
+  flashChange,
+  hoursPatch,
+  pollChange,
   toggledVerification,
   typeChangePatch,
-  typedNumber,
 } from "#src/lib/quest-form-rules.ts";
 
 const SCAN_ALL = QUEST_TYPES.scan_qr.verifications;
@@ -64,19 +65,6 @@ describe("ticking and unticking a verification method", () => {
   });
 });
 
-describe("the types the Type field lists", () => {
-  const without = QUEST_TYPE_NAMES.filter((type) => type !== "location");
-  it("hides location while the switch is off", () => {
-    expect(listedTypes(QUEST_TYPE_NAMES, false, "scan_qr")).toEqual(without);
-  });
-  it("shows location while the switch is on", () => {
-    expect(listedTypes(QUEST_TYPE_NAMES, true, "scan_qr")).toEqual([...QUEST_TYPE_NAMES]);
-  });
-  it("keeps location for a quest that is one, switch off", () => {
-    expect(listedTypes(QUEST_TYPE_NAMES, false, "location")).toEqual([...QUEST_TYPE_NAMES]);
-  });
-});
-
 describe("what changing the type resets", () => {
   it("sets the type, the config and the first verification method", () => {
     const config = { a: 1 };
@@ -93,28 +81,54 @@ describe("what changing the type resets", () => {
   });
 });
 
-describe("what ticking Flash changes", () => {
-  const cases: readonly [string, boolean, string, string, Record<string, unknown>][] = [
-    ["on, no times", true, "", "", { flash: true, visible: false }],
-    ["on, only an opening", true, "2026-01-01T10:00", "", { flash: true, visible: false }],
-    ["on, only a closing", true, "", "2026-01-01T10:00", { flash: true, visible: false }],
-    ["on, both times", true, "2026-01-01T10:00", "2026-01-02T10:00", { flash: true }],
-    ["off, no times", false, "", "", { flash: false }],
-    ["off, both times", false, "2026-01-01T10:00", "2026-01-02T10:00", { flash: false }],
-  ];
-  it.each(cases)("%s", (_name, checked, opensAt, closesAt, expected) => {
-    expect(flashPatch(checked, { opensAt, closesAt })).toEqual(expected);
-  });
-});
+describe("when a flash quest is seen", () => {
+  const from = "2030-11-01T10:00";
+  const until = "2030-11-01T10:10";
+  const none = { opensAt: "", closesAt: "" };
+  const both = { opensAt: from, closesAt: until };
 
-describe("a number box", () => {
-  it.each([
-    ["", undefined],
-    ["0", 0],
-    ["12", 12],
-    ["-3", -3],
-    ["2.5", 2.5],
-  ] as const)("reads %j as %j", (text, expected) => {
-    expect(typedNumber(text)).toBe(expected);
+  it("is exactly when it has both its hours", () => {
+    const draft = { ...none, opensAt: from, flash: true };
+    expect(hoursPatch({ closesAt: until }, draft)).toEqual({ closesAt: until, visible: true });
+    expect(hoursPatch({ opensAt: "" }, { ...draft, closesAt: until })).toEqual({
+      opensAt: "",
+      visible: false,
+    });
+  });
+
+  it("leaves it to its own setting for any other quest", () => {
+    expect(hoursPatch({ closesAt: until }, { ...none, flash: false })).toEqual({ closesAt: until });
+  });
+
+  it("follows from ticking Flash, and what it was comes back when the tick goes", () => {
+    const seen = { flash: false, visible: true };
+    const hidden = { flash: false, visible: false };
+    expect(flashChange(true, none, seen)).toEqual({ flash: true, visible: false });
+    expect(flashChange(true, both, hidden)).toEqual({ flash: true, visible: true });
+    expect(flashChange(false, none, seen)).toEqual({ flash: false, visible: true });
+    expect(flashChange(false, none, hidden)).toEqual({ flash: false, visible: false });
+    // One that was saved as a waiting flash quest was hidden for that alone.
+    expect(flashChange(false, none, { flash: true, visible: false })).toEqual({
+      flash: false,
+      visible: true,
+    });
+  });
+
+  it("is as it was when Live poll is ticked and the tick goes again", () => {
+    const waiting = { ...none, config: { options: [] }, flash: true, visible: false };
+    const live = { ...waiting, ...pollChange(true, waiting, waiting, false) };
+    expect(live).toMatchObject({ flash: false, visible: true, config: { live: NEW_LIVE_BLOCK } });
+    expect({ ...live, ...pollChange(false, live, waiting, true) }).toEqual(waiting);
+    // Hours that were typed meanwhile count.
+    expect(pollChange(false, { ...live, ...both }, waiting, true)).toMatchObject({ visible: true });
+  });
+
+  it("is not touched by Live poll on a vote that is no flash quest", () => {
+    const hidden = { ...none, config: { options: [] }, flash: false, visible: false };
+    const live = pollChange(true, hidden, hidden, false);
+    expect(live).toEqual({ config: { options: [], live: NEW_LIVE_BLOCK } });
+    expect(pollChange(false, { ...hidden, ...live }, hidden, false)).toEqual({
+      config: { options: [] },
+    });
   });
 });

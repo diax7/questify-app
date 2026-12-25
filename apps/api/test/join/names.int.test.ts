@@ -293,7 +293,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("name display over HTTP", () =>
           details: {
             card: {
               version: "0.2",
-              receives: [{}, {}, {}, { en: "Your answers in the fields below" }],
+              receives: [{}, {}, {}, { en: "Your answers to the event's questions" }],
               nameNotice: {
                 audience: "everyone",
                 text: {

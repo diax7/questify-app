@@ -10,6 +10,13 @@ const CONNECT_TIMEOUT_MS = 3000;
  */
 export const IDLE_IN_TRANSACTION_TIMEOUT_MS = 10_000;
 
+/**
+ * TCP keep-alive on every connection, first asked after 10 quiet seconds (the system's own default is two hours). A
+ * database that vanished without closing its connections (a failover, a cut network) is then noticed within seconds
+ * (ADR-846).
+ */
+const KEEP_ALIVE = { keepAlive: true, keepAliveInitialDelayMillis: 10_000 } as const;
+
 /** The API pool's options: statement, lock and idle-transaction limits on every connection. */
 export function poolOptions(
   config: Pick<AppConfig, "databaseUrl" | "databasePoolSize">,
@@ -20,6 +27,7 @@ export function poolOptions(
     statement_timeout: STATEMENT_TIMEOUT_MS,
     query_timeout: STATEMENT_TIMEOUT_MS + 1000,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+    ...KEEP_ALIVE,
     options: `-c lock_timeout=${LOCK_TIMEOUT_MS} -c idle_in_transaction_session_timeout=${IDLE_IN_TRANSACTION_TIMEOUT_MS}`,
   };
 }
@@ -36,6 +44,7 @@ export function mediaPoolOptions(databaseUrl: string): PoolConfig {
     statement_timeout: MEDIA_STATEMENT_TIMEOUT_MS,
     query_timeout: MEDIA_STATEMENT_TIMEOUT_MS + 1000,
     connectionTimeoutMillis: MEDIA_CONNECT_TIMEOUT_MS,
+    ...KEEP_ALIVE,
     options: `-c lock_timeout=${LOCK_TIMEOUT_MS}`,
   };
 }

@@ -4,37 +4,6 @@
       "complexity": [10]
     }
   },
-  "apps/app/app/event/[eventId]/(tabs)/rewards.tsx": {
-    "<anonymous>": {
-      "complexity": [12]
-    },
-    "RedeemSheet": {
-      "complexity": [18]
-    }
-  },
-  "apps/app/app/operator/[eventId]/(tabs)/desk.tsx": {
-    "DeskTab": {
-      "complexity": [10]
-    }
-  },
-  "apps/app/app/operator/[eventId]/pair-device.tsx": {
-    "ConfirmPairing": {
-      "complexity": [9]
-    },
-    "PairDeviceScreen": {
-      "lines": [102]
-    }
-  },
-  "apps/app/app/operator/[eventId]/rotating-qr.tsx": {
-    "<anonymous>": {
-      "complexity": [9]
-    }
-  },
-  "apps/app/app/sign-in.tsx": {
-    "<anonymous>": {
-      "complexity": [11]
-    }
-  },
   "apps/app/src/games/TapRushGame.tsx": {
     "<anonymous>": {
       "complexity": [9, 9]
@@ -46,11 +15,6 @@
     },
     "writeNdef": {
       "complexity": [11]
-    }
-  },
-  "apps/app/src/questify/QuestifySyncProvider.tsx": {
-    "<anonymous>": {
-      "complexity": [9]
     }
   }
 }

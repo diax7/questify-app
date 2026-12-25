@@ -5,6 +5,7 @@ import {
   mySubmissionsOf,
   photoChoicesFor,
   sendSubmission,
+  sentAnswer,
   type OwnSubmission,
 } from "#src/event/submissions.ts";
 
@@ -59,6 +60,13 @@ describe("the photo wall in the app", () => {
       }),
     ).toEqual([{ mediaId: "m1", url: "https://bucket.test/a", username: "sara" }]);
     expect(wallPhotosOf({})).toBeUndefined();
+  });
+
+  it("knows the small copy of a photo, and does without one from an older API", () => {
+    const photo = { mediaId: "m1", url: "https://bucket.test/a", username: "sara" };
+    const small = { ...photo, smallUrl: "https://bucket.test/a-small" };
+    const odd = { ...photo, smallUrl: "file:///a-small" };
+    expect(wallPhotosOf({ photos: [small, photo, odd] })).toEqual([small, photo, photo]);
   });
 
   it("keeps a shown photo's link while it has time left, so a new read does not load it again (T-814)", () => {
@@ -187,5 +195,16 @@ describe("the photo wall in the app", () => {
       { own: list.submissions[0], number: 3 },
       { own: list.submissions[2], number: 2 },
     ]);
+  });
+
+  it("shows a player the answer that stands: their latest for the quest, unless it was not taken", () => {
+    const latest = own({ id: "9", status: "pending" });
+    const list = { ...mine(latest, false), submissions: [latest, own({ id: "8" })] };
+    expect(sentAnswer("q1", list)).toBe(latest);
+    expect(sentAnswer("q2", list)).toBeNull();
+    for (const status of ["rejected", "removed"] as const) {
+      const refused = { ...list, submissions: [own({ id: "9", status }), own({ id: "8" })] };
+      expect(sentAnswer("q1", refused), status).toBeNull();
+    }
   });
 });

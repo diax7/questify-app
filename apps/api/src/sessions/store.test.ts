@@ -1,6 +1,13 @@
 import { MESSAGES } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { featureOff, notEnrolled, notFound, notOperator } from "#src/auth/http-errors";
+import {
+  abilityOff,
+  featureOff,
+  notEnrolled,
+  notFound,
+  notOperator,
+  outsideStation,
+} from "#src/auth/http-errors";
 import { HttpError } from "#src/http-error";
 import { deleteRaceRefusal, sessionError, sessionRefusal } from "#src/sessions/store";
 import { pgError } from "#test/support/fake-pool";
@@ -42,6 +49,8 @@ describe("the session doors' refusals", () => {
     ["AM403", undefined, notEnrolled()],
     ["OP403", undefined, notOperator()],
     ["AG403", "feature_off", featureOff()],
+    ["OA403", undefined, abilityOff()],
+    ["OS403", undefined, outsideStation()],
     [
       "PS422",
       "endsAt:before_start",

@@ -321,6 +321,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("prize desk (database)", () => 
         ["redeem", "player", null],
         ["handover", "operator", desk],
       ]);
+      expect(
+        await call(
+          player,
+          "SELECT kind, reward_id FROM member_activity($1, NULL, 25) WHERE reward_id IS NOT NULL",
+          [event],
+        ),
+      ).toEqual([
+        { kind: "handover", reward_id: reward },
+        { kind: "redeem", reward_id: reward },
+      ]);
       expect(await sums(enrollment)).toEqual(before);
       expect(await unitsOut(reward)).toBe(1);
       expect(await refusal(call(player, "SELECT * FROM cancel_redemption($1)", [id]))).toEqual({

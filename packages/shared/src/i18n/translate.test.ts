@@ -42,7 +42,7 @@ describe("the shipped messages", () => {
   });
 
   it("names only event words that exist", () => {
-    const wordLike = /^(quest|category|player)[A-Z]/;
+    const wordLike = /^(quest|category|player|operator)[A-Z]/;
     for (const [key, text] of entries) {
       for (const name of placeholdersOf(`${text.ar} ${text.en}`).filter((n) => wordLike.test(n))) {
         expect(wordNames, `${key} {${name}}`).toContain(name);

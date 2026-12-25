@@ -182,6 +182,18 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("quest items over HTTP", () => 
           )
         ).map((row) => row.action),
       ).toEqual(["quest_item.create", "quest_item.update", "quest_item.remove"]);
+      const history = await dashboard(editorCookie, "GET", `/events/${event}/history`);
+      expect(history.statusCode).toBe(200);
+      expect(history.json().entries.slice(0, 3)).toMatchObject([
+        { action: "quest_item.remove", name: { en: "Cap", ar: "قبعة" } },
+        {
+          action: "quest_item.update",
+          name: { en: "Cap", ar: "قبعة" },
+          changes: [{ field: "stockTotal", before: 20, after: 30 }],
+        },
+        { action: "quest_item.create", name: { en: "Cap", ar: "قبعة" } },
+      ]);
+      expect(history.body).not.toContain("One size");
     });
 
     it("refuses a nameless item, no desk, a linked removal, stock below what is out, and a stranger", async () => {
@@ -506,6 +518,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("quest items over HTTP", () => 
         {
           username: null,
           avatar: expect.any(String),
+          frame: null,
           at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
           source: "category",
           sourceName: { ar: null, en: "General" },
@@ -514,6 +527,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("quest items over HTTP", () => 
         {
           username: player?.username,
           avatar: player?.avatar,
+          frame: null,
           at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
           source: "category",
           sourceName: { ar: null, en: "General" },

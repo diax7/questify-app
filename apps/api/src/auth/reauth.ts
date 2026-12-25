@@ -92,7 +92,12 @@ export async function startStaffReauth(
   try {
     await deps.email.send({
       to: who.email,
-      ...reauthCodeEmail({ code: opened.code, expiresInMinutes: STAFF_REAUTH_SECONDS / 60 }),
+      ...reauthCodeEmail({
+        account: "staff",
+        code: opened.code,
+        expiresInMinutes: STAFF_REAUTH_SECONDS / 60,
+        lang: caller.lang,
+      }),
     });
   } catch (error) {
     say(deps, caller, "staff.email_unavailable", { reason: reasonOf(error) });

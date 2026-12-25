@@ -1,71 +1,96 @@
-import type { OrganizerAlertType } from "@questify/shared";
-import type { EmailMessage } from "#src/auth/email/sender";
+import type { Language, OrganizerAlertType } from "@questify/shared";
+import { mail, type Half, type MailContent } from "#src/auth/email/shell";
 
-type Content = Pick<EmailMessage, "subject" | "text">;
-
-type Wording = Readonly<{ subject: string; ar: string; en: string }>;
+type Wording = Readonly<Record<Language, Readonly<{ subject: string; says: string }>>>;
 
 /**
- * What each alert says (T-503, FR-1727, ADR-360): fixed Arabic then English, naming nothing but the kind of thing that
- * happened. No event name, amount, code, player or ticket text: the email goes outside the Kingdom, and the dashboard
- * link it carries shows the detail to someone who is signed in.
+ * What each alert says (T-503, FR-1727, ADR-360), naming nothing but the kind of thing that happened. No event name,
+ * amount, code, player or ticket text: the email goes outside the Kingdom, and the dashboard link it carries shows the
+ * detail to someone who is signed in.
  */
 const WORDING: Readonly<Record<OrganizerAlertType, Wording>> = {
   activated: {
-    subject: "تفعيل فعالية | An event was activated",
-    ar: "فعّلنا إحدى فعالياتك.",
-    en: "One of your events was activated.",
+    ar: { subject: "تفعيل فعالية", says: "فعّلنا إحدى فعالياتك." },
+    en: { subject: "An event was activated", says: "One of your events was activated." },
   },
   stock_low: {
-    subject: "المخزون على وشك النفاد | Stock is running low",
-    ar: "اقترب مخزون إحدى جوائزك أو هدايا المهام من النفاد.",
-    en: "The stock of one of your rewards or quest items is running low.",
+    ar: {
+      subject: "المخزون على وشك النفاد",
+      says: "اقترب مخزون إحدى جوائزك أو هدايا المهام من النفاد.",
+    },
+    en: {
+      subject: "Stock is running low",
+      says: "The stock of one of your rewards or quest items is running low.",
+    },
   },
   codes_low: {
-    subject: "الرموز على وشك النفاد | Codes are running low",
-    ar: "اقتربت الرموز المتاحة لإحدى جوائزك الرقمية من النفاد.",
-    en: "The available codes of one of your digital rewards are running low.",
+    ar: {
+      subject: "الرموز على وشك النفاد",
+      says: "اقتربت الرموز المتاحة لإحدى جوائزك الرقمية من النفاد.",
+    },
+    en: {
+      subject: "Codes are running low",
+      says: "The available codes of one of your digital rewards are running low.",
+    },
   },
   new_flags: {
-    subject: "حالات جديدة تحتاج مراجعة | New flags to review",
-    ar: "توجد حالات جديدة تنتظر المراجعة في إحدى فعالياتك.",
-    en: "New flags are waiting for review in one of your events.",
+    ar: {
+      subject: "حالات جديدة تنتظر المراجعة",
+      says: "توجد حالات جديدة تنتظر المراجعة في إحدى فعالياتك.",
+    },
+    en: {
+      subject: "New cases to review",
+      says: "New cases are waiting for review in one of your events.",
+    },
   },
   content_unpublished: {
-    subject: "إلغاء نشر محتوى | Content was unpublished",
-    ar: "أُلغي نشر محتوى في إحدى فعالياتك.",
-    en: "Some content in one of your events was unpublished.",
+    ar: { subject: "إلغاء نشر محتوى", says: "أُلغي نشر محتوى في إحدى فعالياتك." },
+    en: {
+      subject: "Content was unpublished",
+      says: "Some content in one of your events was unpublished.",
+    },
   },
   support_access: {
-    subject: "اطّلع فريق الدعم على فعاليتك | Support looked at your event",
-    ar: "اطّلع فريق دعم Questify على تذاكر إحدى فعالياتك.",
-    en: "Questify support looked at the tickets of one of your events.",
+    ar: {
+      subject: "اطّلع فريق الدعم على فعاليتك",
+      says: "اطّلع فريق دعم Questify على طلبات المساعدة في إحدى فعالياتك.",
+    },
+    en: {
+      subject: "Support looked at your event",
+      says: "Questify support looked at the help requests of one of your events.",
+    },
   },
   size_limit: {
-    subject: "حد اللاعبين | Player limit",
-    ar: "اقترب عدد اللاعبين في إحدى فعالياتك من الحد المسموح أو بلغه.",
-    en: "The number of players in one of your events is near its limit or has reached it.",
+    ar: {
+      subject: "حد اللاعبين",
+      says: "اقترب عدد اللاعبين في إحدى فعالياتك من الحد المسموح أو بلغه.",
+    },
+    en: {
+      subject: "Player limit",
+      says: "The number of players in one of your events is near its limit or has reached it.",
+    },
   },
 };
+
+const LINKS = {
+  ar: { open: "فتح لوحة التحكم", settings: "إعدادات التنبيهات" },
+  en: { open: "Open the dashboard", settings: "Alert settings" },
+} as const;
 
 export type AlertLinks = Readonly<{ origin: string; organizerId: string; eventId: string | null }>;
 
 /** The alert email for one type, with the dashboard link to the event (or the organizer) and to the alert settings. */
-export function organizerAlertEmail(type: OrganizerAlertType, links: AlertLinks): Content {
-  const wording = WORDING[type];
-  const page = (lang: "ar" | "en", path: string): string =>
-    `${links.origin}/${lang}/organizers/${links.organizerId}${path}`;
+export function organizerAlertEmail(type: OrganizerAlertType, links: AlertLinks): MailContent {
   const eventPath = links.eventId === null ? "" : `/events/${links.eventId}`;
-  return {
-    subject: wording.subject,
-    text: [
-      wording.ar,
-      `افتح لوحة التحكم: ${page("ar", eventPath)}`,
-      `لتغيير التنبيهات التي تصلك: ${page("ar", "/team")}`,
-      "",
-      wording.en,
-      `Open the dashboard: ${page("en", eventPath)}`,
-      `To change which alerts you get: ${page("en", "/team")}`,
-    ].join("\n"),
+  const half = (language: Language): Half => {
+    const { subject, says } = WORDING[type][language];
+    const page = `${links.origin}/${language}/organizers/${links.organizerId}`;
+    return {
+      subject,
+      lines: [says],
+      action: { label: LINKS[language].open, url: `${page}${eventPath}` },
+      second: { label: LINKS[language].settings, url: `${page}/team?view=alerts` },
+    };
   };
+  return mail({ ar: half("ar"), en: half("en") });
 }

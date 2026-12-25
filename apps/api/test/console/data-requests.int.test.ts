@@ -48,6 +48,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console data requests over HTT
 
   const owner = async <T extends Row>(sql: string, values: unknown[] = []) =>
     (await db.owner.query<T>(sql, values)).rows;
+  /** What the audit log keeps of the reads of a player's pending handovers. */
+  const pendingReads = (playerId: string) =>
+    owner(
+      `SELECT actor_id, after FROM audit_log
+       WHERE action = 'console.player_pending_read' AND target_type = 'player' AND target_id = $1 ORDER BY id`,
+      [playerId],
+    );
   const newPlayer = async () => {
     serial += 1;
     const username = `legal_${serial}`;
@@ -136,6 +143,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console data requests over HTT
     expect(
       await owner("SELECT 1 FROM player WHERE id = $1 AND status = 'active'", [p.id]),
     ).toHaveLength(1);
+    expect(await pendingReads(p.id)).toEqual([]);
   });
 
   it("exports as a download with no Idempotency-Key, after checking the case", async () => {
@@ -197,6 +205,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console data requests over HTT
     expect(lines.join("\n")).not.toContain(p.email);
     const record = await call("GET", `/v1/admin/players/${p.id}`, adminCookie);
     expect(record.json()).toMatchObject({ player: { status: "deleted" } });
+    // Nothing is left to show of a deleted account, so nothing more is on record than the read before.
+    const gone = await call("GET", `/v1/admin/players/${p.id}/pending`, adminCookie);
+    expect(gone.statusCode).toBe(404);
+    expect(await pendingReads(p.id)).toEqual([{ actor_id: adminId, after: { count: 0 } }]);
     expect((record.json() as { legalRequests: unknown[] }).legalRequests).toHaveLength(1);
   });
 
@@ -231,6 +243,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console data requests over HTT
     expect((await call("GET", `/v1/admin/players/${p.id}/pending`, adminCookie)).json()).toEqual({
       pending: [item],
     });
+    expect(await pendingReads(p.id)).toEqual([{ actor_id: adminId, after: { count: 1 } }]);
     const url = `/v1/admin/players/${p.id}/erase`;
     const refused = await call("POST", url, adminCookie, { ...CASE, username: p.username });
     expect(refused.statusCode).toBe(409);

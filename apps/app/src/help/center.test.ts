@@ -1,11 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { MESSAGES } from "@questify/shared";
+import { MESSAGES, TICKET_KINDS } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
-  CARD_TITLES,
   CENTER_CARDS,
-  EVENT_CHOICES,
+  WAYS,
   cardNeedsEvent,
   initialOf,
   kindLabel,
@@ -13,6 +12,7 @@ import {
   sendLine,
   sendPlatformTicket,
   usernameOf,
+  wayOf,
 } from "#src/help/center.ts";
 import { deviceFactsOf, deviceLine, readModelName } from "#src/help/device.ts";
 
@@ -35,10 +35,27 @@ describe("the ticket center's cards (T-312)", () => {
   it("has four cards, two to the event team and two to Questify, each with a title", () => {
     expect(CENTER_CARDS).toEqual(["report", "event", "app", "suggestion"]);
     expect(CENTER_CARDS.filter(cardNeedsEvent)).toEqual(["report", "event"]);
-    for (const card of CENTER_CARDS) {
-      expect(CARD_TITLES[card] in MESSAGES).toBe(true);
-    }
-    expect(EVENT_CHOICES.map((choice) => choice.kind)).toEqual(["question", "prize", "problem"]);
+    for (const { title } of WAYS) expect(title in MESSAGES).toBe(true);
+    // Every kind of request has its way, and none has two.
+    expect(WAYS.map(({ kind }) => kind).toSorted()).toEqual([...TICKET_KINDS].toSorted());
+    expect(new Set(WAYS.map(({ card }) => card))).toEqual(new Set(CENTER_CARDS));
+    // The catch-all is what is left when nothing before it fits.
+    const toEvent = WAYS.filter(({ card }) => cardNeedsEvent(card));
+    expect(toEvent.map(({ kind }) => kind)).toEqual([
+      "question",
+      "prize",
+      "report_player",
+      "problem",
+    ]);
+  });
+
+  it("opens the one way a link means, and none when the event's card could be three", () => {
+    expect(wayOf(undefined)).toBeNull();
+    expect(wayOf(initialOf({ card: "event" }))).toBeNull();
+    expect(wayOf(initialOf({ card: "event", kind: "prize" }))).toMatchObject({ kind: "prize" });
+    expect(wayOf(initialOf({ kind: "problem" }))).toMatchObject({ card: "event", kind: "problem" });
+    expect(wayOf(initialOf({ card: "report" }))).toMatchObject({ kind: "report_player" });
+    expect(wayOf(initialOf({ card: "app" }))).toMatchObject({ kind: "app_problem" });
   });
 
   it("opens the card a link names, or the event card for a kind; nothing otherwise", () => {

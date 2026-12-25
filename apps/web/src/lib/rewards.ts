@@ -25,10 +25,15 @@ export type RewardView = Readonly<{
   tags: Readonly<{ new: boolean; limited: boolean }>;
   /** A digital reward whose codes run low, or that has none yet (FR-512). */
   lowCodes: boolean;
+  /** Its own picture's id (ADR-829); players see the drawn one of its kind while there is none. */
+  image: string | null;
 }>;
 
 export const HANDOVER_CONFIRM = ["collect_first", "desk_offer"] as const;
 export type HandoverConfirm = (typeof HANDOVER_CONFIRM)[number];
+
+/** The most characters of the desk's place, in each language. */
+export const DESK_PLACE_LIMIT = 200;
 
 /** At most this many opening windows, as the API takes them. */
 export const DESK_WINDOWS = 14;
@@ -72,6 +77,7 @@ export type RewardDraft = Readonly<{
   section: Section | "";
   tagNew: boolean;
   tagLimited: boolean;
+  image: string | null;
 }>;
 
 export function blankReward(): RewardDraft {
@@ -89,6 +95,7 @@ export function blankReward(): RewardDraft {
     section: "",
     tagNew: false,
     tagLimited: false,
+    image: null,
   };
 }
 
@@ -108,6 +115,7 @@ export function rewardDraftOf(reward: RewardView, timeZone: string): RewardDraft
     section: reward.section ?? "",
     tagNew: reward.tags.new,
     tagLimited: reward.tags.limited,
+    image: reward.image,
   };
 }
 
@@ -121,6 +129,7 @@ const fieldsOf = (draft: RewardDraft): Record<string, unknown> => ({
   closesAt: draft.closesAt === "" ? null : draft.closesAt,
   section: draft.section === "" ? null : draft.section,
   tags: { new: draft.tagNew, limited: draft.tagLimited },
+  image: draft.image,
 });
 
 /** The body to create a reward: everything, with its kind. A digital reward has no stock to send: its codes are it. */
@@ -152,12 +161,15 @@ const between = (value: number, low: number, high: number) =>
   Number.isInteger(value) && value >= low && value <= high;
 
 /**
- * The first field the API would refuse, checked before sending with the same ranges (API.md). `unitsOut` is what is
- * reserved now: the stock may not go below it. Undefined when the draft is fine.
+ * The fields the API would refuse, checked before sending with the same ranges (API.md), in the order it checks them.
+ * `unitsOut` is what is reserved now: the stock may not go below it. Empty when the draft is fine.
  */
-export function rewardProblem(draft: RewardDraft, unitsOut = 0): RewardField | undefined {
-  return REFUSALS.find(([, refused]) => refused(draft, unitsOut))?.[0];
-}
+export const rewardProblems = (draft: RewardDraft, unitsOut = 0): readonly RewardField[] =>
+  REFUSALS.filter(([, refused]) => refused(draft, unitsOut)).map(([field]) => field);
+
+/** The first of them. */
+export const rewardProblem = (draft: RewardDraft, unitsOut = 0): RewardField | undefined =>
+  rewardProblems(draft, unitsOut)[0];
 
 const stockRefused = (draft: RewardDraft, unitsOut: number): boolean =>
   draft.kind !== "digital" && !between(draft.stock, Math.max(0, unitsOut), 100_000);
@@ -224,19 +236,32 @@ export function daysRule(shop: ShopSettings, ended: boolean): DaysRule {
   return ended ? "onlyLonger" : "free";
 }
 
+/** The settings one form changes, as the API takes them: rules left empty go as empty text, which clears them. */
+const shopBody = ({
+  pickupMinutes,
+  daysAfter,
+  rules,
+  spendLowersRank,
+  reservation,
+}: ShopSettings) => ({
+  pickupMinutes,
+  daysAfter,
+  rules: { ar: rules.ar ?? "", en: rules.en ?? "" },
+  spendLowersRank,
+  reservation,
+});
+
 /**
- * The body of `PUT …/shop`: rules left empty are sent as empty text, which clears them (the API takes no null).
- * `daysAfter` goes only when the person changed it from `loaded`, the settings the page read: a page loaded before a
- * co-editor lengthened the window can still save its other settings (ADR-336), and a closed shop's days are never sent.
+ * The body of `PUT …/shop`: only what is different from `saved`, the settings as they were last read. The API keeps what
+ * is left out, so what a co-editor changed meanwhile stays, and the days of a closed shop are never sent (ADR-336).
  */
-export function shopRequest(settings: ShopSettings, loaded: ShopSettings): Record<string, unknown> {
-  return {
-    pickupMinutes: settings.pickupMinutes,
-    ...(settings.daysAfter === loaded.daysAfter ? {} : { daysAfter: settings.daysAfter }),
-    rules: { ar: settings.rules.ar ?? "", en: settings.rules.en ?? "" },
-    spendLowersRank: settings.spendLowersRank,
-    reservation: settings.reservation,
-  };
+export function shopRequest(settings: ShopSettings, saved: ShopSettings): Record<string, unknown> {
+  const before: Readonly<Record<string, unknown>> = shopBody(saved);
+  return Object.fromEntries(
+    Object.entries(shopBody(settings)).filter(
+      ([field, value]) => JSON.stringify(value) !== JSON.stringify(before[field]),
+    ),
+  );
 }
 
 /** True when this save turns prize reservation Off, which asks first and names the prizes still held (FR-1834). */
@@ -308,6 +333,10 @@ export function lowCodeRewards(rewards: readonly RewardView[]): RewardView[] {
   return rewards.filter((reward) => reward.lowCodes);
 }
 
+/** At most this many of a reward are left when the team is told: a tenth of its stock, and always the last one. */
+export const runsLow = ({ stock, stockLeft }: Pick<RewardView, "stock" | "stockLeft">): boolean =>
+  stock > 0 && stockLeft <= Math.max(1, Math.ceil(stock * 0.1));
+
 /** True once the desk has a place: item rewards need it (FR-1716). */
 export const deskIsSet = (desk: DeskView): boolean =>
   (desk.location.ar ?? "").trim() !== "" || (desk.location.en ?? "").trim() !== "";
@@ -343,7 +372,7 @@ export function deskDraftOf(shop: ShopSettings, timeZone: string): DeskDraft {
 }
 
 /** The same wall-clock time a day later ("2030-01-31T16:00" → "2030-02-01T16:00"). */
-function nextDay(local: string): string {
+export function nextDay(local: string): string {
   const day = new Date(`${local.slice(0, 10)}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() + 1);
   return `${day.toISOString().slice(0, 10)}${local.slice(10)}`;

@@ -1,5 +1,5 @@
 import type { AuthedResult, Session } from "#src/api/session.ts";
-import { completionAnswer, type CompletionAnswer } from "#src/event/quests-api.ts";
+import { completionAnswer, paidExtrasOf, type CompletionAnswer } from "#src/event/quests-api.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
 
 /** A passport as `GET /v1/quests/{id}/passport` gives it (T-304b): how many steps it needs and each step. */
@@ -76,10 +76,12 @@ export function stampAnswer(answer: AuthedResult): StampAnswer {
     return { kind: "stamped", questId, done, needed, fresh: body["stamped"] === true };
   }
   const paid = completionAnswer({ ...answer, body: body["completed"] });
-  return paid.kind === "completed" ? { ...paid, questId } : { kind: "failed" };
+  // The event and the place stand beside the payment here, not in it as everywhere else.
+  const { eventId, rank } = paidExtrasOf(body);
+  return paid.kind === "completed" ? { ...paid, eventId, rank, questId } : { kind: "failed" };
 }
 
-/** Stamps a passport step with its printed code's token; the key is the caller's, from `keyFor`. */
+/** Stamps a passport step with its printed code's token; the key is the caller's (`createSender`). */
 export async function stampStep(
   session: Pick<Session, "request">,
   stepId: string,

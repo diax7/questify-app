@@ -12,7 +12,6 @@ import {
 } from "#test/support/auth-app";
 import {
   TEST_DATABASE_URL,
-  addMember,
   createTestDatabase,
   seedTwoTenants,
   type TestDatabase,
@@ -23,6 +22,9 @@ type Route = Readonly<{ method: string; url: string }>;
 
 /** Routes support never reaches in a view (ADR-524): a 404 from the deny-by-default list, not from the handler. */
 const REFUSED_IN_VIEW = ["GET /events/:eventId/codes", "GET /events/:eventId/rehearsal"];
+/** The one read that needs a body: it names the members behind the phone numbers it is given. */
+const READ_BY_POST = "POST /events/:eventId/bulk-awards/preview";
+const ADMIN = "viewer@questify.test";
 
 /** A page's "as of" times differ between two reads a moment apart; everything else must match. */
 const timeless = (body: string) =>
@@ -35,7 +37,8 @@ const changed = (before: Record<string, string>, after: Record<string, string>) 
 /**
  * The view as organizer over HTTP (T-712, ADR-521 to ADR-524), generated from the app's route inventory so a new
  * organizer route is covered without editing this file: every write answers 403 `support_view_only` and changes
- * nothing; every read answers without a server error, writes nothing, and shows what an edit grant shows.
+ * nothing; every read answers without a server error, writes nothing, and shows what an edit grant shows. Both kinds of
+ * visit leave the same record of what was read, and the organizer never learns which admin it was.
  */
 describe.skipIf(TEST_DATABASE_URL === undefined)(
   "view as organizer (every organizer route)",
@@ -45,6 +48,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
     let ids: Awaited<ReturnType<typeof seedTwoTenants>>;
     let eventP: string;
     let adminCookie: string;
+    let ownerCookie: string;
     let routes: Route[];
 
     const owner = async <T extends Row>(sql: string, values: unknown[] = []) =>
@@ -54,7 +58,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
       db = await createTestDatabase();
       test = await startApp(db);
       ids = await seedTwoTenants(db.owner);
-      await addMember(db.owner, ids.orgA, "owner");
+      await owner(
+        "INSERT INTO organizer_member (organizer_id, staff_user_id, role) VALUES ($1, $2, 'owner')",
+        [ids.orgA, await createStaff(db.owner, { email: "owner@view.test" })],
+      );
+      ownerCookie = await signInFully(test, "owner@view.test");
       // Before go-live, no rehearsal opened yet: a first read of the rehearsal card would write (review MAJOR 1).
       eventP =
         (
@@ -66,8 +74,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
           )
         )[0]?.id ?? "";
       await seedAnalytics(db.owner, eventP);
-      await createStaff(db.owner, { email: "viewer@questify.test", admin: true });
-      adminCookie = await signInFully(test, "viewer@questify.test");
+      await createStaff(db.owner, { email: ADMIN, admin: true });
+      adminCookie = await signInFully(test, ADMIN);
       routes = test.app.routeInventory
         .filter(
           (route) => route.url.startsWith(`${ORGANIZER_PREFIX}/`) || route.url === ORGANIZER_PREFIX,
@@ -84,11 +92,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
         .replace(":organizerId", organizerId)
         .replace(":eventId", eventId)
         .replace(/:[a-zA-Z]+/g, () => randomUUID());
-    const call = (method: string, url: string, payload?: object): Promise<LightMyRequestResponse> =>
+    const call = (
+      method: string,
+      url: string,
+      payload?: object,
+      cookie = adminCookie,
+    ): Promise<LightMyRequestResponse> =>
       test.app.inject({
         method: method as "GET",
         url,
-        headers: withSession(adminCookie, { "idempotency-key": randomUUID() }),
+        headers: withSession(cookie, { "idempotency-key": randomUUID() }),
         ...(payload === undefined ? {} : { payload }),
       });
     const open = async (kind: "view" | "edit", eventId = eventP) => {
@@ -259,6 +272,86 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
         }
       }
       expect(viewOnly).toEqual([]);
+    });
+
+    it("logs an edit visit's reads like a view's, with what only an edit may open", async () => {
+      for (const key of REFUSED_IN_VIEW) {
+        const opened = await call("GET", urlOf(`${ORGANIZER_PREFIX}${key.slice("GET ".length)}`));
+        expect(opened.statusCode, key).toBe(200);
+      }
+      const preview = await call(
+        "POST",
+        urlOf(`${ORGANIZER_PREFIX}/events/:eventId/bulk-awards/preview`),
+        { lines: "+966500000901" },
+      );
+      expect(preview.statusCode, preview.body).toBe(200);
+      const logged = async (kind: "view" | "edit") =>
+        (
+          await owner<{ route: string }>(
+            `SELECT DISTINCT a.after->>'route' AS route
+             FROM audit_log a JOIN support_grant g ON g.id::text = a.target_id
+             WHERE a.action = 'support.viewed' AND a.event_id = $1 AND g.kind = $2`,
+            [eventP, kind],
+          )
+        )
+          .map((row) => row.route)
+          .toSorted();
+      const [inView, inEdit] = [await logged("view"), await logged("edit")];
+      expect(inView.length).toBeGreaterThan(20);
+      expect(inEdit).toEqual([...inView, ...REFUSED_IN_VIEW, READ_BY_POST].toSorted());
+      const rows = await owner("SELECT * FROM audit_log WHERE action = 'support.viewed'");
+      expect(JSON.stringify(rows)).not.toMatch(/500000901|@/);
+    });
+
+    it("holds an edit visit's reads at the same 240 a minute, and never its writes", async () => {
+      await owner(
+        `INSERT INTO auth_throttle (bucket, key, at)
+         SELECT 'support_view', t.key, now() FROM (SELECT key FROM auth_throttle WHERE bucket = 'support_view' LIMIT 1) t,
+                generate_series(1, 240)`,
+      );
+      const read = await call("GET", urlOf(`${ORGANIZER_PREFIX}/events/:eventId/quests`));
+      expect(read.statusCode).toBe(429);
+      expect(read.headers["retry-after"]).toBeDefined();
+      const write = await call(
+        "POST",
+        urlOf(`${ORGANIZER_PREFIX}/events/:eventId/players/:enrollmentId/awards`),
+        {},
+      );
+      expect(write.statusCode).toBe(400);
+      await owner("DELETE FROM auth_throttle WHERE bucket = 'support_view'");
+    });
+
+    it("tells the organizer that Questify support gave points, never which admin", async () => {
+      await owner(
+        "UPDATE event SET status = 'live', starts_at = now() - interval '1 hour' WHERE id = $1",
+        [eventP],
+      );
+      const [someone] = await owner<{ id: string }>(
+        "SELECT id FROM enrollment WHERE event_id = $1 AND status = 'active' LIMIT 1",
+        [eventP],
+      );
+      const award = await call(
+        "POST",
+        urlOf(`${ORGANIZER_PREFIX}/events/:eventId/players/${someone?.id}/awards`),
+        { points: 5, reason: "The scanner was down" },
+      );
+      expect(award.statusCode, award.body).toBe(201);
+      const naming: string[] = [];
+      for (const route of reads()) {
+        const url = urlOf(route.url.replace(":enrollmentId", someone?.id ?? ""));
+        if ((await call("GET", url, undefined, ownerCookie)).body.includes(ADMIN)) {
+          naming.push(keyOf(route));
+        }
+      }
+      expect(naming).toEqual([]);
+      const list = await call(
+        "GET",
+        urlOf(`${ORGANIZER_PREFIX}/events/:eventId/awards`),
+        undefined,
+        ownerCookie,
+      );
+      expect(list.statusCode, list.body).toBe(200);
+      expect(list.body).toContain("questify-support");
     });
   },
 );

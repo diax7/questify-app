@@ -9,6 +9,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { notFound } from "#src/auth/http-errors";
 import type { AuthKeys } from "#src/auth/keys";
+import { PERSONAL_LINKS_PER_ADDRESS } from "#src/auth/limits";
 import { addressBucket } from "#src/auth/normalize";
 import { parse } from "#src/auth/request";
 import { BUCKETS } from "#src/auth/throttle";
@@ -31,8 +32,8 @@ const eventParams = z.object({ eventId: z.uuid() });
 const campaignParams = z.object({ eventId: z.uuid(), campaignId: z.uuid() });
 const consoleParams = z.object({ campaignId: z.uuid() });
 const empty = z.union([z.strictObject({}), z.null(), z.undefined()]);
-/** At most 120 opens an hour per address: a person opens a few, a link scanner many. */
-const OPEN_LIMIT = { bucket: BUCKETS.invitationOpen, max: 120, windowSeconds: 3600 } as const;
+/** Opens per address: a campaign's guests open their links through one Wi-Fi or one carrier, a link scanner many more. */
+const OPEN_LIMIT = { bucket: BUCKETS.invitationOpen, ...PERSONAL_LINKS_PER_ADDRESS } as const;
 
 /**
  * The request's key in the database (`request_id`): one UUID per caller, organizer, path and Idempotency-Key, so a

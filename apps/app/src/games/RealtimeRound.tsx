@@ -95,7 +95,7 @@ const makeStyles = (theme: Theme) => ({
     right: 0,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    backgroundColor: theme.colors.navigationBar,
+    backgroundColor: theme.colors.text,
     borderRadius: theme.radius.sm,
   },
   card: {

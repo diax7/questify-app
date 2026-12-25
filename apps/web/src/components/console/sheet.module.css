@@ -1,0 +1,93 @@
+/* A table of numbers: the names stay in place while the columns move under them where there is no room for all. */
+.sheet {
+  overflow-x: auto;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.sheet:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.sheet table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.sheet :is(th, td) {
+  min-inline-size: 3.5rem;
+  padding-block: var(--space-md);
+  padding-inline: var(--space-xs);
+  line-height: var(--leading-tight);
+  /* A name breaks between its words, never inside one: the table scrolls instead. */
+  overflow-wrap: normal;
+  text-align: end;
+}
+
+.sheet[data-words] :is(th, td) {
+  padding-inline-start: var(--space-md);
+  text-align: start;
+}
+
+/* Its rows are dates, and a date stays on one line. */
+.sheet[data-words] tr > th:first-child {
+  white-space: nowrap;
+}
+
+.sheet thead th {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  vertical-align: bottom;
+}
+
+.sheet :is(th, td):last-child {
+  padding-inline-end: var(--space-lg);
+}
+
+.sheet tr > th:first-child {
+  position: sticky;
+  z-index: 1;
+  inset-inline-start: 0;
+  min-inline-size: 9rem;
+  padding-inline: var(--space-lg) var(--space-sm);
+  background: var(--color-surface);
+  border-inline-end: var(--line);
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.sheet tbody :is(th, td) {
+  border-block-start: var(--line);
+}
+
+/* The press area of a row's name is its whole cell. */
+.sheet tbody a {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+}
+
+.sheet tbody a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.sheet tbody a:hover {
+  color: var(--pine);
+}
+
+.sheet tbody tr:hover > * {
+  background: color-mix(in srgb, var(--mist) 60%, var(--color-surface));
+}
+
+/* A number that says nothing happened, and a word where there is no number. */
+.none {
+  color: var(--color-text-muted);
+}

@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  addonName,
-  limitBanner,
-  limitLine,
-  readActivation,
-  type ActivationView,
-} from "#src/lib/activation.ts";
+import { addonName, limitLine, readActivation, type ActivationView } from "#src/lib/activation.ts";
 import {
   isEventId,
   limitBodyOf,
@@ -80,22 +74,6 @@ describe("limit words", () => {
       key: "activation.limit.none",
       params: {},
     });
-  });
-
-  it("shows the highest mark reached, and nothing without a limit or a mark", () => {
-    expect(limitBanner(VIEW)).toEqual({
-      key: "activation.alert.near",
-      params: { count: 240, limit: 300 },
-    });
-    expect(limitBanner({ ...VIEW, alerts: [80, 100], players: 300 })).toEqual({
-      key: "activation.alert.fullHard",
-      params: { count: 300, limit: 300 },
-    });
-    expect(
-      limitBanner({ ...VIEW, limit: { mode: "soft", value: 300 }, alerts: [80, 100] })?.key,
-    ).toBe("activation.alert.fullSoft");
-    expect(limitBanner({ ...VIEW, alerts: [] })).toBeUndefined();
-    expect(limitBanner({ ...VIEW, limit: { mode: "none", value: null } })).toBeUndefined();
   });
 
   it("names known add-ons and shows an unknown one by its key", () => {

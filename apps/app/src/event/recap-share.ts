@@ -1,8 +1,11 @@
+import type { RefObject } from "react";
+import type { View } from "react-native";
+import type { Drawn, PictureFonts } from "#src/story/picture.ts";
+
 /**
- * Sharing the recap card (T-410b, ADR-339). The card is drawn into a PNG on the phone and handed to the system share
- * sheet; nothing is uploaded, and the image goes alone: no link, no tracking, no text line. Where the two native
- * modules are not in the build (an older development build), one fixed text line goes through React Native's own
- * `Share` instead.
+ * Sharing a player's story (T-410b, ADR-339). The picture is made on this device and handed to the share sheet; nothing is
+ * uploaded, and it goes alone: no link, no tracking, no text line. Where the two native modules are not in the build (an
+ * older development build), one fixed text line goes through React Native's own `Share` instead.
  *
  * Loading `react-native-view-shot` or `expo-sharing` on a build without its native module throws when the package is
  * required (view-shot calls `TurboModuleRegistry.getEnforcing` as it loads), the class of crash the `toSorted` APK
@@ -10,10 +13,17 @@
  * `modulesPresent` says both are there. The real checks live in `recap-share-native.ts`.
  */
 
-/** The three calls the image path needs, as `react-native-view-shot` and `expo-sharing` give them. */
+/** One picture for two hands: the view a phone captures, and the list of its parts, which a browser paints. */
+export type RecapPicture = Readonly<{
+  view: RefObject<View | null>;
+  parts: readonly Drawn[];
+  fonts: PictureFonts;
+}>;
+
+/** The three calls the image path needs: on a phone `react-native-view-shot` and `expo-sharing` give them. */
 export type ImageShareModules = Readonly<{
   captureRef: (
-    target: unknown,
+    picture: RecapPicture,
     options: Readonly<{ format: "png"; quality: number; result: "tmpfile" }>,
   ) => Promise<string>;
   releaseCapture: (uri: string) => void;
@@ -32,13 +42,13 @@ export type RecapShareDeps = Readonly<{
   shareText: (message: string) => Promise<unknown>;
 }>;
 
-/** How a share went: the card as an image, or the fixed line as text. A failure throws. */
+/** How a share went: the picture, or the fixed line as text. A failure throws. */
 export type ShareKind = "image" | "text";
 
 export type RecapSharer = Readonly<{
-  /** Captures `target` and opens the share sheet; `message` is only for the text path. */
+  /** Captures `picture` and opens the share sheet; `message` is only for the text path. */
   share: (
-    target: unknown,
+    picture: RecapPicture,
     texts: Readonly<{ message: string; dialogTitle: string }>,
   ) => Promise<ShareKind>;
   /** Deletes the last capture; the screen calls it when it closes. */
@@ -52,8 +62,10 @@ export type RecapSharer = Readonly<{
 export function createRecapSharer(deps: RecapShareDeps): RecapSharer {
   let modules: ImageShareModules | undefined;
   let last: string | undefined;
+  /** How often the screen has closed: a picture that was still being made then is wanted by nobody. */
+  let closed = 0;
 
-  const release = () => {
+  const drop = () => {
     if (modules !== undefined && last !== undefined) {
       modules.releaseCapture(last);
     }
@@ -61,13 +73,15 @@ export function createRecapSharer(deps: RecapShareDeps): RecapSharer {
   };
 
   const shareImage = async (
-    target: unknown,
+    picture: RecapPicture,
     dialogTitle: string,
     loaded: ImageShareModules,
   ): Promise<void> => {
-    release();
-    const uri = await loaded.captureRef(target, { format: "png", quality: 1, result: "tmpfile" });
+    drop();
+    const before = closed;
+    const uri = await loaded.captureRef(picture, { format: "png", quality: 1, result: "tmpfile" });
     last = uri;
+    if (closed !== before) return drop();
     await loaded.shareAsync(uri, { mimeType: "image/png", UTI: "public.png", dialogTitle });
   };
 
@@ -85,15 +99,18 @@ export function createRecapSharer(deps: RecapShareDeps): RecapSharer {
   };
 
   return {
-    share: async (target, texts) => {
+    share: async (picture, texts) => {
       const loaded = imageModules();
       if (loaded === undefined) {
         await deps.shareText(texts.message);
         return "text";
       }
-      await shareImage(target, texts.dialogTitle, loaded);
+      await shareImage(picture, texts.dialogTitle, loaded);
       return "image";
     },
-    release,
+    release: () => {
+      closed += 1;
+      drop();
+    },
   };
 }

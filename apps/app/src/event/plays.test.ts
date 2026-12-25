@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   REVEAL_WAIT_MS,
   announces,
+  quizAction,
   quizStage,
   quizStepOf,
   quizViewOf,
@@ -72,6 +73,9 @@ describe("the vote", () => {
     expect(votedOf(ok({ points: 25, levelUp: null }))).toEqual({
       kind: "voted",
       points: 25,
+      eventId: null,
+      balance: null,
+      rank: null,
       replayed: false,
       levelUp: null,
       bonus: null,
@@ -106,6 +110,72 @@ describe("the vote", () => {
 });
 
 describe("the quiz", () => {
+  it("starts once and serves question one without another tap, with a different key for each POST", async () => {
+    const calls: string[] = [];
+    let counter = 0;
+    const result = await quizAction(
+      {
+        request: async ({ path, headers }) => {
+          calls.push(path + " " + headers?.["idempotency-key"]);
+          return ok({ quiz: quiz({ current: calls.length === 1 ? null : question }) });
+        },
+      },
+      "a/b",
+      "start",
+      () => String(++counter),
+    );
+    expect(calls).toEqual(["/v1/quests/a%2Fb/quiz/start 1", "/v1/quests/a%2Fb/quiz/next 2"]);
+    expect(result).toMatchObject({ kind: "quiz", quiz: { current: { id: "q1" } } });
+  });
+
+  it("never advances past a question, a reveal, a finished attempt or a failed start", async () => {
+    for (const first of [
+      ok({ quiz: quiz({ current: question }) }),
+      ok({ quiz: quiz({ answered: [answered] }) }),
+      ok({ quiz: quiz({ status: "finished" }) }),
+      { kind: "network" as const },
+    ]) {
+      const paths: string[] = [];
+      const result = await quizAction(
+        {
+          request: async ({ path }) => {
+            paths.push(path);
+            return first;
+          },
+        },
+        "q",
+        "start",
+        () => "key",
+      );
+      expect(paths).toEqual(["/v1/quests/q/quiz/start"]);
+      expect(result).toEqual(quizStepOf(first));
+    }
+  });
+
+  it("returns a failed first serve and Resume requests just the pending question", async () => {
+    const paths: string[] = [];
+    const move = (action: "start" | "next") =>
+      quizAction(
+        {
+          request: async ({ path }) => {
+            paths.push(path);
+            if (paths.length === 2) return { kind: "network" };
+            return ok({ quiz: quiz({ current: paths.length === 1 ? null : question }) });
+          },
+        },
+        "q",
+        action,
+        () => String(paths.length),
+      );
+    expect(await move("start")).toEqual({ kind: "network" });
+    expect(await move("next")).toMatchObject({ kind: "quiz", quiz: { current: { id: "q1" } } });
+    expect(paths).toEqual([
+      "/v1/quests/q/quiz/start",
+      "/v1/quests/q/quiz/next",
+      "/v1/quests/q/quiz/next",
+    ]);
+  });
+
   it("reads the quiz, and refuses a malformed one", () => {
     expect(quizViewOf(quiz({ current: question }))?.current).toEqual({
       position: 1,

@@ -20,6 +20,34 @@ export type MediaCache = Readonly<{
   size: () => number;
 }>;
 
+/** How many small copies that are not there are remembered; past that the oldest is looked for again. */
+export const MISSING_KEYS = 5_000;
+
+export type MissingCopies = Readonly<{
+  has: (key: string) => boolean;
+  add: (key: string) => void;
+  forget: (key: string) => void;
+}>;
+
+/**
+ * The small copies that were not there a moment ago. A picture from before the small copies has none (small.ts), and
+ * without this every view of it would ask the media database for it again. A copy is written with its picture, so one
+ * that is missing stays missing; it is still looked for once a minute, and at once after this server has written it.
+ */
+export function createMissingCopies(now: () => number = Date.now): MissingCopies {
+  const until = new Map<string, number>();
+  return {
+    has: (key) => (until.get(key) ?? 0) > now(),
+    add: (key) => {
+      until.delete(key);
+      const oldest = until.keys().next().value;
+      if (until.size >= MISSING_KEYS && oldest !== undefined) until.delete(oldest);
+      until.set(key, now() + CACHE_LIFE_MS);
+    },
+    forget: (key) => void until.delete(key),
+  };
+}
+
 export function createMediaCache(
   options: Readonly<{ maxBytes?: number; lifeMs?: number; now?: () => number }> = {},
 ): MediaCache {

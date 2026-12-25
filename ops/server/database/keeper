@@ -1,0 +1,557 @@
+#!/bin/sh
+# Looks after the copies of the database (docs/SERVER.md, "Copies of the data"). `keeper run` is the container's own loop:
+#   every minute    sends the newest changes on their way and notes which place holds them, and writes down who was erased
+#   every hour      writes down how many rows every table holds
+#   every day       copies the whole database to each place, at BACKUP_HOUR (UTC); a missed day is caught up at once. A copy comes earlier
+#                   after an update of PostgreSQL itself, when a place misses changes, and when a restored database has gone live
+#   every week      brings each place's copy back into a scratch folder, compares every table's rows and throws it away; and
+#                   at once when a database that was brought back has gone live
+# The other words do one of these now and say how it went: `keeper backup`, `keeper send`, `keeper test`, `keeper counts`. `keeper open` gets
+# the places ready, `keeper busy` says which long job is at work, and `keeper lists` writes both lists again from the database, when
+# a new machine has none.
+# Everything it learns is one page of numbers (/metrics on port 9100) that the alerts and `questify status` read.
+set -u
+
+STANZA=questify
+KEPT=/backups/kept
+NOTES=$KEPT/keeper
+PAGE=/run/keeper/metrics
+SCRATCH=/scratch
+SHARE=/usr/local/share/questify
+SOCKET=/run/postgresql
+
+SECOND=${SECOND_PLACE:-off}
+HOUR=${BACKUP_HOUR:-1}
+FULL_DAYS=${BACKUP_FULL_DAYS:-1}
+LIST_DAYS=${BACKUP_LIST_DAYS:-35}
+# The long job that is at work, for whoever has to wait for it, at most PATIENCE seconds. Whoever has the lock writes it.
+DOING=/run/keeper/doing
+PATIENCE=7200
+# Shorter only where the kit is proven (ops/server/proof).
+ROUND=${KEEPER_ROUND_SECONDS:-60}
+COUNT_EVERY=${KEEPER_COUNT_SECONDS:-3600}
+TEST_EVERY=${KEEPER_TEST_SECONDS:-604800}
+
+# This shell knows no variables that belong to one function. So a function that sets some and is called by others has a shell of its own,
+# ( ) instead of { }: none can change what another one is holding.
+now() { date -u +%s; }
+stamp() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
+say() { echo "$(stamp "$(now)") keeper: $*"; }
+
+places() {
+  echo 1
+  [ "$SECOND" = on ] && echo 2
+  return 0
+}
+place_name() { if [ "$1" = 1 ]; then echo local; else echo second; fi; }
+
+# Asks the running database, or the one whose socket folder is given in ASK_SOCKET.
+ask() { psql -X -q -A -t -v ON_ERROR_STOP=1 -h "${ASK_SOCKET:-$SOCKET}" -U questify_backup "$@"; }
+
+# The minute's work, a long job and a person's word may all be at it in the same second. So a file is written under a name nobody else
+# has and then takes its place; and whatever is read, changed and written back goes through `alone`, one after the other.
+fresh() { mktemp "$1/.new.XXXXXX"; }
+note() (new=$(fresh "$NOTES") && printf '%s\n' "$2" >"$new" && mv "$new" "$NOTES/$1")
+noted() { cat "$NOTES/$1" 2>/dev/null || echo 0; }
+alone() {
+  (
+    flock 8
+    "$@"
+  ) 8>/run/keeper/short.lock
+}
+
+# ---- the newest changes -----------------------------------------------------------------------------------------------
+
+# Writes one mark, closes the current change file so that it leaves within seconds, and remembers "<time> <file>". Every
+# change made before that time is in that file or an earlier one.
+mark() (
+  at=$(now)
+  file=$(ask -d postgres -c "SELECT pg_logical_emit_message(true, 'questify', 'mark')" \
+    -c "SELECT pg_walfile_name(pg_switch_wal())" | tail -n 1) || return 1
+  [ -n "$file" ] || return 1
+  new=$(fresh "$NOTES") || return 1
+  {
+    tail -n 200 "$NOTES/marks" 2>/dev/null
+    echo "$at $file"
+  } >"$new" && mv "$new" "$NOTES/marks"
+)
+
+# The name of the folder a place keeps this database's change files in ("17-1"), asked once.
+archive_of() (
+  if [ "$(noted "archive.$1")" = 0 ]; then
+    id=$(timeout 20 pgbackrest --stanza=$STANZA --repo="$1" --log-level-console=off --output=json info 2>/dev/null |
+      jq -r '.[0].archive[-1].id // empty' 2>/dev/null)
+    [ -n "$id" ] || return 1
+    note "archive.$1" "$id"
+  fi
+  noted "archive.$1"
+)
+
+# What one folder of a place's change files holds. A folder that is not there is empty; a place that does not answer is an error.
+in_store() { timeout 20 pgbackrest --stanza=$STANZA --repo="$1" --log-level-console=off repo-ls "archive/$STANZA/$2" 2>/dev/null; }
+
+# A database that was brought back and went live is on a new line of history: the first eight digits of its change files.
+line_of() { echo "$1" | cut -c1-8; }
+newest_file() { tail -n 1 "$NOTES/marks" 2>/dev/null | cut -d' ' -f2; }
+
+# The first change file a place has got of a line of history.
+first_of() (
+  folder=$(in_store "$1" "$2") || return 1
+  folder=$(echo "$folder" | grep -E "^$3[0-9A-F]{8}$" | sort | head -n 1)
+  [ -z "$folder" ] || in_store "$1" "$2/$folder" | sed -nE "s/^($3[0-9A-F]{16})-.*/\1/p" | sort | head -n 1
+)
+
+# PostgreSQL hands a change file over to every place at once and waits for the slowest. So a second place that was silent at three looks in a
+# row is left out (pgbackrest-push reads the note `away.2`) until it answers again; what it missed by then, a new copy mends. But never while
+# a copy goes there: a thin line may be too busy with it to answer, and at its end the copy waits for its changes and fails without them.
+answered() {
+  note "silent.$1" 0
+  rm -f "$NOTES/away.$1"
+}
+is_silent() {
+  say "the $(place_name "$1") place does not answer"
+  note "silent.$1" $(($(noted "silent.$1") + 1))
+  [ "$1" = 2 ] && [ "$(noted silent.2)" -ge 3 ] && [ "$(noted copy.2)" -gt 0 ] || return 0
+  [ "$(cat $DOING 2>/dev/null)" = "$(copy_to 2)" ] || touch "$NOTES/away.2"
+}
+copy_to() { echo "a copy to the $(place_name "$1") place"; }
+
+# Moves a place's "holds everything up to" on, from file to file, as long as none is missing (follow.awk). The newest file alone would prove
+# nothing: a place that was left out has a hole, and what comes after a hole is of no use before the next whole copy. `next.N` is the file
+# that is wanted next, `missed.N` one that will never come. One folder at each look: 256 files.
+look_at() (
+  last=$(newest_file)
+  store=$(archive_of "$1") && [ -n "$last" ] || return 1
+  # Asked before looking: whatever PostgreSQL has let go of by now must be there.
+  sent=$(ask -d postgres -c "SELECT last_archived_wal FROM pg_stat_archiver") || return 1
+  before=$(noted "next.$1")
+  next=
+  # On another line of history than at the last look: on from this place's last copy, or from its first file of that line.
+  for from in "$before" "$(noted "stop.$1")"; do
+    [ "$(line_of "$from")" = "$(line_of "$last")" ] && next=$from && break
+  done
+  [ -n "$next" ] || next=$(first_of "$1" "$store" "$(line_of "$last")") || return 1
+  [ -z "$next" ] || there=$(in_store "$1" "$store/$(echo "$next" | cut -c1-16)") || return 1
+  answered "$1"
+  if [ -n "$next" ]; then
+    read -r next held gone <<EOF
+$(echo "$there" | awk -v wanted="$next" -v sent="$sent" -f "$SHARE/follow.awk" - marks=1 "$NOTES/marks")
+EOF
+    # A copy may have been finished meanwhile; then this look was at what lies before it.
+    [ "$(noted "next.$1")" = "$before" ] || return 0
+    note "next.$1" "$next"
+    note "missed.$1" "$gone"
+    [ "$held" -le "$(noted "changes.$1")" ] || note "changes.$1" "$held"
+  fi
+)
+
+# Sends what there is and waits until every place holds it, at most the given seconds.
+send() (
+  alone mark || {
+    say "the database does not answer" >&2
+    return 1
+  }
+  wanted=$(tail -n 1 "$NOTES/marks" | cut -d' ' -f1)
+  end=$(($(now) + $1))
+  for place in $(places); do
+    until look_at "$place" && [ "$(noted "changes.$place")" -ge "$wanted" ]; do
+      [ "$(now)" -lt "$end" ] || {
+        say "the $(place_name "$place") place did not take the newest changes within $1 seconds" >&2
+        return 1
+      }
+      sleep 1
+    done
+  done
+  echo "$wanted"
+)
+
+# ---- what is written down beside the copies ---------------------------------------------------------------------------
+
+# Two lists lie beside the copies on this machine: who was erased, and how many rows every table held. Every copy holds them too
+# (the first is the database's own audit log, the second a table in `postgres`), so the second place has them as well.
+
+# Who was erased, as "<time> <player id>", so that a restore to an earlier moment can erase them again.
+write_erased() (
+  list=$KEPT/erased.txt
+  touch "$list"
+  # From an hour before the last look, however long ago that was, so that nobody erased while this was not running is missed.
+  minutes=$((($(now) - $(noted list.1)) / 60 + 60))
+  [ "$minutes" -le $((LIST_DAYS * 1440)) ] || minutes=$((LIST_DAYS * 1440))
+  lately=$(ask -d questify -v minutes="$minutes" -f "$SHARE/erased.sql") || return 1
+  oldest=$(stamp $(($(now) - LIST_DAYS * 86400)))
+  new=$(fresh "$KEPT") || return 1
+  echo "$lately" | sort -u "$list" - | awk -v oldest="$oldest" 'NF && $1 >= oldest' >"$new" || return 1
+  if cmp -s "$list" "$new"; then rm "$new"; else mv "$new" "$list"; fi
+  note list.1 "$(now)"
+)
+
+# The line of history the database is on: a database that was brought back and went live starts a new one.
+timeline() { ask -d postgres -c "SELECT ('x' || left(pg_walfile_name(pg_current_wal_lsn()), 8))::bit(32)::int"; }
+
+# One line: when, on which line of history, and how many rows every table of both databases holds.
+counts() (
+  at=$(now)
+  line=$(timeline) || return 1
+  main=$(ask -d questify -f "$SHARE/counts.sql") || return 1
+  media=$(ask -d questify_media -f "$SHARE/counts.sql") || return 1
+  jq -cn --argjson at "$at" --arg time "$(stamp "$at")" --argjson line "$line" --argjson main "$main" --argjson media "$media" \
+    '{at: $at, time: $time, timeline: $line, questify: $main, questify_media: $media}'
+)
+
+# One more line in the file, and then the table is given every line it lacks: a database that was brought back to an earlier
+# moment learns here what was counted after it, on the line of history that was given up.
+write_counts() (
+  line=$(counts) || return 1
+  oldest=$(($(now) - LIST_DAYS * 86400))
+  new=$(fresh "$KEPT") || return 1
+  {
+    cat "$KEPT/counts.jsonl" 2>/dev/null
+    echo "$line"
+  } | jq -c --argjson oldest "$oldest" 'select(.at >= $oldest)' >"$new" && mv "$new" "$KEPT/counts.jsonl" || return 1
+  ask -d postgres -v oldest="$oldest" -f "$SHARE/book.sql" <"$KEPT/counts.jsonl" || return 1
+  note counts "$(now)"
+)
+
+lists_again() (
+  note list.1 0
+  write_erased && new=$(fresh "$KEPT") && ask -d postgres -c "SELECT counts FROM questify_counts ORDER BY at" >"$new" &&
+    mv "$new" "$KEPT/counts.jsonl"
+)
+
+# ---- whole copies -----------------------------------------------------------------------------------------------------
+
+version() { ask -d postgres -c "SHOW server_version"; }
+
+# Where a line of history began is told by a small file (00000004.history), which PostgreSQL sends once, when the line begins. A place that was
+# away then, or is newer than the line, gets it before its copy: without it, nobody could ask that place for a moment on this line. A place
+# that does not say in time what it has gets its copy all the same: it may only be slow, and if not, pgBackRest's own words say what is wrong.
+give_history() (
+  if ! store=$(archive_of "$1") || ! there=$(in_store "$1" "$store"); then
+    say "the $(place_name "$1") place does not say what it holds; trying the copy all the same"
+    return 0
+  fi
+  for file in "$PGDATA"/pg_wal/*.history; do
+    [ ! -e "$file" ] || echo "$there" | grep -qx "${file##*/}" || PGBACKREST_ARCHIVE_ASYNC=n pgbackrest-push "$file" || return 1
+  done
+)
+
+# has_room WHAT: whether one more whole database fits on this machine, where a full disk would stop the live one. pgBackRest removes the copies
+# that are too old only after it made a new one; when there is no room, they go first.
+has_room() (
+  needs=$(ask -d postgres -c "SELECT sum(pg_database_size(oid))::bigint / 1024 + 1048576 FROM pg_database WHERE datname LIKE 'questify%'") ||
+    return 1
+  for look in first last; do
+    free=$(df -P -k /backups | awk 'NR == 2 { print $4 }')
+    [ "$free" -lt "$needs" ] || return 0
+    [ $look = last ] || pgbackrest --stanza=$STANZA --repo=1 --log-level-console=warn expire
+  done
+  say "$1 may take $((needs / 1048576 + 1)) GB, and only $((free / 1048576)) GB are free." \
+    "What makes room: docs/SERVER.md, \"QuestifyServerDiskFilling\""
+  return 1
+)
+
+# backup_to PLACE [full|incr]: a whole copy, or a small one on top of the last whole one while that is young enough. A small
+# one is only made on a whole one of the same PostgreSQL version: 17.12 does not trust what older ones left behind (ADR-861).
+backup_to() (
+  place=$1
+  kind=${2:-full}
+  made_by=$(version) || return 1
+  # If it was left out and answers again, its changes must go there from now on: the copy waits for them.
+  look_at "$place"
+  [ "$(noted "version.$place")" = "$made_by" ] || kind=full
+  say "copying the database to the $(place_name "$place") place ($kind)"
+  copy_to "$place" >$DOING
+  started=$(now)
+  { { [ "$place $kind" != "1 full" ] || has_room "a whole copy on this machine"; } && give_history "$place" &&
+    pgbackrest --stanza=$STANZA --repo="$place" --type="$kind" --log-level-console=warn backup; } || {
+    say "the copy to the $(place_name "$place") place FAILED"
+    return 1
+  }
+  # From its last change file on, everything can be brought back again, whatever is missing before it.
+  stop=$(pgbackrest --stanza=$STANZA --repo="$place" --log-level-console=off --output=json info 2>/dev/null |
+    jq -r '.[0].backup[-1].archive.stop // empty')
+  [ -n "$stop" ] || {
+    say "the $(place_name "$place") place does not show its new copy"
+    return 1
+  }
+  note "stop.$place" "$stop"
+  note "next.$place" "$stop"
+  note "missed.$place" 0
+  note "copy.$place" "$(now)"
+  if [ "$kind" = full ]; then
+    note "full.$place" "$(now)"
+    note "version.$place" "$made_by"
+  fi
+  say "the $(place_name "$place") place has a new copy, made in $(($(now) - started)) seconds"
+)
+
+daily_kind() {
+  if [ $(($(now) - $(noted "full.$1"))) -ge $((FULL_DAYS * 86400 - 7200)) ]; then echo full; else echo incr; fi
+}
+
+# The last time the daily hour passed.
+last_due() (
+  today=$(($(now) / 86400 * 86400 + HOUR * 3600))
+  if [ "$(now)" -ge "$today" ]; then echo "$today"; else echo $((today - 86400)); fi
+)
+
+# Whether PLACE needs a copy now: its daily hour has passed, or PostgreSQL itself was updated; or it answers, and misses a change file or has
+# its last copy from another line of history. Nothing between such a hole and the new copy can be brought back; from the copy on,
+# everything can.
+needs_copy() {
+  [ "$(noted "copy.$1")" -lt "$(last_due)" ] && return 0
+  [ "$(noted "version.$1")" = "$(version)" ] || return 0
+  [ "$(noted "silent.$1")" = 0 ] || return 1
+  [ "$(noted "missed.$1")" != 0 ] || [ "$(line_of "$(noted "stop.$1")")" != "$(line_of "$(newest_file)")" ]
+}
+
+# Whether PLACE itself shows a copy. The notes may be about another bucket than the one that is in the settings now.
+has_copy() {
+  pgbackrest --stanza=$STANZA --repo="$1" --log-level-console=off --output=json info 2>/dev/null | jq -e '.[0].backup | length > 0' >/dev/null
+}
+
+# What a person asked for: backup [full|incr|needed], to every place; `needed` is a whole one, and only where one is needed.
+backup_every() (
+  bad=0
+  for place in $(places); do
+    kind=${1:-full}
+    if [ "$kind" = needed ]; then
+      if ! needs_copy "$place" && has_copy "$place"; then continue; fi
+      kind=full
+    fi
+    backup_to "$place" "$kind" || bad=1
+  done
+  write_page
+  return $bad
+)
+
+daily() (
+  version >/dev/null || return 0
+  for place in $(places); do
+    # A place never copied to yet belongs to `questify install`, which waits for that copy and says how it went.
+    [ "$(noted "copy.$place")" -gt 0 ] || continue
+    needs_copy "$place" || continue
+    # A place that refused is asked again after a quarter of an hour, not every minute.
+    [ $(($(now) - $(noted "refused.$place"))) -ge 900 ] || continue
+    backup_to "$place" "$(daily_kind "$place")" || note "refused.$place" "$(now)"
+  done
+)
+
+# ---- the weekly test --------------------------------------------------------------------------------------------------
+
+# between A R B: every table of R holds a number of rows between those of A and B (written down just before and just after
+# the moment R was brought back to). Prints the tables that do not.
+between() {
+  jq -rn --argjson a "$1" --argjson r "$2" --argjson b "$3" '
+    [("questify", "questify_media") as $d | ($a[$d] + $b[$d] | keys[]) as $t
+      | ([$a[$d][$t] // 0, $b[$d][$t] // 0] | {low: min, high: max}) as $w | ($r[$d][$t] // -1) as $n
+      | select($n < $w.low or $n > $w.high) | "\($d).\($t): \($n), expected \($w.low) to \($w.high)"] | .[]'
+}
+
+scratch_stop() {
+  [ -f "$SCRATCH/data/postmaster.pid" ] && PGDATA=$SCRATCH/data pg_ctl -s -m immediate -w -t 30 stop >/dev/null 2>&1
+  rm -rf "$SCRATCH/data" "$SCRATCH/socket"
+}
+
+# Brings PLACE's copy back as it was at MOMENT, along the line of history LINE, and waits until PostgreSQL has replayed to it.
+scratch_start() {
+  scratch_stop
+  mkdir -m 0700 "$SCRATCH/data" "$SCRATCH/socket" || return 1
+  PGDATA=$SCRATCH/data pgbackrest --stanza=$STANZA --repo="$1" --pg1-path="$SCRATCH/data" --archive-mode=off \
+    --type=time --target="$2" --target-action=promote --target-timeline="$3" --log-level-console=warn restore || return 1
+  PGDATA=$SCRATCH/data pg_ctl -s -w -t 3600 -l "$SCRATCH/data/test.log" start \
+    -o "-c config_file=/etc/questify/postgresql.conf -c listen_addresses='' -c unix_socket_directories=$SCRATCH/socket \
+        -c shared_buffers=64MB -c max_wal_size=256MB -c min_wal_size=80MB -c ssl=off" || {
+    tail -n 5 "$SCRATCH/data/test.log"
+    return 1
+  }
+  until [ "$(ASK_SOCKET=$SCRATCH/socket ask -d postgres -c 'SELECT pg_is_in_recovery()')" = f ]; do
+    [ -f "$SCRATCH/data/postmaster.pid" ] || return 1
+    sleep 1
+  done
+}
+
+# restore_test PLACE: brings the place's copy back to this very moment and counts.
+restore_test() (
+  tested=$(place_name "$1")
+  has_room "test: bringing the $tested place back" || return 1
+  before=$(counts) || return 1
+  sleep 1
+  moment=$(date -u +'%Y-%m-%d %H:%M:%S+00')
+  sleep 1
+  after=$(counts) || return 1
+  send 120 >/dev/null || return 1
+  say "test: bringing the $tested place back to $moment"
+  scratch_start "$1" "$moment" "$(echo "$after" | jq .timeline)" || return 1
+  back=$(ASK_SOCKET=$SCRATCH/socket counts) || return 1
+  wrong=$(between "$before" "$back" "$after") || return 1
+  [ -z "$wrong" ] || {
+    say "test: rows of the $tested place differ: $wrong"
+    return 1
+  }
+  tables=$(echo "$back" | jq '[.questify, .questify_media | length] | add')
+  say "test: $tables tables came back from the $tested place with the right number of rows"
+)
+
+# A test of copies that are known to be out of date would say nothing new.
+all_copied() (
+  for place in $(places); do
+    [ "$(noted "copy.$place")" -gt 0 ] || return 1
+    if needs_copy "$place"; then return 1; fi
+  done
+)
+
+# Once a week, and at once on a new line of history: that a line can be brought back is only known when it was done.
+test_is_due() (
+  line=$(timeline) || return 1
+  [ $(($(now) - $(noted test.at))) -ge "$TEST_EVERY" ] || [ "$(noted test.line)" != "$line" ]
+)
+
+run_test() (
+  started=$(now)
+  echo "the weekly restore test" >$DOING
+  note test.line "$(timeline)"
+  ok=1
+  for one in $(places); do
+    restore_test "$one" || ok=0
+    scratch_stop
+  done
+  note test.ok $ok
+  note test.seconds $(($(now) - started))
+  note test.at "$(now)"
+  [ $ok = 1 ] && note test.good "$(now)"
+  if [ $ok = 1 ]; then say "test PASSED in $(noted test.seconds) seconds"; else say "test FAILED"; fi
+  [ $ok = 1 ]
+)
+
+# ---- the page of numbers ----------------------------------------------------------------------------------------------
+
+disk() { df -P -k "$2" | awk -v name="$1" 'NR == 2 {
+  printf "questify_disk_size_bytes{disk=\"%s\"} %.0f\nquestify_disk_free_bytes{disk=\"%s\"} %.0f\n", name, $2 * 1024, name, $4 * 1024 }'; }
+
+write_page() (
+  page=$(fresh "${PAGE%/*}") || return 1
+  {
+    for place in $(places); do
+      name=$(place_name "$place")
+      echo "questify_backup_last_success_seconds{place=\"$name\",kind=\"changes\"} $(noted "changes.$place")"
+      echo "questify_backup_last_success_seconds{place=\"$name\",kind=\"copy\"} $(noted "copy.$place")"
+    done
+    echo "questify_backup_last_success_seconds{place=\"local\",kind=\"list\"} $(noted list.1)"
+    echo "questify_restore_test_last_seconds $(noted test.at)"
+    echo "questify_restore_test_last_good_seconds $(noted test.good)"
+    echo "questify_restore_test_ok $(noted test.ok)"
+    echo "questify_restore_test_duration_seconds $(noted test.seconds)"
+    echo "questify_keeper_since_seconds $(noted since)"
+    disk database "$PGDATA"
+    disk backups /backups
+    ask -d postgres -c "SELECT 'questify_database_size_bytes{database=\"' || datname || '\"} ' || pg_database_size(oid)
+      FROM pg_database WHERE datname LIKE 'questify%' ORDER BY 1"
+    echo "questify_keeper_last_round_seconds $(now)"
+  } >"$page" 2>/dev/null
+  mv "$page" "$PAGE"
+)
+
+# ---- the loop ---------------------------------------------------------------------------------------------------------
+
+# Copies and the weekly test run beside the minute's work, one at a time, so that a long copy never holds the newest changes
+# back. The lock is shared with what a person asks for. After a start that goes first: somebody may be putting a database live.
+long_jobs() {
+  sleep $((ROUND * 5))
+  while :; do
+    (
+      flock 9
+      : >$DOING
+      daily
+      if all_copied && test_is_due; then run_test; fi
+    ) 9>/run/keeper/long.lock
+    sleep "$ROUND"
+  done
+}
+
+# A program that has ended but was not collected yet still answers `kill -0`; its state says Z.
+is_running() { grep -q '^State:[[:space:]]*[^ZX[:space:]]' "/proc/$1/status" 2>/dev/null; }
+
+round() (
+  look=$(places)
+  alone mark || {
+    # Then nobody can say what a place should have: that is not the place's fault.
+    say "the database does not answer"
+    look=
+  }
+  alone write_erased 2>/dev/null
+  [ $(($(now) - $(noted counts))) -ge "$COUNT_EVERY" ] && alone write_counts
+  for place in $look; do
+    if ! look_at "$place"; then
+      is_silent "$place"
+    elif [ "$(noted "missed.$place")" != 0 ]; then
+      say "the $(place_name "$place") place misses changes for good; it needs a new copy"
+    fi
+  done
+  write_page
+)
+
+run() {
+  scratch_stop
+  rm -f "$NOTES"/archive.* "$NOTES"/.new.* "$KEPT"/.new.*
+  [ "$(noted since)" -gt 0 ] || note since "$(now)"
+  httpd -p 9100 -h /run/keeper
+  say "started; places: $(for p in $(places); do place_name "$p"; done | xargs)"
+  long_jobs &
+  long=$!
+  while :; do
+    began=$(now)
+    round
+    is_running "$long" || {
+      say "the copying part ended; starting again"
+      exit 1
+    }
+    left=$((ROUND - ($(now) - began)))
+    [ "$left" -gt 0 ] && sleep "$left"
+  done
+}
+
+# For what a person asked: waits until no long job is at work.
+wait_for_turn() {
+  exec 9>/run/keeper/long.lock
+  timeout $PATIENCE flock 9 || {
+    say "$(cat $DOING) has not finished"
+    exit 1
+  }
+  : >$DOING
+}
+
+mkdir -p "$NOTES" /tmp/pgbackrest
+word=${1:-run}
+[ $# -gt 0 ] && shift
+case $word in
+run) run ;;
+open)
+  # The places take this database, and a change written now arrives in each.
+  wait_for_turn
+  for place in $(places); do answered "$place"; done
+  pgbackrest --stanza=$STANZA stanza-create && pgbackrest --stanza=$STANZA check
+  ;;
+backup)
+  wait_for_turn
+  backup_every "$@"
+  ;;
+test)
+  wait_for_turn
+  run_test
+  code=$?
+  write_page
+  exit $code
+  ;;
+busy)
+  exec 9>/run/keeper/long.lock
+  flock -n 9 || cat $DOING
+  ;;
+send) alone write_counts && send "${1:-60}" && alone write_erased && write_page ;;
+counts) counts ;;
+lists) alone lists_again ;;
+*)
+  echo "keeper: unknown word $word (run, open, backup, send, test, busy, counts, lists)" >&2
+  exit 64
+  ;;
+esac

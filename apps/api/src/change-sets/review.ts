@@ -90,9 +90,19 @@ const early = (
   name: Bilingual | null,
 ): Evaluation => ({ state, problem, name, diff: null, input: undefined });
 
+/**
+ * A saved view as it would be saved today: a field that came later (a prize's picture in 0210, a quest's facts in 0216) was not
+ * set then. Without this, every open item would turn stale with the release that adds a field.
+ */
+const withLaterFields = (saved: JsonObject, now: JsonObject): JsonObject => ({
+  ...Object.fromEntries(Object.keys(now).map((field) => [field, null])),
+  ...saved,
+});
+
 /** Whether the target no longer looks as it did when the set was made; an item that never saw its target is stale. */
 const isStale = (item: ItemRecord, seen: Seen | undefined): boolean =>
-  seen !== undefined && (item.before === null || !sameView(item.before, seen.view));
+  seen !== undefined &&
+  (item.before === null || !sameView(withLaterFields(item.before, seen.view), seen.view));
 
 /** What the item would leave behind (the audit log's before and after) and why it would be refused. */
 async function previewed(

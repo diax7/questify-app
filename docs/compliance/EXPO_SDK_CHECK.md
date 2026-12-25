@@ -39,7 +39,7 @@ packages in `node_modules` (React Native's `gradle/libs.versions.toml`, each lib
   - `expo config --type public` reads the new block correctly. The app's own code adds no native
     code, so it adds no reasons of its own.
 - **A2 (config done 2026-11-13, Q-770; Xcode report still open).** `ios.privacyManifests` now carries
-  `NSPrivacyTracking: false`, no tracking domains and the 11 `NSPrivacyCollectedDataTypes` of
+  `NSPrivacyTracking: false`, no tracking domains and the 13 `NSPrivacyCollectedDataTypes` of
   `docs/store/app-store-privacy-labels.md` section 3 (all linked, none tracking). The required-reason list was re-read
   from every `PrivacyInfo.xcprivacy` in `node_modules` on 2026-11-13 (RN 0.86.3 and its pods, AsyncStorage,
   `expo-application`, `-constants`, `-device`, `-eas-client`, `-file-system`, `-localization`, `-notifications`,
@@ -53,6 +53,11 @@ packages in `node_modules` (React Native's `gradle/libs.versions.toml`, each lib
   Archive in Xcode (or read the EAS build's privacy report) and run "Generate Privacy Report".
   Make the App Store nutrition label match it. Apple also emails missing reasons a few minutes
   after a TestFlight upload; fix any it lists.
+  **Since 2026-12-24 (ADR-862):** 13 data types: gameplay content, crash data and coarse location (the city a player
+  picks) are in, precise location is out. `expo-location` is not in the build (`apps/app/plugins/with-location.cjs`).
+  Six texts for guarded things: NFC, the camera and adding pictures are questions a player can see; the photo library,
+  the microphone and Face ID are only named by packages and never asked for. `store-build.test.ts` searches every
+  package for such things. Expo's update service receives data at every start.
 - **A3 (before Apple requires Xcode 27).** Apps built with the iOS 27 SDK must use the scene-based
   life cycle or they do not launch on iOS 27. SDK 58 does this by default. SDK 57 can do it with
   `expo@57.0.23`+ and the `ios.enableSceneSupport` option of `expo-build-properties` (not

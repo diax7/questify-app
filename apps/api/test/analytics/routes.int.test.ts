@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ANALYTICS_PANELS } from "@questify/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createStaff,
@@ -12,7 +13,7 @@ import { TEST_DATABASE_URL, createTestDatabase, type TestDatabase } from "#test/
 type Row = Record<string, unknown>;
 
 /**
- * The event's analytics over HTTP (T-607, FR-1201 to FR-1205, FR-1625): three panels of counts for the event's own team,
+ * The event's analytics over HTTP (T-607, FR-1201 to FR-1205, FR-1625): four panels of counts for the event's own team,
  * each checked against its schema, never a player, a name or a contact detail, and no time-spent or heatmap figure.
  */
 describe.skipIf(TEST_DATABASE_URL === undefined)("analytics over HTTP", () => {
@@ -159,6 +160,49 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("analytics over HTTP", () => {
     ]);
   });
 
+  it("answers the finished quests and their players over time, counts only", async () => {
+    expect((await read(await newEvent(), "activity")).json()).toEqual({ unit: "hour", series: [] });
+    const ev = await newEvent();
+    const stage = await newQuest(ev);
+    await join(ev, "code", stage);
+    await join(ev, "qr", stage);
+    const answer = await read(ev, "activity");
+    expect(answer.statusCode).toBe(200);
+    expect(answer.headers["cache-control"]).toBe("private, no-store");
+    const body = answer.json();
+    expect(Object.keys(body).toSorted()).toEqual(["series", "unit"]);
+    const total = body.series.reduce(
+      (sum: number, one: Row) => sum + Number(one["completions"]),
+      0,
+    );
+    expect(total).toBe(2);
+    expect(Object.keys(body.series[0]).toSorted()).toEqual(["at", "completions", "players"]);
+  });
+
+  it("shares a panel's answer among the event's team for half a minute", async () => {
+    const ev = await newEvent();
+    await join(ev, "code");
+    const joined = async (panel: string, cookie?: string) =>
+      (await read(ev, panel, cookie)).json<{ joined: number }>().joined;
+    expect(await joined("participation")).toBe(1);
+    await join(ev, "code");
+    const editor = await createStaff(db.owner, { email: "shares@analytics.test" });
+    await db.owner.query(
+      "INSERT INTO organizer_member (organizer_id, staff_user_id, role, event_scope) VALUES ($1, $2, 'editor', $3)",
+      [organizer, editor, [ev]],
+    );
+    const cookie = await signInFully(test, "shares@analytics.test");
+    expect(await joined("participation", cookie)).toBe(1);
+    expect(await joined("quests", cookie)).toBe(2);
+    // Moved off the event: what is still kept is no longer theirs to read.
+    await db.owner.query("UPDATE organizer_member SET event_scope = $2 WHERE staff_user_id = $1", [
+      editor,
+      [event],
+    ]);
+    const refused = await read(ev, "participation", cookie);
+    expect([refused.statusCode, refused.json().code]).toEqual([404, "not_found"]);
+  });
+
   it("refuses a stranger, another organizer's team, an unknown event and a panel that does not exist", async () => {
     const rival = (
       await db.owner.query<{ id: string }>(
@@ -171,7 +215,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("analytics over HTTP", () => {
       [rival, rivalStaff],
     );
     const rivalCookie = await signInFully(test, "owner@rival-analytics.test");
-    for (const panel of ["participation", "quests", "economy"]) {
+    for (const panel of ANALYTICS_PANELS) {
       expect((await read(event, panel, null)).statusCode, `${panel} anonymous`).toBe(401);
       for (const [cookie, org, ev] of [
         [rivalCookie, rival, event],
@@ -196,7 +240,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("analytics over HTTP", () => {
       [organizer, editor, [event]],
     );
     const cookie = await signInFully(test, "editor@analytics.test");
-    for (const panel of ["participation", "quests", "economy"]) {
+    for (const panel of ANALYTICS_PANELS) {
       expect((await read(event, panel, cookie)).statusCode, panel).toBe(200);
       expect((await read(outside, panel, cookie)).statusCode, panel).toBe(404);
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActivationView } from "#src/lib/activation.ts";
-import { readConsoleEvent } from "#src/lib/console.ts";
+import { pageWay, readConsoleEvent, underLine } from "#src/lib/console.ts";
 
 const VIEW: ActivationView = {
   state: "activated",
@@ -77,5 +77,24 @@ describe("readConsoleEvent, branch by branch", () => {
   ];
   it.each(refused)("returns undefined for %s", (_name, answer) => {
     expect(readConsoleEvent(answer)).toBeUndefined();
+  });
+});
+
+describe("the line under a row's name", () => {
+  it("reads the page's way, whatever language its first part is in", () => {
+    expect(underLine("ar", ["Najd", "تبدأ 3 يناير"])?.startsWith("\u200F")).toBe(true);
+    expect(underLine("en", ["نجد", "Starts 3 Jan"])?.startsWith("\u200E")).toBe(true);
+  });
+
+  it("keeps a name and its value the page's way, also when the name is in the other language", () => {
+    expect(underLine("ar", [pageWay("ar", "iPhone: غير مفعّل")])).toBe(
+      "\u200F\u2068\u200FiPhone: غير مفعّل\u2069",
+    );
+  });
+
+  it("leaves out what is not there, and is no line when nothing is", () => {
+    const line = underLine("en", [null, "Najd", "", undefined, "Spring"]) ?? "";
+    expect(line.replaceAll(/[\u200E\u2068\u2069]/g, "")).toBe("Najd\u00A0· Spring");
+    expect(underLine("en", [null, ""])).toBeUndefined();
   });
 });

@@ -1,0 +1,55 @@
+/* How a souvenir looks on a player, in its row. */
+.worn {
+  display: grid;
+}
+
+/* The frames to choose from, each around the outline of a person. */
+.frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr));
+  gap: var(--space-sm);
+}
+
+.frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: var(--space-sm);
+  background: var(--color-surface);
+  border: var(--field-edge);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+/* The box is the press area, so the browser's own control lies over all of it, unseen. */
+.frame input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.frame:hover {
+  background: var(--mist);
+}
+
+.frame:has(input:checked) {
+  background: var(--mist);
+  border-color: var(--pine);
+  box-shadow: inset 0 0 0 1px var(--pine);
+}
+
+.frame:has(input:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* What a question is about: the souvenir's name, then who gets it. */
+.asked {
+  display: grid;
+  gap: var(--space-xs);
+}

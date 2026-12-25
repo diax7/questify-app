@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { openPageMenu } from "#e2e/nav.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
@@ -27,12 +28,14 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
 
 /** Creates the demo when this run is the first to find none. */
 async function createIfMissing(page: Page): Promise<void> {
-  const none = page.getByText("The demo has not been created yet.");
-  const facts = page.getByText(/^Join code: /);
+  const none = page.getByText("No demo yet");
+  const facts = page.getByRole("heading", { name: "Demo event" });
   await expect(none.or(facts)).toBeVisible();
   if (await none.isVisible()) {
-    await page.getByLabel("Reviewer phone").fill(REVIEWER_PHONE);
     await page.getByRole("button", { name: "Create the demo" }).click();
+    const asked = page.getByRole("dialog", { name: "Create the demo" });
+    await asked.getByLabel("Reviewer phone").fill(REVIEWER_PHONE);
+    await asked.getByRole("button", { name: "Create the demo" }).click();
     await expect(page.getByText("Demo created.")).toBeVisible();
   }
   await expect(facts).toBeVisible();
@@ -47,40 +50,43 @@ test("an admin creates the review demo, prepares it and sees the code once, and 
   await page.goto("/en/console/review-demo");
   await expect(page.getByRole("heading", { name: "App Review demo" })).toBeVisible();
   await createIfMissing(page);
-  await expect(page.getByTestId("readiness-item").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Quest types" })).toContainText("Scan a QR code");
   await expectNoSidewaysScroll(page);
 
-  await page.getByLabel("App version").fill("1.4.0");
-  await page.getByRole("button", { name: "Prepare for review" }).click();
-  const asking = page.getByRole("alert").filter({ hasText: "The reviewer account is reset" });
-  await asking.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByTestId("review-code")).toHaveCount(0);
-  await page.getByRole("button", { name: "Prepare for review" }).click();
-  await page
-    .getByRole("alert")
-    .filter({ hasText: "The reviewer account is reset" })
-    .getByRole("button", { name: "Prepare for review" })
-    .click();
+  const header = page.getByRole("main").locator("header").first();
+  const prepare = page.getByRole("button", { name: "Prepare for review" }).first();
+  const asked = page.getByRole("dialog", { name: "Prepare for review?" });
+  const code = page.getByRole("alert").filter({ hasText: "Fixed sign-in code" });
+  await prepare.click();
+  await expect(asked).toContainText("a new code replaces the old one");
+  await asked.getByRole("button", { name: "Cancel" }).click();
+  await expect(code).toHaveCount(0);
+
+  await prepare.click();
+  await asked.getByRole("button", { name: "Prepare for review" }).click();
+  await expect(asked.getByText("Enter the version, like 1.4.0.")).toBeVisible();
+  await asked.getByLabel("App version").fill("1.4.0");
+  await asked.getByRole("button", { name: "Prepare for review" }).click();
   await expect(page.getByText("Ready for review.")).toBeVisible();
-  const code = page.getByTestId("review-code");
-  await expect(code).toHaveText(/^\d{6}$/);
-  await expect(page.getByText("Shown once. Paste it into App Store Connect")).toBeVisible();
-  await expect(page.getByTestId("review-window")).toContainText("version 1.4.0");
+  await expect(code.locator("strong")).toHaveText(/^\d{6}$/);
+  await expect(code).toContainText("Shown once.");
+  await expect(header).toContainText("App version: 1.4.0");
   await expectNoSidewaysScroll(page);
 
   // The code is shown once: a reload keeps the window open and does not show the code again.
   await page.reload();
-  await expect(page.getByTestId("review-window")).toContainText("Open until");
-  await expect(page.getByTestId("review-code")).toHaveCount(0);
+  await expect(header).toContainText("Until ");
+  await expect(code).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Close window" }).click();
-  await page
-    .getByRole("alert")
-    .filter({ hasText: "The fixed code stops working" })
-    .getByRole("button", { name: "Close window" })
-    .click();
+  const menu = await openPageMenu(page);
+  await menu.getByRole("menuitem", { name: "Close window" }).click();
+  const closing = page.getByRole("alertdialog", { name: "Close the review window?" });
+  await expect(closing).toContainText("The fixed code stops working");
+  await closing.getByRole("button", { name: "Close window" }).click();
   await expect(page.getByText("Window closed.")).toBeVisible();
-  await expect(page.getByTestId("review-window")).toHaveText("Closed");
-  await expect(page.getByRole("button", { name: "Close window" })).toBeDisabled();
+  await expect(header).toContainText("Closed");
+  await expect((await openPageMenu(page)).getByRole("menuitem")).toHaveText([
+    "Change reviewer number",
+  ]);
   await expectNoSidewaysScroll(page);
 });

@@ -1,22 +1,26 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { openMore } from "#e2e/nav.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 
 /**
- * The console's catalog editors (T-709b, T-709c, FR-1403), desktop and phone, English and Arabic: event templates,
- * achievements, level titles and the amounts. The database is shared by the runs, so each project edits its own rows and every test
- * leaves them as shipped (it reverts what it saved, which also proves the revert).
+ * The console's catalog (T-709b to T-709d, FR-1403, FR-1746), desktop and phone, English and Arabic: achievements, levels,
+ * items, event templates and amounts, each a list that opens to a drawer. The database is shared by the runs, so each
+ * project edits its own rows and every test leaves them as shipped (it takes back what it saved, which also proves the way
+ * back). Nothing new is made: a template or an item can never be deleted again.
  */
 const OWN = {
   desktop: {
-    template: { key: "conference", en: "Conference", ar: "مؤتمر" },
-    achievement: { id: "quests-done", ar: "صائد المهام" },
+    template: "Conference",
+    achievement: { en: "Quest Hunter", ar: "صائد المهام" },
+    item: { ar: "سيد المغامرة", en: "Adventure master", level: "المستوى 29" },
   },
   phone: {
-    template: { key: "festival", en: "Festival", ar: "مهرجان" },
-    achievement: { id: "cities-played", ar: "جوّاب المدن" },
+    template: "Festival",
+    achievement: { en: "City Roamer", ar: "جوّاب المدن" },
+    item: { ar: "إطار الأسطورة", en: "Legend frame", level: "المستوى 28" },
   },
 } as const;
 
@@ -37,7 +41,31 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-test("in English a template is edited in place, saved, and reverted, and the cards are equal", async ({
+const rowOf = (page: Page, name: string): Locator =>
+  page
+    .getByRole("main")
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name, exact: true }) });
+
+const drawerOf = (page: Page): Locator => page.getByRole("dialog");
+const questionOf = (page: Page): Locator => page.getByRole("alertdialog");
+
+/** Opens a row's drawer and waits for its fields. */
+async function open(page: Page, name: string): Promise<Locator> {
+  await rowOf(page, name).getByRole("link").click();
+  await expect(drawerOf(page).getByRole("heading", { name, level: 2 })).toBeVisible();
+  return drawerOf(page);
+}
+
+/** "Undo the last change" in the menu of a row or a part. */
+async function goBack(page: Page, about: string): Promise<void> {
+  const menu = await openMore(page, about);
+  await menu
+    .getByRole("menuitem", { name: /^(Undo the last change|التراجع عن آخر تغيير)$/ })
+    .click();
+}
+
+test("in English a template shows its card, says what is wrong with it, is saved and taken back", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
@@ -45,266 +73,319 @@ test("in English a template is edited in place, saved, and reverted, and the car
   await asAdmin(page, info.project.name);
   await page.goto("/en/console/catalog");
   await expect(page.getByRole("heading", { name: "Catalog", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Event templates" }).click();
+  await expect(page).toHaveURL(/tab=templates/);
+  await expect(rowOf(page, own)).toContainText(/Quests: \d+\s*Rewards: \d+/);
+  await expect(rowOf(page, own).getByRole("switch")).toBeChecked();
+  await expectNoSidewaysScroll(page);
 
-  const cards = page.getByTestId("template-card");
-  await expect(cards).toHaveCount(4);
-  const heights = new Map<number, number[]>();
-  for (const box of await Promise.all((await cards.all()).map((card) => card.boundingBox()))) {
-    heights.set(Math.round(box?.y ?? 0), [
-      ...(heights.get(Math.round(box?.y ?? 0)) ?? []),
-      box?.height ?? 0,
-    ]);
-  }
-  for (const row of heights.values()) {
-    expect(Math.max(...row) - Math.min(...row)).toBeLessThanOrEqual(1);
-  }
+  // The keyboard opens it, Escape closes it, and the focus is where it was.
+  const link = rowOf(page, own).getByRole("link");
+  await link.press("Enter");
+  const drawer = drawerOf(page);
+  const card = drawer.getByRole("group", { name: "Offered to organizers" });
+  await expect(card).toContainText(own);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await expect(link).toBeFocused();
 
-  const card = page.locator(`[data-testid="template-card"][data-key="${own.key}"]`);
-  await expect(card.getByTestId("cell-en").getByText(own.en, { exact: true })).toBeVisible();
-  await card.getByRole("button", { name: `Edit ${own.en}` }).click();
-  const setup = card.getByLabel("Setup");
+  await open(page, own);
+  await drawer.getByText("Setup (JSON)").click();
+  const setup = drawer.getByRole("textbox", { name: "Setup (JSON)" });
   const stored = await setup.inputValue();
   await setup.fill("{ not json");
-  await expect(card.getByRole("button", { name: "Save" })).toBeDisabled();
-  await expect(card.getByText("This setup can't be saved:")).toBeVisible();
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer.getByText("This setup can't be saved:")).toBeVisible();
+  await expect(setup).toBeFocused();
   await setup.fill(stored);
-  await card.getByLabel("Name · English").fill(`${own.en} Plus`);
-  await card.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Change saved.")).toBeVisible();
-  await expect(card.getByTestId("cell-en").getByText(`${own.en} Plus`)).toBeVisible();
-  await expect(card.getByText("Changed", { exact: true })).toBeVisible();
+  await drawer.getByLabel("Name in English").fill(`${own} Plus`);
+  await expect(card).toContainText(`${own} Plus`);
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(rowOf(page, `${own} Plus`)).toBeVisible();
 
-  await card.getByRole("button", { name: `Go back on the last change to ${own.en} Plus` }).click();
+  await goBack(page, `${own} Plus`);
   await expect(page.getByText("Went back to the earlier version.")).toBeVisible();
-  await expect(card.getByTestId("cell-en").getByText(own.en, { exact: true })).toBeVisible();
+  await expect(rowOf(page, own)).toBeVisible();
   await expectNoSidewaysScroll(page);
+
+  // A new one asks for its names, and a mistaken press loses nothing that was typed.
+  await page.getByRole("button", { name: "New template" }).click();
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer.getByText("Write it in English, up to 120 characters.")).toBeVisible();
+  await expect(drawer.getByLabel("Name in English")).toBeFocused();
+  await drawer.getByLabel("Name in English").fill("National Day");
+  await page.keyboard.press("Escape");
+  await questionOf(page).getByRole("button", { name: "Discard" }).click();
+  await expect(drawer).toHaveCount(0);
 });
 
-test("in Arabic the catalog reads right to left; an achievement's name and thresholds are edited, and a lowering asks first", async ({
+test("in Arabic an achievement's name and numbers are edited, and what pays players asks first", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
-  const own = ownOf(info.project.name).achievement;
+  const own = ownOf(info.project.name).achievement.ar;
   await asAdmin(page, info.project.name);
   await page.goto("/ar/console/catalog");
   await expect(page.getByRole("heading", { name: "الكتالوج", level: 1 })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await page.getByRole("button", { name: "الإنجازات" }).click();
+  const shown = await rowOf(page, own).innerText();
 
-  const card = page.locator(`[data-testid="achievement-card"][data-id="${own.id}"]`);
-  await expect(card.getByTestId("cell-ar").getByText(own.ar)).toBeVisible();
-  const tiers = card.getByTestId("achievement-tiers");
-  const shown = await tiers.innerText();
-  expect(shown).toContain("برونزية");
-  await card.getByRole("button", { name: `تعديل ${own.ar}` }).click();
-  const gold = card.getByLabel("ذهبية");
+  const drawer = await open(page, own);
+  const gold = drawer.getByLabel("ذهبية", { exact: true });
   const storedGold = Number(await gold.inputValue());
-  const bronze = card.getByLabel("برونزية");
+  const bronze = drawer.getByLabel("برونزية", { exact: true });
   const storedBronze = await bronze.inputValue();
+  const name = drawer.getByLabel("الاسم بالعربية");
+  const save = drawer.getByRole("button", { name: "حفظ", exact: true });
   await bronze.fill(String(storedGold));
-  await expect(card.getByRole("button", { name: "حفظ" })).toBeDisabled();
-  await bronze.fill(storedBronze);
-  const name = card.getByLabel("الاسم · العربية");
   await name.fill("");
-  await expect(card.getByRole("button", { name: "حفظ" })).toBeDisabled();
-  await name.fill(`${own.ar} جدًا`);
+  await save.click();
+  await expect(
+    drawer.getByText("اكتب أعدادًا صحيحة تتصاعد من البرونزية إلى الذهبية."),
+  ).toBeVisible();
+  await expect(drawer.getByText("اكتب النص بالعربية. أقصى عدد للأحرف: 60.")).toBeVisible();
+  await expect(name).toBeFocused();
+  await bronze.fill(storedBronze);
+  await name.fill(`${own} جدًا`);
   await gold.fill(String(storedGold + 1));
-  await card.getByRole("button", { name: "حفظ" }).click();
-  await expect(page.getByText("حُفظ التغيير.")).toBeVisible();
-  await expect(card.getByTestId("cell-ar").getByText(`${own.ar} جدًا`)).toBeVisible();
-  await expect(tiers).toContainText(String(storedGold + 1));
+  await save.click();
+  await expect(drawer).toHaveCount(0);
+  const changed = rowOf(page, `${own} جدًا`);
+  await expect(changed).toContainText(String(storedGold + 1));
+
   // Going back lowers gold again, so it asks once and names the XP and the item before it pays.
-  await card.getByRole("button", { name: `التراجع عن آخر تغيير في ${own.ar} جدًا` }).click();
-  const ask = card.getByRole("alert");
-  await expect(ask.getByText(`منح خبرة مقابل ${own.ar} جدًا؟`)).toBeVisible();
-  await expect(ask.getByText("التراجع عن هذا التغيير لا يستردها.")).toBeVisible();
-  await ask.getByRole("button", { name: "خفض ومنح الخبرة" }).click();
+  await goBack(page, `${own} جدًا`);
+  const question = questionOf(page);
+  await expect(question).toContainText(`منح خبرة مقابل ${own} جدًا؟`);
+  await expect(question).toContainText("ويحصلون معها على جائزة هذا الإنجاز.");
+  await expect(question).toContainText("التراجع عن هذا التغيير لا يستردها.");
+  await question.getByRole("button", { name: "إلغاء" }).click();
+  await expect(changed).toBeVisible();
+  await goBack(page, `${own} جدًا`);
+  await question.getByRole("button", { name: "خفض ومنح الخبرة" }).click();
   await expect(page.getByText("عدنا إلى ما قبل التغيير.")).toBeVisible();
-  await expect(card.getByTestId("cell-ar").getByText(own.ar, { exact: true })).toBeVisible();
-  await expect(tiers).toHaveText(shown);
+  await expect.poll(() => rowOf(page, own).innerText()).toBe(shown);
   await expectNoSidewaysScroll(page);
 });
 
 /** The words of the achievement "Unlocks" flow in each language of the console (T-404d). */
 const UNLOCKS = {
-  en: {
-    tab: "Achievements",
-    edit: /^Edit /,
-    revert: /^Go back on the last change to /,
-    saved: "Change saved.",
-    reverted: "Went back to the earlier version.",
-    save: "Save",
-    silver: "Silver",
-    none: "No item",
-  },
-  ar: {
-    tab: "الإنجازات",
-    edit: /^تعديل /,
-    revert: /^التراجع عن آخر تغيير في /,
-    saved: "حُفظ التغيير.",
-    reverted: "عدنا إلى ما قبل التغيير.",
-    save: "حفظ",
-    silver: "فضية",
-    none: "بلا عنصر",
-  },
+  en: { unlocks: "Unlocks", tier: "At tier", save: "Save", none: "No item" },
+  ar: { unlocks: "العنصر الذي يفتحه", tier: "عند الدرجة", save: "حفظ", none: "بلا عنصر" },
 } as const;
 
 for (const language of ["en", "ar"] as const) {
-  test(`in ${language === "en" ? "English" : "Arabic"} an achievement's Unlocks item is changed, removed, and put back by a revert`, async ({
+  test(`in ${language === "en" ? "English" : "Arabic"} the item an achievement unlocks is changed, removed, and put back`, async ({
     page,
   }, info) => {
     test.setTimeout(120_000);
     const words = UNLOCKS[language];
-    const own = ownOf(info.project.name).achievement;
+    const own = ownOf(info.project.name).achievement[language];
     await asAdmin(page, info.project.name);
     await page.goto(`/${language}/console/catalog`);
     await expect(page.locator("html")).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr");
-    await page.getByRole("button", { name: words.tab }).click();
+    const row = rowOf(page, own);
+    const stored = await row.innerText();
 
-    const card = page.locator(`[data-testid="achievement-card"][data-id="${own.id}"]`);
-    const line = card.getByTestId("achievement-unlocks");
-    await expect(line).toBeVisible();
-    const stored = await line.innerText();
-
-    await card.getByRole("button", { name: words.edit }).click();
-    const item = card.getByTestId("achievement-item");
-    const tier = card.getByTestId("achievement-item-tier");
+    const drawer = await open(page, own);
+    const item = drawer.getByLabel(words.unlocks, { exact: true });
+    const tier = drawer.getByLabel(words.tier, { exact: true });
     const kept = await item.inputValue();
     const options = await item
       .locator("option")
       .evaluateAll((all) => all.map((option) => (option as HTMLOptionElement).value));
     // A level's item, or another achievement's, is never offered: only the free ones and the one held.
-    expect(options.filter((value) => value.startsWith("level-"))).toEqual([]);
+    expect(options).not.toContain("level-2");
+    expect(options).not.toContain("shop-compass-ring");
     const other = options.find((value) => value !== "" && value !== kept);
     expect(other, "an unassigned item to move to").toBeDefined();
-
     await item.selectOption(other ?? "");
+    const chosen = (await item.locator("option:checked").innerText()).split(" · ")[0] ?? "";
     await tier.selectOption("silver");
-    await card.getByRole("button", { name: words.save, exact: true }).click();
-    await expect(page.getByText(words.saved)).toBeVisible();
-    await expect(line).toContainText(words.silver);
-    await expect(line).not.toHaveText(stored);
-    // A revert puts back the item and the tier the card held before the change.
-    await card.getByRole("button", { name: words.revert }).click();
-    await expect(page.getByText(words.reverted)).toBeVisible();
-    await expect(line).toHaveText(stored);
+    await drawer.getByRole("button", { name: words.save, exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(row).toContainText(chosen);
+    // The way back puts back the item and the medal it came with before the change.
+    await goBack(page, own);
+    await expect.poll(() => row.innerText()).toBe(stored);
 
-    await card.getByRole("button", { name: words.edit }).click();
+    await open(page, own);
+    await expect(tier).toHaveValue("gold");
     await item.selectOption("");
     await expect(item.locator("option:checked")).toHaveText(words.none);
-    await expect(tier).toBeDisabled();
-    await card.getByRole("button", { name: words.save, exact: true }).click();
-    await expect(line).toHaveCount(0);
-    await card.getByRole("button", { name: words.revert }).click();
-    await expect(line).toHaveText(stored);
+    await expect(tier).toHaveCount(0);
+    await drawer.getByRole("button", { name: words.save, exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect.poll(() => row.innerText()).not.toBe(stored);
+    await goBack(page, own);
+    await expect.poll(() => row.innerText()).toBe(stored);
     await expectNoSidewaysScroll(page);
   });
 }
 
-test("the amounts are one card; a save names each changed amount once and is reverted", async ({
+test("a save of the amounts names each changed one once, and the way back asks too", async ({
   page,
 }, info) => {
   // One document for the whole platform: only the desktop run edits it, so two runs never cross.
   test.skip(info.project.name === "phone", "the amounts are one shared document");
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
-  await page.goto("/en/console/catalog");
-  await page.getByRole("button", { name: "Amounts" }).click();
-  const cards = page.getByTestId("amounts-card");
-  await expect(cards).toHaveCount(1);
-  const gold = page.getByLabel("Gold tier");
+  await page.goto("/en/console/catalog?tab=amounts");
+  const gold = page.getByLabel("Gold tier (XP)");
   const stored = Number(await gold.inputValue());
+  const question = questionOf(page);
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toHaveCount(0);
   await gold.fill("1001");
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await save.click();
+  await expect(page.getByText(/^Write a whole number from \d+ to 1,000\.$/)).toBeVisible();
+  await expect(gold).toBeFocused();
+
+  // Another tab would lose what is typed, so it asks.
   await gold.fill(String(stored + 1));
-  await page.getByRole("button", { name: "Save" }).click();
-  const ask = page.getByRole("alert");
-  await expect(ask.getByText(`From now on: Gold tier ${stored} → ${stored + 1} XP.`)).toBeVisible();
-  await ask.getByRole("button", { name: "Save amounts" }).click();
-  await expect(page.getByText("Change saved.")).toBeVisible();
-  await expect(page.getByLabel("Gold tier")).toHaveValue(String(stored + 1));
-  await page.getByRole("button", { name: "Go back on the last change to Amounts" }).click();
-  const revert = page.getByRole("alert").filter({ hasText: "Go back to the earlier amounts?" });
-  await expect(revert.getByText("Nothing already paid changes.")).toBeVisible();
-  await revert.getByRole("button", { name: "Cancel" }).click();
-  await expect(revert).toHaveCount(0);
-  await expect(page.getByLabel("Gold tier")).toHaveValue(String(stored + 1));
-  await page.getByRole("button", { name: "Go back on the last change to Amounts" }).click();
-  await page
-    .getByRole("alert")
-    .filter({ hasText: "Go back to the earlier amounts?" })
-    .getByRole("button", { name: "Go back", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Items", exact: true }).click();
+  await expect(question).toContainText("Discard unsaved changes?");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(gold).toHaveValue(String(stored + 1));
+
+  await save.click();
+  await expect(question).toContainText("Save the new amounts?");
+  await expect(question).toContainText(`From now on: Gold tier ${stored} → ${stored + 1} XP.`);
+  await question.getByRole("button", { name: "Save amounts" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(save).toHaveCount(0);
+  await expect(gold).toHaveValue(String(stored + 1));
+
+  await goBack(page, "XP");
+  await expect(question).toContainText("Go back to the earlier amounts?");
+  await expect(question).toContainText(`Gold tier ${stored + 1} → ${stored} XP.`);
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(gold).toHaveValue(String(stored + 1));
+  await goBack(page, "XP");
+  await question.getByRole("button", { name: "Go back", exact: true }).click();
   await expect(page.getByText("Went back to the earlier version.")).toBeVisible();
-  await expect(page.getByLabel("Gold tier")).toHaveValue(String(stored));
+  await expect(gold).toHaveValue(String(stored));
   await expectNoSidewaysScroll(page);
 });
 
-test("level titles are edited as a set", async ({ page }, info) => {
+test("the levels stand under their titles, and an edit waits in the page until it is saved or dropped", async ({
+  page,
+}, info) => {
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
   await page.goto("/en/console/catalog");
+  await page.getByRole("button", { name: "Levels and XP" }).click();
+  await expect(page.getByRole("button", { name: /^Level \d+ / })).toHaveCount(29);
+  await expect(page.getByRole("region", { name: "Pathfinder" })).toContainText("Levels 6 to 10");
+  await expect(page.getByRole("group", { name: "XP table" })).toBeVisible();
+  await expectNoSidewaysScroll(page);
 
-  await page.getByRole("button", { name: "Level titles" }).click();
-  const titles = page.getByTestId("level-titles");
-  await expect(titles.getByTestId("title-row")).toHaveCount(6);
-  await titles.getByRole("button", { name: "Edit Level titles" }).click();
-  await titles.getByRole("button", { name: "Add a title" }).click();
-  await expect(titles.getByRole("button", { name: "Save" })).toBeDisabled();
-  await titles.getByRole("button", { name: "Discard" }).click();
-  await expect(titles.getByTestId("title-row")).toHaveCount(6);
+  const drawer = drawerOf(page);
+  await page.getByRole("button", { name: "Add a title" }).click();
+  await drawer.getByLabel("From level").fill("6");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer.getByText("Write it in English, up to 40 characters.")).toBeVisible();
+  await expect(drawer.getByLabel("Name in English")).toBeFocused();
+  await drawer.getByLabel("Name in English").fill("Ranger");
+  await drawer.getByLabel("Name in Arabic").fill("جوّال");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer.getByText("no level may repeat", { exact: false })).toBeVisible();
+  await drawer.getByLabel("From level").fill("9");
+  await page.keyboard.press("Escape");
 
+  // Nothing is asked and nothing is lost: the page shows it, and the bar at the bottom holds it.
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Pathfinder" })).toContainText("Levels 6 to 8");
+  await expect(page.getByRole("region", { name: "Ranger" })).toContainText("Levels 9 to 10");
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByRole("region", { name: "Ranger" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Pathfinder" })).toContainText("Levels 6 to 10");
   await expectNoSidewaysScroll(page);
 });
 
-test("the XP table shows each level and its reward; a raise is saved after its summary and the lowering revert asks to pay", async ({
+test("a level is moved after the question what that does to players; a way back that pays names the level", async ({
   page,
 }, info) => {
   // One document for the whole platform: only the desktop run edits it, so two runs never cross.
   test.skip(info.project.name === "phone", "the XP table is one shared document");
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
-  await page.goto("/en/console/catalog");
-  await page.getByRole("button", { name: "XP table" }).click();
-  const table = page.getByTestId("xp-table");
-  await expect(table.getByTestId("xp-level")).toHaveCount(30);
-  await table.getByRole("button", { name: "Edit XP table" }).click();
-  const top = table.locator('[data-testid="xp-level-edit"][data-level="30"]');
-  const start = top.getByLabel("Starts at (XP)");
+  await page.goto("/en/console/catalog?tab=levels");
+  const top = page.getByRole("button", { name: /^Level 30 / });
+  await top.click();
+  const drawer = drawerOf(page);
+  const start = drawer.getByLabel("Starts at (XP)");
   const stored = Number(await start.inputValue());
+  const question = questionOf(page);
+  await start.fill("10");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    drawer.getByText(/^Write a number above [\d,]+, where level 29 starts\.$/),
+  ).toBeVisible();
+  await expect(start).toBeFocused();
   await start.fill(String(stored + 1));
-  await table.getByRole("button", { name: "Save", exact: true }).click();
-  const ask = table.getByRole("alert");
-  await expect(ask.getByText("Save the XP table?")).toBeVisible();
-  await ask.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Change saved.")).toBeVisible();
-  await table.getByRole("button", { name: "Go back on the last change to XP table" }).click();
-  // The revert names the levels it lowers (the API's refusal), not only that it cannot be undone.
-  await expect(table.getByTestId("xp-lowering")).toContainText("levels 30 start");
-  await table.getByRole("alert").getByRole("button", { name: "Save and pay" }).click();
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(question).toContainText("Save the XP table?");
+  await question.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(top).toContainText((stored + 1).toLocaleString("en"));
+
+  // The way back names the levels it lowers (the API's refusal), not only that it cannot be undone.
+  await goBack(page, "XP table");
+  await expect(question).toContainText("levels 30 start");
+  await question.getByRole("button", { name: "Go back", exact: true }).click();
   await expect(page.getByText("Went back to the earlier version.")).toBeVisible();
+  await expect(top).toContainText(stored.toLocaleString("en"));
   await expectNoSidewaysScroll(page);
 });
 
-test("in Arabic an item's names are edited and reverted; an achievement item names its source", async ({
+test("in Arabic an item is found, renamed and taken back; one that an achievement gives names it", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
-  const id = info.project.name === "phone" ? "level-28" : "level-29";
+  const own = ownOf(info.project.name).item;
   await asAdmin(page, info.project.name);
   await page.goto("/ar/console/catalog");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await page.getByRole("button", { name: "العناصر" }).click();
-  const card = page.locator(`[data-testid="item-card"][data-id="${id}"]`);
-  await card.getByRole("button", { name: /^تعديل / }).click();
-  const english = card.getByLabel("الاسم · الإنجليزية");
-  const stored = await english.inputValue();
-  await english.fill(`${stored} II`);
-  await card.getByRole("button", { name: "حفظ" }).click();
-  await expect(card.getByText(`${stored} II`)).toBeVisible();
-  await card.getByRole("button", { name: /^التراجع عن آخر تغيير/ }).click();
-  await expect(card.getByText(stored, { exact: true })).toBeVisible();
-  const earned = page.locator('[data-testid="item-card"][data-id="shop-dune-ring"]');
-  await expect(earned).toContainText("إنجاز");
+  await page.getByRole("button", { name: "العناصر", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "بحث" });
+  await search.fill("حلقة البوصلة");
+  await expect(rowOf(page, "حلقة البوصلة")).toContainText("رحّالة");
+  await search.fill(own.en);
+  await expect(rowOf(page, own.ar)).toContainText(own.level);
   await expectNoSidewaysScroll(page);
+
+  const drawer = await open(page, own.ar);
+  const english = drawer.getByLabel("الاسم بالإنجليزية");
+  await english.fill(`${own.en} II`);
+  await expect(drawer.getByRole("group", { name: "في التطبيق" })).toContainText(`${own.en} II`);
+  await drawer.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByText("حُفظت", { exact: true })).toBeVisible();
+  await goBack(page, own.ar);
+  await expect(page.getByText("عدنا إلى ما قبل التغيير.")).toBeVisible();
+  await open(page, own.ar);
+  await expect(english).toHaveValue(own.en);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+
+  // A new one starts with its kind; each kind brings its own pictures, a title none.
+  await page.getByRole("button", { name: "عنصر جديد" }).click();
+  await expect(drawer.getByRole("radio", { name: /^الإطار \d+$/ })).toHaveCount(20);
+  await drawer.getByRole("radio", { name: "شخصية" }).check();
+  await expect(drawer.getByRole("radio", { name: "المها" })).toBeVisible();
+  await drawer.getByRole("radio", { name: "لقب" }).check();
+  await expect(drawer.getByRole("group", { name: "الشكل" })).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+});
+
+test("an organizer who is not a Questify admin does not find the catalog", async ({
+  page,
+}, info) => {
+  await openBuilder(page, info.project.name);
+  const response = await page.goto("/ar/console/catalog");
+  expect(response?.status()).toBe(404);
 });

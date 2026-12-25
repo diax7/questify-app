@@ -10,6 +10,7 @@ const READERS = {
   rehearsalCap: "SELECT rehearsal_cap() AS v",
   flagBurstCount: "SELECT burst_count AS v FROM flag_tuning()",
   flagBurstMinutes: "SELECT extract(epoch FROM burst_window)::int / 60 AS v FROM flag_tuning()",
+  guestListDays: "SELECT guest_list_days() AS v",
 } as const;
 const NUMBERS = Object.keys(READERS) as (keyof typeof READERS)[];
 
@@ -55,8 +56,14 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("platform tuning numbers (datab
   });
 
   it("follows the stored numbers", async () => {
-    await store({ rehearsalCap: 40, flagBurstCount: 20, flagBurstMinutes: 15 });
+    await store({
+      rehearsalCap: 40,
+      flagBurstCount: 20,
+      flagBurstMinutes: 15,
+      guestListDays: 90,
+    });
     expect(await read("rehearsalCap")).toBe(40);
+    expect(await read("guestListDays")).toBe(90);
     expect(await read("flagBurstCount")).toBe(20);
     expect(await read("flagBurstMinutes")).toBe(15);
   });
@@ -84,7 +91,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("platform tuning numbers (datab
     ["a negative number", -3],
     ["a number too large for a whole number", 12345678901],
   ])("gives the shipped number for %s", async (_name, stored) => {
-    await store({ rehearsalCap: stored, flagBurstCount: stored, flagBurstMinutes: stored });
+    await store(Object.fromEntries(NUMBERS.map((name) => [name, stored])));
     for (const name of NUMBERS) {
       expect(await read(name), name).toBe(TUNING[name]?.default);
     }

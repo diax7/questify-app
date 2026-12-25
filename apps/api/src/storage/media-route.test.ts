@@ -153,6 +153,35 @@ describe("the media route", () => {
     });
   });
 
+  it("gives a small copy by its own link, and its picture where none was made", async () => {
+    const picture = KEY.replace("/submission/", "/picture/");
+    const small = KEY.replace("/submission/", "/picturesmall/");
+    const held = new Map([[picture, "large"]]);
+    const real = storeWith(async () => undefined, { count: 0 });
+    const store: ObjectStore = {
+      ...real,
+      get: async (key) => {
+        const body = held.get(key);
+        return body === undefined ? undefined : { ...BLOB, body: Buffer.from(body) };
+      },
+    };
+    const server = await serve(store);
+    const read = async (key: string) => {
+      const reply = await server.inject({ method: "GET", url: pathOf(store, key) });
+      return [reply.statusCode, reply.statusCode === 200 ? reply.body : ""];
+    };
+    expect(await read(small)).toEqual([200, "large"]);
+    held.set(small, "small");
+    expect([await read(small), await read(picture)]).toEqual([
+      [200, "small"],
+      [200, "large"],
+    ]);
+    // A link opens the key it was signed for and no other, and a photo has no other to fall back to.
+    const moved = pathOf(store, picture).replace("/picture/", "/picturesmall/");
+    expect((await server.inject({ method: "GET", url: moved })).statusCode).toBe(404);
+    expect(await read(KEY)).toEqual([404, ""]);
+  });
+
   it("answers 503 with Retry-After when the gate is full or the media database is down", async () => {
     const storage = storeWith(async () => BLOB, { count: 0 });
     const full = await serve(storage, { enter: async () => false, leave: () => undefined });

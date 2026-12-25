@@ -1,14 +1,18 @@
 import {
   isNameDisplay,
+  questPlaceAndTimeSchema,
+  questValue,
   type Equipment,
   type EventStreak,
   type NameDisplay,
+  type QuestPlaceAndTime,
   type ShopWindow,
 } from "@questify/shared";
 import { fullNameOf } from "#src/event/full-name.ts";
 import { equipmentOf } from "#src/questify/profile-api.ts";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import { readFinale, type Finale } from "#src/event/finale.ts";
+import { noteRank } from "#src/event/place.ts";
 import { readShopWindow, shopClosed } from "#src/event/shop-window.ts";
 import { lockNoteOf, type CommunityLock } from "#src/event/unlock.ts";
 import { eventStreakOf } from "#src/streaks/event-streak.ts";
@@ -19,6 +23,8 @@ type Text = Readonly<{ ar: string | null; en: string | null }>;
 export type Goal = Readonly<{
   rewardId: string;
   name: Text;
+  /** The organizer's picture of it (ADR-829); null for none, and from an older API. */
+  image: string | null;
   price: number;
   left: number;
   pinned: boolean;
@@ -64,7 +70,17 @@ export type Home = Readonly<{
     | Readonly<{ status: "pending"; waitlisted: boolean }>
     /** The organizer declined the request (ADR-167). */
     | Readonly<{ status: "declined" }>;
-  upNext: Readonly<{ questId: string; title: Text; points: number; type: string }> | null;
+  /** The one next quest (ADR-845), with where it is and how long it takes when the organizer said so (R29). */
+  upNext:
+    | (QuestPlaceAndTime &
+        Readonly<{
+          questId: string;
+          title: Text;
+          points: number;
+          type: string;
+          quizMaxPoints?: number;
+        }>)
+    | null;
   /** The shop as this player sees it (T-410, ADR-338); null while the shop switch is off, and from an older API. */
   shopWindow: ShopWindow | null;
   /** Null once the shop has closed: the balance can no longer be redeemed, so no goal is shown (ADR-337). */
@@ -137,34 +153,37 @@ function readUpNext(value: unknown): Home["upNext"] | undefined {
   if (value === null) {
     return null;
   }
-  return isRecord(value) &&
-    typeof value["questId"] === "string" &&
-    isText(value["title"]) &&
-    typeof value["points"] === "number" &&
-    typeof value["type"] === "string"
-    ? (value as Home["upNext"])
-    : undefined;
+  if (
+    !isRecord(value) ||
+    typeof value["questId"] !== "string" ||
+    !isText(value["title"]) ||
+    typeof value["points"] !== "number" ||
+    typeof value["type"] !== "string"
+  ) {
+    return undefined;
+  }
+  const next = value as NonNullable<Home["upNext"]>;
+  return { ...next, points: questValue(next), ...questPlaceAndTimeSchema.parse(value) };
 }
+
+/** Whether a goal carries every field its card cannot do without. */
+const hasGoalShape = (
+  goal: Record<string, unknown>,
+): goal is Record<string, unknown> & Omit<Goal, "image" | "communityLock"> =>
+  typeof goal["rewardId"] === "string" &&
+  isText(goal["name"]) &&
+  typeof goal["price"] === "number" &&
+  typeof goal["left"] === "number" &&
+  typeof goal["pinned"] === "boolean" &&
+  typeof goal["soldOut"] === "boolean";
 
 /** The goal, or null: an older API sends none, and a goal this app cannot read is left out rather than break Home. */
 function readGoal(value: unknown): Goal | null {
-  return isRecord(value) &&
-    typeof value["rewardId"] === "string" &&
-    isText(value["name"]) &&
-    typeof value["price"] === "number" &&
-    typeof value["left"] === "number" &&
-    typeof value["pinned"] === "boolean" &&
-    typeof value["soldOut"] === "boolean"
-    ? {
-        rewardId: value["rewardId"],
-        name: value["name"],
-        price: value["price"],
-        left: value["left"],
-        pinned: value["pinned"],
-        soldOut: value["soldOut"],
-        communityLock: lockNoteOf(value["communityLock"]),
-      }
-    : null;
+  if (!isRecord(value) || !hasGoalShape(value)) return null;
+  const { rewardId, name, price, left, pinned, soldOut } = value;
+  const image = typeof value["image"] === "string" ? value["image"] : null;
+  const communityLock = lockNoteOf(value["communityLock"]);
+  return { rewardId, name, image, price, left, pinned, soldOut, communityLock };
 }
 
 /**
@@ -276,16 +295,19 @@ function errorKindOf(
   return answer.status === 403 || answer.status === 404 ? "gone" : "network";
 }
 
+/** Reads an event's Home. `keep` receives a good answer's body as the server sent it, for the phone's own copy. */
 export async function fetchHome(
   session: Pick<Session, "request">,
   eventId: string,
+  keep?: (body: unknown) => void,
 ): Promise<HomeAnswer> {
-  return homeAnswer(
-    await session.request({
-      method: "GET",
-      path: `/v1/events/${encodeURIComponent(eventId)}/home`,
-    }),
-  );
+  const answer = await session.request({
+    method: "GET",
+    path: `/v1/events/${encodeURIComponent(eventId)}/home`,
+  });
+  const home = homeAnswer(answer);
+  if (home.kind === "home" && answer.kind === "ok") keep?.(answer.body);
+  return home;
 }
 
 /**
@@ -326,6 +348,11 @@ export type Ranking = Readonly<{
     avatar: string;
     equipment?: Equipment;
     score: number | null;
+    /**
+     * The score of the player directly before, for a place the rows do not reach. Null where the event shows places only;
+     * absent while the server does not send it.
+     */
+    nextScore?: number | null;
     level?: number;
   }> | null;
   total: number;
@@ -401,6 +428,7 @@ function meOf(me: Record<string, unknown>, scores: boolean): NonNullable<Ranking
     ...(rest as NonNullable<Ranking["me"]>),
     fullName: fullNameOf(me["fullName"]),
     score: scoreOf(me["score"], scores),
+    ...(me["nextScore"] === undefined ? {} : { nextScore: scoreOf(me["nextScore"], scores) }),
     ...(me["equipment"] === undefined ? {} : { equipment: equipmentOf(me["equipment"]) }),
     ...levelField(level),
   };
@@ -467,10 +495,15 @@ export async function fetchRanking(
   scope: RankingScope = "event",
 ): Promise<RankingAnswer> {
   const query = scope === "today" ? "?scope=today" : "";
-  return rankingAnswer(
+  const answer = rankingAnswer(
     await session.request({
       method: "GET",
       path: `/v1/events/${encodeURIComponent(eventId)}/ranking${query}`,
     }),
   );
+  // A quest that pays answers with the place in the whole event: today's place is another number.
+  if (answer.kind === "ranking" && scope === "event") {
+    noteRank(eventId, answer.ranking.me?.rank ?? null);
+  }
+  return answer;
 }

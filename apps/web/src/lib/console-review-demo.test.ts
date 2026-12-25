@@ -2,10 +2,11 @@ import { MESSAGES, QUEST_TYPE_NAMES, reviewDemoView, type ReviewDemoRaw } from "
 import { describe, expect, it } from "vitest";
 import {
   CHECKLIST_GROUPS,
+  daysOf,
   itemKeyOf,
-  prepareBody,
   readPrepared,
   readReviewDemo,
+  versionOf,
 } from "#src/lib/console-review-demo.ts";
 
 const ID = "6f1f2d0e-5a4b-4f4e-9c1a-0a1b2c3d4e5f";
@@ -41,7 +42,7 @@ const raw: ReviewDemoRaw = {
 describe("readReviewDemo", () => {
   it("reads the console's answer and refuses any other shape", () => {
     expect(readReviewDemo({ demo: { exists: false } })).toEqual({ exists: false });
-    expect(readReviewDemo({ demo: reviewDemoView(raw) })).toMatchObject({ exists: true });
+    expect(readReviewDemo({ demo: reviewDemoView(raw, true) })).toMatchObject({ exists: true });
     expect(readReviewDemo({ demo: { exists: true } })).toBeUndefined();
     expect(readReviewDemo(undefined)).toBeUndefined();
   });
@@ -49,7 +50,7 @@ describe("readReviewDemo", () => {
 
 describe("readPrepared", () => {
   it("takes only a six-digit code", () => {
-    const demo = reviewDemoView(raw);
+    const demo = reviewDemoView(raw, true);
     expect(readPrepared({ code: "042424", windowUntil: "x", demo })).toMatchObject({
       code: "042424",
     });
@@ -57,26 +58,30 @@ describe("readPrepared", () => {
   });
 });
 
-describe("prepareBody", () => {
-  it("holds the days to 1 to 30 and the version to 1 to 20 characters", () => {
-    expect(prepareBody("14", " 1.4.0 ")).toEqual({ days: 14, version: "1.4.0" });
-    expect(prepareBody("1", "1")).toEqual({ days: 1, version: "1" });
-    expect(prepareBody("30", "x".repeat(20))).toEqual({ days: 30, version: "x".repeat(20) });
-    for (const [days, version] of [
-      ["0", "1.0"],
-      ["31", "1.0"],
-      ["2.5", "1.0"],
-      ["14", "  "],
-      ["14", "x".repeat(21)],
-    ] as const) {
-      expect(prepareBody(days, version)).toBeUndefined();
+describe("a round of review", () => {
+  it("is for a version of 1 to 20 characters", () => {
+    expect(versionOf(" 1.4.0 ")).toBe("1.4.0");
+    expect(versionOf("x".repeat(20))).toBe("x".repeat(20));
+    expect(versionOf("  ")).toBeUndefined();
+    expect(versionOf("x".repeat(21))).toBeUndefined();
+  });
+
+  it("is open for 1 to 30 days", () => {
+    expect(daysOf("1")).toBe(1);
+    expect(daysOf("30")).toBe(30);
+    for (const typed of ["0", "31", "2.5", ""]) {
+      expect(daysOf(typed)).toBeUndefined();
     }
   });
 });
 
+function linesOf(locationQuests: boolean) {
+  const view = reviewDemoView(raw, locationQuests);
+  return view.exists ? view.checklist : [];
+}
+
 describe("the readiness checklist", () => {
-  const view = reviewDemoView(raw);
-  const checklist = view.exists ? view.checklist : [];
+  const checklist = linesOf(true);
 
   it("lists every quest type, then the verifications, then the review-day items", () => {
     expect(checklist.filter((item) => item.kind === "questType").map((item) => item.key)).toEqual(
@@ -91,6 +96,12 @@ describe("the readiness checklist", () => {
       "verification",
       "reviewDay",
     ]);
+  });
+
+  it("asks for no check-in at a spot while the app has none", () => {
+    const keys = linesOf(false).map((item) => item.key);
+    expect(keys).not.toContain("location");
+    expect(keys).toHaveLength(checklist.length - 1);
   });
 
   it("names every line in both languages", () => {

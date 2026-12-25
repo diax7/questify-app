@@ -271,17 +271,20 @@ export const snoozeExplainer = (deps: Pick<PushDeps, "store" | "now">): Promise<
 
 /**
  * "Turn on": creates the channels (Android 13 shows no prompt without one), shows the system prompt and, when it is
- * granted, registers at once. Returns the permission after.
+ * granted, registers at once. Returns the permission after; `answered` is told as soon as the person has answered, for a
+ * screen that does not wait for the registration.
  */
 export async function turnOn(
   deps: PushDeps,
   who: SyncWho,
   names: ChannelNames,
+  answered: () => void = () => undefined,
 ): Promise<PermissionState> {
   const { native } = deps;
   if (!native.available()) return "denied";
   await native.ensureChannels(names).catch(() => undefined);
   const permission = await native.ask().catch(() => "denied" as const);
+  answered();
   if (permission === "granted") await syncRegistration(deps, who);
   return permission;
 }

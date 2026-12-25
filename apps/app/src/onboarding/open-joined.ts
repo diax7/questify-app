@@ -1,18 +1,16 @@
 import { router } from "expo-router";
 import { keyValueStore } from "#src/api/app-session.ts";
-import { afterJoinRoute } from "#src/onboarding/intro-flow.ts";
-import { introDue, readIntroState } from "#src/onboarding/intro-state.ts";
+import { eventRoute, storyRoute } from "#src/onboarding/intro-flow.ts";
+import { introDue, readIntroState, writeIntroState } from "#src/onboarding/intro-state.ts";
 
-/**
- * "Go to the event" after a join (FR-1801): the intro first, once per install, naming the event; otherwise straight into
- * the event. The join card and the invitation both end here. A request still waiting for approval, or a place on the
- * waiting list, is not "you're in": it goes straight to the event and the intro waits for the next launch.
- */
-export async function openJoinedEvent(
-  eventId: string,
-  eventName: string,
-  isMember: boolean,
-): Promise<void> {
-  const due = isMember && introDue(await readIntroState(keyValueStore));
-  router.replace(afterJoinRoute(due, eventId, eventName));
+/** Whether the story is still to come on this phone (FR-1802). */
+export const storyDue = async (): Promise<boolean> => introDue(await readIntroState(keyValueStore));
+
+/** The story after a join (FR-1801). Each of its cards leads into the event, and the first one notes that it was seen. */
+export const followWithStory = (eventId: string): void => router.replace(storyRoute(eventId));
+
+/** "Go to the event": straight into it. Who went past the story does not meet it later; Profile can still replay it. */
+export async function goIn(eventId: string): Promise<void> {
+  await writeIntroState(keyValueStore, "seen");
+  router.replace(eventRoute(eventId));
 }

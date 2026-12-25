@@ -17,6 +17,7 @@ type EventRow = {
   is_public: boolean;
   city: { ar: string; en: string } | null;
   local_date: string;
+  logo: boolean;
 };
 
 /**
@@ -212,8 +213,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event passport and history (da
     ]);
     const passport = profile?.passport as Record<string, unknown>[];
     expect(passport.map((stamp) => Object.keys(stamp).toSorted())).toEqual([
-      ["city", "date", "name", "rank"],
-      ["city", "date", "name", "rank"],
+      ["city", "date", "logoId", "name", "rank"],
+      ["city", "date", "logoId", "name", "rank"],
     ]);
     expect(passport[1]).toMatchObject({ city: { ar: "الرياض", en: "Riyadh" }, rank: null });
     expect(profile?.achievements).toEqual([
@@ -254,6 +255,228 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event passport and history (da
     await f.play(await f.newEvent(), player);
     expect(await events(other, false)).toEqual([]);
     expect(await f.run({}, "SELECT * FROM own_events(false, NULL, NULL, 50)")).toEqual([]);
+  });
+
+  /** An image row of the event, as an upload leaves it. */
+  const imageRow = async (event: string, purpose = "logo", state = "stored"): Promise<string> =>
+    (
+      await f.owner<{ id: string }>(
+        `INSERT INTO media_object (id, organizer_id, event_id, purpose, format, key, request_key, state, bytes, width,
+                                   height, stored_at)
+         SELECT i, e.organizer_id, e.id, $2::text, f.format, 'o/' || e.organizer_id || '/e/' || e.id || '/' || $2::text
+                  || '/' || i || CASE f.format WHEN 'png' THEN '.png' ELSE '.jpg' END, i::text, $3::text, b.n, b.n, b.n,
+                CASE WHEN b.n IS NOT NULL THEN now() END
+         FROM event e, gen_random_uuid() i,
+              LATERAL (SELECT CASE WHEN $2::text = 'logo' THEN 'png' ELSE 'jpeg' END AS format) f,
+              LATERAL (SELECT CASE WHEN $3::text = 'stored' THEN 10 END AS n) b
+         WHERE e.id = $1 RETURNING id`,
+        [event, purpose, state],
+      )
+    )[0]?.id ?? "";
+  const nameLogo = (event: string, image: string) =>
+    f.owner(
+      "UPDATE event SET config = jsonb_build_object('branding', jsonb_build_object('logo', $2::text)) WHERE id = $1",
+      [event, image],
+    );
+  const logoKey = async (event: string, player: string) =>
+    (
+      await f.asPlayer<{ key: string | null }>(player, "SELECT own_stamp_logo_key($1) AS key", [
+        event,
+      ])
+    )[0]?.key;
+  const seatAs = (status: string) => async (event: string, player: string) => {
+    await f.join(event, player);
+    await f.owner("UPDATE enrollment SET status = $3 WHERE event_id = $1 AND player_id = $2", [
+      event,
+      player,
+      status,
+    ]);
+  };
+  type Seat = (event: string, player: string) => Promise<unknown>;
+
+  it.each<[string, "live" | "ended" | "archived", Seat]>([
+    ["a live event", "live", (event, player) => f.join(event, player)],
+    ["an ended event", "ended", (event, player) => f.join(event, player)],
+    ["an archived event", "archived", (event, player) => f.join(event, player)],
+    ["an event they left", "ended", seatAs("left")],
+    ["an event that removed them", "ended", seatAs("removed")],
+    ["an event that banned them", "ended", seatAs("banned")],
+  ])("opens the logo of %s for the player of the stamp (0214)", async (_label, phase, seat) => {
+    const player = await f.newPlayer();
+    const event = await f.newEvent({ phase });
+    await seat(event, player);
+    // No logo yet: the list says so and the door gives nothing.
+    expect((await events(player, false)).map((row) => row.logo)).toEqual([false]);
+    expect(await logoKey(event, player)).toBeNull();
+    const logo = await imageRow(event);
+    await nameLogo(event, logo);
+    expect((await events(player, false)).map((row) => row.logo)).toEqual([true]);
+    expect(await logoKey(event, player)).toBe(`o/${f.ids.orgA}/e/${event}/logo/${logo}.png`);
+    const service = await f.pool.connect();
+    try {
+      const { events: listed } = await withRequestContext(service, { playerId: player }, () =>
+        readEvents(service, { played: false, limit: 20 }),
+      );
+      expect(listed).toMatchObject([{ eventId: event, logo: true }]);
+    } finally {
+      service.release();
+    }
+  });
+
+  it.each<[string, Seat]>([
+    ["a player who never joined", async () => undefined],
+    ["one who waits for approval", seatAs("pending")],
+    ["one who was declined", seatAs("declined")],
+    ["a rehearsal account", (event, player) => f.join(event, player, "rehearsal")],
+  ])("neither lists the event nor opens its logo for %s (0214)", async (_label, seat) => {
+    const player = await f.newPlayer();
+    const event = await f.newEvent({ phase: "live" });
+    await nameLogo(event, await imageRow(event));
+    await seat(event, player);
+    expect(await events(player, false)).toEqual([]);
+    expect(await logoKey(event, player)).toBeNull();
+  });
+
+  it("shows no logo while the event is suspended, for one not stored yet, or one that is not this event's logo (0214)", async () => {
+    const player = await f.newPlayer();
+    const event = await f.newEvent({ phase: "live" });
+    await f.play(event, player);
+    const other = await f.newEvent({ phase: "live" });
+    const answers = async () => [
+      (await events(player, false)).map((row) => row.logo),
+      await logoKey(event, player),
+    ];
+    for (const image of [
+      await imageRow(event, "logo", "reserved"),
+      await imageRow(event, "banner"),
+      await imageRow(event, "picture"),
+      await imageRow(other),
+      "not-an-id",
+    ]) {
+      await nameLogo(event, image);
+      expect(await answers(), image).toEqual([[false], null]);
+    }
+    const logo = await imageRow(event);
+    await nameLogo(event, logo);
+    expect(await answers()).toEqual([[true], expect.stringContaining(logo)]);
+    await f.owner(
+      "UPDATE event SET suspended_at = now(), suspension_reason = 'checking a report' WHERE id = $1",
+      [event],
+    );
+    expect(await answers()).toEqual([[false], null]);
+  });
+
+  it("opens the player's own stamp to that player alone (0214)", async () => {
+    const player = await f.newPlayer();
+    const event = await f.newEvent();
+    await f.play(event, player);
+    await nameLogo(event, await imageRow(event));
+    expect(await logoKey(event, await f.newPlayer())).toBeNull();
+    for (const seat of [{}, f.team()]) {
+      expect(await f.run(seat, "SELECT own_stamp_logo_key($1) AS key", [event])).toEqual([
+        { key: null },
+      ]);
+    }
+    await f.owner("UPDATE player SET status = 'banned' WHERE id = $1", [player]);
+    expect(await logoKey(event, player)).toBeNull();
+    expect(await events(player, false)).toEqual([]);
+  });
+
+  /** The door's answer for a picture's id, as somebody who is not signed in. */
+  const openTo = async (image: string) =>
+    (await f.run<{ key: string | null }>({}, "SELECT public_stamp_logo_key($1) AS key", [image]))[0]
+      ?.key ?? null;
+  /** An event this player played, with a logo of its own. */
+  const played = async (options: Parameters<typeof f.newEvent>[0] = {}) => {
+    const player = await f.newPlayer();
+    const event = await f.newEvent(options);
+    await f.play(event, player);
+    const logo = await imageRow(event);
+    await nameLogo(event, logo);
+    return { player, event, logo };
+  };
+  const stampsOf = async (player: string) =>
+    (await profileOf(player, await f.newPlayer()))?.passport ?? [];
+  const logoIds = async (player: string) => (await stampsOf(player)).map((row) => row["logoId"]);
+
+  describe("the logo on a stamp another player sees (0253)", () => {
+    it("is named by its own id and nothing else of the event, and the door opens that picture", async () => {
+      const { player, event, logo } = await played();
+      const shown = await stampsOf(player);
+      expect(shown).toMatchObject([{ logoId: logo }]);
+      const [code] = await f.owner<{ code: string }>(
+        "SELECT join_code AS code FROM event WHERE id = $1",
+        [event],
+      );
+      expect(JSON.stringify(shown)).not.toContain(event);
+      expect(JSON.stringify(shown)).not.toContain(code?.code);
+      expect(await openTo(logo)).toBe(`o/${f.ids.orgA}/e/${event}/logo/${logo}.png`);
+    });
+
+    it("is null for an event without one, one not stored yet, or a picture that is not this event's logo", async () => {
+      const { player, event, logo } = await played();
+      const other = await f.newEvent();
+      const images = [
+        await imageRow(event, "logo", "reserved"),
+        await imageRow(event, "banner"),
+        await imageRow(event, "picture"),
+        await imageRow(other),
+      ];
+      for (const image of images) {
+        await nameLogo(event, image);
+        expect([await logoIds(player), await openTo(image)], image).toEqual([[null], null]);
+      }
+      for (const branding of [{ logo: "not-an-id" }, { logo: null }, {}]) {
+        await f.owner(
+          "UPDATE event SET config = jsonb_build_object('branding', $2::jsonb) WHERE id = $1",
+          [event, JSON.stringify(branding)],
+        );
+        expect(await logoIds(player)).toEqual([null]);
+      }
+      // the logo it had before is closed, and the one that takes its place opens
+      expect(await openTo(logo)).toBeNull();
+      const next = await imageRow(event);
+      await nameLogo(event, next);
+      expect([await logoIds(player), await openTo(next)]).toEqual([
+        [next],
+        expect.stringContaining(next),
+      ]);
+      expect(await openTo(logo)).toBeNull();
+    });
+
+    it.each<[string, Parameters<QuestifyFixture["newEvent"]>[0], unknown[]]>([
+      ["an archived event", { phase: "archived" }, [null]],
+      ["an event that is still on", { phase: "live" }, []],
+      ["an event by code only", { access: "unlisted" }, []],
+      ["a private event", { access: "private" }, []],
+      ["an event at work", { kind: "workplace" }, []],
+    ])("stays closed for %s", async (_label, options, shown) => {
+      const { player, logo } = await played(options);
+      expect([await logoIds(player), await openTo(logo)]).toEqual([shown, null]);
+    });
+
+    it("closes while the event is suspended or its organizer paused, and opens again after", async () => {
+      const { player, event, logo } = await played({ organizer: f.ids.orgB });
+      const answers = async () => [await logoIds(player), await openTo(logo)];
+      const open = [[logo], expect.stringContaining(logo)];
+      expect(await answers()).toEqual(open);
+      const why = "suspended_at = now(), suspension_reason = 'checking a report'";
+      const none = "suspended_at = NULL, suspension_reason = NULL";
+      const holds: [string, string, string][] = [
+        [event, `UPDATE event SET ${why}`, `UPDATE event SET ${none}`],
+        [
+          f.ids.orgB,
+          `UPDATE organizer SET status = 'paused', ${why}`,
+          `UPDATE organizer SET status = 'active', ${none}`,
+        ],
+      ];
+      for (const [id, hold, release] of holds) {
+        await f.owner(`${hold} WHERE id = $1`, [id]);
+        expect(await answers(), hold).toEqual([[null], null]);
+        await f.owner(`${release} WHERE id = $1`, [id]);
+        expect(await answers(), release).toEqual(open);
+      }
+    });
   });
 
   it("guards the event city: none for virtual, only known cities, fixed once live, and only inside the caller's events", async () => {

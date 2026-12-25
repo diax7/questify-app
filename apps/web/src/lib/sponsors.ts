@@ -2,60 +2,13 @@ import {
   SPONSOR_TAG_KINDS,
   type Language,
   type MessageKey,
-  type SponsorBody,
   type SponsorTagKind,
-  type SponsorTier,
   type TeamSponsor,
 } from "@questify/shared";
 
 /** An event item a sponsor can be tagged to, named in the page's language. */
 export type ItemChoice = Readonly<{ id: string; label: string }>;
 export type TagChoices = Readonly<Record<SponsorTagKind, readonly ItemChoice[]>>;
-
-/** A sponsor's fields as typed. */
-export type SponsorDraft = {
-  id: string | null;
-  nameAr: string;
-  nameEn: string;
-  tier: SponsorTier;
-  booth: string;
-  /** The logo and the strip banner image ids (T-507b), null for none. */
-  logo: string | null;
-  banner: string | null;
-};
-
-export const blankSponsor = (): SponsorDraft => ({
-  id: null,
-  nameAr: "",
-  nameEn: "",
-  tier: "gold",
-  booth: "",
-  logo: null,
-  banner: null,
-});
-
-/** A saved sponsor as the form shows it. */
-export const draftOf = (sponsor: TeamSponsor): SponsorDraft => ({
-  id: sponsor.id,
-  nameAr: sponsor.nameAr ?? "",
-  nameEn: sponsor.nameEn ?? "",
-  tier: sponsor.tier,
-  booth: sponsor.booth ?? "",
-  logo: sponsor.logo ?? null,
-  banner: sponsor.banner ?? null,
-});
-
-const textOrNull = (text: string): string | null => (text.trim() === "" ? null : text.trim());
-
-/** What the form sends. */
-export const sponsorPayload = (draft: SponsorDraft): SponsorBody => ({
-  nameAr: textOrNull(draft.nameAr),
-  nameEn: textOrNull(draft.nameEn),
-  tier: draft.tier,
-  booth: textOrNull(draft.booth),
-  logo: draft.logo,
-  banner: draft.banner,
-});
 
 const ISSUE_KEYS: Readonly<Record<string, MessageKey>> = {
   name: "sponsors.issue.name",
@@ -136,14 +89,22 @@ export function sponsorOf(
 /** How many names the delete confirmation lists before it says "and N more". */
 export const LISTED_NAMES = 6;
 
+/** Something of the event a sponsor presents. */
+export type Presented = ItemChoice & Readonly<{ kind: SponsorTagKind }>;
+
 /**
- * The names of the items a sponsor holds, in the order quests, categories, rewards, souvenirs; an item no longer
- * listed is left out.
+ * What a sponsor presents, in the order quests, categories, rewards, souvenirs; an item no longer listed is left out.
  */
-export function taggedLabels(sponsor: TeamSponsor, choices: TagChoices): string[] {
-  return SPONSOR_TAG_KINDS.flatMap((kind) =>
+export const presentedBy = (sponsor: TeamSponsor, choices: TagChoices): readonly Presented[] =>
+  SPONSOR_TAG_KINDS.flatMap((kind) =>
     sponsor.tags
       .filter((tag) => tag.kind === kind)
-      .flatMap((tag) => choices[kind].find((choice) => choice.id === tag.targetId)?.label ?? []),
+      .flatMap((tag) => {
+        const item = choices[kind].find((choice) => choice.id === tag.targetId);
+        return item === undefined ? [] : [{ ...item, kind }];
+      }),
   );
-}
+
+/** The names of what a sponsor presents, in the same order. */
+export const taggedLabels = (sponsor: TeamSponsor, choices: TagChoices): string[] =>
+  presentedBy(sponsor, choices).map(({ label }) => label);

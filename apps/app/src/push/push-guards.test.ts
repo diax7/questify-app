@@ -55,7 +55,7 @@ const outsidePush = (target: string): string[] =>
 
 /**
  * FR-1106: no code path reads the notification permission or the device to pay or open anything. The modules that read
- * either are imported only by the push folder and the sign-out hook; the explainer by the two join screens.
+ * either are imported only by the push folder and the sign-out hook; the explainer by the one screen of a join.
  */
 describe("who may read the permission or the device", () => {
   it("is the push folder and the sign-out hook for the flow, the native layer and the hooks", () => {
@@ -68,10 +68,10 @@ describe("who may read the permission or the device", () => {
     }
   });
 
-  it("shows the explainer only on the two join screens", () => {
+  it("shows the explainer only where a person joins", () => {
     expect(outsidePush("PushExplainer").sort()).toEqual([
-      "app/invite/[eventId].tsx",
-      "app/join/[code].tsx",
+      "src/join/DoorScreen.tsx",
+      "src/join/use-way-on.ts",
     ]);
   });
 });

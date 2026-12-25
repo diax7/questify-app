@@ -44,3 +44,25 @@ export function playerTabs(
         entry !== undefined && (entry.feature === null || featureOn(entry.feature)),
     );
 }
+
+/** Visible destinations only. Never persist these derived names to an organizer's saved layout. */
+export type EventDockItem = Exclude<PlayerTab, "profile"> | "map";
+
+/**
+ * Profile stays protected in the header. Preserve the organizer's relative order for pages,
+ * put the venue next to Quests, and reserve the middle for the scanner action. With an uneven
+ * number of pages, the two rails share the available space equally on either side of Scan.
+ */
+export function eventDock(
+  featureOn: (key: string) => boolean,
+  order?: readonly PlayerTab[],
+): EventDockItem[] {
+  const items: EventDockItem[] = [];
+  for (const { tab } of playerTabs(featureOn, order)) {
+    if (tab === "scan" || tab === "profile") continue;
+    items.push(tab);
+    if (tab === "quests" && featureOn("maps")) items.push("map");
+  }
+  items.splice(Math.ceil(items.length / 2), 0, "scan");
+  return items;
+}

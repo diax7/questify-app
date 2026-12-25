@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { ConsoleInvitation } from "#src/components/ConsoleInvitation.tsx";
+import { InvitationPage } from "#src/components/console/InvitationPage.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 import { isCampaignId } from "#src/lib/console-invitations.ts";
 
@@ -12,5 +12,5 @@ export default async function ConsoleInvitationPage({ params }: Props) {
   if (!isCampaignId(campaignId)) {
     notFound();
   }
-  return <ConsoleInvitation key={campaignId} language={page.language} campaignId={campaignId} />;
+  return <InvitationPage key={campaignId} language={page.language} campaignId={campaignId} />;
 }

@@ -36,6 +36,37 @@ describe("the player web build at /play (T-803 P3)", () => {
   });
 });
 
+describe("the dashboard's phone at /play/event/{id}?preview=1", () => {
+  const PHONE = "/play/event/7c57b3fb-db03-4ecd-9d13-0e18c56ed62c?preview=1&lang=ar";
+
+  it("may be framed by this origin and reaches nothing", () => {
+    const response = proxy(page(PHONE, "qs_session=real", "ar-SA"));
+    const policy = response.headers.get("content-security-policy") ?? "";
+    expect(policy).toContain("frame-ancestors 'self'");
+    expect(policy).toContain("connect-src 'none'");
+    expect(policy).toMatch(/sandbox allow-scripts$/u);
+    expect(response.headers.get("permissions-policy")).toBe(
+      "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    );
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it.each([
+    "/play/event/7c57b3fb-db03-4ecd-9d13-0e18c56ed62c",
+    "/play/event/7c57b3fb-db03-4ecd-9d13-0e18c56ed62c?preview=0",
+    "/play/event/7c57b3fb-db03-4ecd-9d13-0e18c56ed62c?preview=1&preview=1",
+    "/play/event/7c57b3fb-db03-4ecd-9d13-0e18c56ed62c/quests?preview=1",
+    "/play?preview=1",
+    "/en/sign-in?preview=1",
+  ])("%s may not be framed", (path) => {
+    const policy = proxy(page(path)).headers.get("content-security-policy") ?? "";
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).not.toContain("sandbox");
+  });
+});
+
 describe("the language the proxy remembers", () => {
   it("sets the __Host- cookie for a page shown in a language the browser has no cookie for", () => {
     const response = proxy(page("/en/sign-in"));
@@ -117,6 +148,42 @@ describe("which paths the proxy runs for", () => {
     const response = proxy(page("/en/e/ABC.x"));
     expect(response.headers.get("content-security-policy")).toContain("'strict-dynamic'");
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+/** Whether the matcher's second entry, the API paths with an escape, takes a path. */
+const readsFirst = (path: string) => new RegExp(`^${config.matcher[1]}$`, "u").test(path);
+
+describe("an API path with an escape", () => {
+  it("comes through the proxy, and no other API path does", () => {
+    expect(readsFirst("/v1/%c0%ae%c0%ae/me")).toBe(true);
+    expect(readsFirst("/v1/players/%D9%86%D9%88%D8%B1%D8%A9")).toBe(true);
+    for (const path of ["/v1", "/v1/", "/v1/me", "/v1/quests/q1/photo", "/v10/%41", "/en/%41"]) {
+      expect(readsFirst(path), path).toBe(false);
+    }
+  });
+
+  it.each(["/v1/%c0%ae%c0%ae/me", "/v1/players/%E0%A4%A", "/v1/%zz", "/v1/%256fperator/events"])(
+    "gets the API's 400 envelope when it cannot be read (%s)",
+    async (path) => {
+      const response = proxy(page(path));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: "invalid_request", details: {} });
+      expect(response.headers.get("content-security-policy")).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.getSetCookie()).toEqual([]);
+    },
+  );
+
+  it("goes on to the forwarder untouched when it can", () => {
+    const response = proxy(page("/v1/players/%D9%86%D9%88%D8%B1%D8%A9", "qs_lang=ar"));
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("content-security-policy")).toBeNull();
+    expect(response.headers.getSetCookie()).toEqual([]);
   });
 });
 

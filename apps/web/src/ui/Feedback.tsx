@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { StateView } from "#src/ui/StateView.tsx";
 import styles from "#src/ui/surface.module.css";
 
 type Tone = "neutral" | "info" | "success" | "warning" | "danger";
@@ -11,14 +12,15 @@ const BADGE: Record<Tone, string> = {
   danger: `${styles.badge} ${styles.badgeDanger}`,
 };
 
-/** A short state word: Draft, Live, Owner. */
+/** A short state word: Draft, Live, Owner. `bare` is its dot and the word, where a chip would be one box too many. */
 export function Badge({
   tone = "neutral",
+  bare = false,
   children,
   ...rest
-}: Readonly<{ tone?: Tone; children: ReactNode }>) {
+}: Readonly<{ tone?: Tone; bare?: boolean; children: ReactNode }>) {
   return (
-    <span className={BADGE[tone]} {...rest}>
+    <span className={bare ? `${BADGE[tone]} ${styles.badgeBare}` : BADGE[tone]} {...rest}>
       {children}
     </span>
   );
@@ -89,17 +91,15 @@ export function Meter({
   );
 }
 
-/** What a list shows while it has nothing yet, with the action that fills it. */
+/**
+ * The older pages' empty state, now drawn by `StateView`. A page that is rebuilt calls `StateView` itself, with the
+ * picture of its place, and this goes with its last user (R21).
+ */
 export function EmptyState({
   children,
   action,
 }: Readonly<{ children: ReactNode; action?: ReactNode }>) {
-  return (
-    <div className={styles.empty}>
-      <p>{children}</p>
-      {action}
-    </div>
-  );
+  return <StateView title={children} action={action} />;
 }
 
 /** Secondary text: a hint, a date, a count. */

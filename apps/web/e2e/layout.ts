@@ -1,11 +1,8 @@
 import { expect, type Page } from "@playwright/test";
-import { DEFAULT_TERMS, MESSAGES, termFor, type MessageKey } from "@questify/shared";
+import { MESSAGES } from "@questify/shared";
 import { SETTLE_LIMIT_MS, settleRequests } from "#e2e/open-requests.ts";
 
 export { watchRequests } from "#e2e/open-requests.ts";
-
-/** The name of the organizer the run signs up (layout-fill.ts), which the console's cards show beside its events. */
-export const LAYOUT_ORGANIZER = "Najd Layout Co";
 
 /** The smallest text a dashboard page may show (ADR-364). */
 export const MIN_TEXT_PX = 14;
@@ -30,33 +27,58 @@ export type LayoutProblems = Readonly<{
  * Reads the page as the person sees it: how far it scrolls sideways, which visible controls cover each other, which
  * lines of text cover each other or a control, which visible text is under 14px, and which text is squeezed so narrow
  * that its words break apart, which text or controls are crammed into a narrow column, and which boxes sit inside
- * other boxes. While a modal dialog is open it reads the dialog alone, and it leaves out what sits in an
+ * other boxes. What lies under a bar at the bottom of the screen is read at the page's end, where no scroll brings it out
+ * any more. While a modal dialog is open it reads the dialog alone, and it leaves out what sits in an
  * inert part of the page (behind the phone menu), since that is covered on purpose. Runs inside the browser, so it may
  * only use what it is given.
  */
 function measure(minText: number): LayoutProblems {
-  // A scrolling box (the navigation column, the phone's menu sheet) keeps the rows it scrolled up and out of sight at
-  // their place on the page, above its top edge and under whatever is there. Those rows are not on screen: a box is
-  // cut at the top edge of every scrolling box around it, or is null when nothing is left. Rows below the fold are
-  // read whole, since they are one scroll away.
+  // What is left of a box to see, or null when nothing is. A scrolling box (the navigation column, the phone's menu sheet)
+  // keeps the rows it scrolled up and out of sight at their place on the page, above its top edge and under whatever is
+  // there; rows below the fold are read whole, since they are one scroll away. A box that cuts off what does not fit (a
+  // line that ends in "…") hides it on every side. `inside` is the first box that may cut: for words, the one they are in.
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate sends only this function's source.
-  const shown = (element: Element, box: DOMRect): DOMRect | null => {
-    let top = box.top;
+  const shown = (
+    element: Element,
+    box: DOMRect,
+    inside: Element | null = element.parentElement,
+  ): DOMRect | null => {
+    let { left, top, right, bottom } = box;
+    let position = inside === element ? "static" : getComputedStyle(element).position;
     for (
-      let parent = element.parentElement;
-      parent !== null && parent !== document.body;
+      let parent = inside;
+      parent !== null && parent !== document.body && position !== "fixed";
       parent = parent.parentElement
     ) {
-      const { overflowY } = getComputedStyle(parent);
-      if (overflowY === "auto" || overflowY === "scroll") {
-        top = Math.max(top, parent.getBoundingClientRect().top);
+      const style = getComputedStyle(parent);
+      // What is placed on the page past this box is not cut by it.
+      if (position === "absolute" && style.position === "static") {
+        continue;
+      }
+      position = style.position;
+      const frame = parent.getBoundingClientRect();
+      if (style.overflowY !== "visible") {
+        top = Math.max(top, frame.top);
+      }
+      if (/hidden|clip/.test(style.overflowY)) {
+        bottom = Math.min(bottom, frame.bottom);
+      }
+      if (/hidden|clip/.test(style.overflowX)) {
+        left = Math.max(left, frame.left);
+        right = Math.min(right, frame.right);
       }
     }
-    return box.bottom - top < 2 ? null : new DOMRect(box.left, top, box.width, box.bottom - top);
+    return bottom - top < 2 || right - left < 2
+      ? null
+      : new DOMRect(left, top, right - left, bottom - top);
   };
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate sends only this function's source.
   const visible = (element: Element): boolean => {
     const box = element.getBoundingClientRect();
+    // What a closed fold (`details`) holds keeps its boxes, though nobody sees them.
+    if (!element.checkVisibility()) {
+      return false;
+    }
     if (box.width < 2 || box.height < 2 || shown(element, box) === null) {
       return false;
     }
@@ -80,10 +102,6 @@ function measure(minText: number): LayoutProblems {
       .filter((box) => box.width > 0 && box.height > 0)
       .map((box) => shown(element, box))
       .filter((box) => box !== null);
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate sends only this function's source.
-  const touching = (first: Element, second: Element): boolean =>
-    boxesOf(first).some((a) => boxesOf(second).some((b) => crossing(a, b)));
-
   const modal = document.querySelector("dialog:modal");
   const controls = [
     ...(modal ?? document).querySelectorAll(
@@ -92,22 +110,18 @@ function measure(minText: number): LayoutProblems {
   ]
     .filter(visible)
     .filter((control) => control.closest("[inert]") === null);
-  const overlaps: string[] = [];
-  for (const [index, first] of controls.entries()) {
-    for (const second of controls.slice(index + 1)) {
-      if (!first.contains(second) && !second.contains(first) && touching(first, second)) {
-        overlaps.push(`${describe(first)} and ${describe(second)}`);
-      }
-    }
-  }
 
   const smallText: string[] = [];
   const brokenWords: string[] = [];
-  const lines: { owner: Element; text: string; box: DOMRect }[] = [];
+  const written: { owner: Element; text: string; range: Range }[] = [];
   const walker = document.createTreeWalker(modal ?? document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const parent = node.parentElement;
     const text = (node.textContent ?? "").trim();
+    // An icon font draws a picture, not words.
+    if (/^[\uE000-\uF8FF]+$/.test(text)) {
+      continue;
+    }
     if (parent === null || text === "" || !visible(parent) || parent.closest("[inert]") !== null) {
       continue;
     }
@@ -125,23 +139,24 @@ function measure(minText: number): LayoutProblems {
     if (words.every((word) => word.length <= 24) && rows > words.length) {
       brokenWords.push(`${describe(parent)} on ${rows} lines`);
     }
-    // Only the middle of each line is compared: the box of a line is taller than its letters, so two lines of one
-    // paragraph may touch by a pixel or two without covering each other.
     if (parent.closest("option, select, textarea, script, style") === null) {
-      for (const rect of rects) {
-        const seen = shown(parent, rect);
-        if (seen === null) {
-          continue;
-        }
-        const trim = seen.height * 0.2;
-        lines.push({
-          owner: parent,
-          text,
-          box: new DOMRect(seen.x, seen.y + trim, seen.width, seen.height - 2 * trim),
-        });
-      }
+      written.push({ owner: parent, text, range });
     }
   }
+  // The lines of text as they stand now. Only the middle of each line is compared: the box of a line is taller than its
+  // letters, so two lines of one paragraph may touch by a pixel or two without covering each other.
+  const readLines = () =>
+    written.flatMap(({ owner, text, range }) =>
+      [...range.getClientRects()].flatMap((rect) => {
+        const seen = shown(owner, rect, owner);
+        if (seen === null) {
+          return [];
+        }
+        const trim = seen.height * 0.2;
+        const box = new DOMRect(seen.x, seen.y + trim, seen.width, seen.height - 2 * trim);
+        return [{ owner, text, box, height: rect.height }];
+      }),
+    );
 
   // A box is a block with a solid border on every side and a fill (a card, a section, a form drawn as a card). A notice
   // has a thicker edge on one side and an empty state a dashed one, so neither counts. One box inside another is a fault.
@@ -172,22 +187,44 @@ function measure(minText: number): LayoutProblems {
     .filter((box) => boxes.some((other) => other !== box && other.contains(box)))
     .map(describe);
 
+  // How many lines the words of a control stand on. Only its text counts: the edge of a chip inside a link stands higher
+  // than its words, and the number beside a word is set smaller.
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate sends only this function's source.
+  const linesIn = (control: Element): number => {
+    const texts = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+    const pieces: DOMRect[] = [];
+    for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
+      if (node.parentElement !== null && visible(node.parentElement)) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        pieces.push(...[...range.getClientRects()].filter((box) => box.width > 0));
+      }
+    }
+    let bottom = Number.NEGATIVE_INFINITY;
+    let count = 0;
+    for (const box of pieces.toSorted((a, b) => a.top - b.top)) {
+      if (box.top + box.height / 2 > bottom) {
+        count += 1;
+        bottom = box.bottom;
+      }
+    }
+    return count;
+  };
+
   // A control whose label wraps in a column under 112px, or a heading or paragraph squeezed under 140px (200px for a
   // heading) onto three lines or more, is crammed: the room was there and the layout did not use it.
   const cramped: string[] = [];
   for (const control of controls) {
     const width = control.getBoundingClientRect().width;
-    const range = document.createRange();
-    range.selectNodeContents(control);
-    const rows = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
-    if ((control.textContent ?? "").trim().split(/\s+/).length > 1 && rows > 1 && width < 112) {
+    const words = (control.textContent ?? "").trim().split(/\s+/).length;
+    if (words > 1 && width < 112 && linesIn(control) > 1) {
       cramped.push(`${describe(control)} wraps word by word in ${Math.round(width)}px`);
     }
   }
-  for (const line of lines) {
+  for (const line of readLines()) {
     const block = line.owner.getBoundingClientRect();
     const heading = line.owner.closest("h1, h2, h3") !== null;
-    const rowsInBlock = Math.round(block.height / Math.max(1, line.box.height / 0.6));
+    const rowsInBlock = Math.round(block.height / Math.max(1, line.height));
     if (
       line.text.split(/\s+/).length >= 3 &&
       rowsInBlock >= 3 &&
@@ -197,20 +234,85 @@ function measure(minText: number): LayoutProblems {
     }
   }
 
+  // A date field has its date in our words on its face (`DateTimeInput`): they lie over the browser's field on purpose.
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate sends only this function's source.
+  const isFaceOf = (words: Element, control: Element): boolean =>
+    words.closest("[data-face]")?.previousElementSibling === control;
+
+  // Which controls and which lines of text cover each other as the page stands now, of the pairs that are asked for.
+  const overlaps: string[] = [];
   const textOverlaps: string[] = [];
-  for (const [index, first] of lines.entries()) {
-    for (const second of lines.slice(index + 1)) {
-      if (first.owner !== second.owner && crossing(first.box, second.box)) {
-        textOverlaps.push(`"${first.text.slice(0, 30)}" and "${second.text.slice(0, 30)}"`);
+  const compare = (asked: (first: Element, second: Element) => boolean): void => {
+    const lines = readLines();
+    const drawn = controls.map((control) => ({ control, boxes: boxesOf(control) }));
+    for (const [index, first] of drawn.entries()) {
+      for (const second of drawn.slice(index + 1)) {
+        if (
+          !first.control.contains(second.control) &&
+          !second.control.contains(first.control) &&
+          first.boxes.some((a) => second.boxes.some((b) => crossing(a, b))) &&
+          asked(first.control, second.control)
+        ) {
+          overlaps.push(`${describe(first.control)} and ${describe(second.control)}`);
+        }
       }
     }
-    for (const control of controls) {
-      if (
-        !control.contains(first.owner) &&
-        boxesOf(control).some((box) => crossing(first.box, box))
-      ) {
-        textOverlaps.push(`"${first.text.slice(0, 30)}" under ${describe(control)}`);
+    for (const [index, first] of lines.entries()) {
+      for (const second of lines.slice(index + 1)) {
+        if (
+          first.owner !== second.owner &&
+          crossing(first.box, second.box) &&
+          asked(first.owner, second.owner)
+        ) {
+          textOverlaps.push(`"${first.text.slice(0, 30)}" and "${second.text.slice(0, 30)}"`);
+        }
       }
+      for (const { control, boxes: sides } of drawn) {
+        if (
+          !control.contains(first.owner) &&
+          !isFaceOf(first.owner, control) &&
+          sides.some((box) => crossing(first.box, box)) &&
+          asked(first.owner, control)
+        ) {
+          textOverlaps.push(`"${first.text.slice(0, 30)}" under ${describe(control)}`);
+        }
+      }
+    }
+  };
+
+  // A bar that stands at the bottom of the screen (the main action on a phone, "Save") lies over what one scroll brings
+  // out from under it. Only what it covers at the page's end stays out of reach, so that is where it is read.
+  const bars = [...(modal ?? document.body).querySelectorAll("*")].filter(
+    (element) =>
+      /fixed|sticky/.test(getComputedStyle(element).position) &&
+      element.getBoundingClientRect().top > window.innerHeight / 2,
+  );
+  const inBar = (element: Element): Element | undefined =>
+    bars.find((bar) => bar.contains(element));
+  const throughBar = (first: Element, second: Element): boolean => inBar(first) !== inBar(second);
+  const scrolling = [
+    document.scrollingElement,
+    ...(modal?.querySelectorAll("*") ?? []),
+    modal,
+  ].filter(
+    (element) =>
+      element !== null &&
+      (element === document.scrollingElement
+        ? modal === null
+        : /auto|scroll/.test(getComputedStyle(element).overflowY)) &&
+      element.scrollHeight - element.clientHeight - element.scrollTop > 1,
+  ) as Element[];
+  if (bars.length === 0 || scrolling.length === 0) {
+    compare(() => true);
+  } else {
+    compare((first, second) => !throughBar(first, second));
+    const opened = scrolling.map((element) => ({ element, top: element.scrollTop }));
+    for (const { element } of opened) {
+      element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
+    }
+    compare(throughBar);
+    for (const { element, top } of opened) {
+      element.scrollTo({ top, behavior: "instant" });
     }
   }
 
@@ -301,7 +403,9 @@ export function contrastOf(
   const seen = new Set<Element>();
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const element = node.parentElement;
-    if (element === null || seen.has(element) || (node.textContent ?? "").trim() === "") {
+    const words = (node.textContent ?? "").trim();
+    // An icon font draws a picture, not words; stacked icons (a level badge) would read as faint text.
+    if (element === null || seen.has(element) || /^[\uE000-\uF8FF]*$/.test(words)) {
       continue;
     }
     seen.add(element);
@@ -420,7 +524,7 @@ export async function expectStateContrast(
 ): Promise<void> {
   const selector =
     scope === "chrome"
-      ? "header a, header button, nav#shell-navigation a"
+      ? "header a, header button, nav#shell-navigation a, nav#shell-navigation button"
       : "main a, main button, main summary";
   const targets = page.locator(selector).filter({ visible: true });
   const count = Math.min(await targets.count(), scope === "chrome" ? 12 : 5);
@@ -514,8 +618,8 @@ export async function openPage(
 }
 
 /** The open page's layout problems, as the check sees them. */
-export function readLayout(page: Page): Promise<LayoutProblems> {
-  return page.evaluate(measure, MIN_TEXT_PX);
+export function readLayout(page: Page, minText = MIN_TEXT_PX): Promise<LayoutProblems> {
+  return page.evaluate(measure, minText);
 }
 
 /**
@@ -537,12 +641,31 @@ export async function expectCleanLayout(page: Page, where: string): Promise<void
   expect.soft(await readContrast(page), `${where}: text without enough contrast`).toEqual([]);
 }
 
+/** The widths of the phones people hold, from the narrowest on. */
+const PHONE_WIDTHS = [320, 360, 390];
+
+/**
+ * Fails the test when controls of the open page lie on top of each other at a phone's width: a head with a short title
+ * has room beside it for a button at one width, or in one language, and not in the others. The window is put back.
+ */
+export async function expectControlsApart(page: Page, where: string): Promise<void> {
+  const before = page.viewportSize();
+  for (const width of PHONE_WIDTHS) {
+    await page.setViewportSize({ width, height: 780 });
+    const { overlaps } = await readLayout(page);
+    expect.soft(overlaps, `${where} at ${width}px: controls on top of each other`).toEqual([]);
+  }
+  if (before !== null) {
+    await page.setViewportSize(before);
+  }
+}
+
 /**
  * What is wrong with the desktop navigation column, read inside the browser: it must end on the screen (a column that
- * runs past it can never be scrolled to its last link), show the open page's link, and reach its last link by scrolling
- * the column alone. The column may scroll on its own when its links outgrow the screen; it must not push the page.
- * Empty below 64rem, where the navigation is the phone menu, and on a page with no navigation. The column's scroll
- * position is put back, so the page is read as it opened.
+ * runs past it can never be scrolled to its last line), show the open page's link (or the link its tab belongs to), and
+ * reach its last line, a link or a folded group, by scrolling the column alone. The column may scroll on its own when its
+ * lines outgrow the screen; it must not push the page. Empty below 64rem, where the navigation is the phone menu, and on
+ * a page with no navigation. The column's scroll position is put back, so the page is read as it opened.
  */
 export function navProblemsOf(): string[] {
   const column = document.querySelector("nav#shell-navigation");
@@ -560,16 +683,18 @@ export function navProblemsOf(): string[] {
     const box = link.getBoundingClientRect();
     return box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1;
   };
-  const current = column.querySelector('[aria-current="page"]');
+  const current = column.querySelector("[aria-current]");
   if (current !== null && !shows(current)) {
     problems.push(`the open page's link (${current.textContent.trim()}) is out of view`);
   }
-  const last = [...column.querySelectorAll("a")].filter((link) => link.offsetParent !== null).pop();
+  const last = [...column.querySelectorAll<HTMLElement>("a, button")]
+    .filter((line) => line.offsetParent !== null)
+    .pop();
   if (last !== undefined) {
     const before = column.scrollTop;
     column.scrollTop = column.scrollHeight;
     if (!shows(last)) {
-      problems.push(`the last link (${last.textContent.trim()}) cannot be scrolled into view`);
+      problems.push(`the last line (${last.textContent.trim()}) cannot be scrolled into view`);
     }
     column.scrollTop = before;
   }
@@ -578,276 +703,8 @@ export function navProblemsOf(): string[] {
 
 /**
  * Fails the test when the desktop navigation column runs off the screen, hides the open page's link or cannot reach its
- * last link (ADR-366, amended by ADR-378: the column scrolls on its own, so a new link never needs a regroup).
+ * last line (ADR-366, amended by ADR-378: the column scrolls on its own, so a new link never needs a regroup).
  */
 export async function expectNavReachable(page: Page, where: string): Promise<void> {
   expect.soft(await page.evaluate(navProblemsOf), `${where}: navigation`).toEqual([]);
 }
-
-/** What a page needs to know to build its address: what the run created. */
-export type LayoutIds = Readonly<{
-  organizerId: string;
-  eventId: string;
-  /** The event's join code, for its public page. */
-  joinCode: string;
-  /** A help request an event team escalated to Questify, for the console's ticket page. */
-  ticketId: string;
-  /** An invitation request for the event, for the console's request page. */
-  campaignId: string;
-  /** A player of the event, for the console's player record (T-704). */
-  playerId: string;
-}>;
-
-export type LayoutPage = Readonly<{
-  /** A short file-safe name, used for the screenshot; unique across `LAYOUT_PAGES` and `PUBLIC_PAGES` (layout.spec.ts checks). */
-  name: string;
-  /** The path after the language, e.g. `/organizers/{id}/events`. */
-  path: (ids: LayoutIds) => string;
-  /** Text the finished page shows in its main area (the shell paints its labels at once), so the check waits for the data. */
-  ready: Readonly<{ en: string; ar: string }>;
-  /** `draft` pages are read while the event is a draft, the rest after the run has filled and started it. */
-  phase?: "draft";
-}>;
-
-const event = (ids: LayoutIds): string => `/organizers/${ids.organizerId}/events/${ids.eventId}`;
-const organizer = (ids: LayoutIds): string => `/organizers/${ids.organizerId}`;
-
-/** The words of a catalog text (a page title, or a label that shows once its data is in), so the check reads what the page really says. */
-const titled = (key: MessageKey): LayoutPage["ready"] => ({
-  en: MESSAGES[key].en,
-  ar: MESSAGES[key].ar,
-});
-
-/** An event page opened by its folder name, waiting for its title. */
-const eventPage = (name: string, key: MessageKey): LayoutPage => ({
-  name,
-  path: (ids) => `${event(ids)}/${name}`,
-  ready: titled(key),
-});
-
-/** Catalog texts that share one element, in order (a total line with its urgent count). */
-const together = (separator: string, ...keys: readonly MessageKey[]): LayoutPage["ready"] => ({
-  en: keys.map((key) => MESSAGES[key].en).join(separator),
-  ar: keys.map((key) => MESSAGES[key].ar).join(separator),
-});
-
-/** A catalog text followed by a number, as the pages write a count line ("Needed: 3"): the whole text of one element. */
-const counted = (key: MessageKey): LayoutPage["ready"] => ({
-  en: `${MESSAGES[key].en}: {count}`,
-  ar: `${MESSAGES[key].ar}: {count}`,
-});
-
-/**
- * A console page opened by its folder name, waiting for `loaded`: a text that shows only once its data is in. The title
- * paints at once, so it is the wait only for a page that loads nothing.
- */
-const consolePage = (
-  name: string,
-  key: MessageKey,
-  loaded: LayoutPage["ready"] = titled(key),
-): LayoutPage => ({
-  name: `console-${name}`,
-  path: () => `/console/${name}`,
-  ready: loaded,
-});
-
-/**
- * Every signed-in page the layout check walks (ADR-364, rules.md "Web UI"): a new page is added here. Public pages
- * that need no account are in `PUBLIC_PAGES`.
- */
-export const LAYOUT_PAGES: readonly LayoutPage[] = [
-  {
-    name: "events",
-    path: (ids) => `${organizer(ids)}/events`,
-    ready: { en: "Layout Fest", ar: "مهرجان التخطيط" },
-    phase: "draft",
-  },
-  {
-    name: "event-new",
-    path: (ids) => `${organizer(ids)}/events/new`,
-    ready: { en: "Create event", ar: "إنشاء الفعالية" },
-    phase: "draft",
-  },
-  {
-    name: "event",
-    path: event,
-    ready: { en: "Save changes", ar: "حفظ التغييرات" },
-    phase: "draft",
-  },
-  {
-    name: "quests",
-    path: (ids) => `${event(ids)}/quests`,
-    ready: { en: "Find the stage", ar: "ابحث عن المسرح" },
-    phase: "draft",
-  },
-  {
-    name: "rewards",
-    path: (ids) => `${event(ids)}/rewards`,
-    ready: { en: "Event hoodie", ar: "هودي الفعالية" },
-    phase: "draft",
-  },
-  { name: "home", path: () => "", ready: titled("staff.organizers") },
-  { name: "account", path: () => "/account", ready: titled("staff.account") },
-  { name: "organizer-new", path: () => "/organizers/new", ready: titled("staff.newOrganizer") },
-  { name: "team", path: (ids) => `${organizer(ids)}/team`, ready: titled("staff.inviteEditor") },
-  eventPage("announcements", "announcements.page.title"),
-  eventPage("awards", "awards.title"),
-  eventPage("analytics", "analytics.title"),
-  {
-    name: "analytics-report",
-    path: (ids) => `${event(ids)}/analytics/report`,
-    ready: titled("report.title"),
-  },
-  eventPage("change-sets", "changeSets.page.title"),
-  eventPage("setup", "setup.title"),
-  eventPage("big-screen", "bigScreen.title"),
-  eventPage("sessions", "sessions.page.title"),
-  eventPage("maps", "maps.page.title"),
-  eventPage("preview", "preview.title"),
-  eventPage("layout", "layout.title"),
-  eventPage("texts", "texts.title"),
-  eventPage("sponsors", "sponsors.page.title"),
-  eventPage("boosts", "boosts.page.title"),
-  eventPage("codes", "codes.title"),
-  eventPage("control", "control.title"),
-  {
-    name: "community",
-    path: (ids) => `${event(ids)}/community`,
-    ready: { en: "Community", ar: "للجميع" },
-  },
-  eventPage("devices", "devices.title"),
-  eventPage("flags", "flags.title"),
-  eventPage("help", "tickets.page"),
-  eventPage("inbox", "inbox.title"),
-  eventPage("invitations", "invCampaign.title"),
-  eventPage("joining", "joining.title"),
-  eventPage("operators", "operators.title"),
-  {
-    name: "players",
-    path: (ids) => `${event(ids)}/players`,
-    ready: {
-      en: termFor(DEFAULT_TERMS.player, "en"),
-      ar: termFor(DEFAULT_TERMS.player, "ar"),
-    },
-  },
-  eventPage("prizes", "prizes.link"),
-  eventPage("souvenirs", "souvenir.title"),
-  eventPage("submissions", "submissions.title"),
-  {
-    name: "event-public",
-    path: (ids) => `/e/${ids.joinCode}`,
-    ready: titled("eventPage.code"),
-  },
-  {
-    name: "event-rules",
-    path: (ids) => `/e/${ids.joinCode}/rules`,
-    ready: titled("rules.title"),
-  },
-  {
-    name: "console",
-    path: () => "/console",
-    // A card of the activation queue, "<organizer> · Requested <date>": the run's owner asks for activation while the
-    // event is still a draft (startAndFill), so this shows only once the queue is in. It depends on that seed row
-    // and on the organizer's name (LAYOUT_ORGANIZER, createEvent).
-    ready: {
-      en: `${LAYOUT_ORGANIZER} · ${MESSAGES["console.requestedAt"].en}`,
-      ar: `${LAYOUT_ORGANIZER} · ${MESSAGES["console.requestedAt"].ar}`,
-    },
-  },
-  // A card per admin account: the run's own `make-admin` call (startAndFill) provides the one.
-  consolePage("admins", "console.admins.title", titled("console.admins.show")),
-  consolePage("catalog", "console.catalog.title", titled("console.catalog.templates.new")),
-  consolePage("content", "console.content.title", titled("console.daily.cadence.label.challenge")),
-  {
-    name: "console-event",
-    path: (ids) => `/console/events/${ids.eventId}`,
-    ready: { en: "Layout Fest", ar: "مهرجان التخطيط" },
-  },
-  consolePage("health", "console.health.title", titled("console.health.updated")),
-  consolePage("intro", "console.intro.title", titled("onboarding.card1.title")),
-  consolePage("home", "console.home.title", titled("console.home.blocks")),
-  consolePage("legal", "console.legal.title", titled("console.legal.players")),
-  // The shipped email and push templates have a subject: no seed needed.
-  consolePage("messages", "console.messages.title", titled("console.messages.subject")),
-  consolePage("invitations", "console.invCampaign.title", titled("console.invCampaign.open")),
-  consolePage("numbers", "console.numbers.title", titled("console.numbers.group.organizers")),
-  // A search form: it loads nothing, so the title is the whole wait.
-  consolePage("players", "console.players.title"),
-  consolePage("switches", "console.switches.title", titled("console.switches.feature.agenda")),
-  consolePage("word-lists", "console.wordLists.title", titled("console.wordLists.total")),
-  consolePage("name-allow", "console.nameAllow.title", titled("console.wordLists.total")),
-  consolePage(
-    "reports",
-    "console.reports.title",
-    together(" · ", "console.reports.total", "console.reports.urgentTotal"),
-  ),
-  consolePage("flags", "console.flags.title", titled("console.flags.total")),
-  {
-    name: "console-player",
-    path: (ids) => `/console/players/${ids.playerId}`,
-    // The points record's own read finishes after the record: its empty line shows only then. The run's player
-    // (`help_*`, startAndFill) has no points, so it is the empty line and not rows; give them points and this changes.
-    ready: titled("console.player.ledger.none"),
-  },
-  {
-    name: "console-invitation",
-    path: (ids) => `/console/invitations/${ids.campaignId}`,
-    // The "event's names" card is drawn only from the loaded request (the title and the back link paint at once).
-    ready: titled("console.invCampaign.names"),
-  },
-  consolePage("questify", "console.questify.title", titled("console.questify.alwaysOn")),
-  // A count line ("Needed: 3") exists only inside an event's card. The run's event is listed (scheduled, starts
-  // tomorrow: startAndFill checks it), so a card is there whatever else the shared database holds.
-  consolePage("readiness", "console.readiness.title", counted("readiness.count.blocking")),
-  consolePage("seasons", "console.seasons.title", titled("console.seasons.players")),
-  // A row per ticket: the escalated question that startAndFill sends provides it.
-  consolePage("tickets", "console.tickets.title", titled("console.tickets.sent")),
-  consolePage("translations", "console.translations.title", titled("console.translations.range")),
-  // A card per organizer: the run's organizer (createEvent) provides it, as it does for feature-usage below.
-  consolePage("usage", "console.usage.title", titled("console.usage.show")),
-  consolePage(
-    "feature-usage",
-    "console.featureUsage.title",
-    together(" · ", "console.featureUsage.events", "console.featureUsage.featuresOn"),
-  ),
-  {
-    name: "console-ticket",
-    path: (ids) => `/console/tickets/${ids.ticketId}`,
-    // "From @<username>" is drawn from the loaded ticket (the title and the back link paint at once). The escalated
-    // question that startAndFill sends is from a player, so the line is there.
-    ready: titled("console.tickets.from"),
-  },
-];
-
-export type PublicPage = Readonly<{ name: string; path: string; ready: LayoutPage["ready"] }>;
-
-/** A signed code's shape (50 URL-safe characters): enough for the landing pages, which read nothing and verify nothing. */
-const CODE_SHAPE = "A".repeat(50);
-
-/**
- * The pages anyone can open, read before the run signs in. The event's own public pages (`event-public`, `event-rules`)
- * need its join code and are in `LAYOUT_PAGES`.
- */
-export const PUBLIC_PAGES: readonly PublicPage[] = [
-  { name: "sign-in", path: "/sign-in", ready: titled("staff.signIn") },
-  { name: "sign-up", path: "/sign-up", ready: titled("staff.signUpTitle") },
-  { name: "forgot-password", path: "/forgot-password", ready: titled("staff.forgotTitle") },
-  { name: "reset-password", path: "/reset-password", ready: titled("staff.newPasswordTitle") },
-  { name: "email-change", path: "/email-change", ready: titled("emailChange.title") },
-  { name: "email-change-stop", path: "/email-change/stop", ready: titled("emailStop.title") },
-  { name: "contact", path: "/contact", ready: titled("contact.title") },
-  { name: "public-help", path: "/help", ready: titled("faq.title") },
-  { name: "delete-account", path: "/delete-account", ready: titled("deletion.title") },
-  { name: "opt-out", path: "/opt-out", ready: titled("optOut.title") },
-  { name: "legal", path: "/legal/privacy_policy", ready: titled("deletion.title") },
-  { name: "invite", path: "/invite", ready: titled("staff.inviteMissing") },
-  { name: "invitation", path: "/i", ready: titled("invCampaignPage.title") },
-  { name: "survey-results", path: "/r", ready: titled("surveyShared.title") },
-  { name: "operator-invite", path: "/op", ready: titled("invitePage.title") },
-  { name: "pair", path: "/pair", ready: titled("pair.landing.title") },
-  // What a camera opens outside the app: a quest's code, a station's code and an NFC tag's code (only their shape is read).
-  { name: "quest-code", path: `/q/${CODE_SHAPE}`, ready: titled("scan.title") },
-  { name: "station-code", path: `/s/${CODE_SHAPE}`, ready: titled("screen.landing.title") },
-  { name: "tag-code", path: `/t/${CODE_SHAPE}`, ready: titled("tag.landing.title") },
-  { name: "event-not-found", path: "/e/NOSUCH", ready: titled("eventPage.notAvailable") },
-];

@@ -3,20 +3,24 @@
 **Purpose:** the gate every feature passes before it is built. Goal: the first App Store and
 Google Play submissions pass review on the first try, and the Saudi launch meets PDPL, CST and
 Ministry of Commerce rules.
-**Researched:** 2026-10-16 against the official sources linked inline.
+**Researched:** 2026-10-16 against the official sources linked inline. **Read again for the first submission (version 1.0.1)**
+on 2026-12-24: every passage marked with that date.
+**The answers to the stores' forms are in `docs/store/`** (start with its README). Where an older note here says something else,
+`docs/store/` is right.
 **Not legal advice.** Items marked for counsel must be confirmed by a Saudi lawyer before launch.
 
 **How to read the status marks**
 
-- **[verified 2026-10-16]**: the rule was read on the official (or operator-published) source on
-  that date, and the quote or summary matches it.
+- **[verified 2026-10-16]**, **[verified 2026-12-24]**: the rule was read on the official (or operator-published)
+  source on that date, and the quote or summary matches it.
 - **[NOT verified — check]**: from memory, a secondary source, a draft, or an interpretation.
   Confirm before relying on it.
 - "Interpretation" means the rule text is verified but how it applies to Questify is our reading.
 
-Apple's App Review Guidelines page read for this document says "Last Updated: June 8, 2026".
 All Apple guideline quotes below come from
-https://developer.apple.com/app-store/review/guidelines/ unless another URL is given.
+https://developer.apple.com/app-store/review/guidelines/ unless another URL is given. On 2026-12-24 each of them was
+compared with the page of 2026-10-16, and the words still stand. One rule moved: the ban on hidden features is now
+**2.5.19**; it used to be in 2.3.1(a).
 
 ---
 
@@ -25,14 +29,14 @@ https://developer.apple.com/app-store/review/guidelines/ unless another URL is g
 1. **One binary, many organizers.** Apple 4.2.6 names "an event app with separate entries for
    each client event" as the accepted model. Per-client branded store apps are rejected unless the
    client submits them itself. White-label = in-app theming per event.
-2. **Remote config may change data, not features.** Apple 2.5.2 and 2.3.1(a) forbid downloading
-   code that "introduces or changes features" and forbid "hidden, dormant, or undocumented
-   features". Every feature a flag can switch on must be in the reviewed binary and shown to the
+2. **Remote config may change data, not features.** Apple 2.5.2 forbids downloading code that
+   "introduces or changes features", and 2.5.19 any "hidden, dormant, or undocumented features".
+   Every feature a flag can switch on must be in the reviewed binary and shown to the
    reviewer. OTA JavaScript updates are for fixes and small changes.
 3. **No system permission may be the price of a reward.** Apple 5.1.2(i): an app may not require
    push, location or tracking to "receive monetary or other compensation, including but not
    limited to gift cards". Points redeem for gift cards, so a location quest needs a non-location
-   path, and points are never given for turning on notifications.
+   path, and points are never given for turning on notifications. Version 1 has no location at all (ADR-856).
 4. **Raffles are the riskiest feature.** Apple lists "lotteries and raffles" under the Gambling
    age-rating descriptor (18+). Saudi Arabia requires a Chamber of Commerce licence and Ministry
    supervision for every commercial prize draw. v1 ships a fixed-price points store and rank-based
@@ -48,7 +52,8 @@ https://developer.apple.com/app-store/review/guidelines/ unless another URL is g
    details).
 9. **Organization developer accounts** (a Saudi company, not a sole establishment) on both stores:
    the company name shows as seller, Google's 12-tester / 14-day closed test is skipped, and the
-   EU DSA contact details shown publicly are the company's, not a home address.
+   EU DSA contact details shown publicly are the company's, not a home address. The owner chose personal accounts
+   for the launch (ADR-010); what is new since then stands in `docs/store/README.md` section 1.
 10. **PDPL**: a privacy notice before collection, consent per purpose, separate marketing consent,
     guardian consent for people without full legal capacity, a 72-hour breach report to SDAIA,
     and a lawful basis for any data leaving the Kingdom.
@@ -83,7 +88,7 @@ Apps with user-generated content "must include:
 - The ability to block abusive users from the service
 - Published contact information so users can easily reach you"
 
-Also in 1.2: apps used primarily for "objectification of real people (e.g. 'hot-or-not' voting),
+Also in 1.2: apps used primarily for "objectification of real people (such as 'hot-or-not' voting),
 making physical threats, or bullying do not belong on the App Store". "It is your responsibility
 to remove content that violates this guideline, your terms of service, or your community
 standards." [verified 2026-10-16]
@@ -91,8 +96,8 @@ standards." [verified 2026-10-16]
 **The photo wall (T-504b, ADR-830):** players' photos shown to other players (the big screen and the photo wall in the
 app) are UGC: each is pre-moderated (approved by the event team, picked, allowed by its owner), each photo in the app has
 Report (to Questify's queue, with unpublish) and Block, and the community guidelines are accepted before the first
-submission. Re-check the age-rating "social" answer (1.14) before the next submission: players can now see other
-players' photos.
+submission. The age-rating question on social media was looked at again with the wall in mind on 2026-12-24: the answer
+stays "No" (1.14).
 
 Related:
 
@@ -139,8 +144,8 @@ Note 2026-10-25 (T-312): Report a player is an in-app report of another user, se
   websites must be removed. [verified 2026-10-16]
 - **Before You Submit:** "Provide App Review with full access to your app. If your app includes
   account-based features, provide either an active demo account or fully-featured demo mode, plus
-  any other hardware or resources that might be needed to review your app (e.g. login credentials
-  or a sample QR code)." [verified 2026-10-16]
+  any other hardware or resources that might be needed to review your app (such as login credentials
+  or a sample QR code)." [verified 2026-12-24]
 - **2.1(b):** in-app purchases must be visible and functional. Not applicable in v1 (no purchases).
   [verified 2026-10-16]
 
@@ -153,12 +158,12 @@ What App Review needs from Questify:
    that proves the code works for no other number.
 2. **Built (T-710; the content is built in the dashboard, ADR-568; the in-app QR picker for the reviewer built in T-710b, ADR-640).** **A permanent demo event** ("App Review Demo", always live, no end date) in its own demo tenant,
    containing every quest type the binary supports: QR scan, challenge, photo submission, text
-   submission, vote, quiz, survey, share, a location quest with its non-location alternative, a meet quest, and a
-   mini-game quest of each built game (memory match, slide puzzle; T-305) with unlimited attempts and a 1-minute
-   cooldown so a reviewer can play again. Seed a
-   leaderboard with fictional players and a prize catalogue the reviewer can redeem.
+   submission, vote, quiz, survey, share, a stamp card, a meet quest, an NFC quest, and a mini-game quest of each of the
+   four built games with unlimited attempts and a 1-minute cooldown so a reviewer can play again. No location quest:
+   version 1 cannot read the location (ADR-856). Seed a leaderboard with fictional players and a prize catalogue the
+   reviewer can redeem. The whole list, feature by feature, is `docs/store/app-store-review-notes.md` section 4.
 3. **A sample QR code** attached to the review notes as an image (and printable), plus the event
-   join code.
+   join code, and a film of about one minute of what one person alone cannot see (section 3 of the same file).
 4. **Review notes** that walk through join → quest → points → leaderboard → redeem → report/block
    → delete account, and that list every feature behind a flag (see 1.5). **Share quests (T-303,
    ADR-034, ADR-199):** the note says a share quest gives event points (redeemable for the
@@ -185,7 +190,8 @@ What App Review needs from Questify:
    category's quests pay for a while, both decided by the server (2.5.2: data only); boosts are never bought (3.1.1).
    The app learns them from its own polling (no push needed, 4.5.4). The demo event gets a scheduled flash quest and a
    boost on the day the build goes to review (RUNBOOK).
-   **NFC tags (T-308, ADR-234, ADR-237):** tag reading needs no special Apple approval; the entitlement (NDEF, TAG) and
+   **NFC tags (T-308, ADR-234, ADR-237):** tag reading needs no special Apple approval; the entitlement (`TAG` only since
+   2026-12-24: `NDEF` is not on Apple's list and makes the upload fail) and
    `NFCReaderUsageDescription` in Arabic and English, no ISO 7816 select identifier; reading is user-started (the
    system sheet). Android: `android.permission.NFC` (normal) and the NFC feature not required. The note says NFC is
    optional and every NFC quest also has its QR, so the reviewer needs no tag; the demo event gets an NFC quest. The
@@ -203,18 +209,19 @@ What App Review needs from Questify:
    **Stations and the screen QR (T-309):** station, kiosk and big-screen pages are web pages on organizer hardware, in
    neither store build. The app gains staff-mode screens (Pair a device, Rotating QR, My paired devices) and a scanner
    case for `/s/` codes: no new permission, entitlement or native module, nothing downloaded (the method is data, the
-   code that reads it ships in the binary). The demo event's screen-QR quest is shown to the reviewer on a station page
-   paired beforehand (the review notes give its link: "open it on any screen and scan it"); stations are optional and
-   every demo quest has another way in.
-5. **Staff or organizer mode**, if the mobile app has one, needs its own demo credentials.
-6. Backend, SMS provider, push and image moderation all live during review.
+   code that reads it ships in the binary). For the demo event's screen-QR quest the reviewer pairs a computer in "Operator
+   mode" (corrected 2026-12-24: a link to a station paired beforehand cannot work, because a new browser shows only a pairing
+   code); stations are optional and every demo quest has another way in.
+5. **Staff mode** ("Operator mode") opens with the same reviewer account, which is also an operator of the demo event.
+6. Backend, SMS provider, push and photo storage all live during review.
 
 ### 1.4 Guideline 2.3 — Metadata and screenshots
 
 | Rule | What it means for Questify | Status |
 |---|---|---|
 | 2.3 metadata, including privacy information, description, screenshots and previews, must "accurately reflect the app's core experience". | Describe Questify as a platform: the attendee joins an organizer's event. | [verified 2026-10-16] |
-| 2.3.1(a) "Don't include any hidden, dormant, or undocumented features ... All new features, functionality, and product changes must be described with specificity in the Notes for Review section ... (generic descriptions will be rejected)". | Drives the feature-flag rule in 1.5 and PD-02. | [verified 2026-10-16] |
+| 2.3.1(a) "All new features, functionality, and product changes must be described with specificity in the Notes for Review section of App Store Connect (generic descriptions will be rejected) and accessible for review." | The notes name every feature and the way to it, and the demo event has each of them. | [verified 2026-12-24] |
+| 2.5.19 "Don't include any hidden, dormant, or undocumented features in your app; your app's functionality should be clear to end users and App Review." | Drives the feature-flag rule in 1.5 and PD-02. | [verified 2026-12-24] |
 | 2.3.3 Screenshots "should show the app in use, and not merely the title art, login page, or splash screen." | Show quests, leaderboard, prize store, in Arabic and English sets. | [verified 2026-10-16] |
 | 2.3.5 pick the most appropriate category. | A non-game category (see PD-15). | [verified 2026-10-16] |
 | 2.3.6 answer the age rating questions honestly. | See 1.14. | [verified 2026-10-16] |
@@ -242,7 +249,7 @@ The rules:
   or storefront for other Applications."
   https://developer.apple.com/support/terms/apple-developer-program-license-agreement/
   [verified 2026-10-16]
-- **2.3.1(a):** no hidden, dormant or undocumented features (quoted in 1.4). [verified 2026-10-16]
+- **2.5.19:** no hidden, dormant or undocumented features (quoted in 1.4). [verified 2026-12-24]
 - **4.7:** HTML5/JavaScript mini apps and mini games not embedded in the binary are allowed, but
   the developer is responsible for them; they must follow 5.1 privacy, include filtering, reporting
   and blocking, follow 3.1 for digital goods, must not get native APIs without permission (4.7.2),
@@ -262,9 +269,9 @@ What each mechanism may do (interpretation of the verified rules above):
 |---|---|---|
 | Remote config values: currency name, colors, logos, copy, translations, point values, quest content, schedules, prize catalogue | Yes. This is data. | Content shown in the app must meet the guidelines (organizer content is Questify's responsibility). Large first-launch downloads need a size prompt (4.2.3(ii)). |
 | Feature flag that turns a reviewed feature on or off for an event | Yes | The feature exists in the binary, was reachable in the demo event during review, and is listed in Notes for Review. Kill switches (turning things off) are always fine. |
-| Feature flag that reveals a feature the reviewer never saw | No | 2.3.1(a) "dormant features". Grounds for removal and account termination under 2.3.1. |
+| Feature flag that reveals a feature the reviewer never saw | No | 2.5.19 names "dormant" features; hiding one is "grounds for removal of your app from the App Store and termination of your developer account". |
 | Server-driven UI: server sends layouts that the app renders from native components compiled into the binary | Yes, if the components and behaviours were in the reviewed binary | A layout is data. A new behaviour (a new quest mechanic) needs code, so it needs a store release. Not a named Apple rule: interpretation. |
-| OTA JavaScript update (EAS Update or similar) | Yes, for fixes and modest changes | Interpreted code under DPLA 3.3: must not change the primary purpose or bypass security, and per 2.5.2 should not introduce new features. Use for bug fixes, copy, styling, layout tweaks. New features, new quest types and anything needing a new permission go through review. |
+| OTA JavaScript update (EAS Update or similar) | Yes, for fixes and modest changes | Interpreted code under DPLA 3.3: must not change the primary purpose or bypass security, and per 2.5.2 should not introduce new features. Use for bug fixes, copy, styling, layout tweaks. New features, new quest types and anything needing a new permission go through review. An update reaches only installed apps with the same `version`, and a change to the native half needs a new one: a test holds that (`apps/app/plugins/native-record.mjs`). |
 | Remote HTML5/JS mini-games or challenges in a WebView | Allowed under 4.7, with obligations | Avoid in v1. If added later: WebKit only (2.5.6), filtering/report/block, privacy, index with universal links, age gating. |
 | Downloading native code, plug-ins, dynamic frameworks | Never | 2.5.2 and DPLA 3.3. |
 | Turning on a capability that changes the age rating or privacy label (chat, social feed, location, ads, analytics SDK) | Only after updating App Store Connect | Privacy answers can be updated without an app update (see 1.13). Age-rating changes per version: [NOT verified — check]. |
@@ -294,9 +301,10 @@ Rules [all verified 2026-10-16]:
   employees or students" may unlock previously purchased content; "Consumer, single user, or family
   sales must use in-app purchase."
 - **3.1.3(e):** physical goods or services "consumed outside of the app" must use non-IAP payment.
-- **3.1.3(f):** "Free apps acting as a stand-alone companion to a paid web based tool ... do not
-  need to use in-app purchase, provided there is no purchasing inside the app, or calls to action
-  for purchase outside of the app."
+- **3.1.3(f):** "Free apps acting as a stand-alone companion to a paid web-based tool for VoIP, Cloud Storage,
+  Email Services, or Web Hosting do not need to use in-app purchase, provided there is no purchasing inside the
+  app, or calls to action for purchase outside of the app." Events are not on that list, so we cannot lean on this
+  rule alone: the app sells nothing, names no price in money, and offers a player nothing to buy anywhere.
 - **3.1.3(g):** buying "boosts" or ads displayed in the same app must use in-app purchase.
 - **3.2.2(x):** apps "must not force users to rate the app, review the app ... Apps may otherwise
   incentivize users to take specific actions within apps".
@@ -308,7 +316,7 @@ Rules [all verified 2026-10-16]:
 | QR code scanned at a booth to earn points | No | It records a check-in; it does not unlock paid functionality. Never let a code unlock a paid tier (3.1.1). |
 | Selling points, boosts, extra attempts, cosmetic items to attendees | Yes | 3.1.1 in-game currency. Purchased points may not expire. Also collides with prize rules (1.12, 2.10). Do not do it. |
 | Prizes: t-shirts, gift cards, subscriptions given for points | No | Nothing is sold. |
-| Organizer pays Questify on the web dashboard (contract, invoice, card) | No | Outside the app. The attendee app must have no purchase UI and no "upgrade" links (3.1.3(f), 3.1.1(a)). |
+| Organizer pays Questify on the web dashboard (contract, invoice, card) | No | Outside the app. The attendee app must have no purchase UI and no "upgrade" links (3.1.3(f), 3.1.1(a)). The answer for a reviewer who asks who pays is in `store/app-store-review-notes.md` section 6. |
 | Organizer buys or upgrades a plan inside the mobile app (staff/organizer mode) | Yes, assume so | It unlocks digital functionality (3.1.1). 3.1.3(c) covers only sales "directly by you to organizations ... for their employees or students", which is a weak fit for event audiences. |
 | Attendee pays for a physical event ticket in the app | No IAP; use Apple Pay/card | 3.1.3(e) service consumed outside the app. |
 | Sponsor pays to be featured inside the app | IAP if bought in the app; B2B contract outside the app is a sales deal | 3.1.3(g). Interpretation for the off-app contract. |
@@ -406,14 +414,27 @@ Purpose strings (Info.plist). An app that touches a protected resource without i
 description exits, and App Review rejects it.
 https://developer.apple.com/library/archive/qa/qa1937/_index.html [verified 2026-10-16]
 
-| Key | Needed when | Draft text (EN / AR) |
+| Key | In version 1 | Why |
 |---|---|---|
-| `NSCameraUsageDescription` | QR scanning and photo quests | "Questify uses the camera to scan event QR codes and to take photos you choose to submit for quests." / "يستخدم Questify الكاميرا لمسح رموز QR في الفعالية ولالتقاط الصور التي تختار إرسالها في المهام." |
-| `NSLocationWhenInUseUsageDescription` | Only if location quests ship | "Questify uses your location while the app is open to check you in at quest spots and to keep the game fair at your event. You can always scan the QR code instead." / "يستخدم Questify موقعك أثناء فتح التطبيق لتسجيل حضورك في أماكن المهام وللحفاظ على عدالة اللعب في فعاليتك. يمكنك دائمًا مسح رمز QR بدلًا من ذلك." (ADR-072, T-303b; localized through `apps/app/locales/*.json`; the `expo-location` plugin sets only this key: the Always keys, the temporary full-accuracy key and the motion key are removed, no `location` background mode; Android `ACCESS_BACKGROUND_LOCATION` and `FOREGROUND_SERVICE_LOCATION` are blocked; checked with `expo config --type introspect` 2026-10-23) |
-| `NSPhotoLibraryUsageDescription` | Not needed if the system photo picker (PHPicker) is used | PHPicker gives selected photos without library access (WWDC20 "Handle the Limited Photos Library", https://developer.apple.com/videos/play/wwdc2020/10641/) [verified 2026-10-16] |
-| `NSPhotoLibraryAddUsageDescription` | Set (2026-11-12): the recap image goes to the system share sheet, whose "Save Image" writes to Photos from the app's process, which needs this key | "Questify saves your event recap image to Photos only when you choose Save Image." / "يحفظ Questify صورة ملخص فعاليتك في الصور فقط حين تختار حفظ الصورة." (`apps/app/locales/*.json`; Arabic owed a `ux-araby` pass) |
+| `NSCameraUsageDescription` | Yes | Scanning QR codes, and photos the player chooses to send |
+| `NFCReaderUsageDescription` | Yes | Reading an event's tag when the player asks for it (T-308) |
+| `NSPhotoLibraryAddUsageDescription` | Yes (2026-11-12) | The recap image goes to the system share sheet, whose "Save Image" writes to Photos from the app's process, which needs this key |
+| `NSPhotoLibraryUsageDescription` | Yes, never shown | The app never asks: PHPicker gives selected photos without library access (WWDC20 "Handle the Limited Photos Library", https://developer.apple.com/videos/play/wwdc2020/10641/) [verified 2026-10-16]. But `expo-image-picker`, `expo-image-manipulator` and `expo-file-system` contain code that could, see below |
+| `NSMicrophoneUsageDescription` | Yes, never shown | The app only plays sounds. `expo-audio` and `expo-camera` contain code that records |
+| `NSFaceIDUsageDescription` | Yes, never shown | The app never locks the sign-in behind a face. `expo-secure-store` contains code that could |
+| `NSLocationWhenInUseUsageDescription` | **No** (ADR-856) | One setting brings it back (`docs/store/README.md` section 7); its text waits in `apps/app/locales/location.json`, together with `NSMotionUsageDescription`, because `expo-location` contains code that reads movement. Never an Always key or a background mode (ADR-072) |
 
-Arabic strings must go through the `ux-araby` skill before release.
+**A text is needed for what the code could do, not only for what the app does.** Apple: "If you're using external libraries or SDKs, they may
+reference APIs that require a purpose string. Although your app might not use these APIs, a purpose string is still necessary for App
+Review." Without it the upload is refused (ITMS-90683).
+https://developer.apple.com/documentation/uikit/requesting-access-to-protected-resources [verified 2026-12-24]
+
+Each of the three unshown texts says what the app does and what it never does. In `app.json` no package's permission may be `false`: that
+deletes the text. Saying nothing is no better: Expo then writes a sentence of its own, in English only. So the texts stand in
+`ios.infoPlist`, and `store-build.test.ts` searches the code of every package for fifteen guarded things and fails when one has no text.
+
+The texts are in `apps/app/locales/en.json` and `ar.json`, both read with the `ux-araby` rules on 2026-12-24. A change to an
+Arabic one goes through that skill again. `store-build.test.ts` fails when a question lacks one of the two languages.
 
 ### 1.11 Guideline 5.1.2 — Data use and sharing
 
@@ -421,9 +442,9 @@ Arabic strings must go through the `ux-araby` skill before release.
   obtaining their permission ... You must clearly disclose where personal data will be shared with
   third parties, including with third-party AI, and obtain explicit permission before doing so."
   Tracking needs App Tracking Transparency. "Your app may not require users to enable system
-  functionalities (e.g. push notifications, location services, tracking) in order to access
+  functionalities (such as push notifications, location services, tracking) in order to access
   functionality, content, use the app, or receive monetary or other compensation, including but not
-  limited to gift cards and codes." [verified 2026-10-16]
+  limited to gift cards and codes." [verified 2026-12-24]
 - **5.1.2(ii):** data collected for one purpose may not be repurposed without further consent.
   [verified 2026-10-16]
 - **5.1.2(vi):** data from camera or photo APIs (depth/facial mapping) may not be used for
@@ -447,7 +468,10 @@ What this means for Questify:
   nothing is paid or opened for the answer, and a refused permission changes only Settings' line ("Notifications are off on
   this phone", "Open phone settings"); sign-out removes the device. The push token is sent only once the permission is
   granted (on Android before 13 the system grants it with the install, so it registers at launch). Phone check owed (RUNBOOK, "The app's side of push").
-- No ads and no tracking SDKs in v1, so no ATT prompt. Adding either changes labels and ratings.
+- **Two companies get technical data from the app itself** (found 2026-12-24): Expo's update service at every start, and Google's
+  code scanner inside the Android app. What each of them gets is in `docs/store/README.md` section 4. Both are in the forms, and
+  the privacy policy must name them (Q-776).
+- No advertising network and no tracking SDKs in v1, so no ATT prompt. Adding either changes labels and ratings.
 
 ### 1.12 Guideline 5.3 — Contests, sweepstakes and prizes
 
@@ -493,20 +517,13 @@ Note 2026-11-13 (Q-770): `apps/app/app.json` `ios.privacyManifests` now declares
 tracking domains and the collected data types of `docs/store/app-store-privacy-labels.md` section 3; the
 required-reason list was re-read from the libraries (`docs/compliance/EXPO_SDK_CHECK.md` A2). Native config: it reaches
 phones with the next EAS build only. The first archive's privacy report must match the App Privacy answers.
+Since 2026-12-24 it declares 13 types (Precise Location out; Gameplay Content, Crash Data and, for the city a player may pick, Coarse
+Location in), and `store-build.test.ts` fails when the manifest and the form differ.
 
-Likely Questify label (planning estimate, to be confirmed against the final SDK list):
-
-| Data type | Linked to user | Purpose |
-|---|---|---|
-| Contact Info: phone number, email, name/display name | Yes | App functionality |
-| User Content: photos, text submissions, quiz answers, votes | Yes | App functionality |
-| Identifiers: user ID; push token (one per signed-in phone, removed at sign-out; T-501) | Yes | App functionality |
-| Location: coarse or precise (only if location quests ship) | Yes | App functionality |
-| Customer Support: help-desk questions and problem reports (T-310), not tracking | Yes | App functionality |
-| Customer Support: app problems with the phone's model, OS and app version, and suggestions (T-312), sent only inside a request the player writes; **Other Diagnostic Data** is not claimed (nothing is sent automatically) | Yes | App functionality |
-| Usage Data: product interaction (analytics) | Yes or No, depends on SDK | Analytics |
-| Diagnostics: crash data, performance | Usually No | App functionality |
-| Tracking | None in v1 | — |
+**The label itself:** `docs/store/app-store-privacy-labels.md`, from the inventory in `docs/store/README.md` section 5. (The planning
+estimate that stood here is gone.) Two readings behind it: a problem report with the phone's model, system and app version is
+**Customer Support** and not Other Diagnostic Data, because nothing is sent unless the player writes it (T-312); the push address
+counts as a **Device ID** (T-501).
 
 Workflow without a Mac: cloud builds upload the binary; borrow the Mac once per release that adds
 or upgrades an SDK to run "Generate Privacy Report" on the archive.
@@ -519,11 +536,13 @@ or upgrades an SDK to run "Generate Privacy Report" on the archive.
 | Responses to the updated questions were required by January 31, 2026, to submit updates. | https://developer.apple.com/news/upcoming-requirements/ | [verified 2026-10-16] |
 | New social media questions: "beginning in September 2026, responses will be required when submitting new apps or updates". Social media = "the ability to redistribute, amplify, or interact with user-generated content through a social feed or similar discovery method". | https://developer.apple.com/news/ ("Age rating questionnaire now includes social media questions") | [verified 2026-10-16] |
 | Descriptor definitions: User-Generated Content and Messaging are compatible with 4+; **Social Media → 13+**; **Frequent contests → 13+**; Infrequent contests → 4+; **Gambling (includes "lotteries and raffles") → 18+**; Unrestricted web access → 16+. | https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/ | [verified 2026-10-16] |
-| In regions where legally required, apps must check age with the Declared Age Range API; developers are responsible for their own age restrictions. Build with Xcode 26.2 / iOS 26.2 SDK or later for the full set. | https://developer.apple.com/support/age-assurance/ | [verified 2026-10-16] |
+| Two more questions since November 2026: Shared Location, and Dating and Relationships (18+ if yes). "All apps must have these declarations completed by January 12, 2027." | https://developer.apple.com/news/?id=yxkh08us | [verified 2026-12-24] |
+| "As certain regions impose age-based legal obligations, you may need to support or implement APIs": Texas and Brazil now, California from 2027-01-01, the United Arab Emirates and Indonesia announced. The means is the Declared Age Range API; developers are responsible for their own age restrictions. | https://developer.apple.com/support/age-assurance/ | [verified 2026-12-24] |
 
-Expected Questify rating: **13+** (frequent contests: leaderboards and quizzes at every event; a
-public submissions gallery with votes is probably "social media"). Answer the in-app controls
-questions truthfully (age gate, moderation). If raffles were added with points as entry: 18+.
+**Questify's rating: 13+**, from "Contests: Frequent". Every answer with its reason is in `docs/store/app-store-age-rating.md`. The ones
+that were open here: Social Media "No" (the photo wall has no feed, likes, comments or shares), Age Assurance "No" (asking for the
+year of birth is not a check), Shared Location "No" (ADR-856). The app does not read the phone's age range: which countries that rules
+out for now is in `docs/store/README.md` section 1. If raffles were added with points as entry: 18+.
 
 ### 1.15 Export compliance / encryption
 
@@ -538,9 +557,9 @@ questions truthfully (age gate, moderation). If raffles were added with points a
   upload. `YES` needs documentation and an `ITSEncryptionExportComplianceCode`.
   https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption
   [verified 2026-10-16]
-- Questify uses HTTPS/TLS through the OS only, which is commonly treated as exempt. Confirm when
-  answering the questionnaire the first time. [NOT verified — check that no SDK adds non-exempt
-  crypto]
+- Questify uses HTTPS/TLS through the OS only, so the build says `NO`. Checked 2026-12-24 in the source of React Native and
+  of all 48 packages of the iPhone app: none brings encryption of its own, only checksums and the check of a signature. The last word
+  of the questionnaire is the owner's (`docs/store/app-store-privacy-labels.md` section 4).
 
 ### 1.16 EU Digital Services Act trader status
 
@@ -555,7 +574,8 @@ questions truthfully (age gate, moderation). If raffles were added with points a
   https://developer.apple.com/news/upcoming-requirements/ [verified 2026-10-16]
 
 Questify is a business and will be a trader. Its business address, phone and email become public
-on EU product pages. With an individual account that would be Dhia's personal details.
+on EU product pages. With an individual account that would be Dhia's personal details. Version 1 is not offered in the EU
+(ADR-092), so nothing is shown there; the status is asked all the same.
 
 ### 1.17 TestFlight
 
@@ -578,7 +598,10 @@ Use TestFlight external review as a dress rehearsal: it uses the same guidelines
 - Since April 28, 2026, uploads must be built with Xcode 26 or later using the iOS 26 SDK.
 - Since September 9, 2026, iOS apps must target iOS 13 or later.
   https://developer.apple.com/news/upcoming-requirements/ [verified 2026-10-16]
-- The cloud build service chosen in Stage 6 must run Xcode 26.x (26.2+ for the age-assurance APIs).
+- From April 2027: built with the iOS 27 SDK, for iOS 15 or later. https://developer.apple.com/app-store/submitting/
+  [verified 2026-12-24]
+- The builds run on Expo's image for SDK 57 with Xcode 26 (`apps/app/eas.json`); the app starts at iOS 16.4. Version 1 ships on Expo
+  57; the move to Expo 58, which brings iOS 27, comes before April 2027.
 
 ### 1.19 Other Apple rules that touch Questify
 
@@ -646,7 +669,9 @@ registered right after the first upload.
   policy". https://support.google.com/googleplay/android-developer/answer/10144311?hl=en
   [verified 2026-10-16]
 
-Fill it from the same data inventory as the Apple label (1.13) so the two never disagree.
+**The answers: `docs/store/play-data-safety.md`** (2026-12-24), from the same data inventory as the Apple label (1.13) so the two
+never disagree. New since the notes below: Google's code scanner and Expo's update service receive data of their own, and location
+is out.
 
 Note 2026-11-03 (T-802): the player intro (a language choice and four story cards, `/intro`) adds no module, permission, entitlement or analytics event, so the App Privacy answers and the Data safety form do not change (T-802b below amends this note: the intro now makes one request). It asks for no system permission and is never a condition of using the app (Apple 5.1.1(iv), 5.1.2(i)): Skip is on every step, it is marked seen when the first card shows so it never repeats on an install, and an unreadable store counts as seen. The only thing stored is one local flag, `questify.intro` (`language` or `seen`), cleared by an uninstall. The cards' texts are ordinary translation-matrix texts (no feature is switched on by them, Apple 2.5.2). `intro-guards.test.ts` fails if a file of the intro imports a permission, tracking, push or network module.
 
@@ -674,15 +699,24 @@ functionality, deleted with the account (and 90 days after the later of the even
   https://support.google.com/googleplay/android-developer/answer/10144311?hl=en
   [verified 2026-10-16]
 
-### 2.6 Target API level
+### 2.6 Target API level, memory pages and code shrinking
 
 "Starting August 31 2026: New apps and app updates must target Android 16 (API level 36) or
 higher". An extension to November 1, 2026 exists only for existing apps.
 https://developer.android.com/google/play/requirements/target-sdk and
 https://support.google.com/googleplay/android-developer/answer/11926878 [verified 2026-10-16]
 
-Questify is a new app: it must target API 36 from the first upload. The framework version chosen
-in Stage 6 must support it. After upload, confirm the target in Play Console's App bundle explorer.
+Questify is a new app: it must target API 36 from the first upload. Expo 57 builds with it. After upload, confirm
+the target in Play Console's App bundle explorer.
+
+Two more, both checked in the same place on the first bundle:
+
+- **Memory pages of 16 KB.** "Starting February 1, 2027, if your app updates don't support 16 KB memory page sizes, you won't be able to
+  release these updates." https://developer.android.com/guide/practices/page-sizes [verified 2026-12-24] React Native 0.86 supports them.
+- **Code shrinking.** From 2027-02-15 an app with more than 10 MB of DEX code needs "a minimum of 25% coverage across optimization,
+  shrinking, and obfuscation", or its visibility and its updates may suffer.
+  https://support.google.com/googleplay/android-developer/answer/19029379 [verified 2026-12-24] It is on
+  (`apps/app/plugins/with-r8.cjs`).
 
 ### 2.7 Permissions: camera, location, photos and videos, SMS
 
@@ -690,6 +724,7 @@ in Stage 6 must support it. After upload, confirm the target in Play Console's A
 |---|---|---|---|
 | Camera | Camera sensor data is personal and sensitive user data; follow the User Data policy (disclosure and consent when the use isn't obvious; don't request before consent where disclosure is required). | https://support.google.com/googleplay/android-developer/answer/10144311?hl=en | [verified 2026-10-16] |
 | Location | Request "the minimum scope necessary (for example, coarse instead of fine, and foreground instead of background)"; never "for the sole purpose of advertising or analytics"; stop accessing it when no longer needed. Background location needs core-feature justification, a prominent in-app disclosure before the runtime prompt, a video and a declaration form. | https://support.google.com/googleplay/android-developer/answer/16558241?hl=en and https://support.google.com/googleplay/android-developer/answer/9799150 | [verified 2026-10-16] |
+| Precise location | From 2027-01-27 a form in Play Console; `ACCESS_FINE_LOCATION` only for "a core, persistent feature (for example, turn-by-turn navigation) that cannot be served by a one-time button or coarse location". A check-in is a one-time use. **Version 1 does not ask for it (ADR-856).** | https://support.google.com/googleplay/android-developer/answer/17033915 | [verified 2026-12-24] |
 | Photos and videos | Only apps with a core need for broad access may keep `READ_MEDIA_IMAGES` / `READ_MEDIA_VIDEO`. One-time or infrequent use (e.g., uploading a picture) must use a system picker such as the Android photo picker; a custom picker does not qualify for broad access. Remove the permissions from the manifest. | https://support.google.com/googleplay/android-developer/answer/14115180?hl=en | [verified 2026-10-16] |
 | SMS (OTP) | Use the SMS Retriever API (automatic, no permission) or manual code entry; do not request SMS permissions for verification. | https://support.google.com/googleplay/android-developer/answer/10208820?hl=en and https://developer.android.com/identity/sms-retriever | [verified 2026-10-16] |
 | Foreground services | Apps targeting Android 14+ must declare each foreground service type and justify it in Play Console. Questify should need none. | https://support.google.com/googleplay/android-developer/answer/9888379?hl=en | [verified 2026-10-16] |
@@ -698,46 +733,19 @@ in Stage 6 must support it. After upload, confirm the target in Play Console's A
 Watch transitive permissions: an image or camera library may add `READ_MEDIA_IMAGES` to the merged
 manifest. Inspect the merged manifest of every release build.
 
-**Checked 2026-11-13 (Q-772; `npx expo config --type introspect` plus each library's own
-`android/src/main/AndroidManifest.xml` in `node_modules`). This replaces the Android line of 2026-10-21 below.**
+**Development change, 13 December 2026 (ADR-843).** Optional native feedback uses the [Expo Audio module](https://docs.expo.dev/versions/v57.0.0/sdk/audio/) at 57.0.5. Its installed plugin and Android manifest declare `android.permission.MODIFY_AUDIO_SETTINGS`. The app requests no recording or background audio, retains the Android recording block and never asks for the iPhone's microphone (its text exists only because the package's code could record, see 1.10). Verify the merged permissions, playback, mute switch, calls and audio interruptions on signed devices. Test the one-shot Android join handoff with a clean Play install, including Arabic direction restart, explicit links and offline launch. The app retains neither the Play string nor a tracking identifier from it.
 
-| Permission | Comes from | Kind | Why |
-|---|---|---|---|
-| `INTERNET` | Expo template; `expo-file-system` | normal | The API |
-| `VIBRATE` | Expo template; `expo-haptics` | normal | Haptic feedback |
-| `CAMERA` | `expo-camera` plugin and manifest; `expo-image-picker` manifest | runtime | QR scanning, photo quests; asked when the scanner or camera opens |
-| `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` | `expo-location` plugin and manifest | runtime | Check-in quests while the app is open (ADR-072); a QR is always the alternative |
-| `NFC` | `react-native-nfc-manager` plugin and manifest | normal | Reading event stickers; no `uses-feature` is declared, so phones without NFC can install |
-| `POST_NOTIFICATIONS` | `expo-notifications` manifest | runtime (Android 13+) | Push, asked in context, never at launch |
-| `RECEIVE_BOOT_COMPLETED` | `expo-notifications` manifest | normal | Keeps scheduled notifications after a restart |
-| `ACCESS_NETWORK_STATE` | `expo-updates` manifest | normal | EAS Update checks |
-| `com.google.android.c2dm.permission.RECEIVE`, `WAKE_LOCK`, `<package>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | Firebase Messaging and AndroidX, pulled by Gradle (not in `node_modules`) | normal / signature | FCM delivery. **Expected, not read:** confirm in the merged manifest |
+**What the app holds (2026-12-24)** is one table, `docs/store/README.md` section 4: what our settings ask for, what the packages add,
+and what the settings take out, each with its reason. `apps/app/plugins/store-build.test.ts` compares our half of it with the app on every
+run, so the lists of 2026-10-21 and 2026-11-13 that stood here are gone. The rules behind it:
 
-Blocked (`android.blockedPermissions`, written as `tools:node="remove"`): `READ_EXTERNAL_STORAGE` and
-`WRITE_EXTERNAL_STORAGE` (the Expo template, `expo-file-system` and `expo-image-picker` declare them up to API 32),
-`SYSTEM_ALERT_WINDOW`, `RECORD_AUDIO`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `ACCESS_BACKGROUND_LOCATION`,
-`FOREGROUND_SERVICE_LOCATION`. Declared by no plugin and no library manifest in `node_modules`: SMS, contacts, `AD_ID`, `ACTIVITY_RECOGNITION` (the
-location plugin's motion option is off), foreground service. **Still to do on the first release bundle:** read the
-merged manifest (`aapt dump permissions` or the Play Console bundle explorer), confirm the Firebase rows and that no
-`READ_MEDIA_*`, SMS, `AD_ID` or background location slipped in, and declare both location types in Data safety.
-
-**Checked 2026-10-21 (T-115, `npx expo config --type introspect`):**
-- **Android asked for** `INTERNET`, `VIBRATE` (haptics) and `CAMERA` only (before location, NFC and push; superseded
-  by the 2026-11-13 table above).
-- **Blocked in `apps/app/app.json`** (`android.blockedPermissions`): Expo's default storage and overlay permissions
-  (`READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `SYSTEM_ALERT_WINDOW`), plus `RECORD_AUDIO`,
-  `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`, so no library can add them unnoticed.
-- **iOS** has `NSCameraUsageDescription` only: no microphone, no photo library.
-- **The camera text (widened 2026-11-12, T-301b):** "Questify uses the camera to scan the QR codes at your event and
-  to take photos you choose to send." / «يستخدم Questify الكاميرا لمسح رموز QR في فعاليتك ولالتقاط الصور التي تختار
-  إرسالها.», through `apps/app/locales/{ar,en}.json` and the `expo-camera` and `expo-image-picker` plugins (the same
-  text in both). Photos come from the camera or the **system** picker (`expo-image-picker`, `photosPermission: false`):
-  no photo-library permission on either platform (FR-204); `READ_MEDIA_*` stay blocked. Re-check the merged manifest
-  of the first release build with the picker.
-- **When the camera is asked for:** the app asks in context when the player opens the scanner, never at launch.
-- **Repeat** the check on every release build.
-
-Note 2026-11-13 (T-806 preparation, `docs/store/README.md` G4, Q-772): the "Android asks for" list above predates `expo-location`, `expo-notifications` and `react-native-nfc-manager`; the app now also declares `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `POST_NOTIFICATIONS` and `NFC` plus small library permissions. Rewrite this section from the merged manifest of the first release bundle.
+- Only two permissions ask the player: the camera, when the scanner or a photo quest opens, and notifications, after joining an event.
+  Never at launch, and no point or prize depends on them.
+- No location (ADR-856). One setting brings it back, with its texts and its line in the privacy manifest.
+- Photos come from the camera or the **system** picker: no photo-library permission on either platform (FR-204).
+- No SMS, contacts, advertising ID, background or foreground-service permission.
+- Android 9 or newer (NFR-008).
+- **Still to do on the first release bundle:** compare the finished manifest in the App bundle explorer with that table.
 
 ### 2.8 User-generated content policy
 
@@ -796,23 +804,23 @@ chance element, which is one more reason for a non-game category.
   characters can be rejected unless the target changes to children.
   https://support.google.com/googleplay/android-developer/answer/9867159?hl=en [verified 2026-10-16]
 
-For Questify: declare a 13+ (or 18+) audience, not children. The 3D icon style must not read as a
-kids' app in the store listing. School events with under-13s are out of scope until a Families
+For Questify: 13-15, 16-17 and 18 and over, never younger (`docs/store/play-content-rating.md` section 2). The drawn world and
+the fox must not make the store listing look like a children's app. School events with under-13s are out of scope until a Families
 review is done.
 
 ### 2.11 App content declarations (Policy → App content)
 
-| Declaration | Questify answer (planned) | Status |
+| Declaration | Questify's answer; the whole list is `docs/store/play-content-rating.md` section 4 | Status |
 |---|---|---|
-| Privacy policy URL | Required; also linked in the app | [verified 2026-10-16] |
-| Ads | "No" in v1 | [verified 2026-10-16] |
-| Sign-in details | Required: the reviewer phone number + fixed code, with the OTP explained in "Any other instructions"; up to five instruction sets (add organizer/staff mode) | [verified 2026-10-16] |
-| Target audience and content | 13+ or 18+ (see 2.10) | [verified 2026-10-16] |
-| Data safety | See 2.4 | [verified 2026-10-16] |
-| Content rating (IARC questionnaire) | Required; "Unrated" apps may be removed. Declare user interaction, shared location (if used), UGC. | [verified 2026-10-16] |
-| Permissions declaration form | Only if a sensitive permission is used; Questify should need none | [verified 2026-10-16] |
-| News app | No | [verified 2026-10-16] |
-| Government apps, financial features, health apps declarations | No | [NOT verified — check the current list in Play Console] |
+| Privacy policy URL | Required; also linked in the app | [verified 2026-12-24] |
+| Ads | "No": the owner's answer of 2026-11-15 (Q-773), to be given again, because the question of that day left out most of what the app can show, above all the invitations that organizers pay for. "No" can only be right while those stay off. The audit of 2026-12-24 and we recommend "Yes"; the whole list stands in section 3 of that file | [verified 2026-12-24] |
+| Sign-in details | Required: the reviewer's number and fixed code, with four sets of instructions (Google allows five), one of them for staff | [verified 2026-12-24] |
+| Target audience and content | 13-15, 16-17, 18 and over (see 2.10) | [verified 2026-12-24] |
+| Data safety | See 2.4 | [verified 2026-12-24] |
+| Content rating (IARC questionnaire) | Required; "Unrated" apps may be removed. Users interact and content of users is shown; no location is shared | [verified 2026-12-24] |
+| Permissions declaration form | Nothing to declare | [verified 2026-12-24] |
+| Precise location (from 2027-01-27) | Not needed: version 1 has no location (2.7) | [verified 2026-12-24] |
+| Advertising ID, news, government, financial features, health | No to each | [verified 2026-12-24] |
 Source: https://support.google.com/googleplay/android-developer/answer/9859455?hl=en
 
 ### 2.12 Remote code and OTA on Android
@@ -841,9 +849,16 @@ https://support.google.com/googleplay/android-developer/answer/9899034?hl=en [ve
 Per-client branded Play apps carry the same risk as on Apple. An "invite friends" feature must use
 the system share sheet, or show the exact message and recipients before sending.
 
-### 2.14 EU trader status on Google Play
+### 2.14 Trader status on Google Play
 
-Google Play also collects a DSA trader declaration in Play Console. [NOT verified — check]
+- Every developer declares it by **2027-02-01**, "regardless of where apps are targeted or distributed", or updates may be blocked and
+  apps removed. A wrong "non-trader" can cost the account.
+- "If you don't distribute apps in the European Economic Area or the United Kingdom, you can declare as a non-trader."
+- A trader with a personal account must give a phone number that Google Play shows, and the address "will also be publicly displayed".
+  Google's new model for these countries starts on 2027-03-01.
+
+https://support.google.com/googleplay/android-developer/answer/17594752 [verified 2026-12-24]. What it means for the choice of account and
+countries: `docs/store/README.md` section 1.
 
 ---
 
@@ -981,20 +996,20 @@ the contact page and in the legal drafts' placeholders (T-706, T-807), and couns
       target iOS 13 or later.
 - [ ] Demo account in App Review Information works without SMS (fixed code for one allow-listed
       number, demo tenant only); credentials tested from a clean device the day of submission.
-- [ ] "App Review Demo" event live, no end date, with every quest type in the binary; QR image and
-      join code attached to the notes.
+- [ ] "App Review Demo" event live, no end date, with every quest type in the binary; QR image, join code
+      and the one-minute film attached to the notes.
 - [ ] Notes for Review describe every feature and every flag-controlled module, with steps.
 - [ ] No feature in the binary is hidden from the reviewer; no flag can reveal unreviewed features.
 - [ ] Screenshots show the app in use (not splash/login), fictional organizer brand and players,
       Arabic and English sets, no Android imagery.
 - [ ] Name ≤ 30 characters; subtitle and keywords without trademarks or prices.
 - [ ] Category is not Games.
-- [ ] Age rating questionnaire answered, including the social media questions; expected 13+.
+- [ ] Age rating questionnaire answered, including social media, shared location and dating; expected 13+.
 - [ ] Privacy nutrition label matches the SDK inventory and the Xcode privacy report.
 - [ ] Privacy manifest present; required-reason APIs declared; listed third-party SDKs carry their
       manifests and signatures.
-- [ ] Purpose strings for camera (and location if used) in Arabic and English; no photo library
-      permission (PHPicker used).
+- [ ] Purpose strings for camera, NFC and saving a picture in Arabic and English, and for what only packages could
+      reach (photo library, microphone, Face ID); no location (ADR-856); the photo library is never asked for (PHPicker used).
 - [ ] Account deletion reachable in the app (Settings → Account → Delete account); it deletes
       server data; Sign in with Apple tokens revoked if SIWA exists.
 - [ ] Privacy policy URL in App Store Connect and linked in the app.
@@ -1015,23 +1030,24 @@ the contact page and in the legal drafts' placeholders (T-706, T-807), and couns
 - [ ] If a personal account was used instead: closed test with ≥ 12 testers opted in for 14
       continuous days, then production access applied for.
 - [ ] Package name registered for Android developer verification.
-- [ ] Target API level 36 confirmed in App bundle explorer.
-- [ ] Merged manifest has no `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_SMS`,
-      `ACCESS_BACKGROUND_LOCATION`, or unneeded foreground-service permissions.
+- [ ] Target API level 36, memory pages of 16 KB and code shrinking of at least 25% confirmed in App bundle explorer.
+- [ ] Merged manifest equals the table in `docs/store/README.md` section 4: no `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`,
+      `READ_SMS`, `AD_ID`, location or foreground-service permission.
 - [ ] Android photo picker used for submissions; SMS Retriever hash in the OTP message.
-- [ ] Location requested in the foreground only, coarse unless fine is needed, with an in-app
-      explanation before the prompt.
+- [ ] No location in the first version (ADR-856). When it comes back: Google's precise-location form with its film first, foreground
+      only, and an in-app explanation before the prompt.
 - [ ] Data safety form complete, consistent with the privacy policy and SDKs; deletion questions
       answered; encryption-in-transit claimed only if true for all data.
 - [ ] Account deletion web URL entered; it works without the app and names the app/developer.
 - [ ] Sign-in details: reviewer number, fixed code, OTP explained; staff mode credentials if any.
 - [ ] Target audience 13+ or 18+ declared; listing art not child-oriented.
 - [ ] IARC content rating questionnaire completed.
-- [ ] Ads declaration "No"; category not Games.
+- [ ] Ads declaration "No" (the owner's answer; read `docs/store/play-content-rating.md` section 3 once more); category not
+      Games.
 - [ ] UGC: terms accepted before first submission; report content, report user and block exist.
 - [ ] Prize rules in the app with the fixed redemption ratio shown.
 - [ ] Invite/share uses the system share sheet.
-- [ ] DSA trader declaration (if Play Console asks).
+- [ ] Trader status declared for the account and the app (due 2027-02-01).
 
 ### Both
 
@@ -1109,14 +1125,14 @@ Status: **Proposed** until the user accepts them in `DECISIONS.md`. Review so fa
 | ID | Decision | Reason | Source |
 |---|---|---|---|
 | PD-01 | **Outcome: ADR-006.** White-label means **one Questify app**; each event shows its organizer's brand after the attendee joins. No per-client store apps submitted by Questify. A client-owned app (client's own developer account) is a later enterprise option. | Apple names the event-app picker model as acceptable and rejects template apps submitted on clients' behalf; Google forbids highly similar multiple apps. | Apple 4.2.6, 4.3(a); Google Spam/Repetitive Content |
-| PD-02 | **Outcome: ADR-007.** **Configuration changes data, never features.** Every feature a flag can switch on ships in the binary, is enabled in the demo event at review, and is listed in Notes for Review. New quest mechanics are store releases. | Downloaded code may not introduce features; dormant features are banned. | Apple 2.5.2, 2.3.1(a); DPLA 3.3 |
+| PD-02 | **Outcome: ADR-007.** **Configuration changes data, never features.** Every feature a flag can switch on ships in the binary, is enabled in the demo event at review, and is listed in Notes for Review. New quest mechanics are store releases. | Downloaded code may not introduce features; dormant features are banned. | Apple 2.5.2, 2.5.19 (until October 2026 in 2.3.1(a)); DPLA 3.3 |
 | PD-03 | **Outcome: ADR-073.** **Server-driven UI is a fixed native component library** rendered from server JSON. No remote JavaScript, HTML5 mini-games or WebView features in v1. | Keeps all behaviour in the reviewed binary; 4.7 brings extra obligations. | Apple 2.5.2, 4.7 |
 | PD-04 | **Outcome: ADR-073.** **OTA updates (if Expo is chosen) are for bug fixes, copy, styling and layout only.** Anything adding a permission, native module or new feature is a store release. | Interpreted code may not change the primary purpose; native changes need a build. | DPLA 3.3; Expo EAS Update docs; Google Device and Network Abuse |
 | PD-05 | **Outcome: ADR-002/046.** **Points are earned only**: never sold, never transferable between users, never spent on draw entries, no cash value. | Selling them triggers IAP and no-expiry; spending valuable points on chance is gambling under Apple's rating and needs licences; Google forbids purchased items as entry to real-value prizes. | Apple 3.1.1, 5.3.3–5.3.4, age-rating "Gambling"; Google 9877032 |
 | PD-06 | **Outcome: ADR-008.** **v1 prizes: a fixed-price points store plus optional rank-based prizes. No random draws or raffles in v1**, and no draw UI in the binary. | Raffles push the rating to 18+ and need a Chamber licence and Ministry-supervised draw per competition in KSA. | Apple age ratings; MoC competition rules |
 | PD-07 | **Outcome: ADR-073.** **Official rules are generated for every event with prizes** and shown in the app before joining and redeeming. Questify is named sponsor/administrator; the organizer is prize provider; text states Apple is not a sponsor. | Developer must sponsor contests; rules must be in the app. | Apple 5.3.1–5.3.2; Google loyalty-program rules |
 | PD-08 | **Outcome: ADR-015.** **No system permission is ever a condition for points or prizes.** No points for enabling push or location. Every location quest has a QR or staff-check alternative. | Apple bans requiring push/location to receive compensation including gift cards. | Apple 5.1.2(i), 5.1.1(iv), 4.5.4 |
-| PD-09 | **Outcome: ADR-072, built T-303b (ADR-206 to ADR-208).** **Location: foreground only, read per request (a check-in's fresh fix; a scan's last fix up to 2 minutes old), never at launch, asked through one explanation with a single Continue button.** No background location. Behind the platform switch `locationQuests` (off) until the privacy label and Data safety form below are updated. | Minimum scope rule; background location needs a declaration and video. | Google location policy; Apple 5.1.5, 2.5.4 |
+| PD-09 | **Outcome: ADR-856 (2026-12-24): no location in version 1, and the store build does not ask for the permission. When it comes back, ADR-072 holds, built T-303b (ADR-206 to ADR-208):** **Location: foreground only, read per request (a check-in's fresh fix; a scan's last fix up to 2 minutes old), never at launch, asked through one explanation with a single Continue button.** No background location. The platform switch `locationQuests` stays off until a version with location is in both stores and its forms are saved (`docs/store/README.md` section 7). | Minimum scope rule; background location needs a declaration and video, and from 2027-01-27 precise location a form as well. | Google location policy, 17033915; Apple 5.1.5, 2.5.4 |
 | PD-10 | **Outcome: ADR-073.** **Photos come from the system photo picker or the in-app camera.** No photo-library permission on either platform. | Infrequent media access must use the system picker; Apple prefers the out-of-process picker. | Google Photo and Video Permissions; Apple 5.1.1(iii) |
 | PD-11 | **Outcome: ADR-068.** **UGC moderation is part of v1**: pre-publication text/name filter, image moderation or organizer pre-approval, report on every item and profile, block, organizer and platform queues with a response-time target, terms accepted before the first submission. | Required by both stores for UGC. | Apple 1.2; Google UGC |
 | PD-12 | **Outcome: ADR-042.** **Points for submissions are pending until moderation approves them** and are revoked if the content is removed later. | Rewards must not encourage objectionable content. | Google UGC ("safeguards to prevent in-app monetization from encouraging objectionable user behavior") |
@@ -1129,12 +1145,12 @@ Status: **Proposed** until the user accepts them in `DECISIONS.md`. Review so fa
 | PD-19 | **Outcome: ADR-028.** **Minimum age 13, with an age (or birth-year) question at sign-up.** Not designed for children; store target audience 13+ or 18+. Guardian consent for users without full legal capacity where consent is the legal basis (scope per counsel). | Avoids Families policy; PDPL needs full legal capacity for consent. | Google Families, Target audience; Apple 5.1.4; PDPL IR Art. 11, 13 |
 | PD-20 | **Outcome: ADR-032 / ADR-052 / ADR-084.** **Leaderboards show a user-chosen display name, filtered, never the real name by default**, with an option to appear anonymously. | Data minimization; display names are UGC that needs filtering. | Apple 5.1.1(iii), 1.2; PDPL consent per purpose |
 | PD-21 | **Outcome: ADR-009.** **A permanent review tenant**: "App Review Demo" event, fictional brand, every quest type, printable QR, reviewer number with fixed OTP restricted to that tenant and covered by an outsider test. | Reviewers need full access; the bypass is a security risk. | Apple 2.1(a), Before You Submit; Google sign-in details |
-| PD-22 | **Outcome: ADR-022/076.** **Organizer billing lives only on the web dashboard.** The attendee app has no purchase UI and no upgrade links. Any in-app organizer purchase would use IAP. Questify invitations (T-409, ADR-329) hold: requested on the web, approved in the console, priced off the platform; no app file names their routes (`no-invitation-purchase.test`). The invitation SMS links to a web page (`/[lang]/i`), not into a purchase. Before `invitationCampaigns` is turned on, the privacy policy carries ADR-332's line on invitation counts (T-807). | Companion-app exemption requires no purchasing or calls to action. | Apple 3.1.1, 3.1.1(a), 3.1.3(f) |
+| PD-22 | **Outcome: ADR-022/076.** **Organizer billing lives only on the web dashboard.** The attendee app has no purchase UI and no upgrade links. Any in-app organizer purchase would use IAP. Questify invitations (T-409, ADR-329) hold: requested on the web, approved in the console, priced off the platform; no app file names their routes (`no-invitation-purchase.test`). The invitation SMS links to a web page (`/[lang]/i`), not into a purchase. Before `invitationCampaigns` is turned on, the privacy policy carries ADR-332's line on invitation counts (T-807), both stores' answer about ads is "Yes", and Apple's privacy form has the two additions of `store/play-content-rating.md` section 3. | Companion-app exemption requires no purchasing or calls to action. | Apple 3.1.1, 3.1.1(a), 3.1.3(f) |
 | PD-23 | **Outcome: declined, ADR-010.** **Questify operates as a Saudi legal entity (not a sole establishment)** with CR, D-U-N-S and organization accounts on both stores. | Company name as seller; no Google closed-test gate; DSA public contact is the company's; SMS sender registration and competition licences need a CR. | Apple enrollment; Google 14151465, 13628312; Apple DSA; CST/Taqnyat |
 | PD-24 | **Outcome: ADR-065.** **One service SMS sender ("Questify")**; OTP text states its purpose; promotional SMS allowed in v1 only under a separately registered sender with opt-in consent (ADR-065, see the outcome note above); organizer-branded SMS later, under the organizer's own registered sender. | CST rules on sender names, OTP wording and promotional consent. | CST anti-spam regulation 4.3, 4.6 |
 | PD-25 | **Outcome: ADR-073.** **Arabic first** for every Saudi-facing string: legal documents, consent text, prize rules, purpose strings, OTP, push, store listings. | PDPL plain-language expectation; draft consumer law; market. | SDAIA guideline; Istitlaa draft |
 | PD-26 | **Outcome: ADR-070.** **Data residency decided before the backend**: host personal data in the Kingdom, or document each transfer with SDAIA SCCs and a risk assessment. Every vendor (SMS, email, push, moderation, analytics, crash) is listed in a data map. | Transfer rules apply to every vendor receiving KSA residents' data. | PDPL Art. 29; Transfer Regulation; SCCs |
-| PD-27 | **Outcome: ADR-073.** **No ads and no tracking SDKs in v1.** | Keeps labels simple; avoids ATT, Families ad rules and rating changes. | Apple 5.1.2(i), privacy details; Google Families |
+| PD-27 | **Outcome: ADR-073.** **No advertising network and no tracking SDKs in v1.** An event names its own sponsors, and organizers can pay Questify for invitations to players (F-139, switched off); what that means for the stores' question about ads is Q-773. | Keeps labels simple; avoids ATT, Families ad rules and rating changes. | Apple 5.1.2(i), privacy details; Google Families |
 | PD-28 | **Outcome: replaced, ADR-073.** **Turning on any capability that changes the age rating or privacy answers (chat, public feed, location, analytics) requires updating App Store Connect and Play Console first.** The admin dashboard shows this as a blocking step for platform admins. | Ratings and labels must match the live app. | Apple 2.3, 2.3.6, privacy details; Google Data safety |
 | PD-29 | **Outcome: narrowed, ADR-073.** Organizer content is published without an automatic filter; Questify handles it through reports and unpublish (ADR-073, FR-1413), and challenges that risk physical harm are refused by policy. | Questify is responsible for all content in the app. | Apple 1.1, 1.4.5, 4.7 |
 | PD-30 | **Outcome: ADR-006.** **App icon and name never change per organizer.** | Metadata and icons must stay consistent; other brands may not appear in the icon or name. | Apple 2.3.8, 4.1(c) |

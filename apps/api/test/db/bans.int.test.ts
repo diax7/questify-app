@@ -151,17 +151,19 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("bans and exclusions (database)
       }
     });
 
-    it("lists an event's players with the disclosed columns only, in join order, page by page", async () => {
+    it("lists an event's players with the disclosed columns only, newest first, page by page", async () => {
       const event = await newEvent();
       const made = [await newPlayer(event), await newPlayer(event), await newPlayer(event)];
+      const newestFirst = made.map((player) => player.enrollment).toReversed();
       const list = (after: string | null = null, page = 100) =>
         as<Row>(seatA(), "SELECT * FROM event_players($1, $2, $3, NULL)", [event, after, page]);
       const all = await list();
-      expect(all.map((row) => row["enrollment_id"])).toEqual(made.map((m) => m.enrollment));
+      expect(all.map((row) => row["enrollment_id"])).toEqual(newestFirst);
       expect(Object.keys(all[0] ?? {}).toSorted()).toEqual(
         [
           "avatar",
           "enrollment_id",
+          "frame",
           "joined_at",
           "open_flag",
           "redeem_paused",
@@ -174,9 +176,17 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("bans and exclusions (database)
       expect(JSON.stringify(all)).not.toContain("1990");
       const first = await list(null, 2);
       const rest = await list(String(first[1]?.["enrollment_id"]));
-      expect([...first, ...rest].map((row) => row["enrollment_id"])).toEqual(
-        made.map((m) => m.enrollment),
-      );
+      expect([...first, ...rest].map((row) => row["enrollment_id"])).toEqual(newestFirst);
+      // Players of one moment (a guest list, a seed) stand in one order too, so no page repeats or leaves out anybody.
+      await owner("UPDATE enrollment SET joined_at = now() WHERE event_id = $1", [event]);
+      const together: unknown[] = [];
+      for (let after: string | null = null; together.length < 3;) {
+        const [next] = await list(after, 1);
+        after = String(next?.["enrollment_id"]);
+        together.push(after);
+      }
+      expect(together).toEqual(newestFirst.toSorted().toReversed());
+      expect(await list(String(together[2]))).toEqual([]);
       expect(await list(randomUUID())).toHaveLength(3);
       expect(await list(null, 0)).toHaveLength(1);
     });
@@ -218,7 +228,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("bans and exclusions (database)
 
     it("shows nothing to another organizer, an editor outside their events, a player or an outsider", async () => {
       const event = await newEvent();
-      const { player } = await newPlayer(event);
+      const { player, enrollment } = await newPlayer(event);
       const limited = await addMember(db.owner, ids.orgA, "editor", [ids.eventA]);
       for (const seat of [
         seatB(),
@@ -231,6 +241,12 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("bans and exclusions (database)
             await as(seat, "SELECT * FROM event_players($1, NULL, 100, $2)", [event, prefix]),
           ).toEqual([]);
         }
+        expect(
+          await as(seat, "SELECT * FROM event_players($1, NULL, 1, NULL, 'active', $2)", [
+            event,
+            enrollment,
+          ]),
+        ).toEqual([]);
       }
       await expect(
         db.outsider.query("SELECT * FROM public.event_players($1, NULL, 1, NULL)", [event]),

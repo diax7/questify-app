@@ -4,6 +4,7 @@ import { withRequestContext, type RequestContext } from "#src/db/context";
 import { withPreIdentityContext } from "#src/db/pre-identity";
 import {
   TEST_DATABASE_URL,
+  addStaffSession,
   createTestDatabase,
   seedTwoTenants,
   type TestDatabase,
@@ -408,13 +409,21 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("core columns are closed to han
          VALUES ($1, 'editor@najd.sa', 'owner', decode($2, 'hex'), $3, now() + interval '7 days')`,
         [ids.orgA, tokenHash, owner],
       );
-      const accept = (who: string) =>
-        withPreIdentityContext(db.app, { kind: "invite", tokenHash }, async ({ promote }) => {
-          await promote(who);
-          return (await db.app.query("SELECT accept_invite(NULL) AS organizer")).rows;
-        });
+      const accept = async (who: string) => {
+        const session = await addStaffSession(db.owner, who);
+        return withPreIdentityContext(
+          db.app,
+          { kind: "invite", tokenHash },
+          async ({ promote }) => {
+            await promote(who);
+            return (await db.app.query("SELECT * FROM accept_invite($1, NULL)", [session])).rows;
+          },
+        );
+      };
       await expect(accept(stranger)).rejects.toThrow(/another email address/);
-      expect(await accept(editor)).toEqual([{ organizer: ids.orgA }]);
+      expect(await accept(editor)).toMatchObject([
+        { org: ids.orgA, former_owner: "owner@najd.sa", new_owner: "editor@najd.sa" },
+      ]);
       const rows = (
         await db.owner.query<{ staff_user_id: string; role: string }>(
           "SELECT staff_user_id, role FROM organizer_member WHERE organizer_id = $1 ORDER BY role",
@@ -434,12 +443,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("core columns are closed to han
          VALUES ($1, 'owner@najd.sa', 'owner', decode($2, 'hex'), $3, now() + interval '7 days')`,
         [ids.orgA, backHash, editor],
       );
+      const session = await addStaffSession(db.owner, owner);
       await withPreIdentityContext(
         db.app,
         { kind: "invite", tokenHash: backHash },
         async ({ promote }) => {
           await promote(owner);
-          await db.app.query("SELECT accept_invite(NULL)");
+          await db.app.query("SELECT * FROM accept_invite($1, NULL)", [session]);
         },
       );
       await db.owner.query(
@@ -455,10 +465,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("core columns are closed to han
          VALUES ($1, 'stranger@najd.sa', 'owner', decode($2, 'hex'), $3, now() + interval '7 days')`,
         [ids.orgA, tokenHash, editor],
       );
+      const session = await addStaffSession(db.owner, stranger);
       await expect(
         withPreIdentityContext(db.app, { kind: "invite", tokenHash }, async ({ promote }) => {
           await promote(stranger);
-          await db.app.query("SELECT accept_invite(NULL)");
+          await db.app.query("SELECT * FROM accept_invite($1, NULL)", [session]);
         }),
       ).rejects.toThrow(/no longer owns/);
       await db.owner.query("DELETE FROM organizer_invite WHERE token_hash = decode($1, 'hex')", [

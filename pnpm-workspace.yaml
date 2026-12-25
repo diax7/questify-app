@@ -13,9 +13,19 @@ overrides:
   "uuid@<11.1.1": "^11.1.1"
   "decode-uri-component@<=0.5.0": ">=0.5.1"
   "@babel/core@<=7.29.0": "^7.29.7"
-  "node-forge@<=1.4.2": "^1.4.3"
-  "minimatch@<11.0.1": "^11.0.1"
-  "glob@>=9.0.0 <14.0.2": "^14.0.2"
+  # Build and test tooling with published fixes (checked 2026-12-24).
+  "cross-spawn@<7.1.1": "^7.1.1"
+  "glob@>=9.0.0 <14.0.6": "^14.0.6"
+  "minimatch@<11.0.8": "^11.0.8"
+  "node-forge@<=1.4.3": "^1.4.4"
+  "semver@>=6.0.0 <6.3.2": "^6.3.2"
+  "semver@>=7.0.0 <7.8.6": "^7.8.6"
+  "terser@<5.51.3": "^5.51.3"
+  "vite@<8.3.7": "^8.3.7"
+  "ws@>=7.0.0 <7.5.14": "^7.5.14"
+  "ws@>=8.0.0 <8.23.0": "^8.23.0"
+  # React Native's command line tools take any version; keep the one of our React Native.
+  "@react-native/metro-config": "0.86.3"
 
 allowBuilds:
   esbuild: true

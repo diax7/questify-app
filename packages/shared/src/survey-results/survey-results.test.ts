@@ -216,9 +216,10 @@ describe("the schemas", () => {
       expect(questRatingBodySchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
     expect(memberQuestRatingSchema.safeParse({ on: true, thumb: null }).success).toBe(true);
-    expect(memberQuestRatingSchema.safeParse({ on: true, thumb: "up", eventId: "x" }).success).toBe(
-      false,
-    );
+    expect(memberQuestRatingSchema.parse({ on: true, thumb: "up", eventId: "x" })).toEqual({
+      on: true,
+      thumb: "up",
+    });
   });
 
   it("scores a quest as the whole percent of thumbs up, and nothing for a quest with no thumb", () => {

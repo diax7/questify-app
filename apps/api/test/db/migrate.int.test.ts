@@ -53,6 +53,25 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("migrate", () => {
     await writeFile(join(dir, "0001_one.sql"), "CREATE TABLE one (id int);");
   });
 
+  it("leaves a database alone that ran the deployed text of a file restated since", async () => {
+    await writeFile(join(dir, "0030_manual_awards.sql"), "CREATE TABLE thirty (id int);");
+    await migrate(scratch, dir);
+    const ran = (checksum: string) =>
+      scratch.query("UPDATE schema_migration SET checksum = $1 WHERE version LIKE '0030%'", [
+        checksum,
+      ]);
+    await ran("0a0f5f235dd762f61a258dee8e06ab2b357df9dcaf527773923903ad39fa69a5");
+    expect((await migrate(scratch, dir)).alreadyApplied).toContain("0030_manual_awards.sql");
+    await ran("another text");
+    await expect(migrate(scratch, dir)).rejects.toThrow(
+      /0030_manual_awards.sql was changed after it was applied/,
+    );
+    await scratch.query(
+      "DROP TABLE thirty; DELETE FROM schema_migration WHERE version LIKE '0030%'",
+    );
+    await rm(join(dir, "0030_manual_awards.sql"));
+  });
+
   it("rolls back a failing migration and records nothing", async () => {
     await writeFile(join(dir, "0004_bad.sql"), "CREATE TABLE four (id int); SELECT nonsense();");
     await expect(migrate(scratch, dir)).rejects.toThrow(/0004_bad.sql failed and was rolled back/);

@@ -12,9 +12,11 @@ import type { Pool, PoolClient } from "pg";
 import { isEventFull } from "#src/activation/activation";
 import { addressBucket } from "#src/auth/normalize";
 import type { AuthKeys } from "#src/auth/keys";
-import { BUCKETS, countRecent, forget, record } from "#src/auth/throttle";
+import { BUCKETS, record, waitForRoom, type Limit } from "#src/auth/throttle";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
+import { readInvitation, type InvitationParts } from "#src/join/invitation";
+import { wordsOf } from "#src/quests/facts";
 import { switchedOffTypes, withoutSwitchedOff } from "#src/quests/switched-off";
 import { rulesDataOf } from "#src/results/results";
 import type { SettingsService } from "#src/settings/service";
@@ -23,7 +25,7 @@ export type JoinDeps = Readonly<{ pool: Pool; keys: AuthKeys }>;
 
 type Text = Readonly<{ ar: string | null; en: string | null }>;
 
-/** An event as anyone may see it before joining: no organizer, no settings, nothing about its players. */
+/** An event as a public list shows it: no organizer, no settings, nothing about its players. */
 export type PublicEvent = Readonly<{
   id: string;
   joinCode: string;
@@ -58,6 +60,13 @@ export type JoinRules = Readonly<{
   names: NameSetting;
 }>;
 
+/** `banner` is the short mark of the event's public card, null for no banner. */
+type Bannered = Readonly<{ banner: string | null }>;
+
+/** An event of the public list, with the pictures its card names. */
+export type ListedEvent = PublicEvent &
+  Readonly<{ branding: Bannered & Readonly<{ logo: boolean }> }>;
+
 /** The join card's event: also its access type, how it may be joined and its join rules. */
 export type CardEvent = PublicEvent &
   Readonly<{
@@ -65,6 +74,9 @@ export type CardEvent = PublicEvent &
     joinMethods: readonly string[];
     join: JoinRules;
   }>;
+
+/** The public card (ADR-854): the join card's event with the parts of its event page, all in one lookup. */
+export type PublicCard = CardEvent & Readonly<InvitationParts>;
 
 /** An invitation (FR-133): an event whose guest list holds the player, with what its card needs. No join code. */
 export type Invitation = Omit<PublicEvent, "joinCode"> &
@@ -81,6 +93,9 @@ export type PublicQuest = Readonly<{
   points: number;
   opensAt: Date | null;
   closesAt: Date | null;
+  /** Its place in words and its minutes (0216); null without one, and for a quest that is locked for whoever joins now. */
+  placeName: Text | null;
+  minutes: number | null;
 }>;
 export type PublicCategory = Readonly<{ id: string; name: Text; quests: PublicQuest[] }>;
 
@@ -122,24 +137,37 @@ export type JoinOutcome =
 /** A rehearsal account's event may still be a Draft (T-211); a played one stays listed once archived (T-411). */
 export type MyEvent = Omit<PublicEvent, "statusNow"> &
   Readonly<{
+    branding: Bannered;
     statusNow: PublicEvent["statusNow"] | "draft" | "archived";
     status: "active" | "pending" | "declined";
     /** On the waiting list of a full event (FR-1821). */
     waitlisted: boolean;
     score: number;
     balance: number;
+    /** Its shop is on and has not closed, as the event's own Home says: the balance is there to be spent. */
+    shopOpen: boolean;
     /** A rehearsal account (T-211): erased at go-live. */
     rehearsal: boolean;
   }>;
 
 /**
- * Wrong join codes allowed in 10 minutes (T-111): per address, wide enough that one person at a venue's shared address
- * cannot lock the door for everyone (60 a window is about 0.1 lucky hits a day at 10,000 live events); per signed-in
- * player, tight.
+ * Wrong join codes allowed in 10 minutes (T-111, ADR-847). Per address for people who are not signed in: a venue's
+ * guests share one address, and a few in a hundred mistype. A code is 6 characters of 31, so 600 guesses in 10 minutes,
+ * all day, find one of 100 open unlisted events about once in 100 days. Per player, tight, for the signed-in, and so
+ * many in a day: accounts are free to make, and without it a few hundred of them would guess more than an address may.
  */
-export const JOIN_CODE_MISSES = { perAddress: 60, perPlayer: 20, windowSeconds: 600 } as const;
+export const JOIN_CODE_MISSES = {
+  perAddress: 600,
+  perPlayer: 20,
+  windowSeconds: 600,
+  perPlayerDay: 100,
+} as const;
+const DAY_SECONDS = 86_400;
 
-export type Budget = Readonly<{ key: Buffer; max: number }>;
+/** Who tries a code: a signed-in player answers for their own wrong codes, anyone else for their address's. */
+export type Guesser = Readonly<{ playerId?: string | undefined; address: string }>;
+
+export type Budget = Readonly<{ key: Buffer; limits: readonly Limit[] }>;
 
 type Throttled = Readonly<{ kind: "throttled"; retryAfterSeconds: number }>;
 
@@ -173,66 +201,75 @@ const toEvent = (row: EventRow): PublicEvent => ({
 });
 
 /** Runs a read with no request context: the anonymous seat, which reaches events only through the definers. */
-const anonymously = <T>(pool: Pool, work: (client: PoolClient) => Promise<T>) =>
-  withConnection(pool, (client) => withRequestContext(client, {}, () => work(client)));
+const anonymously = <T>(client: PoolClient, work: () => Promise<T>) =>
+  withRequestContext(client, {}, work);
+
+export const playerBudget = (deps: JoinDeps, playerId: string): Budget => ({
+  key: deps.keys.playerKey(playerId),
+  limits: [
+    { max: JOIN_CODE_MISSES.perPlayer, windowSeconds: JOIN_CODE_MISSES.windowSeconds },
+    { max: JOIN_CODE_MISSES.perPlayerDay, windowSeconds: DAY_SECONDS },
+  ],
+});
+
+const addressBudget = (deps: JoinDeps, address: string): Budget => ({
+  key: deps.keys.addressKey(addressBucket(address)),
+  limits: [{ max: JOIN_CODE_MISSES.perAddress, windowSeconds: JOIN_CODE_MISSES.windowSeconds }],
+});
+
+const budgetOf = (deps: JoinDeps, { playerId, address }: Guesser): Budget =>
+  playerId === undefined ? addressBudget(deps, address) : playerBudget(deps, playerId);
+
+/** Seconds until every limit of a budget has room for one more wrong code, or undefined when they all have it now. */
+async function waitOf(client: PoolClient, { key, limits }: Budget): Promise<number | undefined> {
+  const waits: number[] = [];
+  for (const limit of limits) {
+    waits.push((await waitForRoom(client, BUCKETS.joinCodeMiss, key, limit)) ?? 0);
+  }
+  return Math.max(...waits) || undefined;
+}
 
 /**
- * Looks a code up against a budget of wrong codes. Each key's miss is recorded before the lookup, in its own
- * statement, and counted after: a burst of parallel guesses each sees every miss committed before its count, so no
- * more than the budget get through, and no lock makes a crowd at one venue address wait or fail. A code that exists
- * gives its reservation back; once a key is over budget every lookup is refused, real codes too. A lookup that fails
- * (the database is down) keeps its reservation: it fails closed and counts as a miss, on purpose.
+ * Whether the public list (`public_events`) shows this code to anyone. One statement, so an unlisted event's code is
+ * answered like a wrong one.
+ */
+async function isListed(client: PoolClient, code: string): Promise<boolean> {
+  const { rows } = await client.query<{ listed: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM public_event($1) e
+                    WHERE e.access = 'public' AND 'public_list' = ANY (e.join_methods)
+                      AND e.status_now IN ('scheduled', 'live')) AS listed`,
+    [code],
+  );
+  return rows[0]?.listed === true;
+}
+
+/**
+ * Looks a code up against a budget of wrong codes (ADR-847). Only the misses already recorded count, and only a code
+ * that names nothing is recorded, after the lookup: a right code costs nothing, however many people look it up at the
+ * same moment. One connection is held from the count to the record, so a burst of parallel guesses passes the budget by
+ * fewer than the pool's size. A lookup that fails (a busy database) is nobody's miss.
+ *
+ * With the budget used up, `listedCode` (a join code) is still looked up when the public list shows it: it is no
+ * secret, and other people's wrong codes must not shut the door on it.
  */
 export async function withMissBudget<T>(
   deps: JoinDeps,
-  budgets: readonly Budget[],
-  lookup: () => Promise<T | null>,
+  budget: Budget,
+  lookup: (client: PoolClient) => Promise<T | null>,
+  listedCode?: string,
 ): Promise<T | null | Throttled> {
-  const held = await withConnection(deps.pool, async (client) => {
-    const reserved: { key: Buffer; at: string }[] = [];
-    for (const { key } of budgets) {
-      reserved.push({ key, at: await record(client, BUCKETS.joinCodeMiss, key) });
+  return withConnection(deps.pool, async (client) => {
+    const wait = await waitOf(client, budget);
+    if (wait !== undefined && !(listedCode !== undefined && (await isListed(client, listedCode)))) {
+      return { kind: "throttled", retryAfterSeconds: wait };
     }
-    return reserved;
+    const found = await lookup(client);
+    if (found === null) {
+      await record(client, BUCKETS.joinCodeMiss, budget.key);
+    }
+    return found;
   });
-  const giveBack = () =>
-    withConnection(deps.pool, async (client) => {
-      for (const { key, at } of held) {
-        await forget(client, BUCKETS.joinCodeMiss, key, at);
-      }
-    });
-  const windows = await withConnection(deps.pool, (client) =>
-    Promise.all(
-      budgets.map(async ({ key, max }) => ({
-        max,
-        window: await countRecent(
-          client,
-          BUCKETS.joinCodeMiss,
-          key,
-          JOIN_CODE_MISSES.windowSeconds,
-        ),
-      })),
-    ),
-  );
-  const over = windows.filter(({ max, window }) => window.count > max).map(({ window }) => window);
-  if (over.length > 0) {
-    await giveBack();
-    return {
-      kind: "throttled",
-      retryAfterSeconds: Math.max(...over.map((w) => w.retryAfterSeconds)),
-    };
-  }
-  const found = await lookup();
-  if (found !== null) {
-    await giveBack();
-  }
-  return found;
 }
-
-export const addressBudget = (deps: JoinDeps, address: string): Budget => ({
-  key: deps.keys.addressKey(addressBucket(address)),
-  max: JOIN_CODE_MISSES.perAddress,
-});
 
 export const isThrottled = (value: unknown): value is Throttled =>
   typeof value === "object" && value !== null && (value as { kind?: unknown }).kind === "throttled";
@@ -242,14 +279,19 @@ export async function listPublicEvents(
   deps: JoinDeps,
   afterId: string | null,
   limit: number,
-): Promise<PublicEvent[]> {
-  return anonymously(deps.pool, async (client) => {
-    const { rows } = await client.query<EventRow>(
-      `SELECT ${EVENT_COLUMNS} FROM public_events($1, $2)`,
-      [afterId, limit],
-    );
-    return rows.map(toEvent);
-  });
+): Promise<ListedEvent[]> {
+  return withConnection(deps.pool, (client) =>
+    anonymously(client, async () => {
+      const { rows } = await client.query<EventRow & ListedEvent["branding"]>(
+        `SELECT ${EVENT_COLUMNS}, banner, logo FROM public_events($1, $2)`,
+        [afterId, limit],
+      );
+      return rows.map((row) => ({
+        ...toEvent(row),
+        branding: { banner: row.banner, logo: row.logo },
+      }));
+    }),
+  );
 }
 
 type FieldJson = Readonly<{
@@ -307,15 +349,19 @@ async function readCard(client: PoolClient, code: string): Promise<CardEvent | n
     : { ...toEvent(row), access: row.access, joinMethods: row.join_methods, join };
 }
 
-/** One event by its code for the join card, any access type (FR-105), against the address's budget of wrong codes. */
+/** One event by its code for its page and the join card, any access type (FR-105), against the budget of wrong codes. */
 export async function findByCode(
   deps: JoinDeps,
-  address: string,
+  guesser: Guesser,
   code: string,
-): Promise<CardEvent | null | Throttled> {
-  return withMissBudget(deps, [addressBudget(deps, address)], () =>
-    anonymously(deps.pool, (client) => readCard(client, code)),
-  );
+): Promise<PublicCard | null | Throttled> {
+  const read = (client: PoolClient) =>
+    anonymously(client, async () => {
+      const event = await readCard(client, code);
+      const parts = event === null ? null : await readInvitation(client, code);
+      return event === null || parts === null ? null : { ...event, ...parts };
+    });
+  return withMissBudget(deps, budgetOf(deps, guesser), read, code);
 }
 
 type QuestRow = Readonly<{
@@ -331,6 +377,9 @@ type QuestRow = Readonly<{
   points: number;
   opens_at: Date | null;
   closes_at: Date | null;
+  place_ar: string | null;
+  place_en: string | null;
+  minutes: number | null;
 }>;
 
 function groupQuests(rows: readonly QuestRow[]): PublicCategory[] {
@@ -349,6 +398,8 @@ function groupQuests(rows: readonly QuestRow[]): PublicCategory[] {
       points: row.points,
       opensAt: row.opens_at,
       closesAt: row.closes_at,
+      placeName: wordsOf(row.place_ar, row.place_en),
+      minutes: row.minutes,
     });
     categories.set(row.category_id, category);
   }
@@ -357,16 +408,16 @@ function groupQuests(rows: readonly QuestRow[]): PublicCategory[] {
 
 /**
  * An event's quests before sign-in (FR-111): `private` when the code names a private event (its quests need
- * membership), null when it names no event, against the address's budget of wrong codes. A quest type the event's
+ * membership), null when it names no event, against the guesser's budget of wrong codes. A quest type the event's
  * configuration switches off is left out (T-303).
  */
 export async function questsByCode(
   deps: JoinDeps & Readonly<{ settings: SettingsService }>,
-  address: string,
+  guesser: Guesser,
   code: string,
 ): Promise<PublicCategory[] | "private" | null | Throttled> {
-  const found = await withMissBudget(deps, [addressBudget(deps, address)], () =>
-    anonymously(deps.pool, async (client) => {
+  const read = (client: PoolClient) =>
+    anonymously(client, async () => {
       const card = await readCard(client, code);
       if (card === null) {
         return null;
@@ -376,13 +427,13 @@ export async function questsByCode(
       }
       const { rows } = await client.query<QuestRow>(
         `SELECT category_id, category_name_ar, category_name_en, quest_id, title_ar, title_en, description_ar,
-                description_en, type, points, opens_at, closes_at
+                description_en, type, points, opens_at, closes_at, place_ar, place_en, minutes
          FROM public_event_quests($1)`,
         [code],
       );
       return { eventId: card.id, rows };
-    }),
-  );
+    });
+  const found = await withMissBudget(deps, budgetOf(deps, guesser), read, code);
   if (found === null || found === "private" || isThrottled(found)) {
     return found;
   }
@@ -392,24 +443,24 @@ export async function questsByCode(
 
 /**
  * An event's official rules by its code (FR-1707, ADR-165), with the join card's visibility: null when the code names
- * no visible event (a wrong code, counted against the address like the card's), `rules: null` for an event with no
- * prizes and no organizer text.
+ * no visible event (a wrong code, counted like the card's), `rules: null` for an event with no prizes and no organizer
+ * text.
  */
 export async function rulesByCode(
   deps: JoinDeps,
-  address: string,
+  guesser: Guesser,
   code: string,
 ): Promise<Readonly<{ rules: OfficialRules | null }> | null | Throttled> {
-  return withMissBudget(deps, [addressBudget(deps, address)], () =>
-    anonymously(deps.pool, async (client) => {
+  const read = (client: PoolClient) =>
+    anonymously(client, async () => {
       const { rows } = await client.query<{ rules: Record<string, unknown> | null }>(
         "SELECT public_event_rules($1) AS rules",
         [code],
       );
       const json = rows[0]?.rules ?? null;
       return json === null ? null : { rules: officialRules(rulesDataOf(json)) };
-    }),
-  );
+    });
+  return withMissBudget(deps, budgetOf(deps, guesser), read, code);
 }
 
 type JoinRow = Readonly<{
@@ -485,23 +536,21 @@ function noticeChanged(error: unknown): NoticeChanged | undefined {
  * typed in a field, and nobody joins on a notice that was not true.
  */
 async function runJoin(
-  deps: JoinDeps,
+  client: PoolClient,
   playerId: string,
   sql: string,
   values: readonly unknown[],
   shown: NameAudience | null,
 ): Promise<JoinRow | AnswersRefused | NoticeChanged | undefined> {
   try {
-    return await withConnection(deps.pool, (client) =>
-      withRequestContext(client, { playerId }, async () => {
-        const { rows } = await client.query<JoinRow>(sql, [...values]);
-        const row = rows[0];
-        if (row?.outcome === "joined" && row.enrollment_id !== null) {
-          await client.query("SELECT join_name_notice($1, $2)", [row.enrollment_id, shown]);
-        }
-        return row;
-      }),
-    );
+    return await withRequestContext(client, { playerId }, async () => {
+      const { rows } = await client.query<JoinRow>(sql, [...values]);
+      const row = rows[0];
+      if (row?.outcome === "joined" && row.enrollment_id !== null) {
+        await client.query("SELECT join_name_notice($1, $2)", [row.enrollment_id, shown]);
+      }
+      return row;
+    });
   } catch (error) {
     // A hard player limit that is full refuses the seat inside the definer (migration 0027, T-210).
     if (isEventFull(error)) {
@@ -562,13 +611,12 @@ const JOIN_COLUMNS = "outcome, enrollment_id, event_id, status, welcome, waitlis
 
 /**
  * Joins the player to the event with this code (FR-101 to 105, FR-130, FR-134, FR-135), with the card's answers,
- * against their and their address's wrong codes.
+ * against their own wrong codes: what others on their network typed is not theirs to pay for.
  */
 export async function joinByCode(
   deps: JoinDeps,
   request: Readonly<{
     playerId: string;
-    address: string;
     code: string;
     via: JoinVia;
     cardVersion: string;
@@ -579,13 +627,9 @@ export async function joinByCode(
     waitlist: boolean;
   }>,
 ): Promise<JoinOutcome | Throttled> {
-  const budgets = [
-    addressBudget(deps, request.address),
-    { key: deps.keys.playerKey(request.playerId), max: JOIN_CODE_MISSES.perPlayer },
-  ];
-  const result = await withMissBudget(deps, budgets, async () => {
+  const join = async (client: PoolClient) => {
     const row = await runJoin(
-      deps,
+      client,
       request.playerId,
       `SELECT ${JOIN_COLUMNS} FROM join_event($1, $2, $3, $4::jsonb, $5)`,
       [
@@ -598,19 +642,27 @@ export async function joinByCode(
       request.nameNotice,
     );
     return row === undefined || row.outcome === "not_found" ? null : row;
-  });
+  };
+  const budget = playerBudget(deps, request.playerId);
+  const result = await withMissBudget(deps, budget, join, request.code);
   if (isThrottled(result)) {
     return result;
   }
   if (result === null) {
     return { kind: "not_found" };
   }
-  const domains =
-    result.outcome === "domain_required"
-      ? ((await anonymously(deps.pool, (client) => readRules(client, request.code)))
-          ?.emailDomains ?? [])
-      : [];
-  return outcomeOf(result, domains);
+  return outcomeOf(
+    result,
+    result.outcome === "domain_required" ? await domainsOf(deps, request.code) : [],
+  );
+}
+
+/** The email domains an event asks for (FR-135), so a refusal can say which. */
+async function domainsOf(deps: JoinDeps, code: string): Promise<readonly string[]> {
+  const rules = await withConnection(deps.pool, (client) =>
+    anonymously(client, () => readRules(client, code)),
+  );
+  return rules?.emailDomains ?? [];
 }
 
 /**
@@ -628,12 +680,14 @@ export async function joinInvited(
     waitlist: boolean;
   }>,
 ): Promise<JoinOutcome> {
-  const row = await runJoin(
-    deps,
-    request.playerId,
-    `SELECT ${JOIN_COLUMNS} FROM join_invited($1, $2, $3::jsonb, $4)`,
-    [request.eventId, request.cardVersion, JSON.stringify(request.answers), request.waitlist],
-    request.nameNotice,
+  const row = await withConnection(deps.pool, (client) =>
+    runJoin(
+      client,
+      request.playerId,
+      `SELECT ${JOIN_COLUMNS} FROM join_invited($1, $2, $3::jsonb, $4)`,
+      [request.eventId, request.cardVersion, JSON.stringify(request.answers), request.waitlist],
+      request.nameNotice,
+    ),
   );
   // Stryker disable next-line ConditionalExpression: unreachable: join_invited always returns one row
   if (row === undefined) {
@@ -679,13 +733,17 @@ export async function myEvents(deps: JoinDeps, playerId: string): Promise<MyEven
           waitlisted: boolean;
           score: string;
           balance: string;
+          shop_open: boolean;
           rehearsal: boolean;
+          banner: string | null;
         }
       >(
         `SELECT e.id, e.join_code, e.name_ar, e.name_en, e.venue_ar, e.venue_en, e.kind, e.timezone, e.starts_at,
                 e.ends_at, event_status_now(e.status, e.starts_at, e.ends_at) AS status_now, n.status, n.waitlisted, n.score,
-                n.balance, n.joined_via IS NOT DISTINCT FROM 'rehearsal' AS rehearsal
-         FROM enrollment n JOIN event e ON e.id = n.event_id
+                n.balance, n.joined_via IS NOT DISTINCT FROM 'rehearsal' AS rehearsal, b.banner,
+                s.event_id IS NOT NULL AS shop_open
+         FROM enrollment n JOIN event e ON e.id = n.event_id LEFT JOIN own_event_banners() b ON b.event_id = e.id
+              LEFT JOIN own_open_shops() s ON s.event_id = e.id
          WHERE n.player_id = $1 AND n.status IN ('active', 'pending', 'declined')
          ORDER BY n.joined_at DESC, n.id`,
         [playerId],
@@ -697,7 +755,9 @@ export async function myEvents(deps: JoinDeps, playerId: string): Promise<MyEven
         waitlisted: row.waitlisted,
         score: Number(row.score),
         balance: Number(row.balance),
+        shopOpen: row.shop_open,
         rehearsal: row.rehearsal,
+        branding: { banner: row.banner },
       }));
     }),
   );

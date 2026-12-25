@@ -79,6 +79,14 @@ export function permissionOf(
  */
 export async function nativeReader(): Promise<LocationReader | null> {
   try {
+    // On a phone a missing native module is not an exception: the loader reports it as fatal and the app closes. So ask first.
+    const [{ Platform }, { requireOptionalNativeModule }] = await Promise.all([
+      import("react-native"),
+      import("expo"),
+    ]);
+    if (Platform.OS !== "web" && requireOptionalNativeModule("ExpoLocation") === null) {
+      return null;
+    }
     const Location = await import("expo-location");
     return {
       permission: async () => permissionOf(await Location.getForegroundPermissionsAsync()),

@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from "pg";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 import type { ObjectStore } from "#src/storage/client";
+import { rowKeyOf } from "#src/storage/small";
 
 /** Keys a page (m0001 `blob_keys_page`, 0200 `media_keys_known`). */
 export const RECONCILE_PAGE = 500;
@@ -85,7 +86,7 @@ function verdictsOf(
 
 type Scan = { scanned: number; unknown: string[]; over: boolean };
 
-/** Pages every byte row older than an hour and collects the keys the main database does not name. */
+/** Pages every byte row older than an hour and collects the keys the main database does not name, a small copy by its picture's. */
 async function scan(deps: ReconcileDeps, all: boolean): Promise<Scan> {
   const now = deps.now ?? Date.now;
   const olderThan = new Date(now() - RECONCILE_AGE_MS);
@@ -95,8 +96,8 @@ async function scan(deps: ReconcileDeps, all: boolean): Promise<Scan> {
     const page = await deps.store.keysPage(after, olderThan, RECONCILE_PAGE);
     if (page.length === 0) break;
     found.scanned += page.length;
-    const verdicts = await keysKnown(deps.pool, page);
-    found.unknown.push(...page.filter((key) => verdicts.get(key) === false));
+    const verdicts = await keysKnown(deps.pool, [...new Set(page.map(rowKeyOf))]);
+    found.unknown.push(...page.filter((key) => verdicts.get(rowKeyOf(key)) === false));
     if (!all && found.unknown.length > RECONCILE_MAX_KEYS) {
       found.over = true;
       break;

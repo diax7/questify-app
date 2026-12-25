@@ -3,6 +3,8 @@ import {
   completionRate,
   controlViewOf,
   methodLabelOf,
+  mostDone,
+  questsDone,
   roomEventOf,
 } from "#src/lib/control-room.ts";
 
@@ -19,17 +21,27 @@ const counts = { players: 10, online: 3, lowStock: 1, inbox: 2, flags: 0 };
 
 describe("controlViewOf", () => {
   it("reads the API's answer", () => {
-    const view = controlViewOf({ counts, feed: [item], done: { q1: 4 }, behind: { q2: 3 } });
-    expect(view).toEqual({ counts, feed: [item], done: { q1: 4 }, behind: { q2: 3 } });
+    const answer = { counts, limit: 500, feed: [item], done: { q1: 4 }, behind: { q2: 3 } };
+    expect(controlViewOf(answer)).toEqual(answer);
+  });
+
+  it("hands on the character and the frame a player wears", () => {
+    const worn = { ...item, avatar: "horse", frame: "frame-07" };
+    expect(controlViewOf({ counts, feed: [worn], done: {} })?.feed).toEqual([worn]);
   });
 
   it("accepts a quiet event", () => {
     expect(controlViewOf({ counts, feed: [], done: {} })).toEqual({
       counts,
+      limit: null,
       feed: [],
       done: {},
       behind: {},
     });
+  });
+
+  it.each([null, undefined, "500"])("reads a player limit of %s as none", (limit) => {
+    expect(controlViewOf({ counts, limit, feed: [], done: {} })?.limit).toBeNull();
   });
 
   it.each([
@@ -44,6 +56,14 @@ describe("controlViewOf", () => {
     ["a done count that is text", { counts, feed: [], done: { q1: "4" } }],
   ])("refuses %s", (_name, body) => {
     expect(controlViewOf(body)).toBeUndefined();
+  });
+});
+
+describe("mostDone", () => {
+  it("is everybody who plays, or the largest count when some have left since", () => {
+    expect(mostDone({ counts, done: {} })).toBe(10);
+    expect(mostDone({ counts, done: { q1: 4, q2: 9 } })).toBe(10);
+    expect(mostDone({ counts, done: { q1: 4, q2: 12 } })).toBe(12);
   });
 });
 
@@ -73,6 +93,13 @@ describe("methodLabelOf", () => {
     expect(methodLabelOf("manual")).toBe("control.method.manual");
     expect(methodLabelOf("quiz")).toBe("control.method.app");
     expect(methodLabelOf("something_new")).toBe("control.method.app");
+  });
+});
+
+describe("questsDone", () => {
+  it("adds up the quests of every player, and is none on a quiet event", () => {
+    expect(questsDone({ done: { q1: 4, q2: 3 } })).toBe(7);
+    expect(questsDone({ done: {} })).toBe(0);
   });
 });
 

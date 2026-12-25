@@ -1,56 +1,103 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { requestJson } from "#src/lib/post-json.ts";
+import { startBeat } from "#src/lib/beat.ts";
+import { FROM_A_TIMER, requestJson } from "#src/lib/post-json.ts";
 
 export type ConsoleRead<T> =
   | Readonly<{ kind: "loading" }>
-  | Readonly<{ kind: "failed" }>
-  | Readonly<{ kind: "ready"; value: T }>;
+  /** `gone`: the server knows no such thing, so asking again would not help; the page leads back instead. */
+  | Readonly<{ kind: "failed"; gone?: true }>
+  /** `at` is when the answer came. `late` says a newer one was asked for and did not come: `ui/Late.tsx` shows both. */
+  | Readonly<{ kind: "ready"; value: T; at: Date; late: boolean }>;
+
+/** What stands on screen after a read: a quiet one that fails keeps the last answer and marks it as late. */
+export function afterRead<T>(
+  before: ConsoleRead<T>,
+  value: T | undefined,
+  quiet: boolean,
+  at: Date = new Date(),
+  gone = false,
+): ConsoleRead<T> {
+  if (value !== undefined) {
+    return { kind: "ready", value, at, late: false };
+  }
+  if (quiet && before.kind === "ready") {
+    return { ...before, late: true };
+  }
+  return gone ? { kind: "failed", gone } : { kind: "failed" };
+}
 
 /**
- * One read of a console API path, checked by `read` (undefined means the answer was not the expected shape). The
- * previous value stays on screen while `reload` runs. The console answers one read at a time per admin and bucket, so a
- * reload asked while one is running joins it, and the page's own periodic reread (`everyMs`) never replaces what is on
- * screen with a failure: only a reload the person asked for does.
+ * One read of a console API path, checked by `read` (undefined means the answer was not the expected shape). The last
+ * answer stays on screen while the next is on its way.
+ *
+ * - `reload` is for a press ("Try again"): when it fails, the screen says so.
+ * - `refresh` is for what the page does by itself, and so is `everyMs` (only while the page is looked at): when one
+ *   fails, the last answer stays and is marked `late`. Neither keeps the admin's session alive (CP12).
+ *
+ * The console answers one read at a time per admin and bucket, so a new one waits for the one that runs. A session that
+ * has ended is not this hook's to say: the shell does, over every page (`ui/SessionGate.tsx`).
  */
 export function useConsoleRead<T>(
   path: string,
   read: (body: unknown) => T | undefined,
   everyMs?: number,
-): Readonly<{ state: ConsoleRead<T>; reload: () => Promise<void> }> {
+): Readonly<{
+  state: ConsoleRead<T>;
+  /** An answer somebody waits for is on its way: the first one, another address, "Try again". */
+  busy: boolean;
+  reload: () => Promise<void>;
+  refresh: () => Promise<void>;
+}> {
   const [state, setState] = useState<ConsoleRead<T>>({ kind: "loading" });
+  const [busy, setBusy] = useState(true);
   const running = useRef<Promise<void> | null>(null);
-  const load = useCallback(
-    async (background: boolean) => {
-      const result = await requestJson("GET", path);
-      const value = result.ok ? read(result.body) : undefined;
-      setState((before) => {
-        if (value !== undefined) {
-          return { kind: "ready", value };
+  /** The path this page is about now: a late answer for the one before it is dropped. */
+  const wanted = useRef(path);
+  const start = useCallback(
+    (quiet: boolean): Promise<void> => {
+      const ask = async () => {
+        if (!quiet) {
+          setBusy(true);
         }
-        return background && before.kind === "ready" ? before : { kind: "failed" };
+        const result = await requestJson("GET", path, undefined, quiet ? FROM_A_TIMER : {});
+        if (wanted.current === path) {
+          setBusy(false);
+          const value = result.ok ? read(result.body) : undefined;
+          const gone = !result.ok && result.status === 404;
+          setState((before) => afterRead(before, value, quiet, new Date(), gone));
+        }
+      };
+      const asked = ask().finally(() => {
+        if (running.current === asked) {
+          running.current = null;
+        }
       });
+      running.current = asked;
+      return asked;
     },
     [path, read],
   );
-  const start = useCallback(
-    (background: boolean): Promise<void> => {
-      running.current ??= load(background).finally(() => {
-        running.current = null;
-      });
-      return running.current;
+  /** After the read that runs now, which may have been asked before the change this one is about. */
+  const next = useCallback(
+    async (quiet: boolean) => {
+      await running.current;
+      await (running.current ?? start(quiet));
     },
-    [load],
+    [start],
   );
-  const reload = useCallback(() => start(false), [start]);
+  const reload = useCallback(() => next(false), [next]);
+  const refresh = useCallback(() => next(true), [next]);
   useEffect(() => {
-    void start(false);
-    if (everyMs === undefined) {
-      return undefined;
+    if (wanted.current !== path) {
+      wanted.current = path;
+      running.current = null;
     }
-    const timer = setInterval(() => void start(true), everyMs);
-    return () => clearInterval(timer);
-  }, [start, everyMs]);
-  return { state, reload };
+    void (running.current ?? start(false));
+    return everyMs === undefined
+      ? undefined
+      : startBeat(() => void (running.current ?? start(true)), everyMs);
+  }, [path, start, everyMs]);
+  return { state, busy, reload, refresh };
 }

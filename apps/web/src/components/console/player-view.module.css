@@ -1,0 +1,263 @@
+/* What the console changes, drawn the way the app draws it for a player. */
+
+/* Both languages side by side on the app's own ground, one under the other where there is no room. */
+.views {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--space-md);
+  padding: var(--space-md);
+  background: var(--sand);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+}
+
+/* A quest has its picture beside its name, so it needs more; and so does what is `wide` for another reason. */
+.views:is(:has(.quest), [data-wide]) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+.view {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.quest {
+  display: grid;
+  align-content: space-between;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--divider);
+  border-block-end-width: 3px;
+  border-radius: var(--radius-md);
+}
+
+.questHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-block-size: 3rem;
+}
+
+.questHead > img {
+  flex: none;
+}
+
+/* A name wraps as it does on a phone. */
+.name {
+  min-inline-size: 0;
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+/* Where a name will stand, before it is typed. */
+.blank {
+  flex: 1;
+  max-inline-size: 9rem;
+  block-size: 0.75rem;
+  background: color-mix(in srgb, var(--color-text) 14%, var(--color-surface));
+  border-radius: var(--radius-pill);
+}
+
+.questEnd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  min-block-size: 1.5rem;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.questEnd > strong {
+  color: var(--color-text);
+}
+
+/* One thing in the middle of its card, with its name under it. The pictures stay in line when one name needs more lines. */
+.show {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--divider);
+  border-block-end-width: 3px;
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+.show > .blank {
+  inline-size: 6rem;
+}
+
+/* A plate is low; its card is as high as the ones with a picture. */
+.show:has(> .plate) {
+  align-content: center;
+  min-block-size: 9.5rem;
+}
+
+.quiet {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.picture {
+  display: inline-flex;
+  flex: none;
+}
+
+/* A character in its round. It rises from the lower edge, and the edge cuts what stands out. */
+.face {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.round {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--color-surface);
+  border-radius: 50%;
+}
+
+.round[data-bare] {
+  border: 1px solid var(--divider);
+}
+
+.round img {
+  inline-size: auto;
+  max-inline-size: none;
+}
+
+/* Nobody's face: only what is around it counts. */
+.round > svg {
+  inline-size: 56%;
+  block-size: 56%;
+  color: var(--color-text-muted);
+}
+
+.frame {
+  position: absolute;
+  inset: 0;
+}
+
+/* A title's brass plate, a screw at either end. */
+.plate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-block-size: 34px;
+  padding: 2px 9px;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  text-align: center;
+  background: color-mix(in srgb, var(--brass) 80%, var(--cream));
+  border: 1px solid var(--brass-ink);
+  border-radius: 7px;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--cream) 70%, transparent),
+    inset 0 -2px 3px color-mix(in srgb, var(--brass-ink) 45%, transparent);
+}
+
+.plate::before,
+.plate::after {
+  content: "";
+  flex: none;
+  inline-size: 5px;
+  block-size: 5px;
+  background: var(--brass-ink);
+  border-radius: 50%;
+}
+
+.plate > .blank {
+  flex: none;
+  inline-size: 6rem;
+  background: color-mix(in srgb, var(--brass-ink) 45%, transparent);
+}
+
+/* The same plate at half its size, its words on two lines at most. */
+.sign {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  aspect-ratio: 2;
+}
+
+.sign > .plate {
+  position: absolute;
+  inset: -50%;
+  max-inline-size: none;
+  scale: 0.5;
+}
+
+.sign .name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sign .blank {
+  flex: 1;
+  inline-size: auto;
+}
+
+.badge {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+
+.badge > img {
+  display: block;
+}
+
+.medal {
+  position: absolute;
+  inset-inline-end: 0;
+}
+
+.crest {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+
+.crest > img {
+  display: block;
+  object-fit: contain;
+}
+
+.crest > span {
+  position: absolute;
+  inset-inline: 0;
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: lining-nums;
+  line-height: 1;
+  text-align: center;
+  translate: 0 -50%;
+}
+
+/* What a row opens under itself, as wide as the list it stands in. */
+.unfolded {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  padding-block-end: var(--space-sm);
+  padding-inline: var(--space-xl);
+  background: var(--sand);
+  border-block-start: var(--line);
+}
+
+.unfolded:not(:last-child) {
+  border-block-end: var(--line);
+}

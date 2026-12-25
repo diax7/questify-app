@@ -1,3 +1,5 @@
+import { noticeEnded } from "#src/lib/session-ended.ts";
+
 /** `status` is the HTTP status, 0 for a dropped connection; it is absent only on results built by hand in tests. */
 export type PostResult =
   | Readonly<{ ok: true; body: unknown; status?: number }>
@@ -24,7 +26,55 @@ export const EXPORT_REQUEST_TIMEOUT_MS = 200_000;
 /** A change-set apply claims its set for 5 minutes in the API and the forwarder allows it 300 s; the browser waits longer. */
 export const APPLY_REQUEST_TIMEOUT_MS = 330_000;
 
-export type RequestOptions = Readonly<{ timeoutMs?: number }>;
+export type RequestOptions = Readonly<{
+  timeoutMs?: number;
+  /** What the browser may answer from its own store, as in `fetch`. */
+  cache?: RequestCache;
+}>;
+
+const BACKGROUND = "x-questify-background";
+
+/**
+ * The header a page's own timer sends with its reads. The API answers it like any other read, but it never renews the
+ * session, so a tab nobody looks at still signs out (CP12). A timer that has the server draw the page again
+ * (`useReadAgain`, an event's start and end) cannot send it: it stops after five minutes, or once the event has moved on.
+ */
+export const FROM_A_TIMER = { [BACKGROUND]: "1" } as const;
+
+/** Fired on the window when the API has taken a change: what stands around the page (the menu's numbers) reads again. */
+const CHANGED = "questify:changed";
+export type Changed = Readonly<{ method: string; path: string }>;
+
+function tellChanged(taken: boolean, method: string, path: string): void {
+  if (taken && method !== "GET" && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent<Changed>(CHANGED, { detail: { method, path } }));
+  }
+}
+
+/** Hears every change this page's calls make. Returns the way to stop. */
+export function onChanged(heard: (change: Changed) => void): () => void {
+  const listen = (event: Event) => heard((event as CustomEvent<Changed>).detail);
+  window.addEventListener(CHANGED, listen);
+  return () => window.removeEventListener(CHANGED, listen);
+}
+
+/** Lets the API count what was just answered, and answers given one after another share one read. */
+const SETTLE_MS = 400;
+
+/** Runs `read` a moment after something under this address was changed. Returns the way to stop. */
+export function afterChanges(under: string, read: () => void): () => void {
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  const stop = onChanged(({ path }) => {
+    if (path.startsWith(under)) {
+      clearTimeout(soon);
+      soon = setTimeout(read, SETTLE_MS);
+    }
+  });
+  return () => {
+    clearTimeout(soon);
+    stop();
+  };
+}
 
 /**
  * Calls the API through the same-origin forwarder with any method. A dropped connection, or no answer within
@@ -38,14 +88,13 @@ export async function requestJson(
   headers: Readonly<Record<string, string>> = {},
   options: RequestOptions = {},
 ): Promise<PostResult> {
+  const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, ...how } = options;
   // A timer of our own over the headers and the body: a stalled body must not hold the screen either.
   const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
-  );
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(path, {
+      ...how,
       method,
       headers: payload === undefined ? headers : { "content-type": "application/json", ...headers },
       ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
@@ -55,6 +104,8 @@ export async function requestJson(
     if (controller.signal.aborted) {
       return { ok: false, body: undefined, status: 0 };
     }
+    tellChanged(response.ok, method, path);
+    noticeEnded(response.status, body, BACKGROUND in headers);
     return { ok: response.ok, body, status: response.status };
   } catch {
     return { ok: false, body: undefined, status: 0 };

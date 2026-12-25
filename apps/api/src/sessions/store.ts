@@ -1,6 +1,13 @@
 import type { Pool, QueryResultRow } from "pg";
 import { MESSAGES } from "@questify/shared";
-import { featureOff, notEnrolled, notFound, notOperator } from "#src/auth/http-errors";
+import {
+  abilityOff,
+  featureOff,
+  notEnrolled,
+  notFound,
+  notOperator,
+  outsideStation,
+} from "#src/auth/http-errors";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext, type RequestContext } from "#src/db/context";
 import { HttpError } from "#src/http-error";
@@ -68,8 +75,11 @@ const REFUSALS: Readonly<Record<string, (detail: string | undefined) => HttpErro
   PE409: () => sessionError(409, "session_event_closed"),
   PT409: () => sessionError(409, "session_nobody"),
   PL429: (detail) => sessionError(429, "session_message_limit", { window: detail }),
-  // The agenda switch is off (T-505b): the operator's list of sessions says why.
+  // Why an operator's list of sessions is no list: the agenda switch is off (T-505b), they do not scan, or they are kept
+  // to chosen quests.
   AG403: () => featureOff(),
+  OA403: () => abilityOff(),
+  OS403: () => outsideStation(),
 };
 
 /** Turns a refusal of the session doors into the API's answer; anything else is rethrown. */

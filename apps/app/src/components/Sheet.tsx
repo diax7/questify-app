@@ -1,80 +1,265 @@
-import type { Theme } from "@questify/shared";
-import { useEffect, type ReactNode } from "react";
-import { Modal, Pressable, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useIsFocused } from "expo-router";
+import { EXPEDITION as c } from "@questify/shared";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Animated,
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from "react-native";
+import { Art } from "#src/art/Art.tsx";
+import type { ArtName } from "#src/art/registry.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { Button } from "#src/components/Controls.tsx";
-import { modalAnimation } from "#src/components/motion-choice.ts";
-import { useReduceMotion } from "#src/components/motion.tsx";
-import { sheetOpened } from "#src/components/sheet-count.ts";
+import { PageBody } from "#src/components/PageBody.tsx";
+import { TextureLayer } from "#src/components/Realm.tsx";
+import { RoundButton } from "#src/components/RoundButton.tsx";
+import { SheetContext, sheetFalls, sheetOpened } from "#src/components/sheet-count.ts";
+import { OnTone, type Tone } from "#src/components/Tone.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
+import { beat, nativeDriver } from "#src/motion/timing.ts";
+import { usePresence } from "#src/motion/use-presence.ts";
 
-/**
- * A sheet from the bottom with a title and a Close button (or `closeLabel`'s words); a tap on the shade or the back
- * button closes it too. While visible it counts as open, so the live poll card never opens over it (T-306).
- */
-export function Sheet({
-  visible,
-  title,
-  onClose,
-  closeLabel,
-  children,
-}: Readonly<{
-  visible: boolean;
+type Inside = Readonly<{
+  /** Said when the sheet opens, and drawn at its top unless it is `compact`. */
   title: string;
   onClose: () => void;
+  /** Other words for closing, on a quiet button at the bottom: "Not now", "Keep it". The round one is there as well. */
   closeLabel?: string | undefined;
+  /** The content shows the title itself. */
+  compact?: boolean;
+  /** What stands at the start of the head when it is `compact`: what can be spent, above something with a price. */
+  lead?: ReactNode;
+  /** The whole height, for content as long as a page. */
+  page?: boolean;
+  /**
+   * The whole height and nothing drawn but the frame: the content brings its own way out and keeps clear of the phone's
+   * edges itself. Android's Back still calls `onClose`.
+   */
+  bare?: boolean;
+  /** A request runs: the sheet stays until it is answered. */
+  busy?: boolean;
+  /** The button in the footer is the only way on: no round one, and the shade and Back do nothing. */
+  only?: boolean;
+  /** The main action, always in reach under what scrolls. */
+  footer?: ReactNode;
+  tone?: Tone;
+  /** A picture that stands on its upper edge, for a card that comes by itself: what it is, seen before it is read. */
+  crest?: ArtName | undefined;
   children?: ReactNode;
-}>) {
-  const { t, rtl } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const reduce = useReduceMotion();
-  useEffect(() => (visible ? sheetOpened() : undefined), [visible]);
+}>;
+
+/**
+ * A sheet over a page. One frame that never changes its shape: the title, the round close button at the end of its line,
+ * what scrolls, and the action that stays. Keep it mounted and turn `visible`: it rises, and when it falls it still shows
+ * what it last held. While it is on the screen it counts as open, so nothing opens by itself over it. The shade, the
+ * close button and Android's Back all do the same.
+ */
+export function Sheet({ visible, ...given }: Inside & Readonly<{ visible: boolean }>) {
+  const last = useRef<Inside>(given);
+  if (visible) last.current = given;
+  const { title, onClose, busy, only } = last.current;
+  // A screen stays mounted under the game, QR and scanner routes. Its sheet must not cover the new screen.
+  const focused = useIsFocused();
+  const open = visible && focused;
+  const rise = useRise(open);
+  const { there } = rise;
+  const falls = there && !open;
+  useEffect(() => (there ? sheetOpened() : undefined), [there]);
+  useEffect(() => (falls ? sheetFalls() : undefined), [falls]);
+  const leave = visible && busy !== true && only !== true ? onClose : () => undefined;
   return (
     <Modal
-      visible={visible}
+      visible={there && focused}
+      accessibilityLabel={title}
       transparent
-      animationType={modalAnimation(reduce)}
-      onRequestClose={onClose}
+      animationType="none"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={leave}
     >
-      <View style={styles.backdrop}>
-        {/* The shade closes the sheet for a tap; the sheet's own Close button is the one stop for a screen reader. */}
-        <Pressable
-          accessible={false}
-          importantForAccessibility="no"
-          onPress={onClose}
-          style={styles.shade}
-        />
-        <View style={[styles.sheet, { direction: rtl ? "rtl" : "ltr" }]}>
-          <AppText variant="title" accessibilityRole="header">
-            {title}
-          </AppText>
-          <ScrollView contentContainerStyle={styles.list}>{children}</ScrollView>
-          <Button kind="quiet" label={closeLabel ?? t("common.close")} onPress={onClose} />
-        </View>
-      </View>
+      <KeyboardAvoidingView behavior="padding" style={s.fill}>
+        <Animated.View style={[s.shade, { opacity: rise.value }]}>
+          {/* A tap here closes the sheet; its own button is the one stop for a screen reader. */}
+          <Pressable
+            accessible={false}
+            importantForAccessibility="no"
+            onPress={leave}
+            style={s.fill}
+          />
+        </Animated.View>
+        <SheetContext.Provider value>
+          <Frame {...last.current} rise={rise} leave={leave} />
+        </SheetContext.Provider>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  backdrop: { flex: 1, justifyContent: "flex-end" as const },
-  shade: {
-    position: "absolute" as const,
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: theme.colors.text,
-    opacity: 0.4,
-  },
+type Rise = Readonly<{
+  there: boolean;
+  value: Animated.Value;
+  /** How far below its place it starts. */
+  travel: number;
+  measure: (event: LayoutChangeEvent) => void;
+}>;
+
+/** It comes up by its own height, which is known once it has been laid out below the edge of the screen. */
+function useRise(open: boolean): Rise {
+  const { height } = useWindowDimensions();
+  const [own, setOwn] = useState<number>();
+  const { drawn, value } = usePresence(open && own !== undefined, {
+    rise: beat.reveal,
+    native: nativeDriver,
+  });
+  const there = open || drawn;
+  if (!there && own !== undefined) setOwn(undefined);
+  const measure = ({ nativeEvent }: LayoutChangeEvent) => setOwn(nativeEvent.layout.height);
+  return { there, value, travel: own ?? height, measure };
+}
+
+/** At the bottom of a phone; in the middle of anything larger. */
+function useFrame({ page, bare }: Inside) {
+  const { top } = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const floating = width >= 640 && height >= 520;
+  if (floating) {
+    const tall = [s.bare, { height: Math.min(760, height - 48) }];
+    return { floating, room: s.middle, shape: [s.floating, bare === true && tall] };
+  }
+  if (bare === true) return { floating, room: null, shape: [s.whole, s.bare] };
+  if (page === true) return { floating, room: null, shape: [s.whole, { paddingTop: top + 10 }] };
+  return { floating, room: { paddingTop: top + 12 }, shape: s.bottom };
+}
+
+/** From below the edge of a phone, with what stands `above` it; in the middle of a large screen a few steps, fading in. */
+const moved = ({ value, travel }: Rise, floating: boolean, above: number) => ({
+  opacity: floating ? value : 1,
+  transform: [
+    {
+      translateY: value.interpolate({
+        inputRange: [0, 1],
+        outputRange: [floating ? 36 : travel + above, 0],
+      }),
+    },
+  ],
+});
+
+type Way = Readonly<{ leave: () => void }>;
+
+function Frame({ rise, leave, ...inside }: Inside & Way & Readonly<{ rise: Rise }>) {
+  const { tone = "paper", crest } = inside;
+  const { floating, room, shape } = useFrame(inside);
+  const night = tone === "night";
+  const move = moved(rise, floating, crest === undefined ? 0 : CREST - CREST_INSIDE);
+  return (
+    <View pointerEvents="box-none" style={[s.room, room]}>
+      {crest === undefined ? null : (
+        <Animated.View pointerEvents="none" style={[s.crest, move]}>
+          <Art name={crest} size={CREST} />
+        </Animated.View>
+      )}
+      <Animated.View onLayout={rise.measure} style={[s.sheet, night && s.night, shape, move]}>
+        <TextureLayer name={night ? "dusk" : "paper"} opacity={0.8} />
+        <OnTone tone={tone}>
+          {inside.bare === true ? (
+            inside.children
+          ) : (
+            <Held {...inside} leave={leave} floating={floating} />
+          )}
+        </OnTone>
+      </Animated.View>
+    </View>
+  );
+}
+
+function Held({ leave, floating, ...inside }: Inside & Way & Readonly<{ floating: boolean }>) {
+  const { t } = useI18n();
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <>
+      <View style={s.head}>
+        <View style={[s.fill, inside.compact === true && s.lead]}>
+          {inside.compact === true ? (
+            inside.lead
+          ) : (
+            <AppText
+              variant="title"
+              accessibilityRole="header"
+              numberOfLines={3}
+              maxFontSizeMultiplier={1.6}
+            >
+              {inside.title}
+            </AppText>
+          )}
+        </View>
+        {inside.only === true ? null : (
+          <RoundButton
+            icon="close"
+            label={t("common.close")}
+            disabled={inside.busy === true}
+            onPress={leave}
+          />
+        )}
+      </View>
+      <PageBody
+        scroll
+        hugs={inside.page !== true || floating}
+        sides={SIDE}
+        edge={floating ? 0 : bottom}
+        footer={footOf(inside, leave)}
+      >
+        {inside.children}
+      </PageBody>
+    </>
+  );
+}
+
+/** The action that stays, and under it the other words for closing. */
+function footOf({ footer, closeLabel, busy }: Inside, leave: () => void): ReactNode {
+  if (closeLabel === undefined) return footer;
+  return (
+    <>
+      {footer}
+      <Button kind="quiet" label={closeLabel} disabled={busy === true} onPress={leave} />
+    </>
+  );
+}
+
+const SIDE = 18;
+/** The picture on the edge, and how much of it reaches into the sheet. */
+const CREST = 116;
+const CREST_INSIDE = 50;
+
+const s = StyleSheet.create({
+  fill: { flex: 1 },
+  shade: { ...StyleSheet.absoluteFill, backgroundColor: "#35251799" },
+  room: { flex: 1, justifyContent: "flex-end", alignItems: "center" },
+  middle: { justifyContent: "center", padding: 24 },
+  crest: { zIndex: 1, marginBottom: -CREST_INSIDE },
   sheet: {
-    maxHeight: "70%" as const,
-    gap: theme.spacing.md,
-    padding: theme.spacing.xl,
-    borderTopLeftRadius: theme.radius.lg,
-    borderTopRightRadius: theme.radius.lg,
-    backgroundColor: theme.colors.background,
+    width: "100%",
+    maxWidth: 600,
+    flexShrink: 1,
+    gap: 8,
+    paddingTop: 14,
+    paddingHorizontal: SIDE,
+    borderWidth: 1,
+    borderColor: c.rule,
+    backgroundColor: c.paper,
+    boxShadow: "0 6px 24px #17080180",
+    overflow: "hidden",
   },
-  list: { gap: theme.spacing.sm },
+  night: { backgroundColor: c.night, borderColor: c.gold },
+  bottom: { borderBottomWidth: 0, borderTopStartRadius: 26, borderTopEndRadius: 26 },
+  whole: { flex: 1, borderWidth: 0 },
+  floating: { borderRadius: 26 },
+  bare: { gap: 0, paddingTop: 0, paddingHorizontal: 0 },
+  head: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },
+  lead: { alignItems: "flex-start" },
 });

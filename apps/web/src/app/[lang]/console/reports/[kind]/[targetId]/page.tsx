@@ -1,6 +1,6 @@
 import { REPORT_KINDS, type ReportKind } from "@questify/shared";
 import { notFound } from "next/navigation";
-import { ConsoleReport } from "#src/components/ConsoleReport.tsx";
+import { ReportPage } from "#src/components/console/ReportPage.tsx";
 import { isEventId } from "#src/lib/console.ts";
 import { consolePage } from "#src/lib/console-page.ts";
 
@@ -16,5 +16,5 @@ export default async function ConsoleReportPage({ params }: Props) {
   if (!isReportKind(kind) || !isEventId(targetId)) {
     notFound();
   }
-  return <ConsoleReport language={page.language} kind={kind} targetId={targetId} />;
+  return <ReportPage language={page.language} kind={kind} targetId={targetId} />;
 }

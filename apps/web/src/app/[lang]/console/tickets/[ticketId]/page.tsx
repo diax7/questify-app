@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { ConsoleTicket } from "#src/components/ConsoleTicket.tsx";
+import { TicketPage } from "#src/components/console/TicketPage.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 import { isTicketId } from "#src/lib/console-tickets.ts";
 
@@ -12,5 +12,5 @@ export default async function ConsoleTicketPage({ params }: Props) {
   if (!isTicketId(ticketId)) {
     notFound();
   }
-  return <ConsoleTicket language={page.language} ticketId={ticketId} />;
+  return <TicketPage language={page.language} ticketId={ticketId} />;
 }

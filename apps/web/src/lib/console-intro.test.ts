@@ -1,6 +1,6 @@
 import { PLAYER_INTRO_KEYS, type PlayerIntro } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { hidesEveryCard, readPlayerIntroRow } from "#src/lib/console-intro.ts";
+import { lastShown, readPlayerIntroRow } from "#src/lib/console-intro.ts";
 
 describe("the console's reading of the player intro (T-802b)", () => {
   it("reads the listed intro and whether it can be reverted", () => {
@@ -41,10 +41,10 @@ const draft = (hidden: PlayerIntro["hidden"]): PlayerIntro => ({
   hidden,
 });
 
-describe("hiding every card", () => {
-  it("is true only when all four are hidden", () => {
-    expect(hidesEveryCard(draft([]))).toBe(false);
-    expect(hidesEveryCard(draft(["join", "quests", "points"]))).toBe(false);
-    expect(hidesEveryCard(draft(["join", "quests", "points", "prizes"]))).toBe(true);
+describe("lastShown", () => {
+  it("is the one card left when the other three are hidden", () => {
+    expect(lastShown(draft([]))).toBeNull();
+    expect(lastShown(draft(["join", "quests"]))).toBeNull();
+    expect(lastShown(draft(["join", "quests", "points"]))).toBe("prizes");
   });
 });

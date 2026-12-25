@@ -1,5 +1,7 @@
 import { toInstant, toLocalInput, type MessageKey } from "@questify/shared";
 import type { Bilingual, Goal } from "#src/lib/community.ts";
+import { isRecord } from "#src/lib/is-record.ts";
+import { errorCodeOf } from "#src/lib/sign-in-errors.ts";
 
 // ================================================================ the live finale on the dashboard (T-307b)
 
@@ -24,9 +26,6 @@ export type FinaleReading = Readonly<{
 export type FinaleDraft = Readonly<{ startsAt: string; goalId: string }>;
 
 const STATES: readonly string[] = ["not_ended", "open", "confirmed", "revealed"];
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 const textOf = (value: unknown): Bilingual | null => {
   if (!isRecord(value)) {
@@ -64,6 +63,13 @@ export function finaleReadingOf(body: unknown): FinaleReading | undefined {
   };
 }
 
+/** The server takes a finale up to this long after the event's end (migration 0085). */
+const AFTER_END_MS = 23 * 3_600_000;
+
+/** Whether a finale can still be set: not once every time the server would take has passed. */
+export const finaleInTime = ({ endsAt }: Pick<FinaleReading, "endsAt">, now: number): boolean =>
+  endsAt === null || now < Date.parse(endsAt) + AFTER_END_MS;
+
 /** The form for a reading: the saved time and goal, or a time an hour from `now` with no last push. */
 export function finaleDraftOf(reading: FinaleReading, timeZone: string, now: number): FinaleDraft {
   return {
@@ -96,16 +102,25 @@ export function pushGoalsOf(goals: readonly Goal[], saved: string | null): reado
   return goals.filter((goal) => goal.finalAt === null || goal.id === saved);
 }
 
-const INVALID_KEYS: Readonly<Record<string, MessageKey>> = {
-  startsAt: "finale.invalid.startsAt",
-  goal: "finale.invalid.goal",
-  goal_done: "finale.invalid.goalDone",
-  goal_window: "finale.invalid.goalWindow",
+/** A field of the form with what is wrong with it. */
+export type FinaleProblem = Readonly<{ field: keyof FinaleDraft; key: MessageKey }>;
+
+export const WRONG_TIME: FinaleProblem = { field: "startsAt", key: "finale.invalid.startsAt" };
+
+const REFUSED: Readonly<Record<string, FinaleProblem>> = {
+  goal: { field: "goalId", key: "finale.invalid.goal" },
+  goal_done: { field: "goalId", key: "finale.invalid.goalDone" },
+  goal_window: { field: "goalId", key: "finale.invalid.goalWindow" },
 };
 
-/** The line for an `invalid_finale` field, or the time's line for one this page does not know. */
-export const invalidKeyOf = (field: string | undefined): MessageKey =>
-  INVALID_KEYS[field ?? ""] ?? "finale.invalid.startsAt";
+/** The field the server refused a finale for, the time for one this page does not know; null for another refusal. */
+export function refusedFinale(body: unknown): FinaleProblem | null {
+  if (errorCodeOf(body) !== "invalid_finale") {
+    return null;
+  }
+  const details = isRecord(body) && isRecord(body["details"]) ? body["details"] : {};
+  return REFUSED[String(details["field"])] ?? WRONG_TIME;
+}
 
 const RESULTS_KEYS: Readonly<Record<ResultsState, MessageKey>> = {
   not_ended: "finale.results.notEnded",
@@ -114,5 +129,5 @@ const RESULTS_KEYS: Readonly<Record<ResultsState, MessageKey>> = {
   revealed: "finale.results.revealed",
 };
 
-/** The line that says what to do next about the winners. */
+/** What happens next with the winners. */
 export const resultsKeyOf = (state: ResultsState): MessageKey => RESULTS_KEYS[state];

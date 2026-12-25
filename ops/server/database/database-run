@@ -1,0 +1,10 @@
+#!/bin/sh
+# Starts PostgreSQL on a volume that already holds a database, with the settings the questify command wrote; the words given here go first.
+set -eu
+if [ ! -s "$PGDATA/PG_VERSION" ]; then
+  echo "database: this volume holds no database. Bring one back with: questify restore latest (docs/SERVER.md, \"When something breaks\")" >&2
+  # The container starts again by itself; a pause keeps the log readable.
+  sleep 20
+  exit 1
+fi
+exec postgres -c config_file=/etc/questify/postgresql.conf "$@"

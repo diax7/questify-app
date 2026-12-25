@@ -31,7 +31,7 @@ function questCards(codes) {
     card({
       en: code.step === null ? code.title.en : `${code.title.en}: ${code.step.en}`,
       ar: code.step === null ? code.title.ar : `${code.title.ar}: ${code.step.ar}`,
-      note: code.step === null ? code.category.en : "Passport stamp",
+      note: code.step === null ? code.category.en : "Stamp card step",
       url: code.url,
     }),
   );

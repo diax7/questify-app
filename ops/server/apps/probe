@@ -1,0 +1,17 @@
+#!/bin/sh
+# The health check of the API and web containers: probe <path>.
+# Docker marks a program that hangs but never ends it, and an ended program is what Docker starts again. So a program that
+# answered before and then misses four checks in a row (about a minute) is ended here. One that is still starting is left alone.
+if wget -q -T 5 -O /dev/null "http://127.0.0.1:3000$1"; then
+  : >/tmp/answered
+  rm -f /tmp/missed
+  exit 0
+fi
+[ -f /tmp/answered ] || exit 1
+echo . >>/tmp/missed
+if [ "$(wc -l </tmp/missed)" -ge 4 ]; then
+  rm -f /tmp/answered /tmp/missed
+  # The one child of the container's init. Its name would not find it: the website calls itself next-server.
+  pkill -KILL -P 1
+fi
+exit 1

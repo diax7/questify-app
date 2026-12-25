@@ -16,14 +16,17 @@ export type ItemKind = (typeof ITEM_KINDS)[number];
 const ITEM_ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
 const SOUVENIR_PREFIX = "souvenir-";
 
-/** The shipped art of each kind: twenty frame designs, the chest for a character, none for a title. */
+/** The shipped art of a character: the chest, and the three animals of levels 9, 15 and 21 (ADR-845). */
+const CHARACTER_VISUALS = ["chest", "sand-cat", "oryx", "horse"] as const;
+
+/** The shipped art of each kind: twenty frame designs, four characters, none for a title. */
 export const FRAME_VISUALS = Array.from(
   { length: 20 },
   (_, index) => `frame-${String(index + 1).padStart(2, "0")}`,
 );
 export function visualsOf(kind: ItemKind): readonly (string | null)[] {
   if (kind === "frame") return FRAME_VISUALS;
-  return kind === "character" ? ["chest"] : [null];
+  return kind === "character" ? CHARACTER_VISUALS : [null];
 }
 
 const levelRow = z.strictObject({

@@ -52,10 +52,6 @@ export function lockNoteOf(value: unknown): CommunityLock | null {
   };
 }
 
-/** Whether two notes are the same lock: one step of one goal. */
-export const sameLock = (a: CommunityLock | null, b: CommunityLock | null): boolean =>
-  a !== null && b !== null && a.goalId === b.goalId && a.threshold === b.threshold;
-
 type UnlockKey =
   | "community.unlock.points"
   | "community.unlock.completions"

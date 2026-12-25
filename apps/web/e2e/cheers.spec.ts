@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { codeOn, pairDevice } from "#e2e/devices.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
 /**
@@ -8,7 +9,6 @@ import { CONTROL_PORT } from "#e2e/paths.ts";
  * on the same page keeps a moment from starting while it is off.
  */
 
-const PAIRING = /[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}/;
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 const STATUS = { timeout: 20_000 } as const;
 
@@ -34,6 +34,12 @@ test("starts a cheers moment, shows the reactions on the screen, and stops", asy
   const eventId = eventUrl.split("/").at(-1) ?? "";
   await control(page, "/event-status", { eventId, status: "live" });
   await control(page, "/big-screen-seed", { eventId });
+  // The ranking shows once somebody has points.
+  await control(page, "/scored", {
+    eventId,
+    usernames: [`sara_${info.project.name}${Date.now() % 1e6}`],
+    points: [150],
+  });
 
   const tv = await browser.newContext();
   const screen = await tv.newPage();
@@ -41,41 +47,36 @@ test("starts a cheers moment, shows the reactions on the screen, and stops", asy
     throw error;
   });
   await screen.goto("/ar/screen");
-  const code = (await screen.getByText(PAIRING).textContent()) ?? "";
-  await page.goto(`${eventUrl}/devices`);
-  await page.getByLabel("الرمز الظاهر على الشاشة").fill(code.toLowerCase());
-  await page.getByRole("button", { name: "متابعة" }).click();
-  await page.getByRole("textbox", { name: "الاسم" }).fill("شاشة المسرح");
-  await page.getByRole("button", { name: "ربط", exact: true }).click();
-  await expect(page.getByText("اكتمل الربط. يظهر المحتوى على الشاشة خلال ثوانٍ.")).toBeVisible();
+  const code = (await codeOn(screen)).toLowerCase();
+  await pairDevice(page, eventUrl, { code, name: "شاشة المسرح" });
   await expect(screen.getByText("أفضل 10")).toBeVisible(STATUS);
 
-  // The Cheers switch is on from the start; switched off, a moment cannot start.
+  // The Cheers switch is on from the start; switched off, there is no way to start a moment.
   await page.goto(`${eventUrl}/big-screen`);
-  const start = page.getByRole("button", { name: "ابدأ لحظة تشجيع" });
+  const start = page.getByRole("button", { name: "بدء لحظة تشجيع" });
   const toggle = page.getByLabel("إظهار زر التشجيع في التطبيق أثناء لحظة التشجيع");
   await expect(start).toBeEnabled();
   await expectNoSidewaysScroll(page);
   // The event is live, so turning the switch off asks first; Cancel leaves it on.
   await toggle.click();
   const asking = page.getByRole("alertdialog");
-  await expect(asking).toContainText("يفقد اللاعبون هذه الميزة الآن.");
+  await expect(asking).toContainText("تختفي هذه الميزة من التطبيق الآن.");
   await asking.getByRole("button", { name: "إلغاء" }).click();
   await expect(toggle).toBeChecked();
   await expect(start).toBeEnabled();
   await toggle.click();
   await page.getByRole("alertdialog").getByRole("button", { name: "إيقاف" }).click();
   await expect(toggle).not.toBeChecked();
-  await expect(start).toBeDisabled();
+  await expect(start).toHaveCount(0);
   await toggle.check();
   await expect(start).toBeEnabled();
   await page.reload();
   await expect(toggle).toBeChecked();
 
   await page.getByLabel("المدة").selectOption("2");
-  await page.getByRole("button", { name: "ابدأ لحظة تشجيع" }).click();
+  await start.click();
   await expect(page.getByText("بدأت لحظة التشجيع.")).toBeVisible();
-  await expect(page.getByText(/^مباشرة حتى /)).toBeVisible();
+  await expect(page.getByText(/^جارية حتى /)).toBeVisible();
 
   // The screen leaves its scenes for the Cheers scene alone and counts what players send.
   await expect(screen.getByText("شجّع من تطبيق Questify!")).toBeVisible(STATUS);
@@ -91,8 +92,10 @@ test("starts a cheers moment, shows the reactions on the screen, and stops", asy
   await expect(screen.getByRole("timer")).toContainText(/\d:\d{2}/);
   await expectNoSidewaysScroll(screen);
 
-  // Stop gives the screen back to its scenes.
-  await page.getByRole("button", { name: "أوقف اللحظة" }).click();
+  // Stop asks first, and gives the screen back to its scenes.
+  await page.getByRole("button", { name: "إيقاف اللحظة" }).click();
+  const stopping = page.getByRole("alertdialog", { name: "إيقاف لحظة التشجيع؟" });
+  await stopping.getByRole("button", { name: "إيقاف اللحظة" }).click();
   await expect(page.getByText("انتهت لحظة التشجيع.")).toBeVisible();
   await expect(screen.getByText("أفضل 10")).toBeVisible(STATUS);
   await expect(screen.getByText("شجّع من تطبيق Questify!")).toHaveCount(0);

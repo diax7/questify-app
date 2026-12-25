@@ -10,6 +10,9 @@ any organizer anywhere; Saudi Arabia is the first market (Arabic + English, RTL)
 - The plan is approved (`docs/_blueprint/STATE.md`). Build in the order of `docs/TASKS.md`; pick up the
   next unchecked task. Never build what `docs/SCOPE.md` excludes.
 - Process: `docs/TASKS.md`, run in coordinator mode (below) with the `cto-cycle` reviews. GitHub Spec Kit is not used. Standards: `docs/QUALITY_BASELINE.md`; code rules: `docs/rules.md`.
+- **Running now: the finish program** (owner, 2026-12-24; ADR-844; plan `docs/plans/2026-12-24-finish-program.md`), on branch
+  `questify/expedition`. It takes precedence over the task order and the cost rules below. Nothing on this branch is pushed, merged,
+  deployed or submitted to a store until the owner says so.
 - Docs stay alive: any idea, change or discovery lands in a doc in the same session. A disagreement
   between code and docs goes to `docs/OPEN_QUESTIONS.md`, never a silent override. Tick finished tasks in
   `docs/TASKS.md`.
@@ -54,19 +57,12 @@ The main session is the **coordinator**. It does not build tasks itself; it runs
    and lint in between. Do not split a task into slices unless each slice delivers value alone. A finding that
    repeats across tasks becomes an automatic check or a `docs/rules.md` line, not another review item.
 
-**Model and reasoning policy (Dhia, 2026-10-25; ADR-265):** use GPT-6.1 Sol (`gpt-6.1-sol`, pinned in
-`config.toml`) for everything, with GPT-6 Luna at High allowed only for purely mechanical edits. Use High for the
-coordinator, all plans, all reviews and core builds; use Medium for standard builds. Max is reserved only for the
-riskiest reviews. The review independence rule applies to every model and task, including docs and config.
-
-**Cost cap (Dhia, 2026-10-26; raised 2026-11-06, "Start 2 task at the same time, lets finish faster"):** at most two
-builders at a time, each in its own worktree, and a reviewer may run alongside them. Only one of them runs the full test
-suite at a time (the test database is shared); the other runs its touched suites and leaves the full run to CI. No
-extra helper agents. In a Claude Code session, which cannot
-run GPT-6.1 Sol, use the strongest model only for core builds and core reviews (points ledger, sign-in, tenant
-isolation, SQL and locking) and the mid-tier model for docs, ticking tasks, copy checks and non-core builds and
-reviews. A worker runs the full test suite once into a log file and reads the summary line; no polling or duplicate
-wait commands. Minor review findings are folded into the worker that just finished, with no re-review.
+**Models and parallel work (owner, 2026-12-24; ADR-844, replaces ADR-265 and the two-builder cost cap for the finish program):** quality
+first, cost second. Use the strongest available model for design, core builds and every review; a mid-tier model only for mechanical edits.
+ChatGPT Astra makes pictures that cannot be made in code. Several builders may run at once when their files do not overlap, each in its own
+worktree. Three limits stay, because they protect the machine and the result: one full test suite at a time (the test database is shared), no
+mutation testing locally, and a review is never done by the author of the change. A worker runs the full suite once into a log file and reads the
+summary line; no polling.
 
 ## Read order at the start of every session
 
@@ -100,11 +96,14 @@ wait commands. Minor review findings are folded into the worker that just finish
    that conflicts with it is redesigned, not shipped and hoped for.
 3. **Arabic is first-class.** RTL layout, Arabic typography and Arabic microcopy (use the
    `ux-araby` skill) are designed in from the start, not translated afterwards.
-   - Fonts: Baloo Bhaijaan 2 for display, Rubik for body (ADR-017).
+   - Fonts: Fraunces for short headings, DM Sans for text, Noto Arabic in both roles, bundled as `JournalHeading`, `JournalBody` and
+     `JournalLabel` (ADR-843; replaces ADR-017).
    - Numbers always use Western digits (0–9) in both languages (ADR-018).
-4. **The brand deck is the design source of truth** (`docs/design/references/Questify-brand-deck.pdf`,
-   ADR-013). Every screen, component, icon and animation follows its adventure-game style: wood,
-   parchment, gold, 3D icons, purposeful motion. No generic AI-template look.
+4. **`docs/design/LANTERN_TRAIL.md` is the design source of truth** (ADR-843, ADR-844): warm paper, dark ink, palm green for actions, brass
+   for value, a handmade Najdi oasis world, purposeful motion. One picture has one meaning. The brand deck
+   (`docs/design/references/Questify-brand-deck.pdf`, ADR-013) is mood reference only. No generic AI-template look.
+5. **No explaining text (ADR-370).** Titles, labels, icons and pictures explain; a rule a person truly needs goes behind `InfoTip`. An empty
+   screen gets a picture and one action, never a paragraph.
 
 ## Hard rules (docs/rules.md has the detail)
 

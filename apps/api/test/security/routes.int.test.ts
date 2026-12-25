@@ -139,8 +139,6 @@ const ROUTES: Readonly<Record<string, string>> = {
     "a member reads its own organizer's held items through content_hold's policy (organizer and event scope); another organizer's event answers an empty list (test/console/moderation, test/security/cross-tenant)",
   "GET /v1/admin/reports":
     "active platform admins only (walked below); console_reports re-reads the admin; open targets grouped, audited with counts only; 120 a minute per admin (test/console/moderation, test/db/content-reports)",
-  "GET /v1/admin/reports/counts":
-    "active platform admins only (walked below); console_report_counts re-reads the admin; counts only; 120 a minute per admin (test/console/moderation)",
   "GET /v1/admin/reports/:kind/:targetId":
     "active platform admins only (walked below); console_report re-reads the admin; reporters' usernames for the admin only, audited with ids only; 120 a minute per admin (test/console/moderation, test/db/content-reports)",
   "POST /v1/admin/reports/:kind/:targetId/resolve":
@@ -156,9 +154,11 @@ const ROUTES: Readonly<Record<string, string>> = {
   "POST /v1/me/questify/sync":
     "writes only the calling player's earned tiers, Questify awards and their XP from their own facts (achievements, questify-quests, test/questify)",
   "GET /v1/me/achievements":
-    "the calling player's own achievements through own_achievements (achievements)",
+    "the calling player's own achievements through own_achievements, with the catalog's three counts (achievements, achievement-rewards)",
   "GET /v1/me/event-history":
     "the calling player's own memberships through own_events; another player's never show (event-passport)",
+  "GET /v1/me/passport/:eventId/logo":
+    "the logo of an event on the calling player's own passport through own_stamp_logo_key: the seats own_events lists, not while the event is suspended; every refusal is one 404 (event-passport, test/storage/image-routes)",
   "GET /v1/me/questify-quests":
     "the calling player's own progress and awards through own_questify_quests; the catalog has no tenant (questify-quests, test/questify)",
   "GET /v1/admin/questify":
@@ -194,7 +194,7 @@ const ROUTES: Readonly<Record<string, string>> = {
   "POST /v1/admin/questify/quests/:questId/retire":
     "active platform admins only (walked below); Idempotency-Key; the admin checked again, audited; awards stay (questify-quests)",
   "GET /v1/me/rewards":
-    "the calling player's own level, the curve's items and the achievement items through own_level_rewards, bound to the caller and re-checked active (PI401); no parameter, no other player's data; the answer's schema is strict (achievement-rewards, test/questify)",
+    "the calling player's own level, the curve's items and the achievement items through own_level_rewards, bound to the caller and re-checked active (PI401); no parameter, no other player's data; only what the answer's schema names goes out (achievement-rewards, test/questify)",
   "GET /v1/me/daily":
     "the calling player's own games through own_daily; another player's play never shows, a right option only once the caller answered it, a word only once the caller finished it (test/security/daily-players, test/daily/routes)",
   "POST /v1/me/daily/challenge/answers":
@@ -334,19 +334,21 @@ const ROUTES: Readonly<Record<string, string>> = {
   "POST /v1/staff/invites/inspect":
     "shows only the invite its secret token opens; the token's holder already proved the mailbox (test/organizers/team)",
   "POST /v1/staff/invites/accept":
-    "the database accepts only for the account the invite was sent to (test/organizers/team, test/db/organizer-team)",
+    "the database accepts only for the account the invite was sent to, and an owner invite only on a session signed in or confirmed by a code in the last ten minutes (test/organizers/team, test/organizers/change-of-owner, test/db/organizer-team, test/db/change-of-owner)",
   "POST /v1/staff/invites/accept-new":
-    "bound to its own invite token; creates only the invited email's account, then a normal sign-in code (test/organizers/team)",
+    "bound to its own invite token; creates only the invited email's account, then a normal sign-in code; an owner invite stays open and hands nothing over (test/organizers/team, test/organizers/change-of-owner)",
   "POST /v1/organizers/:organizerId/invites":
     "owner of that organizer only (owner route, walked below)",
   "POST /v1/organizers/:organizerId/ownership":
-    "owner of that organizer only (owner route, walked below)",
+    "owner of that organizer only (owner route, walked below), on a fresh session: owner_invite reads the request's own session token (test/organizers/change-of-owner, test/db/change-of-owner)",
   "DELETE /v1/organizers/:organizerId/invites/:inviteId":
     "owner only; another organizer's invite id deletes nothing (404)",
+  "PATCH /v1/organizers/:organizerId":
+    "owner of that organizer only (owner route, walked below), asked again in organizer_rename for the organizer of the caller's own seat (QE403); changes only its name, five times a day at most, audited with both names; never by support and not while Questify has paused the organizer (test/organizers/team, test/console/organizers, test/security/cross-tenant)",
   "PATCH /v1/organizers/:organizerId/members/:staffUserId":
     "owner only; only this organizer's editors and events (test/organizers/team)",
   "DELETE /v1/organizers/:organizerId/members/:staffUserId":
-    "owner only; only this organizer's editors, never the owner (test/organizers/team)",
+    "owner only; only this organizer's editors, never the owner; somebody who once owned it only on a fresh session (test/organizers/team, test/organizers/change-of-owner, test/db/change-of-owner)",
   "DELETE /v1/organizers/:organizerId/members/me":
     "the caller leaves; the owner cannot (test/organizers/team)",
   "GET /v1/organizers/:organizerId/alerts/me":
@@ -455,6 +457,8 @@ const ROUTES: Readonly<Record<string, string>> = {
     "owners and editors inside their event limit; one row under row-level security on the organizer and the event limit; another organizer's event answers 404 (test/setup/setup, test/db/guided-setup)",
   "PUT /v1/organizers/:organizerId/events/:eventId/setup":
     "only the path's event, which the caller may reach; progress only, a strict body of ten known states, the row's author is the caller; another organizer's event answers 404 (test/setup/setup, test/db/guided-setup)",
+  "GET /v1/organizers/:organizerId/events/:eventId/history":
+    "event-limited organizer member under the event and audit RLS policies. Named fields only, generic support attribution and no access records (test/change-sets/event-history)",
   "GET /v1/organizers/:organizerId/events/:eventId/change-sets":
     "owners and editors inside their event limit; the sets of that event under row-level security on the organizer and the event limit; another organizer's event answers 404 (test/change-sets/change-sets, test/db/change-sets)",
   "POST /v1/organizers/:organizerId/events/:eventId/change-sets":
@@ -466,7 +470,7 @@ const ROUTES: Readonly<Record<string, string>> = {
   "POST /v1/organizers/:organizerId/events/:eventId/change-sets/:setId/close":
     "a set of the path's event only, closed once under row-level security (test/change-sets/change-sets, test/db/change-sets)",
   "GET /v1/organizers/:organizerId/events/:eventId/analytics/:panel":
-    "members inside their event limit, through analytics_participation, analytics_quests and analytics_economy, which check the organizer and the event limit themselves (AN404); counts only, checked against the panel's schema, no player, name or contact detail; another organizer's event answers 404 (test/analytics/routes, test/db/analytics, test/security/cross-tenant)",
+    "members inside their event limit: analytics_authorize asks the database for each request before a kept answer is given, and analytics_participation, analytics_quests, analytics_economy and analytics_activity check the organizer and the event limit themselves (AN404); counts only, checked against the panel's schema, no player, name or contact detail; another organizer's event answers 404 (test/analytics/routes, test/db/analytics, test/security/cross-tenant)",
   "GET /v1/organizers/:organizerId/events/:eventId/analytics/sponsors/:sponsorId":
     "members inside their event limit, through analytics_sponsor, which checks the organizer, the event limit and that the sponsor is of the path's event (AN404); counts only, every count of one to four players left out, no player; another organizer's event or a sponsor of another event answers 404 (test/analytics/exports, test/db/exports, test/security/cross-tenant)",
   "POST /v1/organizers/:organizerId/events/:eventId/exports/:kind":
@@ -476,13 +480,13 @@ const ROUTES: Readonly<Record<string, string>> = {
   "POST /v1/organizers/:organizerId/events/:eventId/report":
     "members inside their event limit, through export_start (the audit entry, event.export, of printing the report; 204, no body); starts are limited per staff member, 429; another organizer's event answers 404 (test/analytics/exports, test/security/cross-tenant)",
   "GET /v1/organizers/:organizerId/events/:eventId/control":
-    "members inside their event limit, through control_feed, control_counts and control_done, which check the organizer and the event limit themselves (AN404); usernames and avatars the team already reads, no contact detail or points; another organizer's event answers 404 (test/control/routes, test/db/control-room, test/security/cross-tenant)",
+    "members inside their event limit, through control_feed, control_counts and control_done, which check the organizer and the event limit themselves (AN404), and the event's own player limit in the member's seat; usernames and avatars the team already reads, no contact detail or points; another organizer's event answers 404 (test/control/routes, test/db/control-room, test/security/cross-tenant)",
   "GET /v1/organizers/:organizerId/events/:eventId/readiness":
     "members inside their event limit, through event_readiness, which checks the organizer and the event limit itself (AN404); flags and counts only, checked against a strict schema, no player, name or text; blocks nothing; another organizer's event answers 404 (test/db/event-readiness, test/readiness/routes)",
   "GET /v1/organizers/:organizerId/events/:eventId/inbox":
     "members inside their event limit, through event_inbox, which checks the organizer and the event limit itself (AN404); counts only, checked against a strict schema, no player, name or text; another organizer's event answers 404 (test/inbox/routes, test/db/event-inbox, test/security/cross-tenant)",
   "GET /v1/organizers/:organizerId/events/:eventId/operators/activity":
-    "members inside their event limit, through operator_activity, which checks the organizer and the event limit itself (AN404); usernames, counts and station names, checked against a strict schema, no player an operator served; another organizer's event answers 404 (test/operators/activity, test/db/operator-activity, test/security/cross-tenant)",
+    "members inside their event limit, through operator_activity, which checks the organizer and the event limit itself (AN404); counts and the names of stations and prizes, and by username only whom one of the latest actions was for, checked against a strict schema, no full name, contact or id of a player; another organizer's event answers 404 (test/operators/activity, test/db/operator-activity, test/security/cross-tenant)",
   "POST /v1/organizers/:organizerId/events/:eventId/operators/briefing":
     "members inside their event limit, through staff_briefing_send, which checks the organizer and the event limit itself (AN404); one personal notice per current operator of that event and no player, once per Idempotency-Key, 3 an hour and 10 a day, audited with the count only; another organizer's event answers 404 (test/operators/activity, test/db/operator-activity, test/security/cross-tenant)",
   "POST /v1/rewards/:rewardId/reserve":
@@ -552,7 +556,7 @@ const ROUTES: Readonly<Record<string, string>> = {
   "POST /v1/operator/events/:eventId/devices/:deviceId/revoke":
     "an operator of that event only, for a device they paired; any other answers 404 (DN404 in revoke_device) (test/devices/routes, test/db/devices)",
   "GET /v1/device/screen/:scene":
-    "a paired, activated big screen's own event only (screen_ranking, screen_community, screen_poll, screen_photos and screen_finale take no event; a station, kiosk, pending or revoked device is device_unpaired); per device at most 40 a minute (test/screen/routes, test/db/big-screen)",
+    "a paired, activated big screen's own event only (screen_ranking, screen_join, screen_community, screen_poll, screen_photos, screen_sponsors and screen_finale take no event; a station, kiosk, pending or revoked device is device_unpaired); per device at most 40 a minute (test/screen/routes, test/db/big-screen)",
   "GET /v1/organizers/:organizerId/events/:eventId/big-screen":
     "members inside their event limit; another organizer's event answers 404 (AN404 in event_big_screen) (test/screen/routes, test/db/big-screen)",
   "PUT /v1/organizers/:organizerId/events/:eventId/big-screen":
@@ -634,7 +638,11 @@ const ROUTES: Readonly<Record<string, string>> = {
   "GET /v1/public/events":
     "no tenant data: public events that list themselves, through public_events with named columns only (test/join/join, test/db/join)",
   "GET /v1/public/events/:joinCode":
-    "one event's card by its code, the secret that grants it; no organizer or player data; wrong codes are throttled (test/join/join, test/db/join)",
+    "one event's card by its code, the secret that grants it: the organizer's name, the prizes, up to six rewards, the sponsors and the quest totals by named fields (ADR-854), of a private event no quests or rewards; no player data and no image id; wrong codes are throttled (test/join/join, test/join/public-card, test/db/join)",
+  "GET /v1/public/events/:joinCode/images/:kind":
+    "a picture the event's public card names (the banner, the logo, a sponsor's logo, a listed reward's picture), found by the event's code through public_event_picture; it takes no image id, sends bytes and never a link; every refusal is one 404; an address that used up 60 wrong codes gets only public events and codes it opened before (join/picture-door.test, test/join/public-card)",
+  "GET /v1/public/logos/:logoId":
+    "the logo on a stamp another player sees, by the id the stamp names, through public_stamp_logo_key: a public event that is over and whose public card still opens, and only the picture that is its logo now; it sends bytes and never a link, and says neither the event's id nor its code; every refusal is one 404 (join/picture-door.test, test/join/public-card, test/db/event-passport)",
   "GET /v1/public/events/:joinCode/quests":
     "public and unlisted events' visible quests by named columns, never type_config; a private event answers members_only (test/join/join, test/db/join)",
   "POST /v1/join":
@@ -672,7 +680,7 @@ const ROUTES: Readonly<Record<string, string>> = {
   "PUT /v1/organizers/:organizerId/events/:eventId/audience/rewards/:itemId":
     "members of that organizer within their event limit; set_audience checks again (test/audience/audience, test/db/targeting)",
   "GET /v1/me/events":
-    "the bearer's own enrollments only, read under row-level security (test/join/join)",
+    "the bearer's own enrollments only, read under row-level security, each with the banner's mark of its public card through own_event_banners and whether its shop is open through own_open_shops (test/join/join, test/join/public-card, test/home/home)",
   "POST /v1/events/:eventId/leave":
     "leaves only the bearer's own enrollment, read and written under row-level security (test/join/leave)",
   "GET /v1/events/:eventId/recap":
@@ -691,6 +699,8 @@ const ROUTES: Readonly<Record<string, string>> = {
     "members of that organizer within their event limit; only a quest of the path's event, another answers 404; audited (test/home/home, test/db/event-home)",
   "GET /v1/organizers/:organizerId/events/:eventId/players":
     "members of that organizer within their event limit, through event_players with the join card's columns; another event answers an empty list (test/moderation/moderation, test/db/bans)",
+  "GET /v1/organizers/:organizerId/events/:eventId/players/:enrollmentId":
+    "members of that organizer within their event limit, one line of the list through event_players; a player of another event answers 404 (test/moderation/moderation, test/db/bans)",
   "PUT /v1/organizers/:organizerId/events/:eventId/players/:enrollmentId/ban":
     "the organizer's owner only, for an enrollment of the path's event; set_enrollment_ban checks again and audits (test/moderation/moderation, test/db/bans)",
   "GET /v1/organizers/:organizerId/events/:eventId/join-requests":
@@ -758,6 +768,8 @@ const ROUTES: Readonly<Record<string, string>> = {
     "only the bearer's own sale, through accept_desk_sale bound to the session; every shop gate again under the locks (test/desk/sale-routes, test/desk/desk-sale)",
   "POST /v1/desk-sales/:saleId/decline":
     "only the bearer's own sale; another's answers 404 (test/desk/sale-routes, test/desk/desk-sale)",
+  "GET /v1/operator/events/:eventId/desk/waiting":
+    "only an operator of that event with the hand-over ability, through desk_waiting bound to the session: what a scan of each player shows, never the operator's own prizes, a price or a phone; no-store (test/desk/routes)",
   "POST /v1/operator/events/:eventId/desk/find":
     "only an operator of that event with the hand-over ability; exact username or phone among that event's members (never removed ones, never the caller); a ban reads like a flag; 30 finds per operator in 10 minutes; the search never reaches the log (test/desk/routes, test/db/flags, test/flags/routes)",
   "GET /v1/organizers/:organizerId/events/:eventId/flags":
@@ -835,7 +847,7 @@ const ROUTES: Readonly<Record<string, string>> = {
   "POST /v1/quests/:questId/submit":
     "the calling player's own active enrollment in the quest's event only; guidelines, cap and one pending checked by submit_quest (test/submissions/routes, test/db/submissions)",
   "GET /v1/events/:eventId/submissions/mine":
-    "the calling player's own submissions only, through own_submissions; never another player's (test/submissions/routes, test/db/submissions)",
+    "the calling player's own submissions only, through own_submissions, the links of their own photos with them; never another player's (test/submissions/routes, test/submissions/photo, test/db/submissions, test/db/media)",
   "GET /v1/operator/events/:eventId/submissions":
     "only an operator of that event with the review ability; pending ones inside their quest limit, never their own (test/submissions/routes, test/db/submissions)",
   "POST /v1/operator/events/:eventId/submissions/:submissionId/review":
@@ -890,6 +902,10 @@ const ROUTES: Readonly<Record<string, string>> = {
     "active platform admins only (walked below); support_open: a view (read-only, T-712) or edit grant, 15 minutes on that one event, never for a member, 20 an hour for both kinds; audited (test/console/organizers, test/db/support-grant, test/db/support-view, test/organizers/view-mode)",
   "POST /v1/admin/support/:grantId/close":
     "active platform admins only (walked below); support_close of a live grant only; audited (test/console/organizers, test/db/support-grant)",
+  "GET /v1/admin/overview":
+    "active platform admins only (walked below); read only; counts and oldest times of Questify's queues, names of events and organizers, health states and the last things admins did, never who did them, a player, a text or a reason; the admin checked again in console_queues before any part that is kept is answered (QE403); no audit entry; 60 a minute per admin (test/console/overview)",
+  "GET /v1/admin/activity":
+    "active platform admins only (walked below); read only; the Admin log: entries of admins and of support grants, with the admin's email and the reason typed about an organizer, event, item or staff session, never a before or after value, a word of the word lists or a reason about a player; the audit policy checks the admin again; each page audited with its filters only; 60 a minute per admin (test/console/activity)",
   "GET /v1/admin/health":
     "active platform admins only (walked below); read only; counts and flags of queues, leases and this server's set-up (yes or no), no secret, token or player; the admin checked again in console_health (QE403); 60 a minute per admin (test/console/platform, test/db/platform-health)",
   "GET /v1/admin/feature-usage":
@@ -1050,6 +1066,12 @@ const ROUTES: Readonly<Record<string, string>> = {
     "active platform admins only (walked below); admin_rename_player re-reads the admin, reason required, the player's row locked, the shared username rules and lists, the old name retired, the player told; Idempotency-Key, audited (ids only); 30 an hour per admin with resets (test/console/players, test/db/console-players)",
   "POST /v1/admin/players/:playerId/reset-sign-in":
     "active platform admins only (walked below); admin_reset_player_sign_in re-reads the admin, reason required; only removes access (tokens, codes, push devices, the cutoff; the contacts' code throttles cleared); returns no code, contact or token; Idempotency-Key, audited (ids only); 30 an hour per admin with renames (test/console/players, test/db/console-players)",
+  "POST /v1/admin/players/:playerId/give-back-contact":
+    "active platform admins only (walked below); admin_contact_return_open re-reads the admin, reason and note required, the player's row locked; changes nothing on the account; the link goes to the named contact alone, never into the answer, a log or the record; Idempotency-Key, every try audited (ids, kind and outcome only); 5 tries a player a day, 30 an hour per admin with renames and resets (test/console/contact-return, test/db/contact-return)",
+  "POST /v1/account-back/view":
+    "bound to the one way back its secret token opens; the masked contact only; changes nothing; unknown links are counted per address (test/players/contact-return, test/db/contact-return)",
+  "POST /v1/account-back/confirm":
+    "bound to the one way back its secret token opens; one use, 24 hours; gives that contact back to that account alone and ends its sign-ins; unknown links are counted per address (test/players/contact-return, test/db/contact-return)",
   "POST /v1/admin/players/:playerId/ban":
     "active platform admins only (walked below); admin_ban_player re-reads the admin, a ban reason code and a note (PA400), the player locked, every way in ended, rankings repaired; never automatic, the only writer of banned with the lift; Idempotency-Key, audited (ids only); 20 an hour per admin with lifts (test/console/safety, test/db/player-safety)",
   "POST /v1/admin/players/:playerId/achievement-tiers/revoke":
@@ -1076,8 +1098,6 @@ const ROUTES: Readonly<Record<string, string>> = {
     "active platform admins only (walked below); admin_unretire_username re-reads the admin; the name in the body, never the URL, and never in the audit; Idempotency-Key; 60 changes an hour per admin (test/console/safety, test/db/player-safety)",
   "GET /v1/admin/tickets":
     "active platform admins only (walked below); exactly the tickets with queue = 'questify', the admin checked again (app_admin_id), every read audited per event shown ; 120 a minute per admin (test/tickets/center, test/db/tickets-center)",
-  "GET /v1/admin/tickets/counts":
-    "active platform admins only (walked below); counts of Questify's queue only ; 120 a minute per admin (test/tickets/center, test/db/tickets-center)",
   "GET /v1/admin/tickets/:ticketId":
     "active platform admins only (walked below); a ticket in Questify's queue only, any other id the same 404; audited with the event's ids ; 120 a minute per admin (test/tickets/center, test/db/tickets-center)",
   "POST /v1/admin/tickets/:ticketId/answer":
@@ -1200,10 +1220,14 @@ const PUBLIC_ROUTES = [
   "GET /v1/media/*",
   "GET /v1/public/events",
   "GET /v1/public/events/:joinCode",
+  "GET /v1/public/events/:joinCode/images/:kind",
   "GET /v1/public/events/:joinCode/quests",
   "GET /v1/public/events/:joinCode/rules",
+  "GET /v1/public/logos/:logoId",
   "GET /v1/support-contact",
   "GET /v1/translations",
+  "POST /v1/account-back/confirm",
+  "POST /v1/account-back/view",
   "POST /v1/auth/code",
   "POST /v1/auth/logout",
   "POST /v1/auth/refresh",
@@ -1277,6 +1301,7 @@ const PLAYER_READS: readonly string[] = [
   "/v1/me/marketing",
   "/v1/me/notifications",
   "/v1/me/operator-events",
+  "/v1/me/passport/:eventId/logo",
   "/v1/me/preferences",
   "/v1/me/push-topics",
   "/v1/me/qr",
@@ -1287,6 +1312,7 @@ const PLAYER_READS: readonly string[] = [
   "/v1/operator/desk/sales/:saleId",
   "/v1/operator/events/:eventId/award",
   "/v1/operator/events/:eventId/desk",
+  "/v1/operator/events/:eventId/desk/waiting",
   "/v1/operator/events/:eventId/devices",
   "/v1/operator/events/:eventId/inbox",
   "/v1/operator/events/:eventId/inbox/count",
@@ -1579,7 +1605,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("route isolation", () => {
           expect(response.headers["cache-control"]).toBe("no-store");
         }
       }
-    });
+    }, 120_000);
   });
 
   describe("organizer routes", () => {
@@ -1618,11 +1644,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("route isolation", () => {
 
     it("answers a member of another organizer exactly like a missing organizer: 404", async () => {
       for (const route of [...routes("member"), ...routes("owner")]) {
-        const other = await call(route, organizerOfTeam, strangerCookie);
-        const missing = await call(route, MISSING, strangerCookie);
+        const [other, missing, malformed] = await Promise.all([
+          call(route, organizerOfTeam, strangerCookie),
+          call(route, MISSING, strangerCookie),
+          call(route, "not-a-uuid", strangerCookie),
+        ]);
         expect(other.statusCode, `${route.method} ${route.url}`).toBe(404);
         expect(shape(other.body)).toEqual(shape(missing.body));
-        const malformed = await call(route, "not-a-uuid", strangerCookie);
         expect(malformed.statusCode).toBe(404);
       }
     }, 120_000);

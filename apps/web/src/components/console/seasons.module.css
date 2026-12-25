@@ -1,0 +1,17 @@
+/* A place in the ranking and a face need more room than the one picture a row starts with. */
+.top li > :first-child {
+  inline-size: 76px;
+}
+
+.place {
+  display: grid;
+  grid-template-columns: 1.75rem 40px;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.rank {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums lining-nums;
+  text-align: center;
+}

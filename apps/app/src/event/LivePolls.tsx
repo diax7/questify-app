@@ -1,272 +1,303 @@
-import { formatEventTime, formatNumber } from "@questify/shared";
-import { router, useSegments } from "expo-router";
-import { useEffect, useState } from "react";
-import { AccessibilityInfo, View } from "react-native";
-import { keyValueStore } from "#src/api/app-session.ts";
-import { AppText } from "#src/components/AppText.tsx";
+import type { Language, MessageKey } from "@questify/shared";
+import { useCallback, useMemo, useState, type ComponentProps } from "react";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { IDEA_ART, questArt } from "#src/art/meaning.ts";
+import type { ArtName } from "#src/art/registry.ts";
 import { Sheet } from "#src/components/Sheet.tsx";
-import { useOpenSheets } from "#src/components/sheet-count.ts";
-import { communityNews, type CommunityCard, type CommunityNews } from "#src/event/community.ts";
-import { Button } from "#src/components/Controls.tsx";
+import { StateView } from "#src/components/StateView.tsx";
+import { Tag } from "#src/components/Tag.tsx";
+import type { Unsent } from "#src/event/answers.ts";
+import type { CommunityNews } from "#src/event/community.ts";
 import { useEvent } from "#src/event/EventContext.tsx";
-import { nextDrop, type LiveBoost, type LiveFlash } from "#src/event/flash-boost.ts";
-import { useLive } from "#src/event/LiveContext.tsx";
-import { PollEntry } from "#src/event/PollEntry.tsx";
-import {
-  calmScreen,
-  nextPoll,
-  nextResults,
-  rememberShown,
-  resultsShownKey,
-  shownOf,
-} from "#src/event/polls.ts";
+import type { LiveCard } from "#src/event/live-card.ts";
+import type { Way } from "#src/event/moment.ts";
+import { hasVoted, PollAfterVote, PollEntry, type PollProps } from "#src/event/PollEntry.tsx";
+import { SendingContext } from "#src/event/sending.ts";
+import { answers } from "#src/event/my-answers.ts";
+import { finishedRounds } from "#src/event/my-rounds.ts";
+import { toldOf } from "#src/event/outcome-text.ts";
+import { endText } from "#src/event/span-until.ts";
+import { useClock } from "#src/event/use-clock.ts";
+import { useLiveCard } from "#src/event/use-live-card.ts";
+import { openWay } from "#src/event/ways.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
+import type { Translate } from "#src/i18n/words.ts";
+import { BigBeat } from "#src/seal/BigBeat.tsx";
+import type { Taken } from "#src/seal/follow.ts";
+import type { WaysOut } from "#src/seal/SealFoot.tsx";
+import { SealPicture } from "#src/seal/SealPicture.tsx";
+import { SealStage } from "#src/seal/SealStage.tsx";
+import { useAward } from "#src/seal/use-award.ts";
+import { WayOn } from "#src/seal/WayOn.tsx";
 
-type Card =
-  | Readonly<{ kind: "poll" | "results"; questId: string }>
-  | Readonly<{ kind: "community"; news: CommunityNews; goal: CommunityCard }>
-  | Readonly<{ kind: "flash"; flash: LiveFlash }>
-  | Readonly<{ kind: "boost"; boost: LiveBoost }>;
+/** What each card is, said as it comes and drawn over it. */
+const TITLES: Readonly<Record<LiveCard["kind"], MessageKey>> = {
+  round: "play.game.passed",
+  unsent: "moment.notSent",
+  poll: "poll.live",
+  results: "poll.resultsIn",
+  community: "community.momentTitle",
+  flash: "live.flash.title",
+  boost: "live.boost.title",
+};
 
-/** The results and community cards this phone already showed for the event (one-time each), read once. */
-function useShownResults(eventId: string) {
-  const [shown, setShown] = useState<readonly string[] | undefined>(undefined);
-  useEffect(() => {
-    let current = true;
-    setShown(undefined);
-    void keyValueStore
-      .getItem(resultsShownKey(eventId))
-      .then((raw) => current && setShown(shownOf(raw)))
-      .catch(() => current && setShown([]));
-    return () => {
-      current = false;
-    };
-  }, [eventId]);
-  const remember = (questId: string) => {
-    const next = rememberShown(shown ?? [], questId);
-    setShown(next);
-    void keyValueStore
-      .setItem(resultsShownKey(eventId), JSON.stringify(next))
-      .catch(() => undefined);
+/** And what stands on its edge, so it is known before a word is read. The two that take the whole screen have none. */
+const CRESTS: Partial<Record<LiveCard["kind"], ArtName>> = {
+  unsent: questArt("submission").icon,
+  poll: questArt("vote").icon,
+  results: questArt("vote").icon,
+  flash: IDEA_ART.time,
+  boost: IDEA_ART.doublePoints,
+};
+
+/** The kinds of quest that end on a card, for the seals they end in. */
+const QUESTS: Partial<Record<LiveCard["kind"], string>> = { poll: "vote", round: "game" };
+
+/** The card that is open, the seal it ends in, and the ways out of both. */
+function useCards(eventId: string) {
+  const { t } = useI18n();
+  const { notePaid } = useEvent();
+  const [type, setType] = useState<string | undefined>(undefined);
+  const { taken, settling, picture, take, clear } = useAward(eventId, type);
+  const { card, close: put } = useLiveCard(eventId, (due) => {
+    setType(QUESTS[due.card.kind]);
+    if (due.changes) notePaid();
+    if (due.card.kind === "unsent") answers.told(due.card.unsent);
+    if (due.card.kind === "round") {
+      const { result, answer } = due.card.round;
+      finishedRounds.shown(due.card.round);
+      take({ questId: result.questId, answer });
+    }
+    AccessibilityInfo.announceForAccessibility(t(TITLES[due.card.kind]));
+  });
+  const close = useCallback(() => {
+    put();
+    clear();
+  }, [put, clear]);
+  const go = useCallback(
+    (way: Way, questId?: string) => {
+      close();
+      openWay(way, eventId, questId);
+    },
+    [close, eventId],
+  );
+  const out = useMemo<WaysOut>(
+    () => ({ back: () => go("quests"), way: go, next: (questId) => go("quest", questId) }),
+    [go],
+  );
+  const vote: PollProps["onPaid"] = (quest, answer) => {
+    take({ questId: quest.id, quest, answer });
+    notePaid();
   };
-  return { shown, remember };
+  const refused: PollProps["onRefused"] = (answer) => {
+    if (hasVoted(answer)) notePaid();
+  };
+  return { card, taken, settling, picture, close, go, out, vote, refused };
 }
 
-/** The one-time card's title: the points paid, a reached moment, or something unlocked (T-306c). */
-const NEWS_TITLE = {
-  paid: "community.paidTitle",
-  moment: "community.momentTitle",
-  unlocked: "community.unlockedTitle",
-} as const;
+/** What it is, in two words under its picture. */
+const CardTag = ({ label }: Readonly<{ label: string }>) => (
+  <View style={s.tag}>
+    <Tag tone="hot" label={label} />
+  </View>
+);
 
-/** What a reached unlock opened: its name when the player sees it, else "Something new is unlocked". */
-function unlockedText(
-  news: CommunityNews,
-  t: ReturnType<typeof useI18n>["t"],
-  language: "ar" | "en",
-): string {
-  const target = news.step.reward.target;
-  return target === undefined
-    ? t("community.unlockedSurprise")
-    : t("community.unlocked", { name: textIn(target.name, language) });
-}
-
-/**
- * A one-time community card (T-306b, FR-247): a reached moment step, the points a step paid the player, or what a
- * reached step unlocked (T-306c).
- */
-function CommunityNewsBody({ news, goal }: Readonly<{ news: CommunityNews; goal: CommunityCard }>) {
-  const { t, language } = useI18n();
-  const moment = news.step.reward.moment;
+/** What happened, until when, and the way to it. */
+function News({
+  tag,
+  title,
+  fact,
+  action,
+}: Readonly<{
+  tag: string;
+  title: string;
+  fact: string | undefined;
+  action: Readonly<{ label: string; onPress: () => void }>;
+}>) {
   return (
-    <View style={{ gap: 8 }} accessibilityLiveRegion="polite">
-      <AppText variant="label" muted>
-        {textIn(goal.title, language)}
-      </AppText>
-      <AppText variant="title">
-        {news.kind === "paid"
-          ? t("community.paid", { points: formatNumber(news.step.reward.points ?? 0, language) })
-          : news.kind === "unlocked"
-            ? unlockedText(news, t, language)
-            : moment === undefined
-              ? t("community.reached")
-              : textIn(moment, language)}
-      </AppText>
+    <View>
+      <CardTag label={tag} />
+      <StateView size="section" title={title} fact={fact} action={action} />
     </View>
   );
 }
 
-/**
- * A one-time flash quest or boost card (T-307): "Flash quest!" with its title, its end and Open (the quest on the
- * Quests tab), or "Double points" with the category and its end. Times in the event's zone.
- */
-function DropBody({ card, close }: Readonly<{ card: Card; close: () => void }>) {
+/** An answer that did not get through after its player had left the quest: there it still stands as it was written. */
+function NotSent({
+  unsent: { quest, refused },
+  go,
+}: Readonly<{ unsent: Unsent; go: (way: Way, questId?: string) => void }>) {
   const { t, language } = useI18n();
-  const { eventId, events } = useEvent();
-  const timeZone = events?.find((event) => event.id === eventId)?.timezone ?? "Asia/Riyadh";
-  if (card.kind === "flash") {
-    const open = () => {
-      close();
-      router.navigate({
-        pathname: "/event/[eventId]/quests",
-        params: { eventId, quest: card.flash.questId },
-      });
-    };
-    return (
-      <View style={{ gap: 8 }} accessibilityLiveRegion="polite">
-        <AppText variant="title">{textIn(card.flash.title, language)}</AppText>
-        <AppText muted>
-          {t("quests.flash.endsAt", {
-            time: formatEventTime(new Date(card.flash.closesAt), timeZone, language),
-          })}
-        </AppText>
-        <Button label={t("live.flash.open")} onPress={open} />
-      </View>
-    );
-  }
-  if (card.kind !== "boost") {
-    return null;
-  }
+  const why = refused.kind === "guidelines" ? null : toldOf(refused, t, language);
   return (
-    <AppText variant="title" accessibilityLiveRegion="polite">
-      {t("live.boost.body", {
-        category: textIn(card.boost.category, language),
-        time: formatEventTime(new Date(card.boost.endsAt), timeZone, language),
-      })}
-    </AppText>
+    <News
+      tag={t(TITLES.unsent)}
+      title={textIn(quest.title, language)}
+      fact={why?.text}
+      action={{ label: t("live.flash.open"), onPress: () => go("quest", quest.id) }}
+    />
   );
 }
 
-/** What the pop-up reads and calls to pick the next card. */
-type NextCard = Readonly<{
-  live: ReturnType<typeof useLive>;
-  putOff: ReadonlySet<string>;
-  shown: readonly string[] | undefined;
-  remember: (key: string) => void;
-  notePaid: () => void;
-  setCard: (card: Card) => void;
-  t: ReturnType<typeof useI18n>["t"];
-}>;
-
-const announce = (text: string) => AccessibilityInfo.announceForAccessibility(text);
-
-/** Each shows its card and returns true, or returns false when it has none; they are tried in this order. */
-function showPoll({ live, putOff, setCard, t }: NextCard): boolean {
-  const poll = nextPoll(live, putOff);
-  if (poll === undefined) {
-    return false;
+/** A flash quest or double points (T-307), each with how long it lasts, in the words of a quest's own page. */
+function Drop({
+  card,
+  go,
+}: Readonly<{
+  card: Extract<LiveCard, { kind: "flash" | "boost" }>;
+  go: (way: Way, questId?: string) => void;
+}>) {
+  const { t, language } = useI18n();
+  const now = useClock();
+  const speech = { t, language, now };
+  if (card.kind === "flash") {
+    const { questId, title, closesAt } = card.flash;
+    return (
+      <News
+        tag={t("live.flash.title")}
+        title={textIn(title, language)}
+        fact={endText(closesAt, speech)}
+        action={{ label: t("live.flash.open"), onPress: () => go("quest", questId) }}
+      />
+    );
   }
-  setCard({ kind: "poll", questId: poll.questId });
-  announce(t("poll.live"));
-  return true;
+  const { category, endsAt } = card.boost;
+  return (
+    <News
+      tag={t("quests.boost.badge")}
+      title={t("live.boost.title")}
+      fact={`${textIn(category, language)} · ${endText(endsAt, speech)}`}
+      action={{ label: t("nav.quests"), onPress: () => go("quests") }}
+    />
+  );
 }
 
-function showResults({ live, shown, remember, setCard, t }: NextCard): boolean {
-  const results = shown === undefined ? undefined : nextResults(live, shown);
-  if (results === undefined) {
-    return false;
-  }
-  remember(results);
-  setCard({ kind: "results", questId: results });
-  announce(t("poll.resultsIn"));
-  return true;
+/** What a step of everybody's goal says: the organizer's own words, what it opened, or that it is reached. */
+function wordsOf({ kind, step }: CommunityNews, t: Translate, language: Language): string {
+  const { moment, target } = step.reward;
+  if (kind === "unlocked")
+    return target === undefined
+      ? t("community.unlockedSurprise")
+      : t("community.unlocked", { name: textIn(target.name, language) });
+  const own = kind === "moment" && moment !== undefined ? textIn(moment, language) : "";
+  return own === "" ? t("community.reached") : own;
 }
 
-function showCommunity({ live, shown, remember, notePaid, setCard, t }: NextCard): boolean {
-  const news = shown === undefined ? undefined : communityNews(live.community, shown)[0];
-  if (news === undefined || live.community === null) {
-    return false;
-  }
-  remember(news.key);
-  setCard({ kind: "community", news, goal: live.community });
-  if (news.kind === "paid") {
-    notePaid();
-  }
-  announce(t(NEWS_TITLE[news.kind]));
-  return true;
+/** Everybody together reached a step of their goal (FR-247, FR-407): the whole screen, as for a finished stage. */
+function Together({
+  card: { goal, news },
+  close,
+}: Readonly<{ card: Extract<LiveCard, { kind: "community" }>; close: () => void }>) {
+  const { t, language } = useI18n();
+  return (
+    <BigBeat
+      scene="goal"
+      title={textIn(goal.title, language)}
+      points={news.kind === "paid" ? (news.step.reward.points ?? 0) : 0}
+      note={wordsOf(news, t, language)}
+      footer={<WayOn label={t("common.continue")} onPress={close} />}
+      onBack={close}
+    />
+  );
 }
 
-/** A new flash quest or boost: the quest list and Home read again for its badge, then its one-time card. */
-function showDrop({ live, shown, remember, notePaid, setCard, t }: NextCard): boolean {
-  const drop = shown === undefined ? undefined : nextDrop(live, shown);
-  if (drop === undefined) {
-    return false;
-  }
-  remember(drop.key);
-  notePaid();
-  setCard(drop.kind === "flash" ? { kind: "flash", flash: drop.flash } : drop);
-  announce(t(drop.kind === "flash" ? "live.flash.title" : "live.boost.title"));
-  return true;
+type Shown = ReturnType<typeof useCards> & Readonly<{ eventId: string }>;
+
+/** The seal of a vote with what everybody voted under it, or of a game that was counted later. */
+function Won({ card, taken, out, eventId }: Omit<Shown, "taken"> & Readonly<{ taken: Taken }>) {
+  return (
+    <SealStage eventId={eventId} taken={taken} out={out}>
+      {card?.kind === "poll" ? <PollAfterVote questId={card.questId} /> : undefined}
+    </SealStage>
+  );
 }
 
-const CARD_SHOWERS: readonly ((next: NextCard) => boolean)[] = [
-  showPoll,
-  showResults,
-  showCommunity,
-  showDrop,
-];
+/** What the card says, and what can be done on it. */
+function Told({
+  card,
+  close,
+  go,
+  vote,
+  refused,
+}: Pick<Shown, "card" | "close" | "go" | "vote" | "refused">) {
+  const { t } = useI18n();
+  switch (card?.kind) {
+    case "poll":
+    case "results":
+      return (
+        <>
+          <CardTag label={t(TITLES[card.kind])} />
+          <PollEntry
+            key={card.questId}
+            questId={card.questId}
+            onPaid={vote}
+            onRefused={refused}
+            card
+          />
+        </>
+      );
+    case "community":
+      return <Together card={card} close={close} />;
+    case "unsent":
+      return <NotSent unsent={card.unsent} go={go} />;
+    case "flash":
+    case "boost":
+      return <Drop card={card} go={go} />;
+    default:
+      return null;
+  }
+}
+
+const Content = ({ taken, ...shown }: Shown) =>
+  taken === null ? <Told {...shown} /> : <Won {...shown} taken={taken} />;
+
+/** How the sheet stands around a card: with its picture on the edge, or as a frame for what has the whole screen. */
+function frameOf(
+  card: LiveCard | null,
+  taken: Taken | null,
+): Pick<ComponentProps<typeof Sheet>, "visible" | "bare" | "crest" | "tone"> {
+  if (card === null) return { visible: false };
+  if (card.kind === "community") return { visible: true, bare: true, tone: "night" };
+  // A game that was counted later has nothing to show before its seal.
+  if (card.kind === "round" || taken !== null) return { visible: taken !== null, bare: true };
+  return { visible: true, crest: CRESTS[card.kind] };
+}
+
+function Cards({ eventId }: Readonly<{ eventId: string }>) {
+  const { t } = useI18n();
+  const cards = useCards(eventId);
+  const { card, taken, settling, picture, close, out } = cards;
+  const [busy, setBusy] = useState(false);
+  const sending = useMemo(() => ({ tell: setBusy, settling }), [settling]);
+  return (
+    <>
+      <SealPicture {...picture} />
+      <Sheet
+        {...frameOf(card, taken)}
+        title={card === null ? "" : t(TITLES[card.kind])}
+        onClose={taken === null ? close : out.back}
+        compact
+        busy={busy || settling}
+      >
+        <SendingContext.Provider value={sending}>
+          <Content {...cards} eventId={eventId} />
+        </SendingContext.Provider>
+      </Sheet>
+    </>
+  );
+}
 
 /**
- * The live poll pop-up (FR-239): a sheet over the event's tabs for an open poll the player has not voted in or put off
- * in this session, a one-time card when an at_close poll's results are in, and one per community step that reached a
- * moment or paid the player (T-306b). It waits for a calm screen: never over a mini-game, a quiz or any other sheet,
- * or the camera (those are their own screens or sheets).
+ * What comes by itself over the event's tabs (FR-239), one card at a time and each once: how something ended that its
+ * player had left behind, a live poll that has not been answered, its results, a step everybody reached together, a flash
+ * quest, double points. A vote ends in its seal like every other quest. It waits for a calm screen: never over a game, a
+ * quiz, a camera or another sheet. A poll that was closed stays on Home and on the trail.
  */
 export function LivePolls() {
-  const { t } = useI18n();
-  const { eventId, notePaid } = useEvent();
-  const live = useLive();
-  const segments = useSegments();
-  const sheets = useOpenSheets();
-  const { shown, remember } = useShownResults(eventId);
-  const [putOff, setPutOff] = useState<ReadonlySet<string>>(new Set());
-  const [card, setCard] = useState<Card | null>(null);
-  const calm = calmScreen(segments, sheets);
-
-  useEffect(() => {
-    if (card !== null || !calm) {
-      return;
-    }
-    const next: NextCard = { live, putOff, shown, remember, notePaid, setCard, t };
-    CARD_SHOWERS.some((show) => show(next));
-  }, [card, calm, live, putOff, shown, remember, t, notePaid]);
-
-  if (card === null) {
-    return null;
-  }
-  if (card.kind === "flash" || card.kind === "boost") {
-    const close = () => setCard(null);
-    return (
-      <Sheet
-        visible
-        title={t(card.kind === "flash" ? "live.flash.title" : "live.boost.title")}
-        onClose={close}
-      >
-        <DropBody card={card} close={close} />
-      </Sheet>
-    );
-  }
-  if (card.kind === "community") {
-    return (
-      <Sheet visible title={t(NEWS_TITLE[card.news.kind])} onClose={() => setCard(null)}>
-        <CommunityNewsBody news={card.news} goal={card.goal} />
-      </Sheet>
-    );
-  }
-  const questId = card.questId;
-  const close = () => {
-    setPutOff((current) => new Set([...current, questId]));
-    setCard(null);
-  };
-  return (
-    <Sheet
-      visible
-      title={t(card.kind === "poll" ? "poll.live" : "poll.resultsIn")}
-      onClose={close}
-      closeLabel={card.kind === "poll" ? t("poll.later") : undefined}
-    >
-      <PollEntry key={questId} questId={questId} onPaid={notePaid} card />
-    </Sheet>
-  );
+  const { eventId } = useEvent();
+  return <Cards key={eventId} eventId={eventId} />;
 }
+
+// A tag keeps to the start of a column by itself, so it takes a row to stand in the middle.
+const s = StyleSheet.create({ tag: { flexDirection: "row", justifyContent: "center" } });

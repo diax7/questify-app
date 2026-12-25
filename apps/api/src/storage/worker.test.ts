@@ -1,9 +1,11 @@
+import type { Pool } from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StorageError, type ObjectStore } from "#src/storage/client";
 import { RECONCILE_AGE_MS } from "#src/storage/reconcile";
-import { startMediaWorker, type MediaWorker } from "#src/storage/worker";
+import { startMediaWorker, type MediaWorker, type MediaWorkerDeps } from "#src/storage/worker";
 import { trackRun } from "#src/telemetry/runs";
 import { fakePool, pgError } from "#test/support/fake-pool";
+import { recordTelemetry, type Recording } from "#test/support/telemetry";
 
 vi.mock("#src/telemetry/runs", () => ({
   trackRun: vi.fn((_tick: string, run: () => Promise<unknown>) => run()),
@@ -74,7 +76,10 @@ function harness(answers: Answers = {}, options: { store?: Partial<ObjectStore> 
 }
 
 const started: MediaWorker[] = [];
-const start = (setup: ReturnType<typeof harness>, extra: { random?: () => number } = {}) => {
+const start = (
+  setup: ReturnType<typeof harness>,
+  extra: Pick<MediaWorkerDeps, "random" | "now" | "mediaPool"> = {},
+) => {
   const worker = startMediaWorker({
     pool: setup.pool,
     store: setup.store,
@@ -205,6 +210,93 @@ describe("the media worker's run", () => {
     expect(await worker.runOnce()).toMatchObject({ deleted: 50 });
     expect(setup.count("claim")).toBe(1);
     expect(setup.count("reconcileClaim")).toBe(0);
+  });
+});
+
+describe("the media database's size (ADR-841)", () => {
+  const tenMinutes = 10 * 60 * 1000;
+  let recording: Recording;
+  const points = async () => (await recording.metrics()).get("questify.media.db.bytes") ?? [];
+
+  beforeEach(() => {
+    recording = recordTelemetry();
+  });
+  afterEach(async () => {
+    await recording.shutdown();
+  });
+
+  it("samples only the media pool on the first pass and every ten minutes, with no labels or reads on collection", async () => {
+    let at = NOW;
+    const setup = harness();
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ bytes: "12000000000" }] })
+      .mockResolvedValueOnce({ rows: [{ bytes: "13000000000" }] });
+    const worker = start(setup, { mediaPool: { query } as unknown as Pool, now: () => at });
+    expect(await points()).toEqual([]);
+    await worker.runOnce();
+    expect(await points()).toEqual([{ attributes: {}, value: 12_000_000_000 }]);
+    at += tenMinutes - 1;
+    await worker.runOnce();
+    expect(await points()).toEqual([{ attributes: {}, value: 12_000_000_000 }]);
+    expect(query).toHaveBeenCalledExactlyOnceWith(
+      "SELECT pg_database_size(current_database()) AS bytes",
+    );
+    at += 1;
+    await worker.runOnce();
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(await points()).toEqual([{ attributes: {}, value: 13_000_000_000 }]);
+    expect(setup.calls.some(({ sql }) => sql.includes("pg_database_size"))).toBe(false);
+    expect(setup.lines).toEqual([]);
+    await worker.stop();
+    // A cumulative exporter retains previously reported points. A new one must see no source.
+    await recording.shutdown();
+    recording = recordTelemetry();
+    expect(await points()).toEqual([]);
+  });
+
+  it("leaves the gauge absent without a media pool", async () => {
+    const setup = harness();
+    await start(setup).runOnce();
+    expect(await points()).toEqual([]);
+    expect(setup.lines).toEqual([]);
+  });
+
+  it("retains the last good size on failure, logs no database details and retries on schedule", async () => {
+    let at = NOW;
+    const setup = harness({ uploads: () => [{ n: 1 }] });
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ bytes: "123" }] })
+      .mockRejectedValueOnce(new Error("private connection details"))
+      .mockResolvedValueOnce({ rows: [{ bytes: "456" }] });
+    const worker = start(setup, { mediaPool: { query } as unknown as Pool, now: () => at });
+    await worker.runOnce();
+    expect(await points()).toEqual([{ attributes: {}, value: 123 }]);
+    at += tenMinutes;
+    expect(await worker.runOnce()).toEqual({ swept: 1, purged: 0, deleted: 0, failed: 0 });
+    expect(await points()).toEqual([{ attributes: {}, value: 123 }]);
+    at += tenMinutes - 1;
+    await worker.runOnce();
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(setup.lines).toEqual([["error", { event: "media.size_failed" }]]);
+    at += 1;
+    await worker.runOnce();
+    expect(await points()).toEqual([{ attributes: {}, value: 456 }]);
+  });
+
+  it("never exports empty, invalid or imprecise database replies as a size", async () => {
+    let at = NOW;
+    const setup = harness();
+    const query = vi.fn();
+    const worker = start(setup, { mediaPool: { query } as unknown as Pool, now: () => at });
+    for (const bytes of [undefined, null, "", "-1", "1.25", "bad", "9007199254740993"]) {
+      query.mockResolvedValueOnce({ rows: bytes === undefined ? [] : [{ bytes }] });
+      await worker.runOnce();
+      expect(await points(), String(bytes)).toEqual([]);
+      expect(setup.lines.pop()).toEqual(["error", { event: "media.size_failed" }]);
+      at += tenMinutes;
+    }
   });
 });
 

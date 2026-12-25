@@ -194,7 +194,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rank prizes and results (datab
         [event, expected ?? (await expectedOf(event)), randomUUID()],
       )
     )[0]?.outcome;
-  const reveal = async (event: string, claim = new Date(Date.now() + 24 * HOUR), staff = ownerA) =>
+  const reveal = async (
+    event: string,
+    claim: Date | null = new Date(Date.now() + 24 * HOUR),
+    staff = ownerA,
+  ) =>
     (
       await run<{ outcome: string }>(team(staff), "SELECT reveal_results($1, $2, $3) AS outcome", [
         event,
@@ -663,19 +667,23 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rank prizes and results (datab
   });
 
   describe("the reveal", () => {
-    it("needs confirmed results and a deadline from 1 hour to 60 days away with the desk open before it", async () => {
+    it("needs confirmed results and, with a prize to collect, a deadline from 1 hour to 60 days away with the desk open before it", async () => {
       const event = await newEvent();
+      await newPlayer(event, 300);
+      await prize(event, 1, 1);
       expect(await refusal(reveal(event))).toEqual({ code: "RF409", detail: "not_confirmed" });
-      await confirm(event, []);
+      await confirm(event);
       expect(await reveal(event, undefined, editorA)).toBe("not_owner");
-      expect(await refusal(reveal(event, new Date(Date.now() + 30 * 60 * 1000)))).toEqual({
-        code: "RF409",
-        detail: "bad_deadline",
-      });
-      expect(await refusal(reveal(event, new Date(Date.now() + 61 * 24 * HOUR)))).toEqual({
-        code: "RF409",
-        detail: "bad_deadline",
-      });
+      for (const claim of [
+        null,
+        new Date(Date.now() + 30 * 60 * 1000),
+        new Date(Date.now() + 61 * 24 * HOUR),
+      ]) {
+        expect(await refusal(reveal(event, claim))).toEqual({
+          code: "RF409",
+          detail: "bad_deadline",
+        });
+      }
       await owner(
         "UPDATE event SET desk_hours = tstzmultirange(tstzrange(now() + interval '3 days', now() + interval '4 days')) WHERE id = $1",
         [event],
@@ -684,8 +692,39 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rank prizes and results (datab
         code: "RF409",
         detail: "desk_closed_until_deadline",
       });
-      expect(await reveal(event, new Date(Date.now() + 5 * 24 * HOUR))).toBe("revealed");
-      expect(await stateOf(event)).toMatchObject({ state: "revealed" });
+      const claim = new Date(Date.now() + 5 * 24 * HOUR);
+      expect(await reveal(event, claim)).toBe("revealed");
+      expect(await stateOf(event)).toMatchObject({ state: "revealed", claim_until: claim });
+    });
+
+    it("asks for no deadline and keeps none where no place has a prize, whenever the desk is open", async () => {
+      const [bare, unreached] = [await newEvent(), await newEvent()];
+      for (const event of [bare, unreached]) {
+        await newPlayer(event, 300);
+      }
+      await prize(unreached, 5, 5);
+      for (const event of [bare, unreached]) {
+        await confirm(event);
+      }
+      const { event: switchedOff } = await confirmed(false);
+      for (const [event, claim] of [
+        [bare, null],
+        [unreached, new Date(Date.now() + 10 * 60 * 1000)],
+        [switchedOff, new Date(Date.now() + 48 * HOUR)],
+      ] as const) {
+        await owner(
+          "UPDATE event SET desk_hours = tstzmultirange(tstzrange(now() - interval '2 days', now() - interval '1 day')) WHERE id = $1",
+          [event],
+        );
+        expect(await reveal(event, claim)).toBe("revealed");
+        expect(await stateOf(event)).toMatchObject({
+          state: "revealed",
+          revealed_at: expect.any(Date),
+          claim_until: null,
+        });
+        expect(await owner("SELECT 1 FROM redemption WHERE event_id = $1", [event])).toEqual([]);
+        expect(await reveal(event, claim)).toBe("replayed");
+      }
     });
 
     it("offers the desk's last closing, else the shop's closing, as the default deadline", async () => {

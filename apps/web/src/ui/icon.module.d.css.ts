@@ -2,6 +2,7 @@
 declare const styles: {
   readonly control: string;
   readonly icon: string;
+  readonly look: string;
   readonly mirror: string;
 };
 export default styles;

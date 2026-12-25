@@ -99,8 +99,8 @@ function deferred(): { promise: Promise<ApiResult>; resolve: (answer: ApiResult)
 }
 
 /** Runs the hook once and its effect, like the first render of a screen; the returned function unmounts it. */
-function mount(): { current: () => unknown; unmount: () => void } {
-  useOverrides();
+function mount(ready = true): { current: () => unknown; unmount: () => void } {
+  useOverrides(ready);
   const cleanup = world.effect?.();
   return {
     current: () => world.state,
@@ -133,6 +133,18 @@ afterEach(() => {
 });
 
 describe("useOverrides", () => {
+  it("leaves install state alone until language boot and a possible RTL restart have settled", async () => {
+    const early = mount(false);
+    await vi.advanceTimersByTimeAsync(50000);
+    expect(world.requests).toHaveLength(0);
+    expect(world.onChange).toBeUndefined();
+    early.unmount();
+    const ready = mount();
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(world.requests).toHaveLength(1);
+    ready.unmount();
+  });
+
   it("shows the shipped texts at first, then the last working copy kept on the phone", async () => {
     world.data.set(TRANSLATIONS_KEY, JSON.stringify({ etag: '"v1"', body: FIRST }));
     const screen = mount();

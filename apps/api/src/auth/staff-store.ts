@@ -461,11 +461,19 @@ async function listSupportSeats(db: Db): Promise<Membership[]> {
   return [...seats.values()];
 }
 
-/** Retention: bare deletes, so the policies decide which rows are old enough to go. */
-export async function sweepRetention(db: Db): Promise<void> {
-  await db.query("DELETE FROM staff_session");
-  await db.query("DELETE FROM staff_login_challenge");
-  await db.query("DELETE FROM staff_password_reset");
+/** Retention: bare deletes, so the policies decide which rows are old enough to go. Answers how many rows it touched. */
+export async function sweepRetention(db: Db): Promise<number> {
+  const sessions = await db.query("DELETE FROM staff_session");
+  const challenges = await db.query("DELETE FROM staff_login_challenge");
+  const resets = await db.query("DELETE FROM staff_password_reset");
+  // A sign-up nobody finished holds an email, a name and a password hash: a day at most.
+  const signUps = await db.query("DELETE FROM staff_signup");
   // Expired operator invites keep no email (personal data, T-204).
-  await db.query("SELECT sweep_operator_invites()");
+  const { rows } = await db.query<{ cleared: number }>(
+    "SELECT sweep_operator_invites() AS cleared",
+  );
+  return [sessions, challenges, resets, signUps].reduce(
+    (touched, { rowCount }) => touched + (rowCount ?? 0),
+    rows[0]?.cleared ?? 0,
+  );
 }

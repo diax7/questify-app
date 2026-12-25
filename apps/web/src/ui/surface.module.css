@@ -6,12 +6,33 @@
   min-inline-size: 0;
 }
 
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-lg);
+}
+
+.columns:empty {
+  display: none;
+}
+
+.columns > .section {
+  gap: var(--space-sm);
+}
+
+.columns > .section > .toolbar:last-child {
+  margin-block-start: auto;
+}
+
 .header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-md) var(--space-xl);
+  min-inline-size: 0;
+  padding-block-end: var(--space-lg);
+  border-block-end: 1px solid var(--divider);
 }
 
 .headerText {
@@ -22,50 +43,274 @@
   flex: 1 1 18rem;
 }
 
+.headerText:not(:has(.meta)) {
+  min-inline-size: 0;
+  flex-basis: auto;
+}
+
+/* The page's buttons and its menu stand on the title's line: their row is as high as that line. */
+.header > .toolbar {
+  min-block-size: calc(var(--text-2xl) * 1.5);
+}
+
+/* The way back has a line to itself, over the title. */
+.headerBack {
+  flex: 1 0 100%;
+  display: flex;
+  margin-block-end: calc(var(--space-xs) - var(--space-md));
+}
+
+/* The tabs of the sister pages end the head, so the line under them is the head's own. */
+.header > .tabs {
+  flex: 1 0 100%;
+}
+
+.header:has(> .tabs),
+.header:has(+ .tabs) {
+  padding-block-end: 0;
+  border: none;
+}
+
+/* A page's own tabs, right after its head, stand as close to the title as those of sister pages. */
+.header:not(:has(> .tabs)):has(+ .tabs) {
+  margin-block-end: calc(var(--space-md) - var(--space-xl));
+}
+
+/* The picture of what the page is about stands at the start of the title. */
+.header:has(.headerPicture) {
+  --picture: 4.75rem;
+}
+
+.headerPicture {
+  flex: none;
+  align-self: center;
+  inline-size: 8.5rem;
+  block-size: var(--picture);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+/* The page's one main action and its menu. */
+.headerMenu {
+  display: flex;
+}
+
+@media (max-width: 40rem) {
+  /* On a phone the menu sits at the end of the title's line, and the main action at the bottom edge of the window, over
+     the live event's bar when there is one, so it is in reach while a long list scrolls. */
+  .header {
+    position: relative;
+  }
+
+  .header > .headerTools {
+    display: contents;
+  }
+
+  .headerMenu {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+  }
+
+  .headerBack ~ * .headerMenu {
+    inset-block-start: calc(2rem + var(--space-xs));
+  }
+
+  /* The title has its line to itself: a button beside a short one would lie under the menu. */
+  .header:has(.headerMenu) .headerText {
+    flex-basis: 100%;
+    padding-inline-end: 3.25rem;
+  }
+
+  /* On a phone it is a strip over the title, and the menu stays on the title's line. */
+  .header:has(.headerPicture) {
+    --picture: 5rem;
+  }
+
+  .headerPicture {
+    flex: 1 0 100%;
+  }
+
+  .header:has(.headerPicture) .headerMenu {
+    inset-block-start: calc(var(--picture) + var(--space-md));
+  }
+
+  .primaryAction {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: var(--live-bar, 0px);
+    z-index: 15;
+    display: grid;
+    padding: var(--space-sm) var(--gutter);
+    padding-block-end: max(var(--space-sm), var(--edge, env(safe-area-inset-bottom)));
+    background: var(--color-background);
+    border-block-start: var(--line);
+  }
+
+  /* The head of a page an evening is run from: a small picture beside the name, the menu at the end of the name's line, and
+     the main action in the page itself, so nothing lies over the list. */
+  .header[data-compact] {
+    align-items: center;
+    gap: var(--space-md);
+    padding-block-end: 0;
+    border: none;
+  }
+
+  .header[data-compact] .primaryAction {
+    position: static;
+    padding: 0;
+    background: none;
+    border: none;
+  }
+
+  .header[data-compact] .headerText {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    padding-inline-end: 0;
+  }
+
+  .header[data-compact]:has(.headerMenu) .headerText {
+    flex-basis: 100%;
+  }
+
+  .header[data-compact]:has(.headerMenu) .titleRow {
+    padding-inline-end: 3.25rem;
+  }
+
+  /* The top bar says how the event stands, just above. */
+  .header[data-compact] .titleRow > .title ~ :is(.badge, .badgeLink) {
+    display: none;
+  }
+
+  /* With a picture: name and button share its line, and the facts run under them, with the menu at their end. */
+  .header[data-compact]:has(.headerPicture) {
+    --picture: 3.5rem;
+    display: grid;
+    grid-template-columns: var(--picture) minmax(0, 1fr) auto;
+    gap: var(--space-xs) var(--space-md);
+  }
+
+  .header[data-compact]:has(.headerPicture) .headerText {
+    display: contents;
+  }
+
+  .header[data-compact] .headerPicture {
+    align-self: start;
+    inline-size: auto;
+  }
+
+  .header[data-compact]:has(.headerPicture) .titleRow {
+    padding: 0;
+  }
+
+  .header[data-compact]:has(.headerPicture) .title {
+    padding: 0;
+    font-size: var(--text-xl);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .header[data-compact]:has(.headerPicture) .headerTools {
+    display: flex;
+    grid-area: 1 / 3;
+    align-self: start;
+    min-block-size: 0;
+  }
+
+  .header[data-compact]:has(.headerPicture) .meta {
+    grid-area: 2 / 1 / auto / -1;
+    margin: 0;
+    padding-inline-end: 2.25rem;
+  }
+
+  .header[data-compact]:has(.headerPicture) .headerMenu {
+    inset-block: auto -0.625rem;
+  }
+}
+
+@media (max-width: 22rem) {
+  .header[data-compact] .title {
+    font-size: var(--text-xl);
+  }
+
+  /* No room beside the name: the button has a line of its own under the facts. */
+  .header[data-compact]:has(.headerPicture) .titleRow {
+    grid-column: 2 / -1;
+  }
+
+  .header[data-compact]:has(.headerPicture) .headerTools {
+    display: grid;
+    grid-area: 3 / 1 / auto / -1;
+    align-self: auto;
+    margin-block-start: var(--space-sm);
+  }
+
+  .header[data-compact]:has(.headerPicture) .headerMenu {
+    inset-block: 3.25rem auto;
+  }
+}
+
 .back {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 32px;
+  position: relative;
+  padding-block: 0.3125rem;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  line-height: 1.375rem;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
+/* A link's line runs under every part of a flex box, but never under an inline block: only the word has one. */
 .back::before {
   content: "←";
-  margin-inline-end: var(--space-xs);
-  text-decoration: none;
   display: inline-block;
+  margin-inline-end: var(--space-xs);
 }
 
 [dir="rtl"] .back::before {
   content: "→";
 }
 
+/* A finger's room, 44 px high, without moving the title. */
+.back::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
 /* A title with an info button beside it. */
 .titleRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-xs) var(--space-sm);
+}
+
+/* The page's state stands at the middle of the letters in the title's first line. Every font keeps those at another height
+   of its line, so it is counted from the foot of the letters. */
+.titleRow:has(> .title) {
+  align-items: baseline;
+  row-gap: var(--space-md);
+}
+
+.titleRow > .title ~ :is(.badge, .badgeLink) {
+  translate: 0 calc(0.3rem - 0.3 * var(--text-2xl));
 }
 
 .title {
+  padding-block: var(--room-title);
   font-size: var(--text-2xl);
   font-weight: var(--weight-display);
-  line-height: var(--leading-tight);
+  line-height: var(--leading-title);
+  color: var(--ink);
+  min-inline-size: 0;
 }
 
-.title:focus {
-  outline: none;
-}
-
-.description {
-  margin: 0;
-  color: var(--color-text-muted);
-  max-inline-size: var(--reading-max);
+/* Letters drawn closer pull the words together too; the space between words gives that back. */
+.title:lang(en) {
+  letter-spacing: -0.03em;
+  word-spacing: 0.08em;
 }
 
 .meta {
@@ -73,6 +318,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm) var(--space-md);
+  margin-block-start: var(--space-xs);
   color: var(--color-text-muted);
 }
 
@@ -80,7 +326,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
-  padding: var(--space-xl);
+  padding: clamp(var(--space-lg), 2vw, var(--space-xl) + var(--space-xs));
   background: var(--color-surface);
   border: var(--line);
   border-radius: var(--radius-md);
@@ -89,7 +335,8 @@
 }
 
 .sectionDanger {
-  border-color: var(--color-hot);
+  border-inline-start: var(--space-xs) solid var(--color-hot);
+  background-color: color-mix(in srgb, var(--color-danger-surface) 40%, var(--cream));
 }
 
 .sectionHeader {
@@ -108,10 +355,31 @@
   min-inline-size: 0;
 }
 
+/* A chip or a menu alone is small enough to stay on the title's line, on the smallest phone too. */
+.sectionHeader:has(.toolbar > .badge:only-child, .toolbar > :only-child > [aria-haspopup="menu"])
+  .sectionText {
+  flex-basis: 12rem;
+}
+
+.sectionHeader:has(.toolbar > :only-child > [aria-haspopup="menu"]) {
+  align-items: center;
+}
+
+/* Two or three tabs that change what the section shows belong to its title and stay on its line, each a finger wide. */
+.sectionHeader:has(.toolbar > .tabs:only-child) .sectionText {
+  flex-basis: 8rem;
+}
+
+.sectionHeader .toolbar > .tabs > .tab {
+  min-inline-size: 44px;
+  justify-content: center;
+}
+
 .sectionTitle {
   font-size: var(--text-xl);
   font-weight: var(--weight-display);
   line-height: var(--leading-tight);
+  color: var(--ink);
 }
 
 .subTitle {
@@ -132,6 +400,11 @@
   border-radius: var(--radius-sm);
   min-inline-size: 0;
   overflow-wrap: anywhere;
+  box-shadow: var(--shadow-sm);
+}
+
+.card[hidden] {
+  display: none;
 }
 
 .list {
@@ -152,11 +425,14 @@
   color: var(--color-text-muted);
 }
 
+/* In one piece on the smallest phone too. The room after its last letter stands before the first one as well. */
 .code {
+  padding-inline-start: 0.2em;
   font-size: var(--text-2xl);
   font-weight: var(--weight-display);
-  letter-spacing: 0.3em;
+  letter-spacing: 0.2em;
   text-align: center;
+  white-space: nowrap;
 }
 
 .prose {
@@ -174,7 +450,8 @@
 
 .meterFill {
   block-size: 100%;
-  background: var(--color-primary-action);
+  background: var(--pine);
+  transition: inline-size 240ms ease-out;
 }
 
 .facts {
@@ -198,12 +475,32 @@
  * One box level: a card or a section inside another box is drawn as a plain block, its rows divided by lines, so a page
  * never shows boxes inside boxes. `[data-card]` is a form drawn as a card (Form `card`).
  */
-:is(.section, .card, [data-card]) :is(.section, .card, [data-card]) {
+:is(.section, .card, [data-card]) :is(.section, .card, [data-card]),
+:global([data-entrance="true"]) :is(.section, .card, [data-card]) {
   padding: 0;
   background: none;
   border: none;
   border-radius: 0;
   box-shadow: none;
+}
+
+:global([data-entrance="true"]) .header {
+  padding: 0;
+  border: none;
+}
+
+:global([data-entrance="true"]) .section {
+  padding-block-start: var(--space-lg);
+  border-block-start: var(--line);
+  gap: var(--space-sm);
+}
+
+:global([data-entrance="true"]) .sectionTitle {
+  font-size: var(--text-lg);
+}
+
+:global([data-entrance="true"]) :is(.bullets, .muted) {
+  font-size: var(--text-sm);
 }
 
 :is(.section, .card, [data-card]) .list > li {
@@ -255,6 +552,14 @@
   min-inline-size: 0;
 }
 
+.rows > .row:first-child {
+  padding-block-start: 0;
+}
+
+.rows > .row:last-child {
+  padding-block-end: 0;
+}
+
 .rowMain {
   display: flex;
   flex-direction: column;
@@ -268,6 +573,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
+  min-inline-size: 0;
 }
 
 .toolbarEnd {
@@ -286,7 +592,7 @@
 .badge {
   display: inline-flex;
   align-items: center;
-  padding-block: 2px;
+  padding-block: var(--space-xs);
   padding-inline: var(--space-sm);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -295,16 +601,29 @@
   border: var(--line);
   background: var(--color-background);
   color: var(--color-text);
-  white-space: nowrap;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
 }
 
 .badgeSuccess {
-  background: color-mix(in srgb, var(--color-primary-action) 22%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-primary-action) 60%, var(--color-border));
+  background: var(--mist);
+  border-color: color-mix(in srgb, var(--color-primary-action) 40%, var(--color-border));
+  color: var(--pine);
+}
+
+.badgeSuccess::before {
+  content: "";
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  margin-inline-end: var(--space-xs);
+  background-color: currentColor;
+  border-radius: var(--radius-pill);
+  flex: none;
 }
 
 .badgeWarning {
-  background: color-mix(in srgb, var(--color-navigation-active) 35%, var(--color-surface));
+  background: var(--sand);
+  color: var(--brass-ink);
   border-color: var(--color-highlight);
 }
 
@@ -314,11 +633,73 @@
 }
 
 .badgeInfo {
-  background: color-mix(in srgb, var(--color-secondary-action) 15%, var(--color-surface));
+  background: color-mix(in srgb, var(--color-secondary-action) 8%, var(--color-surface));
   border-color: color-mix(in srgb, var(--color-secondary-action) 50%, var(--color-border));
 }
 
+/* The word and its dot without the chip around them, for a place that is small or already a button. */
+.badgeBare {
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+
+.badgeBare::before {
+  content: "";
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline-end: 0.375rem;
+  background-color: currentColor;
+  border-radius: var(--radius-pill);
+}
+
+.badgeInfo.badgeBare::before {
+  background-color: var(--color-secondary-action);
+}
+
+/* A state that leads to what changes it; its press area is taller than the chip. */
+.badgeLink {
+  position: relative;
+  display: inline-flex;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-pill);
+}
+
+.badgeLink::after {
+  content: "";
+  position: absolute;
+  inset: -0.6rem 0;
+}
+
+.badgeLink:hover {
+  filter: brightness(0.96);
+}
+
+/* A number that waits for someone: on a tab, on a menu link. */
+.waiting {
+  /* Holds the words for a screen reader, so a row that scrolls sideways takes them along. */
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-inline-size: 1.5rem;
+  min-block-size: 1.5rem;
+  padding-inline: 0.4rem;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--brass) 45%, var(--color-surface));
+  border-radius: var(--radius-pill);
+}
+
 .tabs {
+  position: relative;
   display: flex;
   gap: var(--space-xs);
   overflow-x: auto;
@@ -344,6 +725,14 @@
   cursor: pointer;
 }
 
+.tab:focus-visible {
+  outline-offset: -3px;
+}
+
+.tab:hover:not(:disabled) {
+  background: var(--mist);
+}
+
 .tab:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -351,9 +740,54 @@
 
 .tab[aria-current="page"],
 .tab[aria-pressed="true"] {
-  color: var(--color-text);
+  color: var(--pine);
   font-weight: var(--weight-strong);
-  border-block-end-color: var(--color-highlight);
+  border-block-end-color: var(--pine);
+}
+
+/* On a phone up to four tabs share the row's width and none is ever cut. A number stands close to its word, and under it
+   when the row is too narrow for both. */
+@media (max-width: 40rem) {
+  .tabs:not(:has(> :nth-child(5))) {
+    gap: 0;
+  }
+
+  .tabs:not(:has(> :nth-child(5))) > .tab {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+    column-gap: 4px;
+    row-gap: 0;
+    min-inline-size: min-content;
+    padding-inline: 5px;
+    font-size: 0.9375rem;
+  }
+
+  .tabs:not(:has(> :nth-child(5))) > .tab > .waiting {
+    min-inline-size: 1.25rem;
+    min-block-size: 1.25rem;
+    padding-inline: 0.25rem;
+  }
+
+  /* Two names that somebody typed have a half each, and a long one a second line in it. */
+  .tabs:has(> .tab:nth-child(2):last-child > bdi) > .tab {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 3.25rem;
+    padding: 4px 8px;
+    line-height: 1.25rem;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 22.5rem) {
+  .tabs:not(:has(> :nth-child(5))) > .tab {
+    padding-inline: 3px;
+    font-size: var(--text-sm);
+  }
 }
 
 .notice {
@@ -366,14 +800,17 @@
 }
 
 .noticeInfo {
+  background: var(--mist);
   border-inline-start-color: var(--color-secondary-action);
 }
 
 .noticeSuccess {
+  background: var(--mist);
   border-inline-start-color: var(--color-primary-action);
 }
 
 .noticeWarning {
+  background: var(--sand);
   border-inline-start-color: var(--color-highlight);
 }
 
@@ -382,30 +819,17 @@
   border-color: var(--color-hot);
 }
 
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-sm);
-  padding: var(--space-xl);
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
-}
-
-.empty p {
-  margin: 0;
-}
-
 /* The modal dialog is a native <dialog>: the browser centres it in the top layer and dims the page behind it. */
 .dialog {
+  inset-block-start: var(--clear-top, 0px);
   inline-size: min(calc(100% - 2 * var(--space-lg)), 34rem);
-  max-block-size: calc(100dvh - 2 * var(--space-lg));
+  max-block-size: calc(100dvh - var(--clear-top, 0px) - 2 * var(--space-lg));
   overflow-y: auto;
   padding: var(--space-xl);
   color: var(--color-text);
   background: var(--color-surface);
-  border: none;
+  border: 1px solid var(--divider);
+  border-block-start: var(--space-xs) solid var(--brass);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
 }
@@ -417,11 +841,29 @@
 }
 
 .dialog::backdrop {
+  inset-block-start: var(--clear-top, 0px);
   background: var(--scrim);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] {
+    animation: surfaceIn 170ms ease-out;
+  }
+
+  @keyframes surfaceIn {
+    from {
+      opacity: 0.6;
+      translate: 0 8px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+}
+
 .link {
-  color: var(--color-text);
+  color: var(--pine);
   text-decoration: underline;
   text-underline-offset: 3px;
   min-block-size: 24px;
@@ -430,6 +872,24 @@
 .linkStrong {
   font-weight: var(--weight-strong);
   font-size: var(--text-lg);
+  text-decoration-color: var(--divider);
+}
+
+.link:hover {
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 2px;
+}
+
+/* A line cut with dots. The room above and below keeps the two dots under a last «ي», which make it that letter. */
+.shortLine {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-block: 0.3em;
+  margin-block: -0.3em;
 }
 
 /* Text for screen readers only. */

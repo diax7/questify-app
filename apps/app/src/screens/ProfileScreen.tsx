@@ -1,326 +1,161 @@
-import { showAlert } from "#src/platform/alert.ts";
-import { Avatar } from "#src/components/Avatar.tsx";
-import { ProfileQuestify } from "#src/questify/ProfileQuestify.tsx";
-import { RewardNotices } from "#src/questify/RewardNotices.tsx";
-import { ProfileGate } from "#src/questify/ProfileGate.tsx";
-import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import type { Language, Theme } from "@questify/shared";
-import { router } from "expo-router";
+import { EXPEDITION as c } from "@questify/shared";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { api } from "#src/api/app-session.ts";
-import { fetchMyTickets } from "#src/event/help.ts";
+import { usePull } from "#src/api/use-fresh.ts";
+import { Guide } from "#src/art/Guide.tsx";
+import { usePlayer, type Me } from "#src/auth/player.tsx";
 import { AppText } from "#src/components/AppText.tsx";
 import { Button } from "#src/components/Controls.tsx";
-import { IconButton } from "#src/components/IconButton.tsx";
-import { isolatedLtr } from "#src/auth/sign-in-api.ts";
-import type { Channel } from "#src/auth/sign-in-flow.ts";
-import { usePlayer, type Me } from "#src/auth/player.tsx";
-import { HowItWorksButton } from "#src/onboarding/HowItWorksButton.tsx";
-import { NotificationsRow } from "#src/push/NotificationsRow.tsx";
-import { LevelBadge } from "#src/questify/LevelBadge.tsx";
-import { levelProgress, type QuestifyLevel } from "#src/questify/level.ts";
-import { DailyStreakCard } from "#src/streaks/DailyStreakCard.tsx";
-import { Screen } from "#src/components/Screen.tsx";
-import { LANGUAGE_OPTIONS } from "#src/i18n/language.ts";
+import { Failed } from "#src/components/StateView.tsx";
+import { Bell } from "#src/event/EventBar.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
+import { ListSkeleton } from "#src/motion/Skeleton.tsx";
+import { lockerPage } from "#src/questify/profile-api.ts";
+import { useQuestifySync } from "#src/questify/QuestifySyncProvider.tsx";
+import { useRead } from "#src/questify/use-read.ts";
+import { Hall, OwnName } from "#src/screens/PlayerStage.tsx";
+import { HelpRows, OwnThings, SettingRows, WaysOut } from "#src/screens/ProfileRows.tsx";
+import { StagePage } from "#src/screens/StagePage.tsx";
 
-/**
- * Settings → My account (FR-125, FR-139, FR-140): each sign-in identifier, masked, with Change or Add, and the signed-in
- * devices.
- */
-function MyAccount({ me }: Readonly<{ me: Me }>) {
+const toLocker = () => router.push("/locker");
+
+/** The one thing to do here: change how you look. It says when something new hangs in the locker. */
+function LockerDoor({ turn }: Readonly<{ turn: string }>) {
   const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const rows: ReadonlyArray<{ channel: Channel; label: string }> = [
-    { channel: "phone", label: t("signIn.phone") },
-    { channel: "email", label: t("signIn.email") },
-  ];
+  const page = useRead(() => lockerPage(api.session), [turn]).data;
+  const fresh = page?.items.some((entry) => !entry.seen) === true;
   return (
-    <>
-      <AppText variant="title">{t("account.title")}</AppText>
-      {rows.map(({ channel, label }) => {
-        const value = me.identifiers[channel];
-        return (
-          <View key={channel} style={styles.identifier}>
-            <View style={styles.identifierText}>
-              <AppText variant="label">{label}</AppText>
-              <AppText muted>{value === null ? t("account.notAdded") : isolatedLtr(value)}</AppText>
-            </View>
-            <Button
-              kind="quiet"
-              label={t(value === null ? "account.add" : "account.change")}
-              onPress={() => router.push({ pathname: "/account", params: { channel } })}
-            />
-          </View>
-        );
-      })}
-      <View style={styles.identifier}>
-        <View style={styles.identifierText}>
-          <AppText variant="label">{t("myDevices.title")}</AppText>
-        </View>
-        <Button kind="quiet" label={t("myDevices.open")} onPress={() => router.push("/devices")} />
-      </View>
-    </>
+    <Button
+      label={t("locker.title")}
+      after={fresh ? () => <NewMark /> : undefined}
+      onPress={toLocker}
+    />
   );
 }
 
-/** The lifetime Questify level (FR-416, FR-706): the number, its title, and a bar towards the next level. */
-function LevelCard({ level }: Readonly<{ level: QuestifyLevel }>) {
-  const { t, language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const progress = levelProgress(level);
+function NewMark() {
+  const { t } = useI18n();
   return (
-    <View style={styles.level}>
-      <AppText variant="title">{t("level.number", { level: level.level })}</AppText>
-      <AppText muted>{t("locker.levelTitle")}</AppText>
-      <AppText variant="label">{level.title[language]}</AppText>
-      <View
-        accessible
-        accessibilityRole="progressbar"
-        accessibilityLabel={t("level.progress")}
-        accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
-        style={styles.track}
-      >
-        <View style={[styles.fill, { width: `${progress * 100}%` }]} />
-      </View>
-      {level.nextReward == null ? null : (
-        <AppText>{t("locker.next", { item: level.nextReward.name[language] })}</AppText>
-      )}
-      <AppText muted>
-        {level.nextLevelAt === null ? t("level.top") : t("level.next", { next: level.level + 1 })}
+    <View style={s.fresh}>
+      <AppText variant="label" maxFontSizeMultiplier={1.4} style={s.freshWord}>
+        {t("me.new")}
       </AppText>
     </View>
   );
 }
 
-/** Whether the player has sent any help-desk request (T-310): the profile then shows Your requests. */
-function useHasRequests(signedIn: boolean): boolean {
-  const [has, setHas] = useState(false);
-  useEffect(() => {
-    if (!signedIn) {
-      return;
-    }
-    let current = true;
-    void fetchMyTickets(api.session, null).then((tickets) => {
-      if (current) {
-        setHas((tickets?.length ?? 0) > 0);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [signedIn]);
-  return has;
-}
-
-function MyIdentity({ me }: { me: Me }) {
-  const { t, language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <>
-      <Avatar name={me.avatar} username={me.username} equipment={me.equipment} size={96} />
-      <View style={styles.nameLine}>
-        <AppText variant="title">{isolatedLtr(`@${me.username}`)}</AppText>
-        {me.questify === undefined ? null : <LevelBadge level={me.questify.level} size={32} />}
-      </View>
-      {me.equipment?.title == null ? null : (
-        <>
-          <AppText variant="label">{t("locker.equippedTitle")}</AppText>
-          <AppText>{me.equipment.title.name[language]}</AppText>
-        </>
-      )}
-      <Button label={t("profile.edit")} kind="quiet" onPress={() => router.push("/edit-profile")} />
-      <Button label={t("locker.title")} kind="quiet" onPress={() => router.push("/locker")} />
-      <Button label={t("interests.title")} kind="quiet" onPress={() => router.push("/interests")} />
-      <NotificationsRow />
-      <Button
-        label={t("marketing.settingsTitle")}
-        kind="quiet"
-        onPress={() => router.push("/settings/notifications")}
-      />
-      <Button
-        label={t("block.list")}
-        kind="quiet"
-        onPress={() => router.push("/settings/blocked")}
-      />
-      <RewardNotices />
-      {me.questify === undefined ? null : <LevelCard level={me.questify} />}
-      <DailyStreakCard streak={me.dailyStreak} />
-      <ProfileQuestify />
-      <MyAccount me={me} />
-    </>
-  );
-}
-
-/** Your requests, with a dot while an answer waits unseen; shown once the player has sent one or has an answer waiting. */
-function RequestsRow({ unread }: Readonly<{ unread: number }>) {
+/** The stage of a visitor: the fennec keeps the place warm. */
+const VisitorsHall = () => {
   const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View style={styles.identifier}>
-      {unread > 0 ? (
-        <View accessible accessibilityLabel={t("help.unread")} style={styles.dot} />
-      ) : null}
-      <View style={styles.identifierText}>
-        <Button
-          kind="quiet"
-          label={t("profile.requests")}
-          onPress={() => router.push("/requests")}
-        />
+    <Hall look={null} over={(size) => <Guide pose="wave" size={size} />}>
+      <View style={s.enter}>
+        <Button label={t("signIn.start")} onPress={() => router.push("/sign-in")} />
       </View>
-    </View>
+    </Hall>
   );
-}
+};
 
-/** What a signed-in player sees under the language choice: sign-out, the identity, help, requests, export, deletion. */
-function SignedInSection({
+/** The player's own part of the page. While it is on its way the stage is lit and empty; it never pretends to be a guest's. */
+function Own({
   me,
-  eventId,
-  hasRequests,
-  onSignOut,
-}: Readonly<{
-  me: Me | undefined;
-  eventId: string | undefined;
-  hasRequests: boolean;
-  onSignOut: () => void;
-}>) {
+  failed,
+  turn,
+}: Readonly<{ me: Me | undefined; failed: boolean; turn: string }>) {
+  const { reload } = usePlayer();
+  if (me !== undefined)
+    return (
+      <>
+        <LockerDoor turn={turn} />
+        <OwnThings me={me} turn={turn} />
+      </>
+    );
+  return failed ? <Failed onRetry={reload} size="section" /> : <ListSkeleton rows={3} tall={64} />;
+}
+
+/** What the page knows of its player. */
+function useOwnPage() {
+  const { state, reload } = usePlayer();
+  const { syncNow, version } = useQuestifySync();
+  const signedIn = state.status === "signed_in";
+  const [pulls, setPulls] = useState(0);
+  // Opening the profile asks the server to credit what was earned, so its badges are current (T-403).
+  useFocusEffect(
+    useCallback(() => {
+      if (signedIn) syncNow();
+    }, [signedIn, syncNow]),
+  );
+  const again = useCallback(async () => {
+    setPulls((count) => count + 1);
+    syncNow();
+    await reload();
+  }, [reload, syncNow]);
+  return {
+    pull: usePull(again),
+    visitor: state.status === "signed_out",
+    signedIn,
+    me: signedIn ? state.me : undefined,
+    failed: signedIn && state.me === undefined && state.waiting !== true,
+    /** A new one lets everything on the page read again. */
+    turn: `${version}/${pulls}`,
+  };
+}
+
+type Place = Readonly<{ eventId: string | undefined }>;
+
+/** A tab of an event has that event's bar over the stage. */
+const headOf = (eventId: string | undefined, outside: Outside) =>
+  eventId === undefined ? outside : "event";
+type Outside = Exclude<Parameters<typeof StagePage>[0]["head"], "event">;
+
+/** Who is not signed in finds the way in, and everything that needs no account. */
+function VisitorsPage({ eventId }: Place) {
   const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const unread = me?.help?.unread ?? 0;
   return (
-    <>
-      <View style={styles.end}>
-        <IconButton
-          icon="log-out-outline"
-          label={t("signOut.confirm")}
-          mirror
-          onPress={onSignOut}
-        />
-      </View>
-      {me === undefined ? <ProfileGate /> : <MyIdentity me={me} />}
-      <Button
-        kind="quiet"
-        label={t("help.open")}
-        onPress={() => router.push(eventId === undefined ? "/help" : `/event/${eventId}/help`)}
-      />
-      {hasRequests || unread > 0 ? <RequestsRow unread={unread} /> : null}
-      <Button
-        kind="quiet"
-        label={t("dataExport.title")}
-        onPress={() => router.push("/data-export")}
-      />
-      <Button
-        kind="quiet"
-        label={t("deletion.title")}
-        onPress={() => router.push("/delete-account")}
-      />
-    </>
+    <StagePage head={headOf(eventId, { title: t("nav.profile") })} stage={<VisitorsHall />}>
+      <SettingRows signedIn={false} />
+      <HelpRows eventId={eventId} signedIn={false} answers={0} turn="" />
+    </StagePage>
   );
 }
+
+/** The player on their stage, or the empty stage while they are on their way. */
+const OwnStage = ({ me }: Readonly<{ me: Me | undefined }>) =>
+  me === undefined ? (
+    <Hall look={null} />
+  ) : (
+    <Hall look={{ name: me.avatar, ...me }} level={me.questify?.level} onPress={toLocker}>
+      <OwnName me={me} />
+    </Hall>
+  );
 
 /**
- * The player's own profile: the language and sign-out; the same screen inside an event and from Questify home. Inside
- * an event it opens that event's Get help, elsewhere the ticket center (T-312); anywhere, Your requests once the player
- * has sent one, with a dot while an answer waits unseen in any queue.
+ * The player's own page (FR-701): their character on its stage, their name, level and next reward on the floor before it,
+ * and everything else in quiet rows. The same page stands outside events and as a tab in one, where it also has the way
+ * out of that event (FR-1703). Help, settings and signing out stay in reach when the profile itself could not be read.
  */
-export function ProfileScreen({
-  header,
-  eventId,
-}: Readonly<{ header?: ReactNode; eventId?: string }>) {
-  const { t, language, switchLanguage } = useI18n();
-  const { state, signOut } = usePlayer();
-  const styles = useThemedStyles(makeStyles);
-  const hasRequests = useHasRequests(state.status === "signed_in");
-
-  // FR-124: the confirmation says what signing out does; cancelling keeps the player signed in.
-  const confirmSignOut = (): void => {
-    showAlert(t("signOut.title"), t("signOut.body"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("signOut.confirm"),
-        style: "destructive",
-        onPress: () => void signOut().then(() => router.replace("/home")),
-      },
-    ]);
-  };
-
-  const choose = (next: Language): void => {
-    if (next === language) {
-      return;
-    }
-    showAlert(t("settings.restartTitle"), t("settings.restartBody"), [
-      { text: t("common.cancel"), style: "cancel" },
-      { text: t("common.continue"), onPress: () => void switchLanguage(next) },
-    ]);
-  };
-
+export function ProfileScreen({ eventId }: Readonly<{ eventId?: string }>) {
+  const { t } = useI18n();
+  const { me, visitor, signedIn, failed, turn, pull } = useOwnPage();
+  if (visitor) return <VisitorsPage eventId={eventId} />;
   return (
-    <Screen title={t("nav.profile")} header={header}>
-      <ScrollView contentContainerStyle={{ gap: 16 }}>
-        <AppText variant="title">{t("settings.language")}</AppText>
-        <View style={styles.row}>
-          {LANGUAGE_OPTIONS.map((option) => (
-            <Pressable
-              key={option.code}
-              accessibilityRole="button"
-              onPress={() => choose(option.code)}
-              style={[styles.option, option.code === language && styles.selected]}
-            >
-              <AppText variant="label">{option.name}</AppText>
-            </Pressable>
-          ))}
-        </View>
-        <HowItWorksButton />
-        <Button kind="quiet" label={t("about.title")} onPress={() => router.push("/about")} />
-        {state.status === "signed_in" ? (
-          <SignedInSection
-            me={state.me}
-            eventId={eventId}
-            hasRequests={hasRequests}
-            onSignOut={confirmSignOut}
-          />
-        ) : null}
-        {state.status === "signed_out" ? (
-          <Button label={t("signIn.start")} onPress={() => router.push("/sign-in")} />
-        ) : null}
-      </ScrollView>
-    </Screen>
+    <StagePage
+      head={headOf(eventId, { title: t("nav.profile"), action: <Bell /> })}
+      pull={signedIn ? pull : undefined}
+      stage={<OwnStage me={me} />}
+    >
+      <Own me={me} failed={failed} turn={turn} />
+      <SettingRows signedIn={signedIn} />
+      <HelpRows eventId={eventId} signedIn={signedIn} answers={me?.help?.unread ?? 0} turn={turn} />
+      {signedIn ? <WaysOut inEvent={eventId !== undefined} /> : null}
+    </StagePage>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  end: { flexDirection: "row" as const, justifyContent: "flex-end" as const },
-  row: { flexDirection: "row" as const, gap: theme.spacing.md },
-  option: {
-    flex: 1,
-    alignItems: "center" as const,
-    paddingVertical: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-  },
-  selected: { borderColor: theme.colors.primaryAction },
-  identifier: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: theme.spacing.md,
-  },
-  identifierText: { flex: 1, gap: theme.spacing.xs },
-  level: { gap: theme.spacing.xs },
-  nameLine: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: theme.spacing.sm,
-  },
-  // The bar fills from the start of the reading direction: right in Arabic, left in English (RTL layout flips it).
-  track: {
-    height: 12,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.border,
-    overflow: "hidden" as const,
-    flexDirection: "row" as const,
-  },
-  fill: { height: 12, backgroundColor: theme.colors.primaryAction },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: theme.colors.primaryAction },
+const s = StyleSheet.create({
+  enter: { width: "100%", maxWidth: 300, paddingTop: 4 },
+  fresh: { borderRadius: 11, paddingHorizontal: 9, paddingVertical: 1, backgroundColor: c.gleam },
+  freshWord: { color: c.ink, fontSize: 13, lineHeight: 20 },
 });

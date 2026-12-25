@@ -72,6 +72,25 @@ describe("isSafePath", () => {
   });
 });
 
+/** A server whose first answers are lost: `lost` calls fail as a dropped connection, the next are answered. */
+const losing = (lost: number, answer: () => Response = () => Response.json({ fine: true })) => {
+  const methods: string[] = [];
+  const heard: string[] = [];
+  const client = createClient({
+    baseUrl: "https://api.test",
+    deviceId: async () => "d",
+    language: () => "en",
+    pauseMs: () => 0,
+    onAnswer: ({ kind }) => heard.push(kind),
+    fetchImpl: (async (_url: string, init?: RequestInit) => {
+      methods.push(init?.method ?? "");
+      if (methods.length <= lost) throw new TypeError("Network request failed");
+      return answer();
+    }) as unknown as typeof fetch,
+  });
+  return { client, methods, heard };
+};
+
 describe("createClient", () => {
   it("sends nothing for a path that would leave its route, and answers network", async () => {
     const api = answering(200, {});
@@ -191,7 +210,7 @@ describe("createClient", () => {
   it("reads an error's code, message in both languages and details", async () => {
     const api = answering(422, {
       code: "invalid_code",
-      message: { ar: "الرمز غير صحيح.", en: "That code is not correct." },
+      message: { ar: "الرمز غير صحيح.", en: "That code isn't correct." },
       details: { attemptsLeft: 2 },
     });
     expect(
@@ -200,7 +219,7 @@ describe("createClient", () => {
       kind: "error",
       status: 422,
       code: "invalid_code",
-      message: { ar: "الرمز غير صحيح.", en: "That code is not correct." },
+      message: { ar: "الرمز غير صحيح.", en: "That code isn't correct." },
       details: { attemptsLeft: 2 },
     });
   });
@@ -276,6 +295,67 @@ describe("createClient", () => {
     expect(await client.request({ method: "GET", path: "/slow-body" })).toEqual({
       kind: "network",
     });
+  });
+
+  it("asks once more for a read that got no answer, and gives the second answer only", async () => {
+    const { client, methods, heard } = losing(1);
+    expect(await client.request({ method: "GET", path: "/v1/me" })).toMatchObject({
+      kind: "ok",
+      body: { fine: true },
+    });
+    expect([methods, heard]).toEqual([["GET", "GET"], ["ok"]]);
+  });
+
+  it("gives up on a read after the second try", async () => {
+    const { client, methods, heard } = losing(9);
+    expect(await client.request({ method: "GET", path: "/v1/me" })).toEqual({ kind: "network" });
+    expect([methods, heard]).toEqual([["GET", "GET"], ["network"]]);
+  });
+
+  it("never sends a write twice, nor a read that was refused", async () => {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"] as const) {
+      const { client, methods } = losing(1);
+      expect(await client.request({ method, path: "/v1/me" })).toEqual({ kind: "network" });
+      expect(methods).toEqual([method]);
+    }
+    const refused = losing(0, () => Response.json({ code: "oops" }, { status: 503 }));
+    expect(await refused.client.request({ method: "GET", path: "/v1/me" })).toMatchObject({
+      kind: "error",
+      status: 503,
+    });
+    expect(refused.methods).toEqual(["GET"]);
+  });
+
+  it("waits 8 seconds for a read and 15 for a write", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const [method, limits] of [
+        ["GET", [8_000, 8_000]],
+        ["POST", [15_000]],
+      ] as const) {
+        const waited: number[] = [];
+        const client = createClient({
+          baseUrl: "https://api.test",
+          deviceId: async () => "d",
+          language: () => "en",
+          pauseMs: () => 0,
+          fetchImpl: ((_url: string, init?: RequestInit) =>
+            new Promise((_resolve, reject) => {
+              const asked = Date.now();
+              init?.signal?.addEventListener("abort", () => {
+                waited.push(Date.now() - asked);
+                reject(new Error("aborted"));
+              });
+            })) as unknown as typeof fetch,
+        });
+        const answer = client.request({ method, path: "/slow" });
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(await answer).toEqual({ kind: "network" });
+        expect(waited).toEqual(limits);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("answers network when the install id cannot be read, sending nothing", async () => {

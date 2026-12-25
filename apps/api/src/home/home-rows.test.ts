@@ -82,6 +82,13 @@ const questRow = (fields: Record<string, unknown> = {}) => ({
   first_bonus_points: null,
   first_bonus_slots: null,
   first_bonus_place: null,
+  place_ar: null,
+  place_en: null,
+  minutes: null,
+  difficulty: null,
+  tip_ar: null,
+  tip_en: null,
+  live_poll: false,
   ...fields,
 });
 
@@ -90,6 +97,7 @@ type Rows = Readonly<{
   quests?: readonly Record<string, unknown>[];
   results?: readonly Record<string, unknown>[];
   activity?: readonly Record<string, unknown>[];
+  held?: readonly Record<string, unknown>[];
   unread?: number;
   bonuses?: readonly Record<string, unknown>[];
   streak?: readonly Record<string, unknown>[];
@@ -122,6 +130,9 @@ function homeDeps(rows: Rows, config: SettingsService = settings) {
     if (sql.includes("member_activity")) {
       return { rows: rows.activity ?? [] };
     }
+    if (sql.includes("own_held_answers")) {
+      return { rows: rows.held ?? [] };
+    }
     if (sql.includes("shop_rewards")) {
       return { rows: rows.rewards ?? [] };
     }
@@ -149,6 +160,93 @@ const questsOf = async (
   }
   return view.categories;
 };
+
+/** A row of own_held_answers: an answer in review, changed by `fields`. */
+const heldRow = (fields: Record<string, unknown> = {}) => ({
+  submission_id: "41",
+  quest_id: "photo",
+  title_ar: null,
+  title_en: "Your stand",
+  sent_at: NOW,
+  points: "150",
+  waiting: true,
+  ...fields,
+});
+
+/** The next quest the quest list names, and the one Home names, over the same rows. */
+const both = async (rows: Rows) => {
+  const view = await memberQuests(homeDeps(rows), PLAYER, EVENT);
+  const home = await readHome(homeDeps(rows), PLAYER, EVENT);
+  return [view.kind === "quests" ? view.upNextId : view.kind, home?.upNext?.questId ?? null];
+};
+
+describe("the next quest (ADR-845)", () => {
+  const photo = questRow({ quest_id: "photo", type: "submission", title_en: "Your stand" });
+  it("is one and the same on Home and in the quest list", async () => {
+    const quests = [photo, questRow({ quest_id: "second", points: 90 })];
+    const soon = questRow({ quest_id: "flash", flash_closes_at: new Date(NOW.getTime() + 60_000) });
+    expect(await both({ quests })).toEqual(["photo", "photo"]);
+    expect(await both({ quests: [...quests, soon] })).toEqual(["flash", "flash"]);
+    expect(
+      await both({ quests: [...quests, soon], standing: { focus_quest_id: "second" } }),
+    ).toEqual(["second", "second"]);
+    expect(await both({ quests, held: [heldRow()] })).toEqual(["second", "second"]);
+    expect(await both({ quests, held: [heldRow({ waiting: false })] })).toEqual([
+      "second",
+      "second",
+    ]);
+    expect(await both({ quests: [photo], held: [heldRow()] })).toEqual([null, null]);
+    expect(await both({ quests, standing: { status_now: "scheduled" } })).toEqual([null, null]);
+  });
+
+  it("counts the answers in review of each quest with what they will pay, and leaves a refused one out", async () => {
+    const quests = [photo, questRow({ quest_id: "text", type: "submission" }), questRow()];
+    const view = await memberQuests(
+      homeDeps({ quests, held: [heldRow(), heldRow({ quest_id: "text", waiting: false })] }),
+      PLAYER,
+      EVENT,
+    );
+    expect(
+      view.kind === "quests" &&
+        view.categories.flatMap((category) =>
+          category.quests.map((quest) => [quest.waiting, quest.waitingPoints]),
+        ),
+    ).toEqual([
+      [1, 150],
+      [0, null],
+      [0, null],
+    ]);
+  });
+
+  it("asks for the answers only when the event has a quest that takes them", async () => {
+    // The fake database would answer this row for any question about answers.
+    expect(await both({ quests: [questRow()], held: [heldRow({ quest_id: "q1" })] })).toEqual([
+      "q1",
+      "q1",
+    ]);
+  });
+
+  it("carries what Home shows of it, a quiz with all it can pay", async () => {
+    const quiz = questRow({
+      quest_id: "quiz",
+      type: "quiz",
+      quiz_max_points: 40,
+      place_ar: "القاعة ب",
+      minutes: 15,
+      difficulty: "hard",
+      tip_en: "Go early",
+    });
+    expect((await readHome(homeDeps({ quests: [quiz] }), PLAYER, EVENT))?.upNext).toEqual({
+      questId: "quiz",
+      title: { ar: null, en: "Quest" },
+      points: 10,
+      type: "quiz",
+      quizMaxPoints: 40,
+      placeName: { ar: "القاعة ب", en: null },
+      minutes: 15,
+    });
+  });
+});
 
 describe("the status a player's play is judged by (ADR-159)", () => {
   it("plays a draft or scheduled event as live for a rehearsal account only", () => {
@@ -190,6 +288,17 @@ describe("a member's quests as the database lists them", () => {
       { ...none, id: "meet", meet: { dailyCap: 5, today: 2 } },
       { ...none, id: "game", game: { attemptsLeft: 2, passed: false } },
       { ...none, id: "plain" },
+    ]);
+  });
+
+  it("marks the vote the organizer opens live, and no other quest", async () => {
+    const [category] = await questsOf([
+      questRow({ quest_id: "live", type: "vote", live_poll: true }),
+      questRow({ quest_id: "vote", type: "vote" }),
+    ]);
+    expect(category?.quests.map(({ id, livePoll }) => [id, livePoll])).toEqual([
+      ["live", true],
+      ["vote", false],
     ]);
   });
 
@@ -371,12 +480,14 @@ describe("the event home's shop window (T-410, ADR-338)", () => {
   ];
   const hoodie = {
     id: "r1",
+    kind: "item",
     name_ar: null,
     name_en: "Hoodie",
     price: 500,
     stock_left: 5,
     per_player_limit: null,
     held_by_me: 0,
+    opens_at: null,
     closes_at: null,
     community_lock: null,
   };
@@ -401,7 +512,7 @@ describe("the event home's shop window (T-410, ADR-338)", () => {
       closesAt: "2026-11-04T12:00:00.000Z",
       deskEndsAt: "2026-11-02T18:00:00.000Z",
     });
-    expect(home?.goal).toMatchObject({ rewardId: "r1", left: 460 });
+    expect(home?.goal).toMatchObject({ rewardId: "r1", left: 460, shut: null });
   });
 
   it("drops the goal once the shop has closed, and keeps the balance as a number", async () => {
@@ -436,36 +547,104 @@ describe("the event home's shop window (T-410, ADR-338)", () => {
   });
 });
 
+/** A page of the points record: the lines before `beforeId`, or the first page. */
+const pageOf = async (rows: Rows, beforeId: string | null = null, limit = 25) => {
+  const view = await memberActivity(homeDeps(rows), PLAYER, { eventId: EVENT, beforeId, limit });
+  if (view.kind !== "entries") {
+    throw new Error(`not entries: ${view.kind}`);
+  }
+  return view;
+};
+
 describe("a member's points record", () => {
+  const line = {
+    at: NOW,
+    score_delta: "5",
+    balance_delta: "5",
+    title_ar: null,
+    title_en: null,
+    multiplier: null,
+    bonus_slots: null,
+    streak_days: null,
+    reward_id: null,
+  };
+  const award = { ...line, id: "2", kind: "award", quest_id: null };
+  const quest = {
+    ...line,
+    id: "1",
+    kind: "quest",
+    quest_id: "q1",
+    title_en: "Quest",
+    multiplier: 2,
+  };
   it("names the quest of a quest's line, and only the kind of any other line", async () => {
-    const line = {
-      at: NOW,
-      score_delta: "5",
-      balance_delta: "5",
-      title_ar: null,
-      title_en: null,
-      multiplier: null,
-    };
-    const view = await memberActivity(
-      homeDeps({
-        activity: [
-          { ...line, id: "2", kind: "award", quest_id: null },
-          { ...line, id: "1", kind: "quest", quest_id: "q1", title_en: "Quest", multiplier: 2 },
-        ],
-      }),
-      PLAYER,
-      { eventId: EVENT, beforeId: null, limit: 25 },
-    );
-    expect(view).toMatchObject({
-      kind: "entries",
-      entries: [
-        { id: "2", reason: { type: "award" }, multiplier: null },
-        {
-          id: "1",
-          reason: { type: "quest", questId: "q1", title: { ar: null, en: "Quest" } },
-          multiplier: 2,
-        },
+    expect((await pageOf({ activity: [award, quest] })).entries).toMatchObject([
+      { id: "2", reason: { type: "award" }, multiplier: null },
+      {
+        id: "1",
+        reason: { type: "quest", questId: "q1", title: { ar: null, en: "Quest" } },
+        multiplier: 2,
+      },
+    ]);
+  });
+
+  it("gives every kind its title in both languages, and null to a line with no name", async () => {
+    const { entries } = await pageOf({
+      activity: [
+        award,
+        quest,
+        { ...line, id: "9", kind: "redemption", quest_id: null, title_ar: "كوب", title_en: "Mug" },
+        { ...line, id: "8", kind: "bonus", quest_id: null, title_ar: "الأولى" },
       ],
     });
+    expect(entries.map((entry) => entry.title)).toEqual([
+      null,
+      { ar: "Quest", en: "Quest" },
+      { ar: "كوب", en: "Mug" },
+      { ar: "الأولى", en: "الأولى" },
+    ]);
+  });
+
+  it("names the prize a line of the shop is about, and none on any other line", async () => {
+    const { entries } = await pageOf({
+      activity: [{ ...line, id: "9", kind: "redeem", quest_id: null, reward_id: "r1" }, quest],
+      held: [heldRow()],
+    });
+    expect(entries.map((entry) => [entry.kind, entry.rewardId])).toEqual([
+      ["pending", null],
+      ["redeem", "r1"],
+      ["quest", null],
+    ]);
+  });
+
+  it("puts what waits for review first, as lines that moved no points, on the first page only", async () => {
+    const held = [heldRow(), heldRow({ submission_id: "7", quest_id: "refused", waiting: false })];
+    const first = await pageOf({ activity: [award], held });
+    expect(first.entries).toHaveLength(2);
+    expect(first.entries[0]).toEqual({
+      id: "pending-41",
+      at: NOW,
+      kind: "pending",
+      scoreDelta: 0,
+      balanceDelta: 0,
+      title: { ar: "Your stand", en: "Your stand" },
+      points: 150,
+      reason: { type: "quest", questId: "photo", title: { ar: null, en: "Your stand" } },
+      rewardId: null,
+      multiplier: null,
+      bonusSlots: null,
+      streakDays: null,
+    });
+    expect(first.entries[1]).not.toHaveProperty("points");
+    expect(
+      (await pageOf({ activity: [award], held }, "3")).entries.map((entry) => entry.id),
+    ).toEqual(["2"]);
+  });
+
+  it("counts ledger lines alone for the next page, never a waiting answer", async () => {
+    const held = [heldRow()];
+    expect((await pageOf({ activity: [award, quest], held }, null, 2)).nextCursor).toBe("1");
+    expect((await pageOf({ activity: [award], held }, null, 2)).nextCursor).toBeNull();
+    expect((await pageOf({ activity: [], held }, null, 1)).nextCursor).toBeNull();
   });
 });

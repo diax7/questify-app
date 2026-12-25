@@ -1,250 +1,123 @@
-import {
-  formatNumber,
-  type Language,
-  type QuestifyRanking,
-  type QuestifyRankingScope,
-  type Theme,
-} from "@questify/shared";
+import { EXPEDITION as c, formatNumber, type QuestifyRanking as Ranking } from "@questify/shared";
 import { router } from "expo-router";
-import { useState } from "react";
-import { Pressable, View } from "react-native";
-import { api } from "#src/api/app-session.ts";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { IDEA_ART } from "#src/art/meaning.ts";
 import { isolatedLtr } from "#src/auth/sign-in-api.ts";
+import { PlaceMark } from "#src/climb/ClimbRow.tsx";
+import { placeColumn } from "#src/climb/columns.ts";
+import { placeSaid } from "#src/climb/player-row.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { Avatar } from "#src/components/Avatar.tsx";
-import { Button } from "#src/components/Controls.tsx";
-import { MAX_ROW_HEIGHT } from "#src/event/ranking.ts";
-import {
-  fetchQuestifyRanking,
-  questifyRankingRows,
-  type QuestifyRankingAnswer,
-  type ShownQuestifyRow,
-} from "#src/explore/ranking-api.ts";
+import { Card, Section } from "#src/components/Card.tsx";
+import { Loaded } from "#src/components/Loaded.tsx";
+import { Row, Rows } from "#src/components/Row.tsx";
+import { Segmented } from "#src/components/Segmented.tsx";
+import { StateView } from "#src/components/StateView.tsx";
+import { useWordScale } from "#src/components/TextRoom.tsx";
+import { questifyRankingRows, type ShownQuestifyRow } from "#src/explore/ranking-api.ts";
+import type { Board } from "#src/explore/use-explore.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { useRead } from "#src/questify/use-read.ts";
-import { useThemedStyles } from "#src/theme/theme.tsx";
 
-const SCOPES: readonly QuestifyRankingScope[] = ["lifetime", "month"];
-const SCOPE_TEXT = {
-  lifetime: "explore.ranking.lifetime",
-  month: "explore.ranking.month",
-} as const;
+/** The height the mark of a place stands in, beside a face. */
+const SEAT = 44;
+/** In a window this wide a name has room beside its XP. In a narrower one, or with larger words, the XP goes under it. */
+const ROOM_BESIDE = 370;
 
-function ScopeTabs({
-  scope,
-  onChoose,
-}: Readonly<{ scope: QuestifyRankingScope; onChoose: (scope: QuestifyRankingScope) => void }>) {
-  const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
+/** A player, and how wide the places of all of them are. */
+type Shown = Readonly<{ row: ShownQuestifyRow; column: number }>;
+
+function Lead({ row, column }: Shown) {
+  const said = placeSaid(row, useI18n());
   return (
-    <View accessibilityRole="tablist" style={styles.tabs}>
-      {SCOPES.map((choice) => (
-        <Pressable
-          key={choice}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: choice === scope }}
-          onPress={() => onChoose(choice)}
-          style={[styles.tab, choice === scope && styles.chosen]}
-        >
-          <AppText variant="label">{t(SCOPE_TEXT[choice])}</AppText>
-        </Pressable>
-      ))}
+    <View style={s.lead}>
+      <PlaceMark rank={row.rank} seat={SEAT} column={column} said={said} />
+      <Avatar name={row.avatar} username={row.username} size={40} equipment={row.equipment} />
     </View>
   );
 }
 
-/** The spoken row: rank, name, XP and level, with the equipped title when there is one (each language punctuates it). */
-function rowLabel(
-  row: ShownQuestifyRow,
-  language: Language,
-  t: ReturnType<typeof useI18n>["t"],
-): string {
-  if (row.hidden) {
-    return t("ranking.rowLabelHidden", { rank: row.rank });
-  }
-  const params = {
-    rank: row.rank,
-    username: row.username,
-    xp: formatNumber(row.xp, language),
-    level: row.level,
-  };
-  const title = row.equipment.title?.name[language];
-  const key =
-    `explore.ranking.rowLabel${row.isMe ? "Me" : ""}${title === undefined ? "" : "Titled"}` as const;
-  return t(key, title === undefined ? params : { ...params, title });
-}
-
-/** What a row opens: the player's profile, or nothing for a player the reader blocked. */
-const pressOf = (row: ShownQuestifyRow): (() => void) | undefined =>
-  row.hidden
-    ? undefined
-    : () => router.push({ pathname: "/player/[username]", params: { username: row.username } });
-
-function Row({ row }: Readonly<{ row: ShownQuestifyRow }>) {
+/** One player: place, face, name, the title they wear and their XP. A tap opens their profile, but not a hidden one's. */
+function Place({ row, column }: Shown) {
   const { t, language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const xp = formatNumber(row.xp, language);
-  const title = row.equipment.title?.name[language];
-  const label = rowLabel(row, language, t);
+  const beside = useWindowDimensions().width / useWordScale() >= ROOM_BESIDE;
+  const open = () =>
+    router.push({ pathname: "/people/[username]", params: { username: row.username } });
+  const xp = (
+    <AppText variant="label" numberOfLines={1} style={s.xp}>
+      {t("explore.xp", { xp: formatNumber(row.xp, language) })}
+    </AppText>
+  );
   return (
-    <Pressable
-      accessible
-      accessibilityRole={row.hidden ? "text" : "button"}
-      accessibilityLabel={label}
-      onPress={pressOf(row)}
-      style={[styles.row, row.isMe ? styles.mine : null]}
-    >
-      <View style={[styles.badge, row.rank <= 3 ? styles.badgeTop : null]}>
-        <AppText variant="label" numberOfLines={1} adjustsFontSizeToFit>
-          {row.rank}
-        </AppText>
-      </View>
-      <Avatar
-        name={row.avatar}
-        username={row.username}
-        size={MAX_ROW_HEIGHT - 8}
-        equipment={row.equipment}
+    <View style={row.isMe ? s.mine : null}>
+      <Row
+        lead={<Lead row={row} column={column} />}
+        title={row.hidden ? t("ranking.hiddenPlayer") : isolatedLtr(`@${row.username}`)}
+        note={row.equipment.title?.name[language]}
+        end={beside ? xp : undefined}
+        facts={beside ? undefined : xp}
+        onPress={row.hidden ? undefined : open}
       />
-      <AppText
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        // A username is Latin: it reads left to right inside an Arabic row, so "@" stays in front.
-        style={[styles.grow, { writingDirection: "ltr" }]}
-      >
-        {row.hidden ? t("ranking.hiddenPlayer") : isolatedLtr(`@${row.username}`)}
-        {title === undefined ? "" : ` · ${title}`}
-      </AppText>
-      {row.isMe ? <AppText variant="label">{t("ranking.you")}</AppText> : null}
-      <AppText variant="label" numberOfLines={1}>
-        {t("explore.xp", { xp })}
-      </AppText>
-    </Pressable>
+    </View>
   );
 }
 
-function BoardFailure({ hasBoard, retry }: Readonly<{ hasBoard: boolean; retry: () => void }>) {
-  const { t } = useI18n();
+/** The places as given; without anybody on the board yet the podium stands empty. */
+function Places({ ranking }: Readonly<{ ranking: Ranking }>) {
+  const { t, language } = useI18n();
+  const rows = questifyRankingRows(ranking);
+  if (rows.length === 0) {
+    return (
+      <Card>
+        <StateView size="section" art={IDEA_ART.ranking} title={t("explore.ranking.empty")} />
+      </Card>
+    );
+  }
+  const places = rows.map(({ rank }) => rank);
+  const column = placeColumn(places, language);
   return (
-    <>
-      <AppText accessibilityRole="alert">
-        {t(hasBoard ? "ranking.refreshFailed" : "explore.ranking.failed")}
-      </AppText>
-      <Button kind="quiet" label={t("common.retry")} onPress={retry} />
-    </>
-  );
-}
-
-function BoardNotices({
-  ranking,
-  rowCount,
-  failed,
-  retry,
-}: Readonly<{
-  ranking: QuestifyRanking | null;
-  rowCount: number;
-  failed: boolean;
-  retry: () => void;
-}>) {
-  const { t } = useI18n();
-  if (failed) {
-    return <BoardFailure hasBoard={ranking !== null} retry={retry} />;
-  }
-  if (ranking === null) {
-    return <AppText muted>{t("common.loading")}</AppText>;
-  }
-  if (rowCount === 0) {
-    return <AppText muted>{t("explore.ranking.empty")}</AppText>;
-  }
-  return ranking.me === null ? <AppText muted>{t("explore.ranking.noRank")}</AppText> : null;
-}
-
-function Board({
-  answer,
-  scope,
-  failed,
-  retry,
-}: Readonly<{
-  answer: Extract<QuestifyRankingAnswer, { kind: "ranking" }> | null;
-  scope: QuestifyRankingScope;
-  failed: boolean;
-  retry: () => void;
-}>) {
-  const styles = useThemedStyles(makeStyles);
-  // Switching tabs keeps the last answer until the new one arrives: it is shown only for its own scope.
-  const ranking = answer?.ranking.scope === scope ? answer.ranking : null;
-  const rows = ranking === null ? [] : questifyRankingRows(ranking);
-  return (
-    <>
-      <BoardNotices ranking={ranking} rowCount={rows.length} failed={failed} retry={retry} />
-      <View style={styles.list}>
-        {rows.map((row) => (
-          <Row key={row.key} row={row} />
-        ))}
-      </View>
-    </>
+    <Rows>
+      {rows.map((row) => (
+        <Place key={row.key} row={row} column={column} />
+      ))}
+    </Rows>
   );
 }
 
 /**
- * The Questify-wide ranking by XP on Explore (FR-611): All time and This month, the top 10 and the player's own place
- * as an 11th row. Nothing is shown while the platform has the ranking switched off.
+ * The Questify-wide ranking by XP on Explore (FR-611): All time and This month, the top 10 and the player's own place as
+ * an 11th row. Nothing is shown while the platform has it switched off. `quiet`: the page says already that something
+ * could not be read.
  */
-export function QuestifyRanking() {
+export function QuestifyRanking({
+  ranking: { scope, setScope, read },
+  quiet,
+}: Readonly<Pick<Board, "ranking"> & { quiet: boolean }>) {
   const { t } = useI18n();
-  const [scope, setScope] = useState<QuestifyRankingScope>("lifetime");
-  const read = useRead(async () => {
-    const answer = await fetchQuestifyRanking(api.session, scope);
-    return answer.kind === "failed" ? null : answer;
-  }, [scope]);
   const answer = read.data;
-  if (answer?.kind === "off" || answer?.kind === "signed_out") {
-    return null;
-  }
+  if (answer !== null && answer.kind !== "ranking") return null;
+  // Another view keeps the last answer until its own is here: it is shown only for its own.
+  const ranking = answer?.ranking.scope === scope ? answer.ranking : null;
+  if (ranking === null && quiet) return null;
   return (
-    <>
-      <AppText variant="title" accessibilityRole="header">
-        {t("explore.ranking.title")}
-      </AppText>
-      <ScopeTabs scope={scope} onChoose={setScope} />
-      <Board answer={answer ?? null} scope={scope} failed={read.failed} retry={read.retry} />
-    </>
+    <Section title={t("explore.ranking.title")}>
+      <Segmented
+        label={t("explore.ranking.title")}
+        choices={[
+          { id: "lifetime", label: t("explore.ranking.lifetime") },
+          { id: "month", label: t("explore.ranking.month") },
+        ]}
+        chosen={scope}
+        onChoose={setScope}
+      />
+      <Loaded read={{ ...read, data: ranking }} rows={5} size="section">
+        {(shown) => <Places ranking={shown} />}
+      </Loaded>
+    </Section>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  list: { gap: 6 },
-  row: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: theme.spacing.sm,
-    height: MAX_ROW_HEIGHT,
-    paddingHorizontal: theme.spacing.sm,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-  },
-  mine: { borderColor: theme.colors.highlight, borderWidth: 3 },
-  badge: {
-    minWidth: 28,
-    paddingHorizontal: theme.spacing.xs,
-    alignItems: "center" as const,
-    borderRadius: theme.radius.pill,
-    borderWidth: 2,
-    borderColor: theme.colors.highlight,
-  },
-  badgeTop: { backgroundColor: theme.colors.highlight },
-  grow: { flex: 1 },
-  tabs: { flexDirection: "row" as const, gap: theme.spacing.sm },
-  tab: {
-    flex: 1,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    minHeight: 44,
-    paddingVertical: theme.spacing.xs,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-  },
-  chosen: { borderColor: theme.colors.highlight },
+const s = StyleSheet.create({
+  lead: { flexDirection: "row", alignItems: "center", gap: 6 },
+  mine: { backgroundColor: "#E8BC7033" },
+  xp: { color: c.brassInk },
 });

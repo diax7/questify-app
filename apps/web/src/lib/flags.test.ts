@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  caseReasons,
   flagDetailOf,
   flagSummary,
-  gameRoundText,
+  gameRoundFacts,
+  holdOf,
   integrityNotes,
   lengthText,
   locationNotes,
   methodLabel,
+  readFlags,
   unlikelyCount,
   resolutionKey,
   type FlagLine,
@@ -35,6 +38,39 @@ describe("flagSummary", () => {
       count: 3,
     });
     expect(flagSummary({ ...LINE, kind: "shared_device", accounts: null }).count).toBe(2);
+  });
+});
+
+describe("why a case is there", () => {
+  const t = translatorFor("en");
+  it("names what was seen, and the prizes the desk keeps once there are any", () => {
+    expect(caseReasons(LINE, "en", t)).toEqual(["12 scans in a short time"]);
+    expect(caseReasons({ ...LINE, waiting: 2 }, "en", t)).toEqual([
+      "12 scans in a short time",
+      "Prizes waiting at the desk: 2",
+    ]);
+  });
+});
+
+const about = (enrollmentId: string) => ({ ...LINE, player: { ...LINE.player, enrollmentId } });
+
+describe("the hold on prizes", () => {
+  it("concerns everybody with an open case, once each", () => {
+    const flags = [about("e1"), about("e2"), about("e1")];
+    expect(holdOf({ hold: true, flags, nextCursor: null })).toEqual({
+      on: true,
+      players: 2,
+      more: false,
+    });
+    expect(holdOf({ hold: false, flags: [], nextCursor: "9" })).toEqual({
+      on: false,
+      players: 0,
+      more: true,
+    });
+  });
+
+  it("is not read from another answer", () => {
+    expect(holdOf({ players: [] })).toBeUndefined();
   });
 });
 
@@ -91,18 +127,18 @@ describe("a failed device check (T-812)", () => {
     ).toEqual([
       "iPhone (Apple App Attest)",
       "The check was reused or out of date",
-      "The check could not be verified",
+      "The check couldn't be verified",
     ]);
     expect(
       integrityNotes({ platform: null, reasons: ["device", "rp_id", "app"], checkedAt: null }, t),
     ).toEqual([
       "The phone is rooted, jailbroken or an emulator",
       "The check was made for another app",
-      "The app is not the store's official copy",
+      "The app isn't the store's official copy",
     ]);
     expect(
       integrityNotes({ platform: "android", reasons: [], checkedAt: null }, translatorFor("ar")),
-    ).toEqual(["أندرويد (Google Play Integrity)"]);
+    ).toEqual(["Android (Google Play Integrity)"]);
   });
 });
 
@@ -298,28 +334,20 @@ describe("mini-game cases", () => {
       },
     ]);
     const round = detail?.gameRounds[0];
-    expect(round === undefined ? null : gameRoundText(round, "10:00", en)).toEqual({
-      line: "10:00: Pairs (Memory match, Hard)",
-      reason: "Taps faster than a person can make",
-    });
-    expect(
-      gameRoundText({ at: null, quest: "Q", game: "darts", level: "pro", reason: "new" }, "", en),
-    ).toEqual({ line: ": Q (darts, pro)", reason: null });
-    expect(
-      gameRoundText(
-        { at: null, quest: "Q", game: "slide_puzzle", level: "easy", reason: "unlikely" },
-        "",
-        en,
-      ).reason,
-    ).toBe("Possible but unusual result (paid)");
+    expect(round === undefined ? null : gameRoundFacts(round, en)).toEqual([
+      "Memory match",
+      "Hard",
+      "Taps faster than a person can make",
+    ]);
+    const unlikely = { at: null, quest: "Q", game: "catch", level: "hard", reason: "unlikely" };
+    expect(gameRoundFacts({ ...unlikely, game: "darts", level: "pro", reason: "new" }, en)).toEqual(
+      ["darts", "pro"],
+    );
+    expect(gameRoundFacts(unlikely, en).at(-1)).toBe("Possible but unusual result (paid)");
     const count = { key: "flags.game.count.foreseen", n: 11 } as const;
-    expect(
-      gameRoundText(
-        { at: null, quest: "Q", game: "catch", level: "hard", reason: "unlikely", count },
-        "",
-        en,
-      ).reason,
-    ).toBe("Possible but unusual result (paid) (foreseen 11)");
+    expect(gameRoundFacts({ ...unlikely, count }, en).at(-1)).toBe(
+      "Possible but unusual result (paid) (foreseen 11)",
+    );
   });
 
   it("reads the count that made a paid round unlikely (T-305c)", () => {
@@ -340,7 +368,29 @@ describe("mini-game cases", () => {
   });
 });
 
+describe("readFlags", () => {
+  it("reads the cases, where the next ones start and whether the desk holds prizes", () => {
+    expect(readFlags({ hold: true, flags: [LINE], nextCursor: "4" })).toEqual({
+      rows: [LINE],
+      next: "4",
+      extra: { hold: true },
+    });
+    expect(readFlags({ hold: true, nextCursor: null })).toBeUndefined();
+    expect(readFlags(undefined)).toBeUndefined();
+  });
+});
+
 describe("flagDetailOf", () => {
+  it("counts its own evidence, since the case itself is answered without the list's counts", () => {
+    const flag = { ...LINE, accounts: null, scans: null };
+    const scans = [{ questEn: "Lion" }, { questEn: "Tiger" }];
+    expect(flagDetailOf({ flag: { ...flag, evidence: scans } }, "en")).toMatchObject({ scans: 2 });
+    const phones = [{ enrollmentId: "e1", username: "a" }];
+    expect(
+      flagDetailOf({ flag: { ...flag, kind: "shared_device", evidence: phones } }, "en"),
+    ).toMatchObject({ accounts: 1, scans: 0 });
+  });
+
   it("reads a burst's scans in the page's language, its waiting items and its removals", () => {
     const body = {
       flag: {

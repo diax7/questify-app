@@ -3,11 +3,13 @@ import {
   POLL_RESULTS,
   TUNING,
   type ComposedConfig,
+  type Language,
   type PollChoices,
   type PollResults,
 } from "@questify/shared";
 import type { Session } from "#src/api/session.ts";
 import { communityOf, type CommunityCard } from "#src/event/community.ts";
+import { spanText } from "#src/event/countdown.ts";
 import { clockOffset } from "#src/event/games.ts";
 import {
   liveBoostsOf,
@@ -117,7 +119,10 @@ export async function fetchPoll(
   return answer.kind === "ok" ? pollViewOf(answer.body) : undefined;
 }
 
-/** A choice made on the sheet: one option replaces the last; several toggle. */
+/**
+ * A choice made on the sheet: one option replaces the last; several toggle. They stand in one order however they were
+ * ticked, so the same choices are the same vote when it has to be sent again.
+ */
 export function toggleChoice(
   chosen: readonly string[],
   id: string,
@@ -126,7 +131,7 @@ export function toggleChoice(
   if (choices === "one") {
     return [id];
   }
-  return chosen.includes(id) ? chosen.filter((item) => item !== id) : [...chosen, id];
+  return chosen.includes(id) ? chosen.filter((item) => item !== id) : [...chosen, id].sort();
 }
 
 /** Each option's share of the voters, as a whole percent: with several choices they can add up past 100 (CTO 8). */
@@ -145,6 +150,13 @@ export function clockText(seconds: number): string {
   const rest = String(whole % 60).padStart(2, "0");
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
 }
+
+/** The last ten minutes of a poll are counted by the second: only then does a second matter to anybody. */
+export const countsDown = (seconds: number): boolean => seconds < 600;
+
+/** How long a poll is still open: "9:41" at the end, before that "21 hours", «ساعتين». */
+export const pollSpan = (seconds: number, language: Language): string =>
+  (countsDown(seconds) ? null : spanText(seconds * 1000, language)) ?? clockText(seconds);
 
 // ================================================================ what is live (ADR-221)
 
@@ -255,48 +267,12 @@ export async function fetchLive(
       };
 }
 
-/** The poll the card shows next: the first open one not voted in or put off in this session. */
-export function nextPoll(
-  state: LiveState,
-  putOff: ReadonlySet<string>,
-): Readonly<{ questId: string; closesAt: string }> | undefined {
-  return state.polls.find((poll) => !putOff.has(poll.questId));
-}
-
-/** The at_close poll whose results card shows next: closed lately and not yet shown on this phone. */
-export function nextResults(state: LiveState, shown: readonly string[]): string | undefined {
-  return state.closed.find((poll) => !shown.includes(poll.questId))?.questId;
-}
-
-/** Where the phone remembers which results cards it showed (one-time each). */
-export const resultsShownKey = (eventId: string): string => `questify.pollResults.${eventId}`;
-
-/** The ids kept on the phone, at most the latest 50, so the list never grows without end. */
-export function rememberShown(shown: readonly string[], questId: string): readonly string[] {
-  return [...shown.filter((id) => id !== questId), questId].slice(-50);
-}
-
-export function shownOf(raw: string | null): readonly string[] {
-  if (raw === null) {
-    return [];
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return isStrings(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
 /**
- * Whether the screen is calm enough for the card: on one of the event's tabs other than Scan, with no other sheet open
- * (the card's own sheet is not open yet when this is asked). A game, the scanner and the ranking are screens above the
- * tabs, so their route leaves the tabs.
+ * Whether a card may come here by itself (ADR-877): on the event's tabs other than Scan. A game, the scanner and the
+ * ranking are screens above the tabs, so their route leaves them.
  */
-export function calmScreen(segments: readonly string[], openSheets: number): boolean {
-  const last = segments[segments.length - 1];
-  return openSheets === 0 && segments.includes("(tabs)") && last !== "scan";
-}
+export const cardsMayCome = (segments: readonly string[]): boolean =>
+  segments.includes("(tabs)") && segments.at(-1) !== "scan";
 
 const LIVE_POLL = TUNING["livePollSeconds"];
 const LIVE_POLL_DEFAULT = LIVE_POLL?.default ?? 10;

@@ -142,7 +142,8 @@ export async function startOwnerEmailChange(
     (await takeOutboundMail(deps.pool)) &&
     (await sendCode(deps, started.newEmail, {
       code,
-      link: confirmLinkOf(deps, changeId, input.lang),
+      lang: input.lang,
+      linkFor: (language) => confirmLinkOf(deps, changeId, language),
       organizerName: started.organizerName,
       expiresInMinutes: VALID_MINUTES,
     }));
@@ -158,7 +159,8 @@ export async function startOwnerEmailChange(
       to: started.oldEmail,
       ...ownerEmailStartedEmail({
         newMasked: maskEmail(started.newEmail),
-        stopLink: stopLinkOf(deps, changeId, input.lang),
+        lang: input.lang,
+        stopFor: (language) => stopLinkOf(deps, changeId, language),
       }),
     });
   } catch {
@@ -190,7 +192,8 @@ export async function resendOwnerEmailCode(
     (await takeOutboundMail(deps.pool)) &&
     (await sendCode(deps, pending.newEmail, {
       code,
-      link: confirmLinkOf(deps, input.changeId, input.lang),
+      lang: input.lang,
+      linkFor: (language) => confirmLinkOf(deps, input.changeId, language),
       organizerName: pending.organizerName,
       expiresInMinutes: VALID_MINUTES,
     }));

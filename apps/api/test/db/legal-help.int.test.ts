@@ -93,7 +93,14 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("legal versions and help (datab
       seat,
     );
   const list = () => one<Doc[]>("SELECT admin_help_articles() AS r");
-  const shown = () => one<{ id: string }[]>("SELECT help_articles() AS r", [], {});
+  const shown = () => one<{ id: string }[]>("SELECT help_articles(true) AS r", [], {});
+  /** The topic of the article "topic" as the console lists it, and as the help page does. */
+  const topicsOf = async () => {
+    const [listed, open] = [await list(), (await shown()) as Doc[]].map((articles) =>
+      articles.find((item) => item["id"] === "topic"),
+    );
+    return [listed?.["group"], open?.["group"]];
+  };
   const latestEntry = async (id: string) =>
     (
       await f.owner<{ id: string }>(
@@ -264,6 +271,23 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("legal versions and help (datab
       expect((await inForce())["community_guidelines"]).toBe("0.1");
     });
 
+    it("stores no text with an open place, in either language, whole or broken (LG400)", async () => {
+      for (const [ar, en] of [
+        [`${TEXT_AR} {{CR_NUMBER}}`, TEXT_EN],
+        [TEXT_AR, `${TEXT_EN} {{CR_NUMBER}}`],
+        [TEXT_AR, `${TEXT_EN} {{`],
+        [`{{ رقم } ${TEXT_AR}`, TEXT_EN],
+      ] as const) {
+        expect(await refusal(publish("community_guidelines", "2", ar, en)), en).toBe(
+          "LG400:placeholder",
+        );
+      }
+      expect((await inForce())["community_guidelines"]).toBe("0.1");
+      expect(await audits("legal.publish", "community_guidelines")).toEqual([]);
+      const single = `${TEXT_EN} {one} }}`;
+      expect(await refusal(publish("privacy_policy", "1.1", TEXT_AR, single))).toBe("none");
+    });
+
     it("lets two publishes of the same version race and keeps exactly one", async () => {
       const results = await Promise.all([
         refusal(publish("organizer_dpa", "5")),
@@ -396,6 +420,20 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("legal versions and help (datab
       expect(helpDocSchema.safeParse(entry?.after).success).toBe(true);
     });
 
+    it("gives the topic only to who asks for it, so the release from before reads the page too", async () => {
+      const partsOf = async (call: string) =>
+        (await one<Doc[]>(`SELECT ${call} AS r`, [], {})).map((item) =>
+          Object.keys(item).toSorted(),
+        );
+      const before = ["answer", "id", "question"];
+      expect(await partsOf("help_articles()")).toEqual([before, before, before]);
+      expect(await partsOf("help_articles(NULL)")).toEqual([before, before, before]);
+      const now = ["answer", "group", "id", "question"];
+      expect(await partsOf("help_articles(true)")).toEqual([now, now, now]);
+      const bare = (articles: Doc[]) => articles.map(({ group: _group, ...item }) => item);
+      expect(await one<Doc[]>("SELECT help_articles() AS r", [], {})).toEqual(bare(await shown()));
+    });
+
     it("keeps an article in one language: the other language is empty, not invented", async () => {
       const prizes = (await shown()).find((item) => item.id === "prizes") as Doc;
       expect(prizes["question"]).toEqual({ ar: "", en: "Prizes?" });
@@ -429,6 +467,27 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("legal versions and help (datab
         expect(await refusal(save(id, doc())), id).toBe("CA400:id");
       }
       expect((await list()).some((item) => item["id"] === "bad")).toBe(false);
+    });
+
+    it("keeps an article's topic until it is changed or taken off, and gives it back on a revert", async () => {
+      expect(await save("topic", doc({ position: 9 }))).toMatchObject({ group: null });
+      expect(await topicsOf()).toEqual([null, null]);
+      await save("topic", doc({ position: 9, group: "prize" }));
+      expect(await topicsOf()).toEqual(["prize", "prize"]);
+      // A page that does not know topics sends none: the article keeps its own.
+      await save("topic", doc({ position: 8 }));
+      expect(await topicsOf()).toEqual(["prize", "prize"]);
+      await save("topic", doc({ position: 8, group: null }));
+      expect(await topicsOf()).toEqual([null, null]);
+      await save("topic", null, await latestEntry("topic"));
+      expect(await topicsOf()).toEqual(["prize", "prize"]);
+      for (const group of ["food", "", 3, {}]) {
+        expect(
+          await refusal(save("topic", doc({ position: 8, group }))),
+          JSON.stringify(group),
+        ).toBe("CA400:group");
+      }
+      await save("topic", doc({ position: 8, published: false }));
     });
 
     it("writes nothing when nothing changed, then audits an edit and reverts it", async () => {

@@ -48,11 +48,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push store (database)", () => 
       closes?: string | null;
       visible?: boolean;
       category?: string;
+      type?: string;
+      config?: object;
     }> = {},
   ) => {
     const [quest] = await f.owner<{ id: string }>(
       `INSERT INTO quest (event_id, category_id, type, title_en, points, repeat_cap, visible, type_config, opens_at, closes_at)
-       VALUES ($1, $2, 'scan_qr', 'Quest', 10, 1, $3, '{}', now() + $4::interval, now() + $5::interval)
+       VALUES ($1, $2, $6, 'Quest', 10, 1, $3, $7, now() + $4::interval, now() + $5::interval)
        RETURNING id`,
       [
         event,
@@ -60,6 +62,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push store (database)", () => 
         options.visible ?? true,
         options.opens ?? null,
         options.closes ?? null,
+        options.type ?? "scan_qr",
+        options.config ?? {},
       ],
     );
     return quest?.id ?? "";
@@ -572,6 +576,64 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push store (database)", () => 
       expect(answers).toEqual([true, false, false, false, false, false, true]);
     });
 
+    it("member_sees_quest leaves out a type that is switched off, by the event, its organizer or Questify", async () => {
+      const event = await f.newEvent({ phase: "live" });
+      const { enrollment } = await member(event);
+      const quests = {
+        share: await newQuest(event, { type: "share", config: { message: { en: "Come" } } }),
+        meet: await newQuest(event, { type: "meet", config: { dailyCap: 5 } }),
+        game: await newQuest(event, {
+          type: "game",
+          config: { game: "memory_match", level: "easy", attempts: 3, cooldownMinutes: null },
+        }),
+        scan: await newQuest(event),
+      };
+      /** The quests that are left while this switch is thrown; it is taken back at once. */
+      const seenWith = async (sql?: string, values: unknown[] = []) => {
+        await f.owner("BEGIN");
+        try {
+          if (sql !== undefined) await f.owner(sql, values);
+          const seen = [];
+          for (const [name, quest] of Object.entries(quests)) {
+            const [row] = await f.owner<{ ok: boolean }>("SELECT member_sees_quest($1, $2) AS ok", [
+              enrollment,
+              quest,
+            ]);
+            if (row?.ok === true) seen.push(name);
+          }
+          return seen;
+        } finally {
+          await f.owner("ROLLBACK");
+        }
+      };
+      expect(await seenWith()).toEqual(["share", "meet", "game", "scan"]);
+      const switches = { shareQuests: false, meetSomeone: false, miniGames: false };
+      const byEvent = "UPDATE event SET config = jsonb_set(config, '{features}', $2) WHERE id = $1";
+      expect(await seenWith(byEvent, [event, switches])).toEqual(["scan"]);
+      expect(await seenWith(byEvent, [event, { miniGames: false }])).toEqual([
+        "share",
+        "meet",
+        "scan",
+      ]);
+      expect(
+        await seenWith(
+          `INSERT INTO organizer_feature_override (organizer_id, feature, enabled)
+           SELECT organizer_id, 'shareQuests', false FROM event WHERE id = $1`,
+          [event],
+        ),
+      ).toEqual(["meet", "game", "scan"]);
+      const off = Object.fromEntries(
+        Object.keys(switches).map((name) => [name, { enabled: false }]),
+      );
+      expect(
+        await seenWith(
+          `INSERT INTO platform_setting (key, value) VALUES ('features', $1)
+           ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || EXCLUDED.value`,
+          [off],
+        ),
+      ).toEqual(["scan"]);
+    });
+
     it("an event notice naming a targeted reward: matching members only", async () => {
       const event = await f.newEvent({ phase: "live" });
       const [reward] = await f.owner<{ id: string }>(
@@ -825,9 +887,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push store (database)", () => 
       const before = await counts();
       await f.playerWithPhone();
       expect(await counts()).toEqual(before);
-      // No database function outside the push store reads a device or a mute (erasure, the admin sign-in reset, T-704, and the ban, T-705,
-      // only delete them, as end_family does when a sign-in ends, T-810c; the data export, T-708, lists a device's platform and dates, never its token; the invitation fill reads whether a device can be pushed to pick the channel, consent still
-      // from promo_pool, ADR-356 (4)).
+      // No database function outside the push store reads a device or a mute. These only delete them: erasure, the ban (T-705), a
+      // sign-in's end (`end_family`, T-810c) and the end of all of them (`end_player_sign_ins`: the admin's reset, T-704, and a contact
+      // given back, 0243). The data export (T-708) lists a device's platform and dates, never its token; the invitation fill reads
+      // whether a device can be pushed to pick the channel, consent still from promo_pool (ADR-356 (4)).
       const readers = await f.owner<{ proname: string }>(
         `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
          WHERE n.nspname = 'public' AND p.prosrc ~ '(push_device|push_topic_mute|push_live_devices)' ORDER BY 1`,
@@ -838,9 +901,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push store (database)", () => 
           .filter((name) => !name.startsWith("push_") && !name.endsWith("_push_topics")),
       ).toEqual([
         "admin_ban_player",
-        "admin_reset_player_sign_in",
         "data_export_account",
         "end_family",
+        "end_player_sign_ins",
         "erase_rows",
         "invitation_candidates",
       ]);
@@ -981,6 +1044,25 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push store (database)", () => 
         body: "وصلتك رسالة جديدة",
         optOut: false,
         read: false,
+      });
+    });
+
+    it("says what the event of an announcement is called now", async () => {
+      const event = await f.newEvent({ phase: "live" });
+      const who = await f.newPlayer();
+      await f.join(event, who);
+      const text = { title: { en: "Doors open" }, body: { en: "Come to gate 2" } };
+      await f.notice("announcement", { event, params: text });
+      await f.fanOut();
+      await f.owner("UPDATE event SET name_ar = 'مهرجان', name_en = 'Fest' WHERE id = $1", [event]);
+      const [row] = await f.one<Array<Parameters<typeof centerItem>[0]>>(
+        { playerId: who },
+        "SELECT own_notifications(NULL, 20) AS r",
+      );
+      expect(row?.event).toEqual({ ar: "مهرجان", en: "Fest" });
+      expect(row === undefined ? null : centerItem(row, "ar")).toMatchObject({
+        title: "Doors open",
+        eventName: "مهرجان",
       });
     });
 

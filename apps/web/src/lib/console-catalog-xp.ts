@@ -1,4 +1,5 @@
 import {
+  formatNumber,
   itemCreateSchema,
   itemDocSchema,
   itemsAdminListSchema,
@@ -9,11 +10,21 @@ import {
   xpTablePreviewSchema,
   type ItemAdmin,
   type ItemKind,
+  type Language,
   type XpTableAdmin,
   type XpTableLowering,
   type XpTablePreview,
 } from "@questify/shared";
-import { CATALOG_API, checked, wholeNumber, type Pair } from "#src/lib/console-catalog.ts";
+import {
+  CATALOG_API,
+  byLevel,
+  checkLevelTitles,
+  checked,
+  wholeNumber,
+  type LevelTitleDraft,
+  type Pair,
+} from "#src/lib/console-catalog.ts";
+import { translatorFor } from "#src/lib/language.ts";
 
 /** The XP table with its level rewards, and Questify's items (T-709d, FR-1403, ADR-440, ADR-441). */
 export const XP_TABLE_API = `${CATALOG_API}/xp-table`;
@@ -84,6 +95,118 @@ export const withLevelAdded = (rows: readonly XpRowDraft[]): XpRowDraft[] => [
   { level: rows.length + 1, xpFrom: "", itemId: null, reached: false },
 ];
 
+/** The table as far as somebody has begun it: a level that was added and left empty is not there. */
+export function begunRows(rows: readonly XpRowDraft[]): readonly XpRowDraft[] {
+  const top = rows.at(-1);
+  const empty = top !== undefined && top.xpFrom.trim() === "" && top.itemId === null;
+  return empty ? begunRows(rows.slice(0, -1)) : rows;
+}
+
+/** A title that was added and left empty. */
+export const isEmptyTitle = ({ levelFrom, name }: LevelTitleDraft): boolean =>
+  `${levelFrom}${name.ar}${name.en}`.trim() === "";
+
+/** The titles as far as somebody has begun them, each with its place in the draft. The `open` one counts while empty too. */
+const begunTitles = (titles: readonly LevelTitleDraft[], open?: number) =>
+  titles.flatMap((title, at) => (isEmptyTitle(title) && at !== open ? [] : [{ at, title }]));
+
+/** A title and the levels it names. `at` is its place in the draft; there is none where no title begins at level 1. */
+export type TitleGroup = Readonly<{
+  at: number | null;
+  title: LevelTitleDraft | null;
+  levels: readonly XpRowDraft[];
+}>;
+
+/** The levels under their titles, in the order players climb them. A title that names no level yet stands at the end. */
+export function titleGroups(
+  rows: readonly XpRowDraft[],
+  titles: readonly LevelTitleDraft[],
+): readonly TitleGroup[] {
+  const begun = begunTitles(titles);
+  const inOrder = byLevel(begun.map(({ title }) => title)).filter(
+    ({ levelFrom }) => wholeNumber(levelFrom) >= 1,
+  );
+  const placeOf = (title: LevelTitleDraft) => begun.find((one) => one.title === title)?.at ?? null;
+  const groups = inOrder.map((title, index): TitleGroup => {
+    const from = wholeNumber(title.levelFrom);
+    const next = wholeNumber(inOrder[index + 1]?.levelFrom ?? "") || Infinity;
+    return {
+      at: placeOf(title),
+      title,
+      levels: rows.filter(({ level }) => level >= from && level < next),
+    };
+  });
+  const first = wholeNumber(inOrder[0]?.levelFrom ?? "") || Infinity;
+  const unnamed = rows.filter(({ level }) => level < first);
+  const waiting = begun
+    .filter(({ title }) => !inOrder.includes(title))
+    .map(({ at, title }): TitleGroup => ({ at, title, levels: [] }));
+  return [
+    ...(unnamed.length === 0 ? [] : [{ at: null, title: null, levels: unnamed }]),
+    ...groups,
+    ...waiting,
+  ];
+}
+
+/** The levels a title names, as one word: "Levels 6 to 10". One that names none yet says where it begins. */
+export function spanOf(
+  levels: readonly XpRowDraft[],
+  title: LevelTitleDraft | null,
+  language: Language,
+): string {
+  const t = translatorFor(language);
+  const [first, last] = [levels.at(0)?.level, levels.at(-1)?.level];
+  if (first === undefined || last === undefined) {
+    return t("console.catalog.levels.range", { level: title?.levelFrom.trim() || "?" });
+  }
+  return first === last
+    ? t("console.catalog.xp.level", { level: formatNumber(first, language) })
+    : t("hq.catalog.levels.range", {
+        from: formatNumber(first, language),
+        to: formatNumber(last, language),
+      });
+}
+
+/** The titles a save sends: what was added and left empty is left out. */
+export const sentTitles = (titles: readonly LevelTitleDraft[]): LevelTitleDraft[] =>
+  begunTitles(titles).map(({ title }) => title);
+
+/**
+ * What is wrong with the titles, each named by its place in the draft: `3.name.ar`, `3.levelFrom`. When no title begins
+ * at level 1, or two begin at one level, that is wrong with the level of every title it could be put right on. An empty one
+ * is only wrong while it is `open` in its drawer.
+ */
+export function wrongTitles(
+  titles: readonly LevelTitleDraft[],
+  open?: number,
+): ReadonlySet<string> {
+  const begun = begunTitles(titles, open);
+  const answer = checkLevelTitles(begun.map(({ title }) => title));
+  if (answer.ok) {
+    return new Set();
+  }
+  const levels = begun.map(({ title }) => wholeNumber(title.levelFrom));
+  const twice = begun.filter((_, index) => levels.indexOf(levels[index] ?? 0) !== index);
+  const unsettled = answer.fields.has("titles")
+    ? twice.length > 0
+      ? twice
+      : begun.slice(0, 1)
+    : [];
+  const named = [...answer.fields].flatMap((field) => {
+    const [, index, ...rest] = field.split(".");
+    const at = begun[Number(index)]?.at;
+    return at === undefined ? [] : [[at, ...rest].join(".")];
+  });
+  return new Set([...named, ...unsettled.map(({ at }) => `${at}.levelFrom`)]);
+}
+
+/** The title of a level: the one that begins at it, or the last one before it. */
+export const titleOf = (
+  titles: readonly LevelTitleDraft[],
+  level: number,
+): LevelTitleDraft | undefined =>
+  byLevel(titles).findLast(({ levelFrom }) => wholeNumber(levelFrom) <= level);
+
 /** The table without its top level; never below two levels, and never a level someone reached. */
 export const canRemoveTop = (rows: readonly XpRowDraft[]): boolean =>
   rows.length > 2 && rows.at(-1)?.reached === false;
@@ -106,6 +229,16 @@ export function rewardChoices(
 }
 
 // ---------------------------------------------------------------- items
+
+/** How far down the list an item stands: a level's by its level, then an achievement's, then what nothing gives. */
+const placeOf = ({ source }: ItemAdmin): number =>
+  source === null ? 1002 : "level" in source ? source.level : 1001;
+
+/** The items in the order players meet them. */
+export const itemsInOrder = (items: readonly ItemAdmin[]): readonly ItemAdmin[] =>
+  items.toSorted(
+    (one, two) => placeOf(one) - placeOf(two) || one.name.en.localeCompare(two.name.en, "en"),
+  );
 
 /** What an admin edits of an item: both names, and the art while it is not locked. */
 export type ItemDraft = Readonly<{ name: Pair; visualKey: string | null }>;
@@ -155,13 +288,3 @@ export const checkNewItem = (draft: NewItemDraft) =>
     name: { ar: draft.name.ar.trim(), en: draft.name.en.trim() },
     visualKey: draft.visualKey,
   });
-
-/** The source badge of an item: the level it rewards, the achievement that unlocks it, or none. */
-export function sourceOf(
-  item: ItemAdmin,
-): Readonly<{ kind: "level"; level: number } | { kind: "achievement" } | { kind: "none" }> {
-  if (item.source === null) return { kind: "none" };
-  return "level" in item.source
-    ? { kind: "level", level: item.source.level }
-    : { kind: "achievement" };
-}

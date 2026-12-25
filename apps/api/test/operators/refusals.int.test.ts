@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { joinCard } from "@questify/shared";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loggerOptions } from "#src/app";
 import { createInviteCodeKey, createMyCodeKey, inviteCode, myCode } from "#src/quests/qr";
 import {
@@ -325,12 +325,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operator refusals over HTTP", 
       const event = await newEvent();
       const quest = await newQuest(event);
       const operator = await newOperator(event);
+      const [times] = await owner<{ opens: Date; closes: Date }>(
+        `UPDATE quest SET opens_at = now() - interval '1 hour', closes_at = now() + interval '1 hour'
+         WHERE id = $1 RETURNING opens_at AS opens, closes_at AS closes`,
+        [quest],
+      );
       expect((await app("GET", "/v1/me/operator-events", operator.token)).json()).toMatchObject({
         events: [{ eventId: event, name: { ar: null, en: "Refusal Fest" } }],
       });
-      expect(
-        (await app("GET", `/v1/operator/events/${event}/stations`, operator.token)).json(),
-      ).toEqual({
+      const shown = await app("GET", `/v1/operator/events/${event}/stations`, operator.token);
+      expect(shown.json()).toEqual({
         stations: [
           {
             questId: quest,
@@ -340,9 +344,26 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operator refusals over HTTP", 
             doneToday: 0,
             doneTotal: 0,
             type: "scan_qr",
+            opensAt: times?.opens.toISOString(),
+            closesAt: times?.closes.toISOString(),
           },
         ],
+        serverNow: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
       });
+    });
+
+    it("tells the time by the clock a scan is judged by, the database's, not by the server's own", async () => {
+      const event = await newEvent();
+      const operator = await newOperator(event);
+      const real = Date.now();
+      vi.useFakeTimers({ toFake: ["Date"], now: real - 5 * 60_000 });
+      try {
+        const shown = await app("GET", `/v1/operator/events/${event}/stations`, operator.token);
+        const { serverNow } = shown.json<{ serverNow: string }>();
+        expect(Math.abs(Date.parse(serverNow) - real)).toBeLessThan(60_000);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

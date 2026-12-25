@@ -6,14 +6,13 @@ import { NOTHING_LIVE, fetchLive, stateWithClock, type LiveState } from "#src/ev
 /**
  * What is live in the event (ADR-221): read every `seconds` while the app is active, once more on each return to it,
  * never in the background. The ETag makes an unchanged answer a 304; a failed read keeps the last state and is tried
- * again at the next interval, silently.
+ * again at the next interval, silently. `NOTHING_LIVE` itself until the first read of this event has come.
  */
 export function useLiveState(eventId: string, seconds: number): LiveState {
-  const [state, setState] = useState<LiveState>(NOTHING_LIVE);
+  const [live, setLive] = useState({ eventId, state: NOTHING_LIVE });
   const etag = useRef<string | null>(null);
   useEffect(() => {
     etag.current = null;
-    setState(NOTHING_LIVE);
     let timer: ReturnType<typeof setInterval> | undefined;
     let stopped = false;
     const read = async () => {
@@ -21,9 +20,15 @@ export function useLiveState(eventId: string, seconds: number): LiveState {
       if (!stopped && answer.kind === "state") {
         const receivedAt = Date.now();
         etag.current = answer.etag;
-        setState((before) =>
-          stateWithClock(answer.state, answer.serverNow, before.clockOffsetMs, receivedAt),
-        );
+        setLive((before) => ({
+          eventId,
+          state: stateWithClock(
+            answer.state,
+            answer.serverNow,
+            before.state.clockOffsetMs,
+            receivedAt,
+          ),
+        }));
       }
     };
     const start = () => {
@@ -50,5 +55,6 @@ export function useLiveState(eventId: string, seconds: number): LiveState {
       subscription.remove();
     };
   }, [eventId, seconds]);
-  return state;
+  // What was live in the event before is nothing in this one, not even for the first moment.
+  return live.eventId === eventId ? live.state : NOTHING_LIVE;
 }

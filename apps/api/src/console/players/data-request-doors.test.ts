@@ -71,7 +71,7 @@ describe("data request doors", () => {
         },
       ],
     });
-    expect(await readPendingHandovers(pool, ADMIN, PLAYER)).toEqual([
+    expect(await readPendingHandovers(pool, ADMIN, PLAYER, "req-1")).toEqual([
       {
         redemptionId: PLAYER,
         eventId: EVENT,

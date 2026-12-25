@@ -105,6 +105,15 @@ describe("importing sessions", () => {
     expect(result.failed).toEqual([{ line: 3, issue: "points" }]);
   });
 
+  it("keeps the number a spreadsheet gives a row after an empty one", () => {
+    const csv = [HEADER, "", ",,,,,,,,,,,", "talk,,,2026-11-02 10:00,2026-11-02 11:00,,,,,,,"];
+    expect(parseSessionsCsv(csv.join("\n"), "Asia/Riyadh", WINDOW)).toEqual({
+      rows: [],
+      failed: [{ line: 4, issue: "title" }],
+      skipped: 0,
+    });
+  });
+
   it("reads a semicolon file with a byte-order mark, Arabic-Indic digits and quoted cells", () => {
     const csv = `﻿${SESSION_CSV_COLUMNS.join(";")}\r\ntalk;"Hello; ""world""";;٢٠٢٦-١١-٠٢ ١٠:٠٠;2026-11-02 11:00;;;;;;registration;٥٠\r\n`;
     const result = parseSessionsCsv(csv, ZONE, WINDOW);

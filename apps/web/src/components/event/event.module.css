@@ -1,0 +1,322 @@
+/* What an event is made of, in a new one, on its Details page and in the guided setup: fields, choices and folds. */
+
+/* ---------------------------------------------------------------- the groups of the Details form */
+/* Beside each other where both have room for two fields in a row. */
+.halves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
+  align-items: start;
+  gap: var(--space-xl);
+  min-inline-size: 0;
+}
+
+.half {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xl);
+  min-inline-size: 0;
+}
+
+.count {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* What can no longer be changed is a fact and not a field. */
+.fixed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.fixed strong {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.fixedLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-block-size: 1.5rem;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* ---------------------------------------------------------------- what a feature holds, under its name */
+.place {
+  position: relative;
+  font-weight: var(--weight-medium);
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A finger's room, 44 px high, without a higher row. */
+.place::after {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+}
+
+/* ---------------------------------------------------------------- the days a streak does not count */
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.date {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  padding-inline-start: var(--space-lg);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums lining-nums;
+  background: var(--mist);
+  border-radius: var(--radius-pill);
+}
+
+.date:not(:has(button)) {
+  padding-inline-end: var(--space-lg);
+  color: var(--color-text-muted);
+}
+
+.adding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-sm);
+}
+
+/* ---------------------------------------------------------------- one of a few: buttons side by side */
+.segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+/* Equal while every name fits on one line; a longer one takes the room it needs. */
+.segment {
+  position: relative;
+  flex: 1 1 0;
+  min-inline-size: fit-content;
+  display: grid;
+  place-items: center;
+  min-block-size: var(--control-height);
+  padding: var(--space-sm);
+  text-align: center;
+  line-height: var(--leading-tight);
+  font-weight: var(--weight-medium);
+  background: var(--color-surface);
+  border: var(--field-edge);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+/* The box is the press area, so the browser's own control lies over all of it, unseen. */
+.segment input,
+.chip input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.segment:hover,
+.chip:hover {
+  background: var(--mist);
+}
+
+.segment:has(input:checked),
+.chip:has(input:checked) {
+  color: var(--pine);
+  font-weight: var(--weight-strong);
+  background: var(--mist);
+  border-color: var(--pine);
+  box-shadow: inset 0 0 0 1px var(--pine);
+}
+
+.segment:has(input:focus-visible),
+.chip:has(input:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- any of several: pills */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-lg);
+  font-weight: var(--weight-medium);
+  background: var(--color-surface);
+  border: var(--field-edge);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.segment:has(input:disabled),
+.chip:has(input:disabled) {
+  cursor: default;
+  color: var(--color-text-muted);
+}
+
+.segment:has(input:disabled:not(:checked)),
+.chip:has(input:disabled:not(:checked)) {
+  background: var(--color-background);
+}
+
+/* ---------------------------------------------------------------- the event's own pictures */
+.pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+  gap: var(--space-lg);
+}
+
+.error {
+  margin: 0;
+  padding-inline-start: var(--space-sm);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--error);
+  border-inline-start: 3px solid var(--color-hot);
+}
+
+/* ---------------------------------------------------------------- a zone, as a word until somebody needs another one */
+.zone {
+  align-self: flex-start;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-md);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+  background: transparent;
+  border: var(--line);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.zone:hover:not(:disabled) {
+  background: var(--mist);
+}
+
+.zone:disabled {
+  cursor: default;
+  color: var(--color-text-muted);
+}
+
+.zone svg {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+}
+
+/* ---------------------------------------------------------------- a part folded away under its name */
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-block-size: var(--control-height);
+  font-weight: var(--weight-strong);
+  list-style: none;
+  cursor: pointer;
+}
+
+.foldGroup > summary {
+  font-size: var(--text-lg);
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > summary::after {
+  content: "";
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-block-start: -0.25rem;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+[dir="rtl"] .fold > summary::after {
+  transform: rotate(-45deg);
+}
+
+.fold[open] > summary::after {
+  margin-block-start: 0.25rem;
+  transform: rotate(-135deg);
+}
+
+[dir="rtl"] .fold[open] > summary::after {
+  transform: rotate(135deg);
+}
+
+.foldBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding-block-start: var(--space-sm);
+}
+
+/* ---------------------------------------------------------------- the venue's pin */
+/* One line: the pin that is saved, and the press that opens its fields. */
+.pinLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+}
+
+/* A place is two numbers: they stay beside each other, also on a phone. How far around it counts comes under them. */
+.pinNumbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-lg) var(--space-md);
+}
+
+/* A number with its unit at the field's end. */
+.withUnit {
+  position: relative;
+  display: block;
+}
+
+.withUnit > input {
+  padding-inline-end: calc(var(--space-md) + 1.75rem);
+}
+
+.withUnit > span {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-md);
+  display: flex;
+  align-items: center;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}

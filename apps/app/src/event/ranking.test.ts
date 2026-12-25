@@ -3,16 +3,12 @@ import { MESSAGES, NO_OVERRIDES, createTranslator, type Language } from "@questi
 import type { RankRow, Ranking } from "#src/event/home-api.ts";
 import type { Translate } from "#src/i18n/words.ts";
 import {
-  MAX_ROW_HEIGHT,
-  PODIUM_ALONE_MAX,
+  MEDAL,
   PODIUM_MAX,
-  NAME_LINE,
-  PODIUM_MIN,
-  podiumFit,
   podiumMetrics,
   podiumPlaces,
   rankingRows,
-  rowHeight,
+  rowNames,
   withLevel,
 } from "#src/event/ranking.ts";
 
@@ -96,73 +92,26 @@ describe("rankingRows", () => {
     expect(own.at(-1)).toMatchObject({ isMe: true, fullName: "Me Myself", names: "both" });
   });
 
-  it("gives every row a key from its rank and username", () => {
-    const keys = rankingRows(
-      ranking(topTen(), { rank: 37, username: "me", fullName: null, avatar: "owl", score: 1 }),
+  it("keeps a player's key when their place changes, so their row can be seen moving", () => {
+    const own = { rank: 37, username: "me", fullName: null, avatar: "owl", score: 1 };
+    const before = rankingRows(ranking(topTen(), own)).map((item) => item.key);
+    const after = rankingRows(
+      ranking([{ ...row(1), username: "me", isMe: true }, ...topTen().slice(0, 9)], {
+        ...own,
+        rank: 1,
+      }),
     ).map((item) => item.key);
-    expect(new Set(keys).size).toBe(11);
-  });
-});
-
-describe("rowHeight", () => {
-  it("always fits every slot and its gaps in the space measured", () => {
-    for (let available = 0; available <= 900; available += 7) {
-      for (const slots of [1, 6, 10, 11]) {
-        const height = rowHeight(available, slots, 6);
-        expect(height).toBeGreaterThanOrEqual(0);
-        expect(height).toBeLessThanOrEqual(MAX_ROW_HEIGHT);
-        if (available >= 6 * (slots - 1)) {
-          expect(slots * height + 6 * (slots - 1)).toBeLessThanOrEqual(available);
-        }
-      }
-    }
+    expect(new Set(before).size).toBe(11);
+    expect(after[0]).toBe(before[10]);
+    expect(after[1]).toBe(before[0]);
   });
 
-  it("gives the smallest supported phone at least 32 points a row", () => {
-    // iPhone SE: about 420 points left for the list (an estimate checked on the phone in T-009).
-    expect(rowHeight(420, 11, 6)).toBeGreaterThanOrEqual(32);
-  });
-
-  it("stops growing on a tall phone, and gives nothing to no space or no slots", () => {
-    expect(rowHeight(2000, 11, 6)).toBe(MAX_ROW_HEIGHT);
-    expect(rowHeight(0, 11, 6)).toBe(0);
-    expect(rowHeight(20, 11, 6)).toBe(0);
-    expect(rowHeight(400, 0, 6)).toBe(0);
-  });
-});
-
-describe("podiumFit", () => {
-  const GAP = 6;
-  const total = (available: number, slots: number) => {
-    const fit = podiumFit(available, slots, GAP);
-    return fit.podium + GAP + slots * fit.row + GAP * (slots - 1);
-  };
-
-  it("fits the podium, the rows below it and their gaps in every phone height, with no scrolling", () => {
-    for (let available = 380; available <= 900; available += 5) {
-      for (const slots of [1, 4, 7, 8]) {
-        expect(total(available, slots), `${available} / ${slots}`).toBeLessThanOrEqual(available);
-      }
-    }
-  });
-
-  it("keeps every row readable on the smallest supported phone (8 rows: ranks 4 to 10 and the player's own)", () => {
-    // About 420 points are left for the list on an iPhone SE or a small Android (T-009 estimate).
-    expect(podiumFit(420, 8, GAP).row).toBeGreaterThanOrEqual(30);
-    expect(podiumFit(420, 7, GAP).row).toBeGreaterThanOrEqual(34);
-  });
-
-  it("keeps the podium between its bounds and grows with the screen", () => {
-    expect(podiumFit(300, 8, GAP).podium).toBe(PODIUM_MIN);
-    expect(podiumFit(2000, 8, GAP).podium).toBe(PODIUM_MAX);
-    expect(podiumFit(520, 8, GAP).podium).toBeGreaterThan(podiumFit(420, 8, GAP).podium);
-  });
-
-  it("lets the podium take the space when nothing is listed below it", () => {
-    expect(podiumFit(300, 0, GAP)).toEqual({ podium: 220, row: 0 });
-    expect(podiumFit(200, 0, GAP)).toEqual({ podium: 200, row: 0 });
-    expect(podiumFit(2000, 0, GAP).podium).toBe(PODIUM_ALONE_MAX);
-    expect(podiumFit(0, 0, GAP).podium).toBe(0);
+  it("keeps two hidden players apart, who both come without a name", () => {
+    const blocked = (rank: number) => ({ ...row(rank), username: "", hidden: true });
+    const keys = rankingRows(ranking([blocked(1), blocked(2), row(3)], null)).map(
+      (item) => item.key,
+    );
+    expect(new Set(keys).size).toBe(3);
   });
 });
 
@@ -188,69 +137,60 @@ describe("podiumPlaces", () => {
   });
 });
 
+/** What the words of a block need: half the medal over them, then the name and the score. */
+const words = (name: number, withScore: boolean, scale: number) =>
+  MEDAL / 2 + name + (withScore ? 20 : 0) * scale;
+
 describe("podiumMetrics", () => {
-  it("never lets the tallest place go above the podium's height", () => {
-    for (let height = PODIUM_MIN; height <= PODIUM_ALONE_MAX; height += 4) {
+  const heights = Array.from({ length: 45 }, (_, step) => 126 + step * 4);
+  const scales = [1, 1.3];
+
+  it("keeps everything inside the podium's height, and the words inside their block", () => {
+    for (const height of heights) {
       for (const withScore of [true, false]) {
-        const { face, steps } = podiumMetrics(height, withScore);
-        const above = face + NAME_LINE + (withScore ? 18 : 0) + 8;
-        expect(above + steps[1], `${height} ${withScore}`).toBeLessThanOrEqual(height);
+        for (const long of [true, false]) {
+          const { first, beside, blocks, name } = podiumMetrics(height, withScore, { long });
+          expect(first + blocks[1], `${height} ${withScore} ${long}`).toBeLessThanOrEqual(height);
+          expect(beside + blocks[0]).toBeLessThanOrEqual(height);
+          expect(beside + blocks[2]).toBeLessThanOrEqual(height);
+          expect(blocks[2]).toBeGreaterThanOrEqual(words(name, withScore, 1));
+        }
       }
     }
   });
 
-  it("stands first highest and third lowest", () => {
-    for (const withScore of [true, false]) {
-      const [second, first, third] = podiumMetrics(126, withScore).steps;
-      expect(first).toBeGreaterThan(second);
-      expect(second).toBeGreaterThan(third);
-      expect(third).toBeGreaterThanOrEqual(10);
+  it("grows the blocks with the phone's text size, so no line is cut", () => {
+    for (const scale of scales) {
+      const { blocks, name } = podiumMetrics(240, true, { scale });
+      expect(name).toBe(40 * scale);
+      expect(blocks[2], `${scale}`).toBeGreaterThanOrEqual(words(name, true, scale));
     }
   });
 
-  it("makes the steps taller when there is no score line to make room for", () => {
-    expect(podiumMetrics(126, false).steps[1]).toBeGreaterThan(podiumMetrics(126, true).steps[1]);
-  });
-
-  it("keeps the face readable and in bounds", () => {
-    expect(podiumMetrics(PODIUM_MIN, true).face).toBeGreaterThanOrEqual(24);
-    expect(podiumMetrics(PODIUM_ALONE_MAX, true).face).toBeLessThanOrEqual(44);
-  });
-
-  it("keeps every step tall enough for its rank digit at the smallest podium", () => {
-    for (const withScore of [true, false]) {
-      const { face, steps, rankText } = podiumMetrics(PODIUM_MIN, withScore);
-      const [second, first, third] = steps;
-      // The `label` digit is an 18-point line and the step has a 4-point edge.
-      expect(Math.min(second, first, third), `${withScore}`).toBeGreaterThanOrEqual(22);
-      expect(first).toBeGreaterThan(second);
-      expect(second).toBeGreaterThan(third);
-      expect(rankText).toBe("label");
-      expect(face).toBeGreaterThanOrEqual(24);
+  it("stands first highest and third lowest, and the first has the largest face", () => {
+    for (const height of heights) {
+      const { first, beside, blocks } = podiumMetrics(height, true);
+      expect(blocks[1]).toBeGreaterThan(blocks[0]);
+      expect(blocks[0]).toBeGreaterThan(blocks[2]);
+      expect(first).toBeGreaterThan(beside);
+      expect(beside).toBeGreaterThanOrEqual(33);
     }
   });
 
-  it("measures the smallest podium exactly, with and without a score line", () => {
-    expect(podiumMetrics(PODIUM_MIN, true)).toEqual({
-      face: 28,
-      steps: [24, 28, 22],
-      rankText: "label",
-    });
-    expect(podiumMetrics(PODIUM_MIN, false)).toEqual({
-      face: 28,
-      steps: [33, 46, 24],
-      rankText: "label",
-    });
+  it("gives the names a second line where the faces keep their size", () => {
+    expect(podiumMetrics(PODIUM_MAX, true).name).toBe(20);
+    expect(podiumMetrics(250, true)).toMatchObject({ name: 40, first: 78 });
   });
 
-  it("uses the large rank digit only when the shortest step can hold it", () => {
-    for (let height = PODIUM_MIN; height <= PODIUM_ALONE_MAX; height += 4) {
-      for (const withScore of [true, false]) {
-        const { steps, rankText } = podiumMetrics(height, withScore);
-        expect(rankText, `${height} ${withScore}`).toBe(steps[2] < 36 ? "label" : "title");
-      }
-    }
-    expect(podiumMetrics(PODIUM_MAX, true).rankText).toBe("title");
+  it("makes the faces smaller for a long name, also in the card on Home", () => {
+    const { name, first } = podiumMetrics(PODIUM_MAX, true, { long: true });
+    expect(name).toBe(40);
+    expect(first).toBeGreaterThan(50);
+    expect(first).toBeLessThan(podiumMetrics(PODIUM_MAX, true).first);
+  });
+
+  it("makes the blocks lower when there are no scores to stand on them", () => {
+    expect(podiumMetrics(160, false).blocks[1]).toBeLessThan(podiumMetrics(160, true).blocks[1]);
   });
 });
 
@@ -284,5 +224,29 @@ describe("withLevel (T-404d)", () => {
       }),
     );
     expect(shown[10]).toMatchObject({ isMe: true, level: 9 });
+  });
+});
+
+describe("rowNames", () => {
+  const sara = { username: "sara_a", fullName: "Sara Ahmed", hidden: false } as const;
+
+  it("names a player the way the event does", () => {
+    expect(rowNames({ ...sara, names: "username" })).toEqual({ first: "@sara_a", second: null });
+    expect(rowNames({ ...sara, names: "full_name" })).toEqual({
+      first: "Sara Ahmed",
+      second: null,
+    });
+    expect(rowNames({ ...sara, names: "both" })).toEqual({
+      first: "Sara Ahmed",
+      second: "@sara_a",
+    });
+  });
+
+  it("falls back to the username when the server sent no full name, and names no hidden player", () => {
+    expect(rowNames({ ...sara, fullName: null, names: "both" })).toEqual({
+      first: "@sara_a",
+      second: null,
+    });
+    expect(rowNames({ ...sara, names: "both", hidden: true })).toBeNull();
   });
 });

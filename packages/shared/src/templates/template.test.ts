@@ -60,6 +60,12 @@ const changed = (change: (draft: Record<string, any>) => void): unknown => {
   return draft;
 };
 
+/** Whether the schema takes the body when its one quest has these fields too. */
+const withFacts = (facts: Record<string, unknown>) =>
+  templateBodySchema.safeParse(
+    changed((d) => (d["categories"][0].quests[0] = { ...quest, ...facts })),
+  );
+
 describe("template body", () => {
   it("accepts a template with a quest and a reward", () => {
     expect(templateBodySchema.safeParse(body()).success).toBe(true);
@@ -129,6 +135,27 @@ describe("template body", () => {
       });
     expect(templateBodySchema.safeParse(withMeet({})).success).toBe(true);
     expect(templateBodySchema.safeParse(withMeet({ meetSomeone: false })).success).toBe(false);
+  });
+
+  it("takes a quest's four facts, each on its own (0216)", () => {
+    const place = { placeNameAr: "القاعة ب", placeNameEn: "Hall B" };
+    const tip = { tipAr: "اذهب مبكرًا", tipEn: "Go early" };
+    expect(withFacts({ ...place, ...tip, minutes: 15, difficulty: "medium" }).success).toBe(true);
+    for (const alone of [place, tip, { minutes: 240 }, { difficulty: "hard" }])
+      expect(withFacts(alone).success, JSON.stringify(alone)).toBe(true);
+    for (const wrong of [
+      { minutes: 0 },
+      { minutes: 241 },
+      { minutes: 2.5 },
+      { difficulty: "brutal" },
+      { placeNameEn: "Hall B" },
+      { ...tip, tipAr: null },
+      { ...place, placeNameEn: "x".repeat(61) },
+      { ...tip, tipEn: "x".repeat(201) },
+      { ...place, placeNameAr: "Hall B" },
+      { ...tip, tipAr: "انتظر ٥ دقائق" },
+    ])
+      expect(withFacts(wrong).success, JSON.stringify(wrong)).toBe(false);
   });
 
   it("limits the number of quests across categories", () => {

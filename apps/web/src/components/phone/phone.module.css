@@ -1,0 +1,213 @@
+/* The live phone beside a form: the player app in its own page, 390 by 844 inside, drawn smaller than life in a plain
+   case. The app keeps its own width, so it lays itself out as on a phone and never as on a narrow window. */
+.stand {
+  --scale: 0.8;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-md);
+}
+
+/* The whole phone stays in sight on a laptop's window, also before the page is scrolled. */
+@media (max-height: 57.5rem) {
+  .stand {
+    --scale: 0.76;
+  }
+}
+
+@media (max-height: 54rem) {
+  .stand {
+    --scale: 0.7;
+  }
+}
+
+@media (max-height: 46rem) {
+  .stand {
+    --scale: 0.6;
+  }
+}
+
+/* In a sheet over the page the phone is as large as the sheet has room for, its bar and its lowest button in sight: the
+   height left under the sheet's head and the line over the phone, or the width. A tangent makes a number of two lengths. */
+@supports (scale: tan(atan2(1px, 2px))) {
+  dialog .stand {
+    --room: calc(
+      100dvh - var(--clear-top, 0px) - 1.5rem - 4.25rem - 2 * var(--space-xl) -
+        var(--control-height) - var(--space-md) - 21px - env(safe-area-inset-bottom)
+    );
+    --scale: clamp(
+      0.45,
+      min(tan(atan2(var(--room), 844px)), tan(atan2(100vw - 2 * var(--space-xl) - 20px, 390px))),
+      0.8
+    );
+  }
+}
+
+/* As wide as the phone, which on a low window is too narrow for the names of the moments. */
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  inline-size: max(17rem, calc(390px * var(--scale) + 20px));
+  max-inline-size: 100%;
+}
+
+.tools > select {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.languages {
+  display: flex;
+  flex: none;
+}
+
+.languages button {
+  min-inline-size: var(--control-height);
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-sm);
+  border: var(--field-edge);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.languages button:first-child {
+  border-start-start-radius: var(--radius-sm);
+  border-end-start-radius: var(--radius-sm);
+}
+
+.languages button:last-child {
+  border-start-end-radius: var(--radius-sm);
+  border-end-end-radius: var(--radius-sm);
+}
+
+/* The two share the line between them. */
+.languages button + button {
+  margin-inline-start: -1px;
+}
+
+.languages button[aria-pressed="true"] {
+  background: var(--mist);
+  color: var(--pine);
+  font-weight: var(--weight-strong);
+}
+
+.languages button:focus-visible {
+  outline-offset: -3px;
+}
+
+.phone {
+  position: relative;
+  box-sizing: content-box;
+  inline-size: calc(390px * var(--scale));
+  block-size: calc(844px * var(--scale));
+  border: 10px solid var(--ink);
+  border-radius: 44px;
+  background: var(--cream);
+  box-shadow: var(--shadow-md);
+}
+
+.glass,
+.start,
+.failed {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  border-radius: 34px;
+}
+
+/* Shrunk from its top left corner, in a wrapper that reads left to right in both languages. */
+.app {
+  display: block;
+  inline-size: 390px;
+  block-size: 844px;
+  border: 0;
+  background: var(--cream);
+  transform: scale(var(--scale));
+  transform-origin: 0 0;
+}
+
+/* The picture stands where the app draws it: 20 of its pixels from the top, under its own top line drawn out, and it ends
+   in paper. */
+.start {
+  background: var(--paper);
+}
+
+/* The sky over the picture is the picture's own top line (its address comes with the element), so no seam shows. */
+.town {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  border: 0 solid transparent;
+  border-block-start-width: calc(20px * var(--scale));
+  border-image-slice: 1 0 0;
+  border-image-repeat: stretch;
+  mask-image: linear-gradient(
+    black 70%,
+    color-mix(in srgb, black 90%, transparent) 76%,
+    color-mix(in srgb, black 65%, transparent) 82%,
+    color-mix(in srgb, black 35%, transparent) 88%,
+    color-mix(in srgb, black 10%, transparent) 94%,
+    transparent
+  );
+}
+
+/* A lantern in the middle of the road, in the light it gives. */
+.light {
+  position: absolute;
+  inset-block-start: 38%;
+  inset-inline: 0;
+  display: grid;
+  place-items: center;
+}
+
+.light > *,
+.light::before {
+  grid-area: 1 / 1;
+}
+
+.light::before {
+  content: "";
+  inline-size: 74%;
+  aspect-ratio: 1;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--gleam) 45%, var(--brass)),
+    color-mix(in srgb, var(--brass) 35%, transparent) 45%,
+    transparent
+  );
+}
+
+/* In front of its light, which moves and so would lie over it. */
+.light > img {
+  position: relative;
+  inline-size: 18%;
+  block-size: auto;
+}
+
+.failed {
+  display: grid;
+  align-content: center;
+  padding: var(--space-lg);
+  background: var(--cream);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .light::before {
+    animation: breathe 1.7s ease-in-out infinite alternate;
+  }
+
+  @keyframes breathe {
+    from {
+      opacity: 0.35;
+      scale: 0.82;
+    }
+
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+}

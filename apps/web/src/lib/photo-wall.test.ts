@@ -64,15 +64,31 @@ describe("the photo wall scene", () => {
 });
 
 describe("the team's picker", () => {
-  it("reads the picker's answer, leaving out entries without an https URL", () => {
+  it("reads the picker's answer, leaving out a photo without a safe address", () => {
+    const at = (url: string) => ({ ...photo(2), url });
+    const unsafe = ["http://x", "http://localhost.example.test/a.jpg", "javascript:alert(1)", ""];
     expect(
       pickerOf({
-        picked: [photo(1), { submissionId: "2", url: "http://x" }],
+        picked: [photo(1), ...unsafe.map(at), { submissionId: "3" }],
         candidates: [photo(3)],
         cursor: "3",
       }),
     ).toEqual({ picked: [photo(1)], candidates: [photo(3)], cursor: "3" });
     expect(pickerOf({ picked: [] })).toBeUndefined();
+  });
+
+  it("takes a photo's small copy, and leaves the photo out when that has no safe address", () => {
+    const small = "https://media.example.test/p1.small.jpg?sig=a";
+    const read = (smallUrl: unknown) =>
+      pickerOf({ picked: [], candidates: [{ ...photo(1), smallUrl }] })?.candidates;
+    expect(read(small)).toEqual([{ ...photo(1), url: small }]);
+    expect(read(null)).toEqual([photo(1)]);
+    expect(read("javascript:alert(1)")).toEqual([]);
+  });
+
+  it("shows the photos of the machine the web is tried out on", () => {
+    const here = { ...photo(1), url: "http://localhost:3301/v1/media/a.jpg" };
+    expect(pickerOf({ picked: [here], candidates: [] })?.picked).toEqual([here]);
   });
 
   it("adds once, up to 20, removes, moves, and pages without repeats", () => {

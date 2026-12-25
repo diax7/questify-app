@@ -13,7 +13,7 @@ import { changesSince, needsAlertChecks } from "./ci-scope.mjs";
 
 /** The same image and digest as ops/monitoring/stack/Dockerfile; raise both together. */
 export const PROMETHEUS_IMAGE =
-  "prom/prometheus:v3.15.1@sha256:fa3302279710be2f21a8301ec17a8b4f2301fd829bd113839b3b6b02b6f191a2";
+  "prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c";
 
 /** The two promtool runs, as `docker run` arguments with ops/alerts mounted read-only at /rules. */
 export function promtoolRuns(alertsDir) {

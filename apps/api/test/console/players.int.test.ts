@@ -15,6 +15,7 @@ import {
   withSession,
   type TestApp,
 } from "#test/support/auth-app";
+import { exactly } from "#test/support/exact";
 import { TEST_DATABASE_URL, createTestDatabase, type TestDatabase } from "#test/support/test-db";
 
 type Row = Record<string, unknown>;
@@ -135,6 +136,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console player tools over HTTP
       ["POST", `/v1/admin/players/${playerId}/contact`, reveal],
       ["POST", `/v1/admin/players/${playerId}/username`, { ...reveal, username: "x_new_name" }],
       ["POST", `/v1/admin/players/${playerId}/reset-sign-in`, reveal],
+      [
+        "POST",
+        `/v1/admin/players/${playerId}/give-back-contact`,
+        { reasonCode: "compromised", note: NOTE, contact: EMAIL, lang: "ar" },
+      ],
     ];
     for (const [method, url, payload] of paths) {
       expect((await call(method, url, memberCookie, payload)).statusCode, url).toBe(404);
@@ -160,8 +166,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console player tools over HTTP
       key,
     );
     expect(first.statusCode).toBe(200);
-    const players = playerSearchSchema.parse(first.json().players);
-    expect(players.map((row) => row.id)).toEqual([playerId]);
+    const players = exactly(playerSearchSchema, first.json().players);
+    expect(players).toMatchObject([{ id: playerId, avatar: "falcon", frame: null }]);
     expect(players[0]?.contacts.phone).toBe("+9665•••••71");
     const again = await call(
       "POST",
@@ -246,8 +252,12 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console player tools over HTTP
     const answer = await call("GET", `/v1/admin/players/${playerId}`, adminCookie);
     expect(answer.statusCode).toBe(200);
     expect(answer.headers["cache-control"]).toMatch(/no-store/);
-    const shown = playerRecordSchema.parse(answer.json());
-    expect(shown.player.username).toBe("layla_records");
+    const shown = exactly(playerRecordSchema, answer.json());
+    expect(shown.player).toMatchObject({
+      username: "layla_records",
+      avatar: "falcon",
+      frame: null,
+    });
     expect(shown.contacts).toEqual({ phone: "+9665•••••71", email: "l•••@example.test" });
     const ledger = await call("GET", `/v1/admin/players/${playerId}/ledger`, adminCookie);
     expect(ledgerPageSchema.parse(ledger.json().entries)).toEqual([]);

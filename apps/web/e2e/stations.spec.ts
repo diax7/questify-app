@@ -1,16 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
-import { CONTROL_PORT } from "#e2e/paths.ts";
+import { PAIRING, codeOn, pairDevice, unpairDevice } from "#e2e/devices.ts";
+import { eventOf } from "#e2e/new-event.ts";
+import { API_ORIGIN, CONTROL_PORT } from "#e2e/paths.ts";
+import { MORE_OPTIONS, addQuest, newQuest, openFold, questRow } from "#e2e/quest-form.ts";
 
 /**
  * Stations (T-309), in Arabic: a scan quest whose code is shown on a screen (the printed QR unticks), a station page
  * that shows only its pairing code, paired from the event's Devices page; it then shows the quest and its rotating
- * code, which a player scans through the API and is paid; revoking it from the Devices page sends the station back to
+ * code, which a player scans through the API and is paid; unpairing it on the Devices page sends the station back to
  * its pairing code. Desktop and phone.
  */
 
-const API = "http://127.0.0.1:4100";
-const PAIRING = /[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}/;
+const API = API_ORIGIN;
 
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(
@@ -25,24 +27,28 @@ const questOf = (token: string): string => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
 
-test("pairs a station from the Devices page, pays a scan of its code, and blanks it on Revoke", async ({
+test("pairs a station from the Devices page, pays a scan of its code, and blanks it on Unpair", async ({
   page,
   browser,
 }, info) => {
   test.setTimeout(120_000);
   await openBuilder(page, info.project.name);
-  await page.getByRole("button", { name: "إضافة مهمة" }).click();
-  await page.getByLabel("العنوان بالعربية", { exact: true }).fill("شاشة القاعة");
-  const printed = page.getByLabel("يمسح اللاعب رمز مهمة");
+  const form = await newQuest(page, "scan_qr", "شاشة القاعة");
+  await openFold(form, MORE_OPTIONS);
+  const way = (name: string) => form.getByRole("checkbox", { name, exact: true });
+  const printed = way("مسح رمز مهمة بالجوال");
   await expect(printed).toBeChecked();
-  await page.getByLabel("رمز QR على شاشة (يتغير كل 30 ثانية)", { exact: true }).check();
+  await way("رمز QR على شاشة (يتغير كل 30 ثانية)").check();
   await expect(printed).not.toBeChecked();
-  await expect(page.getByText("يمكن تصوير الرمز المطبوع ومشاركته")).toBeAttached();
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "شاشة القاعة" })).toBeVisible();
+  await expect(form.getByText("يمكن تصوير الرمز المطبوع ومشاركته")).toBeAttached();
+  // A tablet that scans by itself is one more way, with what the team has to know about it behind its info button.
+  await expect(way("كشك ذاتي (جهاز لوحي يمسح الرمز)")).not.toBeChecked();
+  await expect(form.getByText("يدفع الكشك النقاط دون أن يقف عنده أحد.")).toBeAttached();
+  await addQuest(form);
+  await expect(questRow(page, "شاشة القاعة")).toBeVisible();
 
+  const { eventId } = eventOf(page);
   const eventUrl = page.url().replace(/\/quests$/, "");
-  const eventId = eventUrl.split("/").at(-1) ?? "";
   await page.request.post(`http://127.0.0.1:${CONTROL_PORT}/event-status`, {
     data: { eventId, status: "live" },
   });
@@ -55,21 +61,11 @@ test("pairs a station from the Devices page, pays a scan of its code, and blanks
   await station.goto("/ar/station");
   await expect(station.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(station.getByText("بانتظار الربط")).toBeVisible();
-  const code = (await station.getByText(PAIRING).textContent()) ?? "";
-  expect(code).toMatch(PAIRING);
+  const code = (await codeOn(station)).toLowerCase();
   await expect(station.getByText("ملتقى نجد")).toHaveCount(0);
 
-  await page.goto(`${eventUrl}/devices`);
+  await pairDevice(page, eventUrl, { code, name: "شاشة القاعة ب", quest: "شاشة القاعة" });
   await expect(page.getByRole("heading", { name: "الأجهزة", level: 1 })).toBeVisible();
-  await page.getByLabel("الرمز الظاهر على الشاشة").fill(code.toLowerCase());
-  await page.getByRole("button", { name: "متابعة" }).click();
-  await expect(page.getByText("تقول الشاشة إنها:")).toBeVisible();
-  await page
-    .getByRole("combobox", { name: "مهمة", exact: true })
-    .selectOption({ label: "شاشة القاعة" });
-  await page.getByRole("textbox", { name: "الاسم" }).fill("شاشة القاعة ب");
-  await page.getByRole("button", { name: "ربط", exact: true }).click();
-  await expect(page.getByText("اكتمل الربط. يظهر المحتوى على الشاشة خلال ثوانٍ.")).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   await expect(station.getByRole("heading", { name: "شاشة القاعة" })).toBeVisible({
@@ -102,10 +98,8 @@ test("pairs a station from the Devices page, pays a scan of its code, and blanks
   // The list is read every 15 seconds; reading it again now shows the screen working without that wait.
   await page.reload();
   const device = page.getByRole("listitem").filter({ hasText: "شاشة القاعة ب" });
-  await expect(device).toContainText("يعمل");
-  await device.getByRole("button", { name: "إلغاء الربط" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "إلغاء الربط" }).click();
-  await expect(device).toContainText("أُلغي ربطه");
+  await expect(device).toContainText("آخر ظهور الآن");
+  await unpairDevice(page, "شاشة القاعة ب");
 
   await expect(station.getByText("بانتظار الربط")).toBeVisible({ timeout: 20_000 });
   await expect(station.getByRole("heading", { name: "شاشة القاعة" })).toHaveCount(0);
@@ -127,7 +121,7 @@ test("a station's code scanned outside the app, and a pairing QR, land on pages 
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await page.goto("/en/pair#ABCDEFGH");
   await expect(page.getByRole("heading", { name: "Pair a device" })).toBeVisible();
-  await expect(page.getByText("Open Questify, then Tools → Pair a device")).toBeVisible();
+  await expect(page.getByText("Questify → Tools → Pair a device")).toBeVisible();
 });
 
 test("a big screen shows only its pairing code until it is paired", async ({ browser }) => {

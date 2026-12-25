@@ -1,0 +1,198 @@
+/* The navigation (SideMenu): a column of its own beside the page, or a phone's sheet; the shell gives it its place. */
+.menu {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+  /* Room for the focus ring of a line at the edge of the scrolling part. */
+  padding: var(--space-xs);
+  margin: calc(-1 * var(--space-xs));
+}
+
+.group,
+.list {
+  display: flex;
+  flex-direction: column;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list[hidden] {
+  display: none;
+}
+
+.fold,
+.link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: var(--space-xs) var(--space-md);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+  text-align: start;
+  text-decoration: none;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+.fold {
+  font-weight: var(--weight-strong);
+  color: var(--brass-ink);
+  cursor: pointer;
+}
+
+.fold > svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--color-text-muted);
+}
+
+.fold[aria-expanded="true"] > svg {
+  rotate: 90deg;
+}
+
+/* The icon is already turned around here (icon.module.css), so it opens the other way. */
+:global([dir="rtl"]) .fold[aria-expanded="true"] > svg {
+  rotate: -90deg;
+}
+
+/* The open page is in a group that is shut. */
+.fold[data-here="true"] {
+  color: var(--pine);
+}
+
+.heading {
+  margin: 0;
+  padding: var(--space-xs) var(--space-md);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  color: var(--brass-ink);
+  overflow-wrap: anywhere;
+}
+
+.name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.within {
+  flex: none;
+  max-inline-size: 45%;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
+  text-align: end;
+}
+
+.fold:hover,
+.link:hover {
+  color: var(--pine);
+  background: var(--mist);
+}
+
+.link[aria-current] {
+  color: var(--color-on-primary-action);
+  background: var(--color-primary-action);
+  font-weight: var(--weight-strong);
+}
+
+button.link {
+  cursor: pointer;
+}
+
+button.link[aria-busy="true"] {
+  cursor: progress;
+}
+
+.none {
+  padding: var(--space-sm) var(--space-md);
+  color: var(--color-text-muted);
+}
+
+.finder {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-inline: var(--space-sm);
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  border: var(--field-edge);
+  border-radius: var(--radius-sm);
+}
+
+.finder input {
+  appearance: none;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 42px;
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: none;
+  outline: none;
+}
+
+.finder input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.finder:focus-within {
+  outline: 3px solid var(--pine);
+  outline-offset: 1px;
+}
+
+.finder kbd {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .finder input,
+  .fold,
+  .link {
+    font-size: var(--text-sm);
+  }
+}
+
+/* Tighter lines for a pointer that hits them: two open groups fit a laptop screen without a scroll bar of their own. */
+@media (min-width: 64rem) and (pointer: fine) {
+  .fold,
+  .link {
+    min-block-size: 36px;
+  }
+
+  .finder:not(:focus-within) kbd {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    padding-inline: var(--space-xs);
+    font: inherit;
+    font-size: var(--text-sm);
+    border: var(--line);
+    border-radius: var(--space-xs);
+    box-shadow: 0 2px var(--color-border);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fold > svg {
+    transition:
+      rotate 160ms ease-out,
+      scale 160ms ease-out;
+  }
+}

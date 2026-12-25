@@ -5,8 +5,8 @@ import { legalRequestSchema } from "#src/privacy/data-requests";
 
 /**
  * The console's player tools (T-704, FR-1774, FR-1775, FR-1702): find a player, the read-only record and points
- * record, the contact reveal, the admin rename and the sign-in reset. The database doors (migration 0118) answer these
- * shapes; contacts are masked everywhere except the reveal. Every action takes a reason code from a fixed list and a
+ * record, the contact reveal, the admin rename, the sign-in reset and the way back for an earlier contact (ADR-859). The
+ * database doors (migrations 0118, 0243) answer these shapes; contacts are masked everywhere except the reveal. Every action takes a reason code from a fixed list and a
  * note, which the database checks again.
  */
 
@@ -15,13 +15,14 @@ export const PLAYER_SEARCH_BY = ["username", "phone", "email"] as const;
 export type PlayerSearchBy = (typeof PLAYER_SEARCH_BY)[number];
 
 /**
- * The reason codes each action accepts (`player_action_note` in migration 0122 holds the same lists). A ban's code is
+ * The reason codes each action accepts (`player_action_note` in migration 0243 holds the same lists). A ban's code is
  * what the banned player is shown (FR-1417, T-705); every other code is internal.
  */
 export const PLAYER_ACTION_REASONS = {
   contact_reveal: ["support_request", "legal_request"],
   rename: ["offensive", "impersonation", "personal_data", "spam", "other"],
   reset_sign_in: ["lost_access", "compromised", "locked_out", "other"],
+  give_back_contact: ["compromised", "lost_access", "other"],
   ban: ["cheating", "abuse", "spam", "prize_fraud", "terms"],
   lift_ban: ["appeal_upheld", "mistake", "other"],
   revoke_tiers: ["cheating", "prize_fraud", "abuse", "other"],
@@ -49,6 +50,8 @@ export function isActionReason(kind: PlayerActionKind, code: string): boolean {
   return (PLAYER_ACTION_REASONS[kind] as readonly string[]).includes(code);
 }
 
+/** What a player wears: the key of an earned character or of a free picture, and the frame around it, if any (0256). */
+const worn = { avatar: z.string(), frame: z.string().nullable().optional() };
 const text = z.strictObject({ ar: z.string().nullable(), en: z.string().nullable() });
 const playerStatus = z.enum(["active", "banned", "deleted"]);
 const instant = z.string().min(1);
@@ -60,10 +63,12 @@ export const maskedContactsSchema = z.strictObject({
 });
 export type MaskedContacts = z.infer<typeof maskedContactsSchema>;
 
-export const playerSearchRowSchema = z.strictObject({
+/** One player the search found. Open like the record, for a page that is older than the server. */
+export const playerSearchRowSchema = z.object({
   id: z.uuid(),
   username: z.string(),
-  avatar: z.string(),
+  avatar: worn.avatar,
+  frame: worn.frame,
   status: playerStatus,
   createdAt: instant,
   contacts: maskedContactsSchema,
@@ -117,22 +122,26 @@ const tierEntry = z.strictObject({
 });
 export type PlayerTier = z.infer<typeof tierEntry>;
 
-/** An account that is not erased: everything the record shows, read-only. */
-export const playerRecordSchema = z.strictObject({
-  player: z.strictObject({
+/**
+ * An account that is not erased: everything the record shows, read-only. The record and its player are open, so a page
+ * that is still open while the server gets a new version goes on working when the server says more.
+ */
+export const playerRecordSchema = z.object({
+  player: z.object({
     id: z.uuid(),
     username: z.string(),
-    avatar: z.string(),
+    avatar: worn.avatar,
+    frame: worn.frame,
     status: z.enum(["active", "banned"]),
     createdAt: instant,
     level: z.number().int(),
     xp: z.number().int(),
   }),
   contacts: maskedContactsSchema,
-  /** The newest contact change (T-108): when, which channel, added or replaced; never the value. */
-  contactsChanged: z
-    .strictObject({ at: instant, channel: z.string(), kind: z.string() })
-    .nullable(),
+  /** The last ten contact changes (T-108, ADR-859), newest first: when, which kind, what happened; never the value. */
+  contactChanges: z
+    .array(z.strictObject({ at: instant, channel: z.string(), kind: z.string() }))
+    .max(10),
   usernames: z.array(usernameEntry),
   events: z.array(eventEntry),
   achievements: z.array(tierEntry),
@@ -185,7 +194,7 @@ export const revealedContactsSchema = z.strictObject({
 export type RevealedContacts = z.infer<typeof revealedContactsSchema>;
 
 /** What `POST /v1/admin/players/search` answers. */
-export const playerSearchAnswerSchema = z.strictObject({ players: playerSearchSchema });
+export const playerSearchAnswerSchema = z.object({ players: playerSearchSchema });
 /** What `GET /v1/admin/players/:playerId/ledger` answers: a page and the cursor of the next, if any. */
 export const ledgerAnswerSchema = z.strictObject({
   entries: ledgerPageSchema,

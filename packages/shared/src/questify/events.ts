@@ -27,8 +27,12 @@ export const ownEventSchema = z.object({
   rankState: z.enum(RANK_STATES),
   /** Eligible for the public passport now: played, public, not a workplace event, ended or archived (ADR-276). */
   isPublic: z.boolean(),
+  /** The event has a logo now, at `passportLogoPath(eventId)`; absent from an older server. */
+  logo: z.boolean().optional(),
 });
 export type OwnEvent = z.infer<typeof ownEventSchema>;
+/** The logo of an event in the caller's own passport: it still opens after the event ended or the player left it. */
+export const passportLogoPath = (eventId: string): string => `/v1/me/passport/${eventId}/logo`;
 export const ownEventsSchema = z.object({
   events: z.array(ownEventSchema),
   nextCursor: z.string().nullable(),
@@ -40,8 +44,15 @@ export const publicStampSchema = z.object({
   date: localDate,
   city: bilingual.nullable(),
   rank: z.number().int().positive().nullable(),
+  /**
+   * The event's logo, at `stampLogoPath(logoId)`, while anybody may open the event's public card; null for any other
+   * event and for one without a logo, absent from an older server.
+   */
+  logoId: z.uuid().nullable().optional(),
 });
 export type PublicStamp = z.infer<typeof publicStampSchema>;
+/** The logo on a stamp another player sees: a public picture, for an app that is signed in or not. */
+export const stampLogoPath = (logoId: string): string => `/v1/public/logos/${logoId}`;
 
 /** The seeded city list the dashboard picks an event's city from (ADR-277). */
 export const citySchema = z.object({ id: z.string().min(1).max(40), name: bilingual });

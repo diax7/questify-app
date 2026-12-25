@@ -1,8 +1,32 @@
 const { existsSync } = require("node:fs");
-const { join } = require("node:path");
+const { dirname, join } = require("node:path");
 const { getDefaultConfig } = require("expo/metro-config");
 
 const config = getDefaultConfig(__dirname);
+
+/** A file the app takes in place of the one that was asked for, on every platform; `takes` starts at the file that asks. */
+const IN_PLACE = [
+  // Zod brings its own error texts in 63 languages (a third of a megabyte). The app never shows them: every text of ours
+  // comes from `@questify/shared`. So the list of languages is only its default, English.
+  {
+    name: "../locales/index.js",
+    askedFrom: /[\\/]zod[\\/]v4[\\/]/,
+    takes: join("..", "locales", "en.js"),
+  },
+  // The texts only the web shows (the dashboard, the console, the event's public pages, the screens at a venue) are half a
+  // megabyte the app never reads: it takes the empty list in their place. Which texts those are is guarded by
+  // `packages/shared/src/i18n/readers.test.ts` (AS-24).
+  {
+    name: "./pages",
+    askedFrom: /[\\/]shared[\\/]src[\\/]i18n[\\/]messages\.ts$/,
+    takes: "pages.none.ts",
+  },
+];
+
+function inPlaceOf(moduleName, asker) {
+  const rule = IN_PLACE.find(({ name, askedFrom }) => name === moduleName && askedFrom.test(asker));
+  return rule === undefined ? undefined : join(dirname(asker), rule.takes);
+}
 
 /**
  * The app imports its own files with their extension (`#src/push/push-native.ts`, rules.md), and Metro picks a
@@ -10,17 +34,21 @@ const config = getDefaultConfig(__dirname);
  * `name.web.ts` (or `.web.tsx`) when the file exists: that is how the web build gets its no-op haptics, push and NFC and
  * never bundles the native modules behind them (T-803). A phone build is untouched.
  */
-config.resolver.resolveRequest = (context, moduleName, platform) => {
-  if (platform === "web" && moduleName.startsWith("#src/")) {
-    const match = /^(.*)\.(tsx?)$/.exec(moduleName.slice("#src/".length));
-    if (match !== null && !match[1].endsWith(".web")) {
-      const filePath = join(__dirname, "src", `${match[1]}.web.${match[2]}`);
-      if (existsSync(filePath)) {
-        return { type: "sourceFile", filePath };
-      }
-    }
+function webSiblingOf(moduleName, platform) {
+  const match = platform === "web" ? /^#src\/(.*)\.(tsx?)$/.exec(moduleName) : null;
+  if (match === null || match[1].endsWith(".web")) {
+    return undefined;
   }
-  return context.resolveRequest(context, moduleName, platform);
+  const filePath = join(__dirname, "src", `${match[1]}.web.${match[2]}`);
+  return existsSync(filePath) ? filePath : undefined;
+}
+
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  const filePath =
+    inPlaceOf(moduleName, context.originModulePath) ?? webSiblingOf(moduleName, platform);
+  return filePath === undefined
+    ? context.resolveRequest(context, moduleName, platform)
+    : { type: "sourceFile", filePath };
 };
 
 module.exports = config;

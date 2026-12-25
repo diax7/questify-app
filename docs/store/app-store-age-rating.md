@@ -1,56 +1,77 @@
-# App Store Connect: age rating questionnaire
+# App Store Connect: age rating
 
-Prepared 2026-11-13. Where: App Store Connect, the app, App Information, Age Rating. The rating tiers and the minimum
-age each descriptor causes were read on 2026-11-13 at
-`developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/` **[form]**;
-the page lists the descriptors and tiers but not the exact question wording, so the question texts below are
-paraphrased and must be matched to the live form. The result is the highest minimum age any answer causes.
+Where: App Store Connect > the app > App Information > Age Rating. Brought up to date 2026-12-24 from Apple's page of that day, in its order. The highest age that one
+answer causes is the result.
 
-**Expected result: 13+** (caused by "Contests: Frequent"). That equals the product's minimum age (ADR-028: nobody under
-13 signs up) and the declared Play audience (`play-content-rating.md`). A higher rating would only come from a "Yes"
-below that the code does not support.
+**Result: 13+**, because of "Contests: Frequent". That is also our own rule: nobody under 13 can sign up (ADR-028).
 
-## Answers
+**Changed since November:** two new questions, Shared Location and Dating and Relationships, both "No". They must be answered from 2027-01-12 on.
 
-| Descriptor (live form wording may differ) | Answer | Min age it would cause | Trace to code and docs |
-|---|---|---|---|
-| **In-App Controls: parental controls** | No | 4+ either way | None built. The app has no parental setting |
-| **In-App Controls: age assurance** | No | 4+ either way | Birth year is self-declared at sign-up, and under 13 is refused (ADR-028). That is an age gate, not verification, so do not claim assurance. No Declared Age Range API (EXPO_SDK_CHECK: no age-range library). Revisit if a region makes the API mandatory (Apple age-assurance page) |
-| **Capabilities: unrestricted web access** | No | 16+ if Yes | No browser and no WebView in the app (`package.json`: no `react-native-webview`). Links the organizer adds (Home links, event info rows, a venue map) open the phone's own browser through `Linking.openURL` (`HomeBlocks.tsx`, `InfoSections.tsx`, `info.tsx`); that is not an in-app browser |
-| **Capabilities: user-generated content** | **Yes** | 4+ | Usernames, text and photo submissions, join answers, help requests, and the organizer-approved **photo wall** (T-504b, ADR-830): pre-moderated or team-picked, Report and Block on every photo, community guidelines accepted before the first submission (FR-1706), organizer and Questify queues (STORE_COMPLIANCE 1.2, 2.8) |
-| **Capabilities: messaging and chat** | No | 4+ | No player-to-player message exists. Help requests go to the event team (private); "cheers" are five fixed reactions on the big screen with no text (T-509); a meet quest exchanges a one-minute QR code, not a message |
-| **Capabilities: social media** | No | 13+ if Yes | The definition is redistributing, amplifying or interacting with UGC through a social feed or similar discovery method (STORE_COMPLIANCE 1.14). The photo wall is a gallery of photos the owner allowed and the team picked (at most 20 per event), with no feed ranking, no likes, comments, re-sharing or following. Report and Block are safety controls. **Re-check when any of those appear** (G9). Answering Yes would not change the result, still 13+ |
-| **Capabilities: advertising** | No | 4+ | No ad network or SDK. An organizer's sponsor strip and "Presented by" labels are organizer-managed names and logos with no link-out or targeting (ADR-067). The same question on Play is answered differently, see G5 |
-| **Mature themes: profanity or crude humor** | None | | Content is organizer-written and fit for 13+ (organizer content rules); usernames and text pass Arabic and English word lists (ADR-068) |
-| **Mature themes: horror or fear** | None | | |
-| **Mature themes: alcohol, tobacco, drugs** | None | | Organizer rules forbid it for a 13+ audience; Questify does not host such content |
-| **Medical or wellness: health or wellness topics** | None | | A challenge that risks physical harm is refused by policy (Apple 1.4.5; PD-29). A fitness-themed quest is the organizer's, but the app has no health content |
-| **Medical or wellness: medical or treatment information** | None | | |
-| **Sexuality or nudity: mature or suggestive themes** | None | | Voting never rates a person's looks (PD-13) |
-| **Sexuality or nudity: sexual content or nudity; graphic** | None | | Nudity in a submitted photo is removed by moderation (community guidelines) |
-| **Violence: cartoon or fantasy** | None | | The mascot and quest art are adventure-game style without combat. Mini-games are memory match and slide puzzle (T-305) |
-| **Violence: realistic; guns or weapons; prolonged graphic** | None | | |
-| **Chance-based: contests** | **Frequent** | **13+** | The core loop is competing for points and rank, and rank prizes at an event are contests (STORE_COMPLIANCE 1.12 and 1.14: frequent contests are 13+). Rewards are a fixed-price points store plus rank prizes (ADR-008) |
-| **Chance-based: simulated gambling** | None | | No casino-style game, no wagering of points; points are never spent on chance entries (PD-05) |
-| **Chance-based: gambling (real money)** | None | | No raffles in v1 (PD-06), no money in or out |
-| **Chance-based: loot boxes** | None | | Levels and gem-shop items come from fixed levels or tiers; nothing is random or sold (ADR-760, PD-31, PD-32) |
-| **Region-specific questions (for example Australia, Brazil)** | Answer from the same facts | | Social media would be 16+ in Australia if answered Yes. It is No (see above) |
+## The answers
 
-If the form includes a minimum-age override ("a higher rating can be set to match a minimum-age policy"), **leave it
-unset**: 13+ is already the result.
+### In-app controls
 
-## Things the reviewer or a regulator may question
+| Question | Answer | Why |
+|---|---|---|
+| Parental Controls | No | There is no setting for parents |
+| Age Assurance | No | We ask for the year of birth and refuse under 13. That is a question, not a check |
 
-- **Photos of other players on the wall** and the Social media answer. The recorded decision is "No"; the evidence is in
-  the review notes (the wall is opt-in per photo, off by default, team-picked, with Report and Block). Q-766 (minors
-  aged 13 to 17 on the wall) is still open with counsel.
-- **Prizes of real value.** Apple lists contests as an age descriptor, not a reason to refuse; the guideline 5.3
-  obligations are met by the official rules shown in the app on the event's info screen (`rules.notSponsors`: "Apple and
-  Google are not sponsors of this contest and are not involved in it in any way").
-- **The Arabic and English app are both rated the same.**
+### Capabilities
 
-## Update this form when
+| Question | Answer | Why |
+|---|---|---|
+| Unrestricted Web Access | No | There is no browser in the app. A link opens the phone's own browser |
+| User-Generated Content | **Yes** | Usernames, texts and photos for quests, and the photo wall of an event. Players can report and block; a photo is shown only if its owner allowed it and the event's team picked it |
+| Social Media | No | Apple means a feed that spreads posts with likes, comments and shares. The wall shows picked photos, without any of these |
+| Social Media Disabled for Users Under 13 | No | There is no social media part to switch off |
+| Messaging and Chat | No | Players cannot write to each other. A help request goes to the event's team |
+| **Shared Location** (new) | No | This version cannot read where the phone is (ADR-856), and nobody else sees the city a player picks. When location comes back, the answer is Yes, because the event's team can see how far a scan was from the venue |
+| **Advertising** | No (the owner's answer, to be given again, see below) | No advertising network. But the app has places for a sponsor's banner, for slides and for paid invitations |
 
-Social features are added (feed, likes, comments, chat); raffles or any chance-based reward (18+ and a Chamber licence,
-PD-06); an in-app browser or WebView; an ad network (PD-27). The turn-on of a capability that changes rating is a
-blocking step for platform admins (PD-28).
+### Mature themes
+
+| Question | Answer | Why |
+|---|---|---|
+| Profanity or Crude Humor | None | Names and texts pass a word list in both languages (ADR-068) |
+| Horror/Fear Themes | None | |
+| Alcohol, Tobacco, or Drug Use or References | None | Organizers may publish only what Saudi law allows and what suits people from 13 (content rules, section 2) |
+| **Dating and Relationships** (new) | None | "Meet someone" quests exchange a code for points at an event. No profiles to look through, no matching, no messages |
+
+### Medical or wellness, sexuality or nudity, violence
+
+Every question: **None** (or No). A quest that could hurt someone is refused by the content rules; votes never judge a person's looks (ADR-073); the four mini-games are matching
+cards, a sliding picture, catching with a basket and tapping treasures.
+
+### Chance-based activities
+
+| Question | Answer | Why |
+|---|---|---|
+| Gambling | No | No money in or out, no raffles |
+| Simulated Gambling | None | Points cannot be bet |
+| **Contests** | **Frequent** | Players compete for points, places and prizes in every event |
+| Loot Boxes | No | Nothing is sold and nothing in the app is random |
+
+**Age categories and override:** Not applicable. Do not choose "Made for Kids", and do not raise the age by hand.
+
+## To be answered again before saving: Advertising
+
+- **Decided:** "No" (2026-11-15, Q-773; it followed the answer for Google). The question of that day named only the row of sponsors and "Presented by".
+- **Apple's words:** "Paid promotion of products or services within the app. May include: banner ads, video and playable ads, rich media ads, or native ad formats."
+- **What the app shows** is one table, `play-content-rating.md` section 3. In short: an event's own sponsors with names, logos and a banner; slides, links, cards, a page and messages that an
+  organizer writes about anything; slides and offers of Questify; and invitations to an event, sent to players picked by city, interests and earlier events, for which its organizer pays
+  Questify. The invitations are switched off today. No advertising network brings any of it.
+- **Our advice is "Yes", like the audit's of 2026-12-24.** Sponsors may well pay an organizer for their place, and a banner is a banner. A paid invitation is exactly what Apple asks about, so
+  "No" can only be right if the invitations stay off for good and Questify never sells a slide or a name on the daily challenge (ADR-311). "Yes" does not change 13+; only in Brazil it sets the
+  age (A12).
+
+Change the answer here and in `play-content-rating.md` together.
+
+## Other places in the world
+
+Apple works out the ages for Australia, Brazil, Korea and Vietnam from the same answers. In some places a law also asks the app itself to read the age range that the phone offers; our
+app does not do that (`README.md` section 1, countries).
+
+## Change the answers when
+
+Location comes back; a feed, comments, likes or a chat is built; anything random or a raffle is added (18+, and a licence in Saudi Arabia); a browser or an advertising network enters
+the app.

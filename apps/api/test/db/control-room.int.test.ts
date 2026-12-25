@@ -80,6 +80,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("control room (database)", () =
       expect(Object.keys(rows[0] ?? {}).toSorted()).toEqual([
         "at",
         "avatar",
+        "frame",
         "id",
         "method",
         "quest_id",

@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { CHEERS_PER_MINUTE, CHEER_REACTIONS } from "@questify/shared";
 import { Pool, type PoolClient } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { withRequestContext, type RequestContext } from "#src/db/context";
 import {
   TEST_DATABASE_URL,
@@ -189,6 +189,27 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("cheers (database)", () => {
   /** The retention sweep in the system seat (no context), as the lifecycle tick calls it. */
   const purge = async (batch: number) =>
     (await query<{ n: number }>({}, "SELECT cheers_purge($1) AS n", [batch]))[0]?.n;
+  /** The job that moves settled cheers into the live moments' totals, as the lifecycle tick calls it. */
+  const addUp = async () =>
+    (await query<{ n: number }>({}, "SELECT cheers_add_up() AS n"))[0]?.n ?? 0;
+  /** `count` cheers of one player, sent `ago`, past the per-minute limit. */
+  const sentAgo = (event: string, fan: Player, reaction: string, count: number, ago: string) =>
+    owner(
+      `INSERT INTO cheer (organizer_id, event_id, enrollment_id, reaction, created_at)
+       SELECT $1, $2, $3, $4, now() - $6::interval FROM generate_series(1, $5::int)`,
+      [ids.orgA, event, fan.enrollment, reaction, count, ago],
+    );
+  const totals = async (screen: string) =>
+    (await scene(screen)).cheers?.["totals"] as Record<string, number>;
+  /** What the moment's row holds by now, and up to which cheer. */
+  const heldTotal = async (event: string) =>
+    (
+      await owner<{ fire: number; upto: string }>(
+        `SELECT coalesce((counted ->> 'fire')::int, 0) AS fire, counted_to AS upto FROM cheers_moment
+         WHERE event_id = $1`,
+        [event],
+      )
+    )[0];
 
   describe("starting and stopping a moment (FR-1841)", () => {
     it("starts for the owner, replaces the last moment with its cheers, stops, and audits both", async () => {
@@ -511,33 +532,6 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("cheers (database)", () => {
       );
     });
 
-    it("counts and reads a busy moment from the covering index alone", async () => {
-      const event = await newEvent();
-      const fan = await newPlayer(event);
-      await owner(
-        `INSERT INTO cheer (organizer_id, event_id, enrollment_id, reaction)
-         SELECT $1, $2, $3, 'fire' FROM generate_series(1, 300)`,
-        [ids.orgA, event, fan.enrollment],
-      );
-      await owner("VACUUM ANALYZE cheer");
-      const reads = [
-        "SELECT c.reaction, count(*) FROM cheer c WHERE c.event_id = $1 GROUP BY c.reaction",
-        "SELECT c.id, c.reaction FROM cheer c WHERE c.event_id = $1 ORDER BY c.id DESC LIMIT 40",
-      ];
-      await owner("BEGIN");
-      try {
-        await owner("SET LOCAL enable_seqscan = off");
-        for (const sql of reads) {
-          const plan = await owner<Row>(`EXPLAIN ${sql}`, [event]);
-          expect(plan.map((line) => String(line["QUERY PLAN"])).join(" "), sql).toContain(
-            "Index Only Scan using cheer_by_event",
-          );
-        }
-      } finally {
-        await owner("ROLLBACK");
-      }
-    });
-
     it("runs alone while a moment is live and gives the screen back when it stops", async () => {
       const event = await newEvent();
       const screen = await device(event);
@@ -572,6 +566,116 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("cheers (database)", () => {
       await start(other, 5);
       await cheer(fan, other);
       expect(await scene(screen)).toEqual({ shut: null, cheers: null });
+    });
+  });
+
+  describe("the running total of a moment (migration 0207)", () => {
+    beforeEach(async () => {
+      // The job takes every live moment: end what the tests before left running.
+      await owner("UPDATE cheers_moment SET ends_at = greatest(started_at, now())");
+    });
+
+    it("keeps a running total that always equals the count of the whole moment", async () => {
+      const [event, elsewhere] = [await newEvent(), await newEvent()];
+      const screen = await device(event);
+      const [fan, other] = [await newPlayer(event), await newPlayer(elsewhere)];
+      await start(event, 5);
+      await start(elsewhere, 5);
+      await sentAgo(elsewhere, other, "fire", 9, "1 minute");
+      await sentAgo(event, fan, "fire", 7, "1 minute");
+      await sentAgo(event, fan, "star", 2, "1 minute");
+      await sentAgo(event, fan, "fire", 1, "5 seconds");
+      const none = { heart: 0, applause: 0, fire: 0, star: 0, party: 0 };
+      expect(await totals(screen)).toEqual({ ...none, fire: 8, star: 2 });
+      // Two moments move; the cheer of 5 seconds ago is not settled and stays out of the row, not out of the scene.
+      expect(await addUp()).toBe(2);
+      expect((await heldTotal(event))?.fire).toBe(7);
+      expect(await totals(screen)).toEqual({ ...none, fire: 8, star: 2 });
+      // Nothing new has settled, so nothing moves.
+      expect(await addUp()).toBe(0);
+      await cheer(fan, event, "heart");
+      expect(await totals(screen)).toEqual({ ...none, heart: 1, fire: 8, star: 2 });
+      // The rest settles, and is added to what was there.
+      await owner(
+        "UPDATE cheer SET created_at = created_at - interval '1 minute' WHERE event_id = $1",
+        [event],
+      );
+      expect(await addUp()).toBe(1);
+      expect((await heldTotal(event))?.fire).toBe(8);
+      expect(await totals(screen)).toEqual({ ...none, heart: 1, fire: 8, star: 2 });
+    });
+
+    it("drops the running total with the cheers it counted: the next moment and a deleted player", async () => {
+      const event = await newEvent();
+      const screen = await device(event);
+      const [fan, leaving] = [await newPlayer(event), await newPlayer(event)];
+      await start(event, 5);
+      await sentAgo(event, fan, "fire", 3, "1 minute");
+      await sentAgo(event, leaving, "fire", 2, "1 minute");
+      expect(await addUp()).toBe(1);
+      expect((await totals(screen))["fire"]).toBe(5);
+      // The newest counted cheer goes with its player: the scene counts again, and so does the next run.
+      await owner("DELETE FROM enrollment WHERE id = $1", [leaving.enrollment]);
+      expect((await totals(screen))["fire"]).toBe(3);
+      expect(await addUp()).toBe(1);
+      expect((await heldTotal(event))?.fire).toBe(3);
+      expect((await totals(screen))["fire"]).toBe(3);
+      await start(event, 5);
+      expect((await totals(screen))["fire"]).toBe(0);
+      await cheer(fan, event, "fire");
+      expect((await totals(screen))["fire"]).toBe(1);
+    });
+
+    it("leaves a moment that another run holds, and one that has ended, alone", async () => {
+      const [event, ended] = [await newEvent(), await newEvent()];
+      await start(event, 5);
+      await start(ended, 5);
+      await sentAgo(event, await newPlayer(event), "fire", 2, "1 minute");
+      await sentAgo(ended, await newPlayer(ended), "fire", 2, "1 minute");
+      await endedAgo(ended, "1 second");
+      await owner("BEGIN");
+      await owner("SELECT 1 FROM cheers_moment WHERE event_id = $1 FOR UPDATE", [event]);
+      expect(await addUp()).toBe(0);
+      await owner("COMMIT");
+      expect(await addUp()).toBe(1);
+      expect((await heldTotal(ended))?.fire).toBe(0);
+    });
+
+    it("costs the same to read however many cheers the moment has", async () => {
+      const event = await newEvent();
+      const screen = await device(event);
+      const fan = await newPlayer(event);
+      await start(event, 5);
+      /** The database pages one read of the scene touches: work, which no busy machine and no plan's name changes. */
+      const pagesRead = async (): Promise<number> => {
+        const client = await pool.connect();
+        try {
+          return await withRequestContext(client, { deviceId: screen }, async () => {
+            // The first call of a connection also loads the catalog.
+            await client.query("SELECT screen_cheers()");
+            const { rows } = await client.query<{
+              "QUERY PLAN": { Plan: Record<string, number> }[];
+            }>("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT screen_cheers()");
+            const plan = rows[0]?.["QUERY PLAN"][0]?.Plan ?? {};
+            return (plan["Shared Hit Blocks"] ?? 0) + (plan["Shared Read Blocks"] ?? 0);
+          });
+        } finally {
+          client.release();
+        }
+      };
+      const cheered = async (count: number) => {
+        await sentAgo(event, fan, "fire", count, "1 minute");
+        await sentAgo(event, fan, "star", 100, "1 second");
+        await owner("ANALYZE cheer");
+        const counting = await pagesRead();
+        expect(await addUp()).toBe(1);
+        return { counting, added: await pagesRead() };
+      };
+      const small = await cheered(2000);
+      const large = await cheered(30_000);
+      // Counting the whole moment reads more with every cheer; with the running total it does not.
+      expect(large.counting).toBeGreaterThan(small.counting + 200);
+      expect(large.added).toBeLessThan(small.added + 20);
     });
   });
 });

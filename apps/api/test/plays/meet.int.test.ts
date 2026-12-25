@@ -225,6 +225,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("meet-someone over HTTP", () =>
       score: 50,
       replayed: false,
       questId: quest,
+      eventId: event,
       met: { username: expect.stringMatching(/^meet_http_/), avatar: "falcon" },
       rank: 1,
     });
@@ -235,6 +236,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("meet-someone over HTTP", () =>
         "bonus",
         "boost",
         "completionId",
+        "eventId",
         "firstBonus",
         "item",
         "levelUp",
@@ -273,6 +275,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("meet-someone over HTTP", () =>
     const replayed = await scan(a, code, key);
     expect(replayed.json()).toMatchObject({
       completionId: first.json().completionId,
+      eventId: event,
       replayed: true,
     });
     const [shown] = await owner<{ id: string }>(

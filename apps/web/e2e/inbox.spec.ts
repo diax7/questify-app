@@ -1,41 +1,19 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { asksAs, type Asked } from "#e2e/asks.ts";
 import { openBuilder } from "#e2e/builder.ts";
-import { openMenu } from "#e2e/nav.ts";
+import { openFromMenu } from "#e2e/nav.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
-const API = "http://127.0.0.1:4100";
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 
-type Sent = Readonly<{ kind: string; text: string; reportedUsername?: string }>;
-
-const prize = (n: number): Sent => ({ kind: "prize", text: `الجائزة ${n} لم تصل` });
-
-/** A player of the event with a token of their own, who sends these requests through the API. */
-async function asksAs(
-  request: APIRequestContext,
-  eventId: string,
-  username: string,
-  sent: readonly Sent[],
-): Promise<void> {
-  const made = await request.post(`${CONTROL}/player-token`, {
-    data: { eventId, usernames: [username] },
-  });
-  const { token } = (await made.json()) as { token: string };
-  for (const body of sent) {
-    const answer = await request.post(`${API}/v1/events/${eventId}/tickets`, {
-      headers: { authorization: `Bearer ${token}`, "idempotency-key": crypto.randomUUID() },
-      data: body,
-    });
-    expect(answer.status(), await answer.text()).toBe(201);
-  }
-}
+const prize = (n: number): Asked => ({ kind: "prize", text: `الجائزة ${n} لم تصل` });
 
 /**
- * The owner's Inbox (T-616), in Arabic: the counts by kind match the Help desk's list for the same kind, each count
- * opens that list, the reported players and the prize problems show their oldest requests with "View more" past five,
- * and the join requests are accepted all at once from the same page; the English heading.
+ * The owner's Inbox (T-616, OD-44), in Arabic: everything that waits stands in one queue, kind by kind under a heading
+ * with its number, a request is answered in two presses without leaving it, the answer is said and the next request takes
+ * the focus, and everybody who asked to join is let in at once; the English page.
  */
-test("the Inbox counts what waits and opens the list each count stands for", async ({
+test("the Inbox answers a request in two presses and goes on to the next one", async ({
   page,
   request,
 }, info) => {
@@ -63,54 +41,72 @@ test("the Inbox counts what waits and opens the list each count stands for", asy
   ]);
 
   await page.goto(eventUrl);
-  await openMenu(page);
-  await page.getByRole("link", { name: "الوارد", exact: true }).click();
+  await openFromMenu(page, "الوارد");
   await expect(page.getByRole("heading", { name: "الوارد", level: 1 })).toBeVisible();
 
-  await expect(page.getByRole("link", { name: "افتح مشكلات الجوائز: 6" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "افتح بلاغات عن لاعبين: 1" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "افتح أسئلة: 1" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "افتح مشكلات: 0" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "افتح طلبات الانضمام: 2" })).toBeVisible();
+  // Somebody stands at the prize desk, so prizes come first; then the other requests, then who asks to join.
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText([
+    "المساعدة 8",
+    "طلبات الانضمام 2",
+  ]);
+  const rows = main.getByRole("list", { name: "المساعدة", exact: true }).getByRole("listitem");
+  await expect(rows).toHaveCount(8);
+  await expect(rows.nth(0)).toContainText("الجائزة 1 لم تصل");
+  await expect(rows.nth(5)).toContainText("الجائزة 6 لم تصل");
+  await expect(rows.nth(6)).toContainText("يسيء للآخرين");
+  await expect(rows.nth(7)).toContainText("أين المسرح؟");
+  const joining = main.getByRole("region", { name: /^طلبات الانضمام/ });
+  await expect(joining).toContainText("الأقدم: ");
+  await expect(joining.getByRole("listitem")).toHaveCount(2);
 
-  const reports = page.getByRole("region", { name: "اللاعبون المُبلَّغ عنهم" });
-  await expect(reports.getByRole("listitem")).toHaveCount(1);
-  await expect(reports).toContainText(`البلاغ عن: @target_${tag}`);
-  await expect(reports.getByRole("link", { name: /^عرض المزيد/ })).toHaveCount(0);
+  await rows
+    .nth(0)
+    .getByRole("button", { name: `رد: @ask1_${tag}` })
+    .click();
+  const drawer = page.getByRole("dialog", { name: `@ask1_${tag}` });
+  await expect(drawer).toContainText("الجائزة 1 لم تصل");
+  const reply = drawer.getByRole("textbox", { name: "الرد" });
+  await expect(reply).toBeFocused();
+  await reply.fill("جائزتك جاهزة عند المكتب");
+  await drawer.getByRole("button", { name: "إرسال الرد" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "أُرسل الرد" })).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+  await expect(rows).toHaveCount(7);
+  await expect(main.getByRole("heading", { name: "المساعدة 7", level: 2 })).toBeVisible();
+  await expect(rows.nth(0)).toContainText("الجائزة 2 لم تصل");
+  await expect(rows.nth(0).getByRole("button", { name: `رد: @ask1_${tag}` })).toBeFocused();
 
-  const oldest = page.getByRole("region", { name: "أقدم مشكلات الجوائز" });
-  await expect(oldest.getByRole("listitem")).toHaveCount(5);
-  await expect(oldest).toContainText("الجائزة 1 لم تصل");
-  await expect(oldest).not.toContainText("الجائزة 6 لم تصل");
+  // A report names who it is about, and leads to that player.
+  await page
+    .getByRole("button", { name: `رد: @ask3_${tag}` })
+    .first()
+    .click();
+  const report = page.getByRole("dialog", { name: `@ask3_${tag}` });
+  await expect(report.getByRole("link", { name: new RegExp(`target_${tag}`) })).toBeVisible();
+  await report.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await expect(report).toHaveCount(0);
 
-  // A count opens the Help desk on the same list, and the list holds exactly what the count said.
-  await oldest.getByRole("link", { name: /^عرض المزيد/ }).click();
-  await expect(page.getByRole("heading", { name: "المساعدة", level: 1 })).toBeVisible();
-  await expect(page.getByLabel("النوع")).toHaveValue("prize");
-  await expect(page.getByTestId("ticket")).toHaveCount(6);
-
-  await page.goto(`${eventUrl}/inbox`);
-  await page.getByRole("link", { name: "افتح بلاغات عن لاعبين: 1" }).click();
-  await expect(page.getByLabel("النوع")).toHaveValue("report_player");
-  await expect(page.getByTestId("ticket")).toHaveCount(1);
-
-  // The join requests are decided from the Inbox, and the count follows.
-  await page.goto(`${eventUrl}/inbox`);
-  const requests = page.locator("section[aria-labelledby='requests-title']");
-  await expect(requests.getByRole("listitem")).toHaveCount(2);
-  await requests.getByRole("button", { name: "اقبل الكل" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "اقبل الكل" }).click();
-  await expect(requests.getByRole("status")).toContainText("قُبل: 2");
-  await expect(page.getByRole("link", { name: "افتح طلبات الانضمام: 0" })).toBeVisible();
-  await expect(requests.getByRole("listitem")).toHaveCount(0);
-  await expect(requests.getByText("لا شيء بانتظارك.")).toBeVisible();
+  // Everybody who asked to join, at once: it asks first, and the focus goes to what still waits.
+  await joining.getByRole("button", { name: "قبول الكل" }).click();
+  await page
+    .getByRole("alertdialog", { name: "قبول كل الطلبات؟" })
+    .getByRole("button", { name: "قبول الكل" })
+    .click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "قُبل: 2. بانتظار القرار: 0." }),
+  ).toBeVisible();
+  await expect(joining).toHaveCount(0);
+  await expect(rows).toHaveCount(7);
+  await expect(rows.nth(0).getByRole("button", { name: `رد: @ask1_${tag}` })).toBeFocused();
 
   await page.goto(`${eventUrl.replace("/ar/", "/en/")}/inbox`);
   await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Prize problems: 6" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Help 7", level: 2 })).toBeVisible();
+  await expect(main.getByRole("listitem")).toHaveCount(7);
 });
 
-test("the Inbox says nothing is waiting for a quiet event, and the Help desk opens on its first tab", async ({
+test("the Inbox says nothing is waiting for a quiet event, and a link opens the Help desk on its own list", async ({
   page,
 }, info) => {
   test.setTimeout(60_000);
@@ -118,10 +114,9 @@ test("the Inbox says nothing is waiting for a quiet event, and the Help desk ope
   const eventUrl = page.url().replace(/\/quests$/, "");
   await page.goto(`${eventUrl}/inbox`);
   await expect(page.getByRole("heading", { name: "الوارد", level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "افتح مشكلات الجوائز: 0" })).toBeVisible();
-  const reports = page.getByRole("region", { name: "اللاعبون المُبلَّغ عنهم" });
-  await expect(reports.getByText("لا شيء بانتظارك.")).toBeVisible();
-  await expect(page.locator("section[aria-labelledby='requests-title']")).toHaveCount(0);
+  await expect(page.getByText("لا شيء بانتظارك")).toBeVisible();
+  // The control room opens with the event, so a draft does not lead there.
+  await expect(page.getByRole("main").getByRole("link", { name: "غرفة التحكم" })).toHaveCount(0);
 
   await page.goto(`${eventUrl}/help?status=closed&kind=nonsense`);
   await expect(page.getByRole("button", { name: /^مغلقة/ })).toHaveAttribute(
@@ -129,4 +124,10 @@ test("the Inbox says nothing is waiting for a quiet event, and the Help desk ope
     "true",
   );
   await expect(page.getByLabel("النوع")).toHaveValue("");
+  await page.getByRole("button", { name: "إزالة عوامل التصفية" }).click();
+  await expect(page).toHaveURL(/\/help$/);
+  await expect(page.getByRole("button", { name: /^مفتوحة/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });

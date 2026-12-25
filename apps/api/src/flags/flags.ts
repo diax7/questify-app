@@ -3,6 +3,7 @@ import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 import type { OrganizerContext } from "#src/organizers/store";
 import { teamSeat } from "#src/organizers/store";
+import { frameOf } from "#src/players/look";
 
 export type FlagsDeps = Readonly<{ pool: Pool }>;
 
@@ -67,7 +68,13 @@ export type FlagLine = Readonly<{
   raisedAt: string | null;
   lastSeenAt: string | null;
   resolvedAt: string | null;
-  player: Readonly<{ enrollmentId: string; username: string; avatar: string }>;
+  /** `avatar` is what the player wears, `frame` the frame around it (null when none is worn). */
+  player: Readonly<{
+    enrollmentId: string;
+    username: string;
+    avatar: string;
+    frame: string | null;
+  }>;
   /** Same phone: how many of the event's accounts were seen on it. */
   accounts: number | null;
   /** Burst: how many scans the case holds. */
@@ -89,6 +96,7 @@ function lineOf(row: Readonly<Record<string, unknown>>): FlagLine {
       enrollmentId: String(row["enrollment_id"]),
       username: String(row["username"]),
       avatar: String(row["avatar"]),
+      frame: frameOf(row),
     },
     accounts: count(row["accounts"]),
     scans: count(row["scans"]),

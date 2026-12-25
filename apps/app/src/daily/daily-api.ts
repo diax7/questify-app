@@ -11,8 +11,10 @@ import {
   type DailyGuessBody,
   type DailyGuessRefusal,
   type DailyGuessReply,
+  type LocalizedText,
   type OwnDaily,
 } from "@questify/shared";
+import type { AuthedResult } from "#src/api/session.ts";
 import type { Reader } from "#src/questify/questify-api.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -47,6 +49,8 @@ export type MoveOutcome<Reply> =
   | Readonly<{ kind: "refused"; reason: DailyGuessRefusal }>
   /** The game is switched off or has no content any more. */
   | Readonly<{ kind: "unavailable" }>
+  /** Questify paused play for a while (CW-03): its team's own sentence, and nothing the player did wrong. */
+  | Readonly<{ kind: "paused"; message: LocalizedText | null }>
   | Readonly<{ kind: "limited" }>
   /** Any other refusal or an answer the app cannot read. Nothing is lost: a move is safe to send again. */
   | Readonly<{ kind: "failed" }>
@@ -62,14 +66,15 @@ const BY_STATUS: Readonly<Record<number, MoveOutcome<never>>> = {
   429: { kind: "limited" },
   404: { kind: "unavailable" },
 };
-type Details = Readonly<Record<string, unknown>>;
+type Refusal = Extract<AuthedResult, { kind: "error" }>;
 /** What a refusal's code and details mean; a code or a reason the app does not know is a failure. */
-const BY_CODE: Readonly<Record<string, (details: Details) => MoveOutcome<never>>> = {
-  daily_conflict: (details) => {
+const BY_CODE: Readonly<Record<string, (refusal: Refusal) => MoveOutcome<never>>> = {
+  maintenance: ({ message }) => ({ kind: "paused", message }),
+  daily_conflict: ({ details }) => {
     const conflict = dailyConflictSchema.safeParse(details);
     return conflict.success ? { kind: "conflict", reason: conflict.data.reason } : FAILED;
   },
-  invalid_guess: (details) => {
+  invalid_guess: ({ details }) => {
     const refusal = invalidGuessSchema.safeParse(details);
     return refusal.success ? { kind: "refused", reason: refusal.data.reason } : FAILED;
   },
@@ -87,7 +92,7 @@ async function postMove<Reply>(
     const reply = schema.safeParse(answer.body);
     return reply.success ? { kind: "ok", reply: reply.data } : FAILED;
   }
-  return BY_STATUS[answer.status] ?? BY_CODE[answer.code]?.(answer.details) ?? FAILED;
+  return BY_STATUS[answer.status] ?? BY_CODE[answer.code]?.(answer) ?? FAILED;
 }
 
 /**

@@ -1,5 +1,4 @@
 import {
-  TEMPLATE_KEY,
   XP_AMOUNTS,
   achievementDocSchema,
   achievementsAdminListSchema,
@@ -31,14 +30,7 @@ export const ACHIEVEMENTS_API = `${CATALOG_API}/achievements`;
 export const LEVEL_TITLES_API = `${CATALOG_API}/level-titles`;
 export const AMOUNTS_API = `${CATALOG_API}/amounts`;
 
-export const CATALOG_TABS = [
-  "templates",
-  "achievements",
-  "levels",
-  "amounts",
-  "xp",
-  "items",
-] as const;
+export const CATALOG_TABS = ["achievements", "levels", "items", "templates", "amounts"] as const;
 export type CatalogTab = (typeof CATALOG_TABS)[number];
 
 /** The API path of one row of a catalog; every id is checked by the API's own pattern, and escaped all the same. */
@@ -103,6 +95,27 @@ export function checked<Doc>(schema: Schema<Doc>, input: unknown): Checked<Doc> 
   };
 }
 
+/**
+ * The key of something new, made from its English name: nobody types one or sees one. It is never a key that is taken,
+ * since a save under that one would replace what stands there.
+ */
+export function freshKey(
+  name: string,
+  taken: readonly string[],
+  { spare, join }: Readonly<{ spare: string; join: "_" | "-" }>,
+): string {
+  const words = name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  const plain = (words.match(/[a-z0-9]+/g) ?? []).join(join).replace(/^[^a-z]+/, "");
+  // An id that starts like this belongs to an organizer's souvenir.
+  const own = plain.length < 2 || plain.startsWith("souvenir") ? `${spare}${join}${plain}` : plain;
+  const base = own.slice(0, 24).replace(/[_-]+$/, "");
+  let key = base;
+  for (let next = 2; taken.includes(key); next += 1) {
+    key = `${base}${join}${next}`;
+  }
+  return key;
+}
+
 /** Whole numbers only: "12" is 12, "1.5", "" and "1e3" are not numbers the API takes. */
 export const wholeNumber = (text: string): number =>
   /^\d{1,9}$/.test(text.trim()) ? Number(text) : NaN;
@@ -113,7 +126,6 @@ export type Pair = Readonly<{ ar: string; en: string }>;
 
 /** What the boxes of a template hold while an admin types. The setup is JSON text. */
 export type TemplateDraft = Readonly<{
-  key: string;
   name: Pair;
   description: Pair;
   enabled: boolean;
@@ -123,16 +135,14 @@ export type TemplateDraft = Readonly<{
 export const bodyText = (body: unknown): string => JSON.stringify(body, null, 2);
 
 export const templateDraftOf = (row: TemplateAdmin): TemplateDraft => ({
-  key: row.key,
   name: row.name,
   description: row.description,
   enabled: row.enabled,
   body: bodyText(row.body),
 });
 
-/** The draft of a template that does not exist yet: switched off, with the key still to be typed. */
+/** The draft of a template that does not exist yet: switched off, with the setup of another. */
 export const newTemplateDraft = (from: TemplateAdmin | undefined): TemplateDraft => ({
-  key: "",
   name: { ar: "", en: "" },
   description: { ar: "", en: "" },
   enabled: false,
@@ -147,9 +157,6 @@ export function parseBody(text: string): unknown {
     return undefined;
   }
 }
-
-/** Whether the key is one a template may have (lower-case words, digits and underscores). */
-export const isTemplateKey = (key: string): boolean => TEMPLATE_KEY.test(key);
 
 /** The edit document for a template draft, or the fields and lines that stop the save. */
 export function checkTemplate(draft: TemplateDraft): Checked<TemplateDoc> {
@@ -181,11 +188,11 @@ export const isTemplateDirty = (row: TemplateAdmin, draft: TemplateDraft): boole
   );
 };
 
-/** The counts a template card shows, or undefined when the stored setup does not have the expected shape. */
+/** What a template brings, or undefined when its setup does not have the expected shape. */
 export function templateCounts(
-  row: TemplateAdmin,
-): Readonly<{ categories: number; quests: number; rewards: number }> | undefined {
-  const { categories, rewards } = row.body as { categories?: unknown; rewards?: unknown };
+  body: unknown,
+): Readonly<{ quests: number; rewards: number }> | undefined {
+  const { categories, rewards } = (body ?? {}) as { categories?: unknown; rewards?: unknown };
   if (!Array.isArray(categories) || !Array.isArray(rewards)) {
     return undefined;
   }
@@ -193,7 +200,7 @@ export function templateCounts(
     const list = (category as { quests?: unknown } | null)?.quests;
     return sum + (Array.isArray(list) ? list.length : 0);
   }, 0);
-  return { categories: categories.length, quests, rewards: rewards.length };
+  return { quests, rewards: rewards.length };
 }
 
 // ---------------------------------------------------------------- achievements

@@ -41,15 +41,11 @@ describe("roundAnswerOf, field by field", () => {
     });
   });
 
-  it("reads a refusal without a retry time or reason, and hands other errors to the quest's words", () => {
-    expect(roundAnswerOf(refused(409, "game_refused"), "q1", NOW)).toEqual({
-      kind: "game_refused",
-      reason: "undefined",
-      retryAt: null,
-    });
+  it("says no more than it knows about a refusal without a reason or a time, and hands other errors to the quest's words", () => {
+    expect(roundAnswerOf(refused(409, "game_refused"), "q1", NOW)).toEqual({ kind: "failed" });
     expect(
-      roundAnswerOf(refused(409, "game_refused", { reason: "no_attempts", retryAt: 5 }), "q1", NOW),
-    ).toEqual({ kind: "game_refused", reason: "no_attempts", retryAt: null });
+      roundAnswerOf(refused(409, "game_refused", { reason: "cooldown", retryAt: 5 }), "q1", NOW),
+    ).toEqual({ kind: "failed" });
     expect(roundAnswerOf(refused(500, "internal"), "q1", NOW)).toEqual(
       completionAnswer(refused(500, "internal")),
     );

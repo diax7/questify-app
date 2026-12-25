@@ -703,6 +703,27 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("community unlocks (database)",
   });
 
   describe("what the player reads while locked (ADR-228)", () => {
+    it("lists the maximum for a locked quiz without revealing its contents or hidden quizzes", async () => {
+      const event = await newEvent();
+      const who = await member(event);
+      const questions = ["q1", "q2"].map((id) => ({ ...QUIZ.questions[0], id }));
+      const fields = { type: "quiz", config: { ...QUIZ, questions }, points: 20 };
+      const quiz = await newQuest(event, fields);
+      await newQuest(event, { ...fields, visible: false });
+      await newQuest(event, { ...fields, category: await newCategory(event, { hidden: true }) });
+      await lockWith(event, { kind: "quest", id: quiz });
+      expect((await lockOf(who.player, event, quiz))?.lock).toBe("community_locked");
+      const values = (context: RequestContext) =>
+        query(context, "SELECT * FROM member_quiz_values($1)", [event]);
+      expect(await values(as(who.player))).toEqual([{ quest_id: quiz, maximum: 40 }]);
+      expect(await query(as(who.player), "SELECT * FROM member_quiz($1)", [quiz])).toEqual([]);
+      expect(await values(SYSTEM)).toEqual([]);
+      expect(await values(teamA())).toEqual([]);
+      expect(await values(as(ids.playerB))).toEqual([]);
+      await owner("UPDATE enrollment SET status='left' WHERE id=$1", [who.enrollment]);
+      expect(await values(as(who.player))).toEqual([]);
+    });
+
     it("lists the quest locked with its note: scheduled, then waiting, gone after the reach", async () => {
       const event = await newEvent();
       const quest = await newQuest(event);
@@ -1560,7 +1581,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("community unlocks (database)",
       const found = await owner<{ name: string }>(
         `SELECT DISTINCT p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
          WHERE n.nspname = 'public' AND has_function_privilege('questify_app', p.oid, 'EXECUTE')
-           AND p.prosrc ~* '((from|join)\\s+(quest|category|reward)\\M|(play_quest|play_enter|team_poll|team_flash|inbox_rows|readiness_facts)\\()'
+           AND p.prosrc ~* '((from|join)\\s+(quest|category|reward)\\M|(play_quest|play_enter|team_poll|team_flash|inbox_rows|readiness_facts|public_quests_of|public_card_rewards)\\()'
          ORDER BY 1`,
       );
       const names = found.map((row) => row.name);
@@ -1628,6 +1649,8 @@ const GATE_MAP: Readonly<Record<string, string>> = {
     "exempt: checks that the quest, category or reward exists in the event before tagging it to a sponsor; it plays and pays nothing (T-507)",
   event_copy_setup:
     "staff: an owner or editor copies a source event's setup into an empty draft of the same organizer (award_event_of for both); it reads quests, categories and rewards only to copy them, and plays and pays nothing (T-601)",
+  event_copy_pictures_done:
+    "staff: an owner or editor names the pictures copied into a draft of the same organizer (award_event_of, event_copy_draft); it reads rewards only to give the copy their pictures, and plays and pays nothing (migration 0215)",
   event_apply_template:
     "staff: an owner or editor fills an empty draft of the same organizer from a template (award_event_of); it reads quests and rewards only to check the draft is empty, adds setup rows, and plays and pays nothing (T-601b)",
   send_poll: "gated: Send refused while locked (the live poll test)",
@@ -1657,6 +1680,8 @@ const GATE_MAP: Readonly<Record<string, string>> = {
   accept_desk_sale: "gated: spend_checks' community lock (test/desk/desk-sale)",
   my_desk_sales: "exempt: the caller's own live offers; Pay is gated",
   member_event_quests: "gated: the locked line and notes",
+  member_quiz_values:
+    "gated: only the base maximum for a listed quiz, never its questions or answers (locked quiz test)",
   member_passport: "gated: the sheets serve nothing",
   member_poll: "gated: the sheets serve nothing; the live poll test",
   member_quiz: "gated: the sheets serve nothing",
@@ -1667,6 +1692,10 @@ const GATE_MAP: Readonly<Record<string, string>> = {
   live_state: "gated: open and closed polls and the bar's marker",
   operator_award_quests: "gated: operators are not offered a locked quest",
   public_event_quests: "gated: the public page",
+  public_event_card:
+    "gated: the public card's totals and rewards through event_community_shut, the public page's own rule (test/join/public-card)",
+  public_event_picture:
+    "gated: a reward's picture only while the public card lists the reward (test/join/public-card)",
   shop_rewards: "gated: the shop's note",
   reveal_category: "exempt: reveals a hidden category, which stays community-locked (tested)",
   set_goal: "exempt: a player may pin a locked reward (CTO 8, tested)",
@@ -1683,6 +1712,7 @@ const GATE_MAP: Readonly<Record<string, string>> = {
   member_ledger: "exempt: ledger entries already written (team)",
   own_bonus: "exempt: bonuses already paid",
   own_category_bonus: "exempt: bonuses already paid",
+  own_round_bonus: "exempt: bonuses already paid",
   own_submissions: "exempt: submissions already sent",
   own_tickets:
     "exempt: help-desk tickets already sent; a quest's title only for a ticket about it (T-310)",
@@ -1699,7 +1729,9 @@ const GATE_MAP: Readonly<Record<string, string>> = {
     "staff: a platform admin's read of one player's points record, quest titles and reward names only; it plays and pays nothing (T-704)",
   console_feature_usage:
     "staff: a platform admin (console_admin) checks whether an organizer's latest events have a flash, live-poll, share, meet or game quest, a rating or an active reward; EXISTS only, no title or count of players; it plays and pays nothing (T-714)",
-  close_one_due_round: "exempt: the system sweep closing a round already open; it pays no quest",
+  close_due_round: "exempt: the system sweep closing a round already open; it pays no quest",
+  due_quizzes:
+    "exempt: the system sweep's list of the open quizzes that are due, ids only; no row for any other caller",
   add_reward_codes: "staff: the team's reward codes",
   audience_counts: "staff: the team's audience preview",
   bulk_award: "staff: the team's bulk award (a manual award passes the lock, ADR-227)",
@@ -1728,6 +1760,7 @@ const GATE_MAP: Readonly<Record<string, string>> = {
   set_quest_first_bonus: "staff: the quest builder's save (test/db/first-bonus)",
   event_boosts: "staff: the team's Boosts page",
   own_pending_points: "exempt: submissions already sent",
+  own_held_answers: "exempt: submissions already sent",
   operator_nfc_tags:
     "staff: the operator's tag writes (a tap itself is gated through record_completion)",
   register_nfc_tag: "staff: an operator registers a tag; it pays nothing",

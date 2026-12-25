@@ -1,15 +1,16 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { codeOn, pairDevice, unpairDevice } from "#e2e/devices.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
+import { ROUND, keeping, moveSceneUp, sceneList } from "#e2e/scenes.ts";
 
 /**
  * The big screen (T-504), in Arabic: a big-screen page that shows only its pairing code until the Devices page pairs it,
- * the Big screen page where the team ticks and orders the scenes, then the ranking, community and poll scenes on the
- * screen itself, the ranking following a new score without a reload, a scene that was not picked never showing, and
- * Revoke sending the screen back to its code. Desktop and phone.
+ * the Big screen page where the team switches the scenes on and off and orders them, each change saved at once, then the
+ * ranking, community and poll scenes on the screen itself, the ranking following a new score without a reload, a scene
+ * that is off never showing, and Unpair sending the screen back to its code. Desktop and phone.
  */
 
-const PAIRING = /[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}/;
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
@@ -28,7 +29,7 @@ test("pairs a big screen, picks and orders its scenes, and shows the ranking, th
   page,
   browser,
 }, info) => {
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   await openBuilder(page, info.project.name);
   const eventUrl = page.url().replace(/\/quests$/, "");
   const eventId = eventUrl.split("/").at(-1) ?? "";
@@ -51,78 +52,87 @@ test("pairs a big screen, picks and orders its scenes, and shows the ranking, th
   await expect(screen.getByText("بانتظار الربط")).toBeVisible();
   await expect(screen.getByText("أفضل 10")).toHaveCount(0);
   await expect(screen.getByText("ملتقى نجد")).toHaveCount(0);
-  const code = (await screen.getByText(PAIRING).textContent()) ?? "";
-  expect(code).toMatch(PAIRING);
+  const code = (await codeOn(screen)).toLowerCase();
+  await pairDevice(page, eventUrl, { code, name: "شاشة المدخل" });
 
-  await page.goto(`${eventUrl}/devices`);
-  await page.getByLabel("الرمز الظاهر على الشاشة").fill(code.toLowerCase());
-  await page.getByRole("button", { name: "متابعة" }).click();
-  await expect(page.getByText("تقول الشاشة إنها:")).toBeVisible();
-  await page.getByRole("textbox", { name: "الاسم" }).fill("شاشة المدخل");
-  await page.getByRole("button", { name: "ربط", exact: true }).click();
-  await expect(page.getByText("اكتمل الربط. يظهر المحتوى على الشاشة خلال ثوانٍ.")).toBeVisible();
-
-  // The first scene is the ranking, in the board's order, with Western digits.
+  // The first scene is the ranking, in the board's order, with Western digits. It is up again after a round of the others.
   await expect(screen.getByText("ملتقى نجد")).toBeVisible({ timeout: 20_000 });
-  await expect(screen.getByText("أفضل 10")).toBeVisible();
+  await expect(screen.getByText("أفضل 10")).toBeVisible(ROUND);
   const rows = screen.getByRole("listitem");
-  await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText(`sara_${suffix}`);
-  await expect(rows.nth(0)).toContainText("نقاط: 150");
-  await expect(rows.nth(1)).toContainText(`khalid_${suffix}`);
-  await expect(rows.nth(2)).toContainText(`noura_${suffix}`);
+  await expect(rows).toHaveCount(3, ROUND);
+  await expect(rows.nth(0)).toContainText(`sara_${suffix}`, ROUND);
+  await expect(rows.nth(0)).toContainText("نقاط: 150", ROUND);
+  await expect(rows.nth(1)).toContainText(`khalid_${suffix}`, ROUND);
+  await expect(rows.nth(2)).toContainText(`noura_${suffix}`, ROUND);
   await expect(screen.getByText("شاشة المدخل")).toBeVisible();
   await expectNoSidewaysScroll(screen);
 
-  // A new score reaches the open screen within seconds, with no reload.
+  // A new score reaches the open screen with no reload.
   await control(page, "/scored", { eventId, usernames: [`zain_${suffix}`], points: [500] });
-  await expect(rows.nth(0)).toContainText(`zain_${suffix}`, { timeout: 15_000 });
-  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText(`zain_${suffix}`, ROUND);
+  await expect(rows).toHaveCount(4, ROUND);
 
-  // The team picks the poll first, then the goal; the ranking is not picked and never shows.
+  // The team switches off the ranking and how to join, and puts the poll before the goal. Each change is kept at once and
+  // can be taken back; the sponsors cannot show, and their row says why and where to add one.
   await page.goto(`${eventUrl}/big-screen`);
   await expect(page.getByRole("heading", { name: "الشاشة الكبيرة", level: 1 })).toBeVisible();
-  await expectNoSidewaysScroll(page);
-  const ranking = page.getByRole("checkbox", { name: "الترتيب المباشر (أفضل 10)" });
-  const goal = page.getByRole("checkbox", { name: "الهدف الجماعي" });
-  const poll = page.getByRole("checkbox", { name: "الاستطلاع المباشر" });
+  // The screens that show the scenes stand over them by name; one opens on the Devices page.
+  await expect(page.getByRole("link", { name: "شاشة المدخل" })).toHaveAttribute(
+    "href",
+    /\/devices\?edit=/,
+  );
+  await expect(page.getByRole("link", { name: "فتح الشاشة" })).toHaveAttribute(
+    "href",
+    "/ar/screen",
+  );
+  const scenes = sceneList(page, "ar");
+  const ranking = scenes.getByRole("checkbox", { name: "الترتيب المباشر" });
+  const joining = scenes.getByRole("checkbox", { name: "الانضمام" });
   await expect(ranking).toBeChecked();
-  await expect(goal).toBeChecked();
-  await expect(poll).toBeChecked();
-  await ranking.uncheck();
-  await page.getByRole("button", { name: "نقل لأعلى: «الاستطلاع المباشر»" }).click();
-  await page.getByRole("button", { name: "نقل لأعلى: «الاستطلاع المباشر»" }).click();
-  await page.getByRole("button", { name: "حفظ المشاهد" }).click();
-  await expect(page.getByText("حُفظت المشاهد. تتحدّث الشاشات خلال ثوانٍ.")).toBeVisible();
+  await expect(joining).toBeChecked();
+  await expect(scenes.getByRole("checkbox", { name: "الهدف الجماعي" })).toBeChecked();
+  await expect(scenes.getByRole("checkbox", { name: "التصويت المباشر" })).toBeChecked();
+  await expect(page.getByText("لا رعاة بعد")).toBeVisible();
+  await expect(page.getByRole("link", { name: "إضافة راعٍ" })).toHaveAttribute(
+    "href",
+    /\/sponsors$/,
+  );
+  await expectNoSidewaysScroll(page);
+  await keeping(page, () => ranking.uncheck());
+  await keeping(page, () => page.getByRole("button", { name: "تراجع" }).click());
+  await expect(ranking).toBeChecked();
+  await keeping(page, () => ranking.uncheck());
+  await keeping(page, () => joining.uncheck());
+  await moveSceneUp(page, "ar", "bigScreen.scene.poll");
+  await expect(page.getByText("التصويت المباشر: 1 من 2")).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("checkbox", { name: "الترتيب المباشر (أفضل 10)" })).not.toBeChecked();
+  await expect(scenes.getByRole("listitem").nth(0)).toContainText("التصويت المباشر");
+  await expect(ranking).not.toBeChecked();
+  await expect(joining).not.toBeChecked();
 
   // The poll comes first (its results are open to a voter), then the goal; the ranking never returns.
-  await expect(screen.getByText("استطلاع مباشر")).toBeVisible({ timeout: 20_000 });
-  await expect(screen.getByText("ما المجال الأجمل؟")).toBeVisible();
-  await expect(screen.getByText("الروبوتات")).toBeVisible();
-  await expect(screen.getByText(/^2 · 67%$/)).toBeVisible();
-  await expect(screen.getByText("صوّت 3")).toBeVisible();
+  await expect(screen.getByText("تصويت مباشر")).toBeVisible(ROUND);
+  await expect(screen.getByText("ما المجال الأجمل؟")).toBeVisible(ROUND);
+  await expect(screen.getByText("الروبوتات")).toBeVisible(ROUND);
+  await expect(screen.getByText("67%", { exact: true })).toBeVisible(ROUND);
+  await expect(screen.getByText("عدد المصوّتين: 3")).toBeVisible(ROUND);
   await expect(screen.getByText("أفضل 10")).toHaveCount(0);
   await expectNoSidewaysScroll(screen);
-  await expect(screen.getByText("الهدف الجماعي")).toBeVisible({ timeout: 30_000 });
-  await expect(screen.getByText("أضيئوا البرج")).toBeVisible();
-  await expect(screen.getByText("40 من 100")).toBeVisible();
-  await expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
+  await expect(screen.getByText("الهدف الجماعي")).toBeVisible(ROUND);
+  await expect(screen.getByText("أضيئوا البرج")).toBeVisible(ROUND);
+  await expect(screen.getByText("40 من 100")).toBeVisible(ROUND);
+  await expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40", ROUND);
   await expect(screen.getByText("أفضل 10")).toHaveCount(0);
 
-  // Revoke sends the screen back to its pairing code.
+  // Unpair sends the screen back to its pairing code.
   await page.goto(`${eventUrl}/devices`);
-  const device = page.getByRole("listitem").filter({ hasText: "شاشة المدخل" });
-  await device.getByRole("button", { name: "إلغاء الربط" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "إلغاء الربط" }).click();
-  await expect(device).toContainText("أُلغي ربطه");
+  await unpairDevice(page, "شاشة المدخل");
   await expect(screen.getByText("بانتظار الربط")).toBeVisible({ timeout: 20_000 });
   await expect(screen.getByText("أضيئوا البرج")).toHaveCount(0);
   await tv.close();
 });
 
-test("a big screen without the add-on says so, and the Big screen page says the same", async ({
+test("a big screen without the add-on says so, and the Big screen page says where to ask for it", async ({
   page,
   browser,
 }, info) => {
@@ -133,20 +143,17 @@ test("a big screen without the add-on says so, and the Big screen page says the 
   await control(page, "/event-status", { eventId, status: "live" });
 
   await page.goto(`${eventUrl}/big-screen`);
-  await expect(
-    page.getByText("الشاشة الكبيرة غير مفعّلة لهذه الفعالية. تواصل مع Questify لتفعيلها."),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "حفظ المشاهد" })).toBeDisabled();
+  await expect(page.getByText("غير متاحة لك بعد")).toBeVisible();
+  await expect(page.getByRole("link", { name: "طلبها من Questify" })).toHaveAttribute(
+    "href",
+    /\/features$/,
+  );
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
 
   const tv = await browser.newContext();
   const screen = await tv.newPage();
   await screen.goto("/en/screen");
-  const code = (await screen.getByText(PAIRING).textContent()) ?? "";
-  await page.goto(`${eventUrl}/devices`);
-  await page.getByLabel("الرمز الظاهر على الشاشة").fill(code);
-  await page.getByRole("button", { name: "متابعة" }).click();
-  await page.getByRole("textbox", { name: "الاسم" }).fill("Lobby TV");
-  await page.getByRole("button", { name: "ربط", exact: true }).click();
+  await pairDevice(page, eventUrl, { code: await codeOn(screen), name: "Lobby TV" });
   await expect(screen.getByText("The big screen isn't active for this event")).toBeVisible({
     timeout: 20_000,
   });
@@ -158,7 +165,7 @@ test("an English big screen reads left to right with Western digits", async ({
   page,
   browser,
 }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await openBuilder(page, info.project.name);
   const eventUrl = page.url().replace(/\/quests$/, "");
   const eventId = eventUrl.split("/").at(-1) ?? "";
@@ -173,13 +180,69 @@ test("an English big screen reads left to right with Western digits", async ({
   const screen = await tv.newPage();
   await screen.goto("/en/screen");
   await expect(screen.locator("html")).toHaveAttribute("dir", "ltr");
-  const code = (await screen.getByText(PAIRING).textContent()) ?? "";
-  await page.goto(`${eventUrl}/devices`);
-  await page.getByLabel("الرمز الظاهر على الشاشة").fill(code);
-  await page.getByRole("button", { name: "متابعة" }).click();
-  await page.getByRole("textbox", { name: "الاسم" }).fill("Lobby TV");
-  await page.getByRole("button", { name: "ربط", exact: true }).click();
-  await expect(screen.getByText("Top 10")).toBeVisible({ timeout: 20_000 });
-  await expect(screen.getByRole("listitem").first()).toContainText("1,200 points");
+  await pairDevice(page, eventUrl, { code: await codeOn(screen), name: "Lobby TV" });
+  await expect(screen.getByText("Top 10")).toBeVisible(ROUND);
+  await expect(screen.getByRole("listitem").first()).toContainText("1,200 points", ROUND);
+  await tv.close();
+});
+
+/** A small TV, a full HD one, a 4K wall and an upright screen. */
+const SCREENS = [
+  { width: 1280, height: 720 },
+  { width: 1920, height: 1080 },
+  { width: 3840, height: 2160 },
+  { width: 1080, height: 1920 },
+] as const;
+
+/** How many of these rows stand whole inside the window. */
+const whole = (rows: Locator): Promise<number> =>
+  rows.evaluateAll(
+    (all) =>
+      all
+        .map((row) => row.getBoundingClientRect())
+        .filter(
+          ({ top, right, bottom, left }) =>
+            top >= 0 && left >= 0 && right <= window.innerWidth && bottom <= window.innerHeight,
+        ).length,
+  );
+
+test("ten players with the longest names fit every size of screen, in both languages", async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "a venue's screen is the same beside every project");
+  test.setTimeout(420_000);
+  await openBuilder(page, info.project.name);
+  const eventUrl = page.url().replace(/\/quests$/, "");
+  const eventId = eventUrl.split("/").at(-1) ?? "";
+  await control(page, "/event-status", { eventId, status: "live" });
+  await control(page, "/big-screen-seed", { eventId });
+
+  const tv = await browser.newContext();
+  const screen = await tv.newPage();
+  // Usernames go up to 30 characters (`USERNAME_MAX`).
+  const ranking = Array.from({ length: 10 }, (_, index) => ({
+    place: index + 1,
+    username: `mwmwmwmwmwmwmwmwmwmwmwmwmwm_${String(index + 1).padStart(2, "0")}`,
+    avatar: "falcon",
+    score: 1_234_567 - index,
+  }));
+  await screen.route("**/v1/device/screen/ranking", (route) =>
+    route.fulfill({ json: { shut: null, names: "username", rows: ranking } }),
+  );
+  await screen.goto("/ar/screen");
+  await pairDevice(page, eventUrl, { code: await codeOn(screen), name: "شاشة الساحة" });
+  for (const language of ["ar", "en"]) {
+    await screen.goto(`/${language}/screen`);
+    for (const size of SCREENS) {
+      await screen.setViewportSize(size);
+      await expect
+        .poll(() => whole(screen.getByRole("listitem")), {
+          ...ROUND,
+          message: `${language} ${size.width}x${size.height}`,
+        })
+        .toBe(10);
+    }
+  }
   await tv.close();
 });

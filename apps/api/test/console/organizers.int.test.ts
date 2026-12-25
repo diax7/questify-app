@@ -236,6 +236,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console organizers over HTTP",
         ["POST", "/ownership"],
         ["DELETE", `/invites/${randomUUID()}`],
         ["PATCH", `/members/${otherId}`],
+        ["PATCH", ""],
         ["POST", "/events"],
       ];
       for (const [method, route] of refused) {
@@ -319,6 +320,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console organizers over HTTP",
         ["GET", "/members"],
         ["GET", "/alerts/me"],
         ["DELETE", "/members/me"],
+        ["PATCH", ""],
         ["POST", "/events"],
         ["POST", `/events/${eventA}/devices`],
         ["POST", `/events/${eventA}/devices/preview`],
@@ -606,6 +608,57 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console organizers over HTTP",
   });
 
   describe("an organizer's history", () => {
+    it("shows both names of a change of name, and on no other entry", async () => {
+      for (const name of ["Najd Festivals", "Najd Events"]) {
+        expect((await team("PATCH", "", ownerCookie, { name })).statusCode).toBe(200);
+      }
+      const { organizer, history } = (
+        await call("GET", `/v1/admin/organizers/${orgA}`, adminCookie)
+      ).json<{ organizer: { name: string }; history: Row[] }>();
+      expect(organizer.name).toBe("Najd Events");
+      expect(history.slice(0, 2)).toMatchObject([
+        {
+          action: "organizer.rename",
+          actorType: "staff",
+          renamed: { from: "Najd Festivals", to: "Najd Events" },
+        },
+        {
+          action: "organizer.rename",
+          actorType: "staff",
+          renamed: { from: "Najd Events", to: "Najd Festivals" },
+        },
+      ]);
+      const others = history.filter((entry) => entry["action"] !== "organizer.rename");
+      expect(others.length).toBeGreaterThan(0);
+      expect(others.filter((entry) => "renamed" in entry)).toEqual([]);
+    });
+
+    it("leaves out what an admin only looked at, however often, on both pages", async () => {
+      const looks = [
+        "console.organizer_read",
+        "console.player_ledger_read",
+        "console.players_search",
+        "marketing.consent_read",
+      ];
+      await owner(
+        `INSERT INTO audit_log (actor_type, actor_id, organizer_id, event_id, action, target_type)
+         SELECT 'system', NULL, $1::uuid, $2::uuid, 'event.test_entry', 'event' FROM generate_series(1, 50)
+         UNION ALL
+         SELECT 'admin', gen_random_uuid(), $1, $2, look, 'organizer' FROM unnest($3::text[]) AS look, generate_series(1, 20)`,
+        [orgA, eventA2, looks],
+      );
+      type Shown = { history: { action: string }[] };
+      const organizerPage = await call("GET", `/v1/admin/organizers/${orgA}`, adminCookie);
+      const eventPage = await call("GET", `/v1/admin/events/${eventA2}`, adminCookie);
+      for (const { history } of [
+        organizerPage.json<Shown>(),
+        eventPage.json<{ event: Shown }>().event,
+      ]) {
+        expect(history).toHaveLength(50);
+        expect(new Set(history.map(({ action }) => action))).toEqual(new Set(["event.test_entry"]));
+      }
+    });
+
     it("lists the newest entries first by number, across ids that gain a digit", async () => {
       await owner(
         `INSERT INTO audit_log (id, actor_type, organizer_id, action, target_type)

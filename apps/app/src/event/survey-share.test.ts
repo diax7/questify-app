@@ -4,7 +4,6 @@ import {
   missingAnswers,
   shareText,
   shareViewOf,
-  shared,
   surveyPaidOf,
   surveyViewOf,
   type SurveyQuestion,
@@ -98,6 +97,9 @@ describe("the survey form (T-303, FR-214)", () => {
     expect(surveyPaidOf(ok({ points: 20, levelUp: null }))).toEqual({
       kind: "voted",
       points: 20,
+      eventId: null,
+      balance: null,
+      rank: null,
       replayed: false,
       levelUp: null,
       bonus: null,
@@ -118,10 +120,8 @@ describe("the share (T-303, FR-220)", () => {
     expect(shareViewOf({ ...view, link: 3 })).toBeUndefined();
   });
 
-  it("puts the link on its own line and pays only a completed share", () => {
+  it("puts the link on its own line", () => {
     expect(shareText("Join us", "https://example.com")).toBe("Join us\nhttps://example.com");
     expect(shareText("Join us", null)).toBe("Join us");
-    expect(shared("sharedAction")).toBe(true);
-    expect(shared("dismissedAction")).toBe(false);
   });
 });

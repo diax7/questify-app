@@ -1,4 +1,4 @@
-import { ConsoleLegal } from "#src/components/ConsoleLegal.tsx";
+import { LegalPage } from "#src/components/console/LegalPage.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
@@ -7,5 +7,5 @@ type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 export default async function ConsoleLegalPage({ params }: Props) {
   const { lang } = await params;
   const page = await consolePage(lang);
-  return <ConsoleLegal language={page.language} />;
+  return <LegalPage language={page.language} />;
 }

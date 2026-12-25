@@ -55,6 +55,10 @@ const SHARED = [
   /^apps\/api\/src\/[^/]+\.ts$/,
   /^apps\/api\/src\/(auth|db|audit|settings|completions|translations)\//,
   /^apps\/api\/test\/(e2e-server|support\/(auth-app|big-screen|test-db)\.ts$)/,
+  // The parts an event's pages are put together from: drawers that are forms, lists that grow, reads and changes.
+  /^apps\/web\/src\/components\/organizer\/(Awaited|DrawerPart|EventList|EventScope|FormDrawer|NoteDialog|PagePart|use-(change|checked|copy|event-(read|zone)|flip|grown|refusal|stage))\./,
+  // The words of an area appear on many pages, so a change there is not one spec's business.
+  /^packages\/shared\/src\/i18n\/areas\//,
 ];
 // Files that only list what other files define (routes, error names, exports): lines added here are covered by the
 // files that use them; changing or removing a line runs everything.
@@ -65,8 +69,18 @@ const WIRING = new Set([
 ]);
 // Nothing here changes what a browser spec does: only the layout check reads it (a broken image, a migration that
 // fails to apply) or the player app uses it.
-const LAYOUT_ONLY = [/^apps\/api\/migrations\//, /^apps\/web\/public\//, /^apps\/api\/src\/home\//];
-const MESSAGES = "packages/shared/src/i18n/messages.ts";
+const LAYOUT_ONLY = [
+  /^apps\/api\/migrations\//,
+  /^apps\/web\/public\//,
+  /^apps\/api\/src\/home\//,
+  // The pages the layout check walks, one list a part of the product; the accessibility sweep reads them at night.
+  /^apps\/web\/e2e\/pages\//,
+];
+// The texts outside the areas' files. `messages.ts` held them all until they were split by who reads them (AS-24), so a
+// comparison reads the three together: a text that only moved from one to another is no change.
+const MESSAGE_FILES = ["messages", "app", "pages"].map(
+  (name) => `packages/shared/src/i18n/${name}.ts`,
+);
 const SPEC_FILE = /^apps\/web\/e2e\/([\w-]+)\.spec\.ts$/;
 // A helper the specs import (builder, mail, nav, paths, layout): only the specs that import it, even through another
 // helper, are affected. Anything else under apps/web/e2e is treated as shared.
@@ -135,10 +149,24 @@ export const AREAS = [
     /console-?reports?|console\/(reports|flags)|held-?notice|content-?(reports?|holds?)|reports\/routes|console\/moderation/i,
     ["console-reports"],
   ],
-  [/change-?sets?/i, ["change-sets"]],
+  [/change-?sets?|components\/history\/|lib\/event-history/i, ["change-sets"]],
   [
     /use-?confirmation|confirmations/i,
     ["confirmations", "organizers", "maps", "finale", "survey-results", "sign-in"],
+  ],
+  // The pages of an event that runs. The pages of one folder share its rows, drawers and forms.
+  [/components\/inbox\//, ["inbox", "help-desk", "submissions", "flags", "join-requests"]],
+  [/components\/players\//, ["players", "awards", "join-requests"]],
+  [/components\/run\//, ["control-room", "announcements", "flash-boosts"]],
+  // An event's own page, from its first day to the archive, and Home, which shows the same cards.
+  [/components\/overview\//, ["event-day", "events", "readiness", "rehearsal"]],
+  // How people come in is a page of its own and a step of the guided setup.
+  [/components\/joining\//, ["audience", "setup"]],
+  // What a quest is made of and what came of it: its form, its votes and answers, its tags.
+  [/components\/quests\//, ["flash-boosts", "nfc-tags", "survey-results"]],
+  [
+    /components\/onsite\//,
+    ["operators", "operator-activity", "kiosks", "stations", "big-screen", "cheers", "finale"],
   ],
   [/announcement/i, ["announcements"]],
   [/session|agenda/i, ["sessions"]],
@@ -147,15 +175,16 @@ export const AREAS = [
   [/quest-?ratings?|questscore|\/ratings\//i, ["survey-results"]],
   [/boost|flash/i, ["flash-boosts", "control-room"]],
   [
-    /control(-?room|-?parts)?(\/|\.|$)|useQuestLiveActions|useReturnFocus|announcement-?sender|useAnnouncementPress/i,
+    /control(-?room|-?parts)?(\/|\.|$)|useReturnFocus|announcement-?sender|useAnnouncementPress/i,
     ["control-room"],
   ],
   [/modal/i, ["modal"]],
   [/push/i, ["announcements", "invitations", "push-defaults"]],
   [/ranking-?switch/i, ["events"]],
   [/activation/i, ["events", "rehearsal", "souvenirs"]],
-  [/\[lang\]\/account\//, ["delete-account", "password"]],
-  [/audience|exclusion|guests/i, ["audience"]],
+  [/(\[lang\]|components)\/account\/|staff-?sessions/, ["delete-account", "password"]],
+  [/audience|guests/i, ["audience"]],
+  [/exclusion/i, ["players"]],
   [/award/i, ["awards"]],
   [/screen/i, ["big-screen", "finale", "cheers", "stations"]],
   [/cheer/i, ["cheers"]],
@@ -183,13 +212,17 @@ export const AREAS = [
     /new-?event|template-?(picker|start)|use-templates|lib\/templates|event-?templates?|shared\/src\/templates/i,
     ["event-templates", "setup"],
   ],
+  // An event's look, layout and words share one draft, one phone and one Save, so a change there is a change to all three.
   [
-    /branding|accent-?(picker|colou?r)|preview|player-?view|event-?feature-?switch/i,
-    ["branding", "texts"],
+    /\(design\)\/|components\/design\/|lib\/design-|image-?field/i,
+    ["branding", "layout-editor", "texts", "terms"],
   ],
-  [/event-?texts|texts-?editor|\[eventId\]\/texts\//i, ["texts"]],
+  // The live phone in the dashboard: what is told to it, and the policy that locks it in.
+  [/preview|components\/phone\/|lib\/phone-|security-headers/i, ["preview", "branding"]],
+  [/branding|accent-?(picker|colou?r)|player-?view|event-?feature-?switch/i, ["branding", "texts"]],
+  [/event-?texts|texts-?editor/i, ["texts"]],
   [
-    /layout-?(editor|item-?list|preview)|event-?layout|home-?content|info-?content|page-?editor|entry-?list|screen-?styles|\[eventId\]\/layout\//i,
+    /layout-?(editor|item-?list)|event-?layout|home-?content|info-?content|page-?editor|entry-?list|field-?fault|drag-?order/i,
     ["layout-editor", "branding"],
   ],
   [/app\/\[lang\]\/e\//i, ["event-page", "terms"]],
@@ -207,7 +240,7 @@ export const AREAS = [
   [/nfc/i, ["nfc-tags"]],
   [/operator|briefing/i, ["operators", "operator-activity"]],
   [
-    /organizer(?!s\/\[organizerid\]|id\])|team-?panel|\/team\/|contact|\(workspace\)/i,
+    /organizer(?!s\/\[organizerid\]|id\])|\/team\/|lib\/team\.|contact|\(workspace\)/i,
     ["organizers", "navigation"],
   ],
   [/\[eventId\]\/page\.tsx$/, ["events", "rehearsal"]],
@@ -223,7 +256,7 @@ export const AREAS = [
   [/prize|results?(-?panel)?\b|shop/i, ["prizes", "shop-window"]],
   [/plays\//i, ["games", "meet", "survey-share", "vote-quiz", "live-polls"]],
   [
-    /quest(?!ify)/i,
+    /(?<!re)quest(?!ify)/i,
     [
       "quests",
       "quest-items",
@@ -255,17 +288,23 @@ export const AREAS = [
   [/survey/i, ["survey-share", "survey-results"]],
   [/terms|acceptance|accept-?all|legal/i, ["terms", "organizers"]],
   [/nav|language-?switch/i, ["navigation", "organizers"]],
+  // The console's own menu, and the groups, places and rows that it shares with the organizer's.
+  [/console-?(menu|nav)|menu-?(groups|places|rows)/i, ["console-menu", "navigation"]],
+  // A sign-in that ends while a page is open, and the way back to that page.
+  [/session-?ended/i, ["session-ended"]],
+  // What a page without a sign-in owes a visitor and a search engine: its name, and what may be listed.
+  [/page-?metadata|\/(robots|sitemap)\.ts$/i, ["public-pages"]],
 ];
 
 function specsFor(subject) {
   return AREAS.filter(([pattern]) => pattern.test(subject)).flatMap(([, specs]) => specs);
 }
 
-/** Each message key with the lines of its entry, from the text of messages.ts (a line at column 0 ends the last). */
+/** Each message key with the lines of its entry, from the text of the message files (a line at column 0 ends the last). */
 function messageEntries(text) {
   const entries = new Map();
   let key;
-  for (const line of text.split("\n")) {
+  for (const line of text.split("\n").filter((each) => !/^ {2}\/\//.test(each))) {
     const start = /^ {2}"([^"]+)": /.exec(line);
     key = /^[^ ]/.test(line) ? undefined : (start?.[1] ?? key);
     if (key !== undefined) {
@@ -312,7 +351,7 @@ function classifySupport(file, context) {
 
 function classifyMessages(keys) {
   if (keys === undefined) {
-    return { full: "the text of messages.ts could not be compared" };
+    return { full: "the shipped texts could not be compared" };
   }
   const shared = keys.find((key) => specsFor(key).length === 0);
   return shared === undefined
@@ -340,7 +379,7 @@ function classify(file, context) {
   if (SHARED.some((pattern) => pattern.test(file))) {
     return { full: `${file} is shared code` };
   }
-  if (file === MESSAGES) {
+  if (MESSAGE_FILES.includes(file)) {
     return classifyMessages(context.messageKeys);
   }
   if (LAYOUT_ONLY.some((pattern) => pattern.test(file))) {
@@ -352,7 +391,7 @@ function classify(file, context) {
 
 /**
  * The browser specs a change needs: `{ all: true, reason }` for the whole suite, or `{ all: false, specs }` with the
- * layout check and the specs of each changed area. `context.messageKeys` are the changed keys of messages.ts (undefined
+ * layout check and the specs of each changed area. `context.messageKeys` are the changed keys of MESSAGE_FILES (undefined
  * when they could not be read); `context.additive` is the set of changed files whose diff only adds lines.
  */
 export function planBrowserSpecs(files, context) {
@@ -429,13 +468,21 @@ export function changesSince(base) {
   }
 }
 
+/** The text of every message file that `commit` has, one after another. */
+function messagesAt(commit) {
+  const files = git(["ls-tree", "--full-tree", "--name-only", commit, "--", ...MESSAGE_FILES]);
+  return files
+    .split("\n")
+    .filter((file) => file !== "")
+    .map((file) => git(["show", `${commit}:${file}`]))
+    .join("\n");
+}
+
 function messageKeysSince(base) {
   try {
     const origin = git(["merge-base", base, "HEAD"]).trim();
-    return changedMessageKeys(
-      git(["show", `${origin}:${MESSAGES}`]),
-      git(["show", `HEAD:${MESSAGES}`]),
-    );
+    const before = messagesAt(origin);
+    return before === "" ? undefined : changedMessageKeys(before, messagesAt("HEAD"));
   } catch {
     return undefined;
   }
@@ -478,7 +525,9 @@ function e2eSources(root) {
 }
 
 function contextOf(changes, base, root) {
-  const messageKeys = changes.files.includes(MESSAGES) ? messageKeysSince(base) : [];
+  const messageKeys = changes.files.some((file) => MESSAGE_FILES.includes(file))
+    ? messageKeysSince(base)
+    : [];
   const sources = e2eSources(root);
   return {
     messageKeys,

@@ -3,8 +3,10 @@ import {
   SETUP_STEPS,
   interpolate,
   isUsableOverride,
+  goToStep,
+  restartSetup,
   setupReadSchema,
-  wordParams,
+  stepNumber,
   type EventTerms,
   type Language,
   type MessageKey,
@@ -12,10 +14,11 @@ import {
   type SetupProgress,
   type SetupStep,
 } from "@questify/shared";
-import type { Translate } from "#src/lib/language.ts";
+import { wordsFor, type Translate } from "#src/lib/language.ts";
 
 /** The dashboard page a step also has, as its address after the event's own (the page's "Explain this" opens the step). */
 export const STEP_PAGES: Readonly<Record<string, SetupStep>> = {
+  details: "basics",
   joining: "join",
   quests: "quests",
   rewards: "rewards",
@@ -33,9 +36,6 @@ export const stepOfPage = (slug: string): SetupStep | undefined => STEP_PAGES[sl
 
 /** The name of a step in the wizard's words (editable in the translation store). */
 export const stepNameKey = (step: SetupStep): MessageKey => `wizard.${step}.name`;
-
-/** The question a step asks (editable in the translation store). */
-export const stepTitleKey = (step: SetupStep): MessageKey => `wizard.${step}.title`;
 
 /** The address of an event's guided setup, opened at a step; `only` shows that step alone (FR-1756, "Explain this"). */
 export function setupPath(
@@ -66,6 +66,15 @@ export function readSetup(body: unknown): SetupProgress | undefined {
 }
 
 /**
+ * Where the interview opens: at the step the address names, or where it was left. One that was finished or skipped starts
+ * over with what each step decided before (FR-1756); nothing of that is saved until a step is decided.
+ */
+export function openedAt(saved: SetupProgress, startAt: SetupStep | undefined): SetupProgress {
+  const progress = saved.finished ? restartSetup(saved) : saved;
+  return startAt === undefined ? progress : goToStep(progress, stepNumber(startAt));
+}
+
+/**
  * The wizard's translator: the text an admin changed in the translation store when there is a usable one for the key
  * (not blank, the shipped placeholders), else the shipped text, with the event's words filled in (FR-1757, FR-1768).
  */
@@ -75,7 +84,7 @@ export function withOverrides(
   terms: EventTerms,
   overrides: Overrides,
 ): Translate {
-  const words = wordParams(terms, language);
+  const words = wordsFor(terms, language);
   return (key, params) => {
     const stored = overrides[language][key];
     if (stored !== undefined && isUsableOverride(MESSAGES, key, language, stored)) {

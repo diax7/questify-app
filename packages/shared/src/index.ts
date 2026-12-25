@@ -2,6 +2,8 @@ export type { ApiErrorEnvelope, LocalizedText } from "./errors";
 export { apiError } from "./errors";
 export { API_SECURITY_HEADERS } from "./http/api-security-headers";
 export { compareVersions, isBelowMinimum } from "./app-version";
+export { storeLink } from "./store-links";
+export type { StoreLinks } from "./store-links";
 export type { CursorPosition } from "./pagination";
 export {
   DEFAULT_PAGE_SIZE,
@@ -184,9 +186,16 @@ export {
   PAGE_BLOCK_KINDS,
   listItems,
 } from "./layout/info-content";
-export type { CardLayout, EventLooks, RankingLayout, RankingScores } from "./layout/looks";
+export type {
+  CardLayout,
+  Celebration,
+  EventLooks,
+  RankingLayout,
+  RankingScores,
+} from "./layout/looks";
 export {
   CARD_LAYOUTS,
+  CELEBRATIONS,
   DEFAULT_LOOKS,
   RANKING_LAYOUTS,
   RANKING_SCORES,
@@ -201,6 +210,7 @@ export type {
   HomeBlock,
   HomeBlockDefinition,
   HomeKey,
+  HomePlace,
   InfoSection,
   InfoSectionDefinition,
   LayoutList,
@@ -223,6 +233,7 @@ export {
   homeBlocks,
   homeKeysOf,
   infoSections,
+  isListed,
   readComposedLayout,
   readEventLayout,
   sameLayout,
@@ -266,8 +277,16 @@ export type { LayoutPreset } from "./layout/presets";
 export { LAYOUT_PRESETS, applyPreset, matchingPreset, presetLayout } from "./layout/presets";
 export type { LayoutChange } from "./layout/validate";
 export { layoutAfter, validateLayoutRequest } from "./layout/validate";
-export type { PlayerTab } from "./event/player-view";
-export { PLAYER_TABS, QUEST_TYPE_SWITCHES, playerTabs, questTypeShown } from "./event/player-view";
+export type { PlayerTab, EventDockItem } from "./event/player-view";
+export {
+  PLAYER_TABS,
+  QUEST_TYPE_SWITCHES,
+  eventDock,
+  playerTabs,
+  questTypeShown,
+} from "./event/player-view";
+export type { ActivityLine, ActivityPage } from "./event/activity";
+export { PENDING_KIND, activityEntrySchema, activityPageSchema } from "./event/activity";
 export type { RateLimitState } from "./rate-limit";
 export { rateLimitHeaders } from "./rate-limit";
 export type {
@@ -280,6 +299,12 @@ export type {
   TextVariant,
   Theme,
 } from "./design/theme";
+export { EXPEDITION } from "./design/expedition";
+export { clientOf, deviceName } from "./devices/client";
+export type { BlinkingPose, GuideSpot } from "./design/guide";
+export { blinks, GUIDE_LIDS } from "./design/guide";
+export type { EventCover } from "./design/covers";
+export { EVENT_COVERS, ON_COVER, coverArt } from "./design/covers";
 export { adventurePalette, adventureTheme } from "./design/adventure";
 export type { AccentKey, Branding } from "./design/accents";
 export {
@@ -291,10 +316,46 @@ export {
   withBrandingImages,
   themeWithAccent,
 } from "./design/accents";
+export type { EventStyle, Styled } from "./design/styles";
+export { EVENT_STYLES, applyStyle, matchingStyle } from "./design/styles";
+export type {
+  DashboardMessage,
+  PhoneMessage,
+  PreviewAnswers,
+  PreviewPlace,
+  PreviewScreen,
+} from "./preview/messages";
+export {
+  PREVIEW_MISSING,
+  PREVIEW_QUERY,
+  PREVIEW_REFUSAL,
+  PREVIEW_SCREENS,
+  dashboardMessage,
+  phoneMessage,
+  readDashboardMessage,
+  readPhoneMessage,
+} from "./preview/messages";
+export { pictureIdsIn } from "./preview/pictures";
+export type { PreviewStanding } from "./preview/sample";
+export { PREVIEW_STANDINGS } from "./preview/sample";
+export type {
+  PreviewCategory,
+  PreviewEvent,
+  PreviewLook,
+  PreviewPicture,
+  PreviewQuest,
+  PreviewReward,
+  PreviewShop,
+  PreviewStreak,
+  PreviewTeam,
+} from "./preview/team";
+export { previewBodies } from "./preview/bodies";
 export type { ThemeId } from "./design/themes";
 export { DEFAULT_THEME, THEMES } from "./design/themes";
 export type { Language } from "./i18n/digits";
 export { formatNumber, toWesternDigits, withArabicComma } from "./i18n/digits";
+export { joinList } from "./i18n/list";
+export { APP_MESSAGES } from "./i18n/app";
 export type { MessageKey, Messages } from "./i18n/messages";
 export { MESSAGES } from "./i18n/messages";
 export { interpolate, placeholdersOf } from "./i18n/placeholders";
@@ -339,6 +400,7 @@ export {
 export type { LegalDocumentId, LegalInForce } from "./legal/documents";
 export {
   HELP_ANSWER_MAX,
+  HELP_GROUPS,
   HELP_ID,
   HELP_QUESTION_MAX,
   LEGAL_NOTE_MAX,
@@ -346,6 +408,7 @@ export {
   helpAdminListSchema,
   helpAdminSchema,
   helpDocSchema,
+  helpSaveSchema,
   helpPublicSchema,
   legalAdminListSchema,
   legalInForceSchema,
@@ -356,11 +419,14 @@ export {
 export type {
   HelpAdmin,
   HelpDoc,
+  HelpSave,
+  HelpGroup,
   HelpPublic,
   LegalAdminList,
   LegalPublish,
   LegalText,
 } from "./legal/admin";
+export { fillLegalPlaces, openLegalPlaces } from "./legal/places";
 export {
   eventDayOf,
   formatEventTime,
@@ -369,6 +435,7 @@ export {
   formatTimeWindow,
   isTimeZone,
   localParts,
+  timeWindowLines,
   toInstant,
   toLocalInput,
   zoneLabel,
@@ -399,6 +466,7 @@ export {
   QUEST_CODE_HOSTS,
   parseQuestConfig,
   QUIZ_GRACE_SECONDS,
+  questValue,
   REFRESHING_QUEST_TYPES,
   SUBMISSION_ACCEPTS,
   SUBMISSION_TEXT_MAX,
@@ -409,14 +477,42 @@ export {
   unavailableSubmissionKind,
 } from "./quests/registry";
 export { MEET_CODE_PREFIX, meetCodeOf, meetTokenOf } from "./quests/meet-code";
+export { REJECTION_REASONS, REJECTION_WORDS } from "./quests/rejections";
+export type { RejectionReason } from "./quests/rejections";
 export type { FirstBonusInput } from "./quests/first-bonus";
 export { FIRST_BONUS_LIMITS, firstBonusProblem } from "./quests/first-bonus";
+export type { QuestsNext } from "./quests/next";
+export { questsNextSchema } from "./quests/next";
+export type { QuestDifficulty, QuestFacts, QuestPlaceAndTime } from "./quests/facts";
+export {
+  QUEST_DIFFICULTIES,
+  QUEST_FACT_LIMITS,
+  questFactsSchema,
+  questPlaceAndTimeSchema,
+} from "./quests/facts";
 export type { Avatar } from "./players/avatars";
 export { AVATARS } from "./players/avatars";
+export type { AccountBack } from "./players/account-back";
+export { accountBackSchema } from "./players/account-back";
 export type { UsernameCheck } from "./players/username";
 export { USERNAME_MAX, USERNAME_MIN, checkUsername } from "./players/username";
 export type { JoinCard } from "./join/card";
 export { joinCard } from "./join/card";
+export type {
+  EventInvitation,
+  PublicPicture,
+  PublicPrize,
+  PublicReward,
+  PublicSponsor,
+} from "./join/invitation";
+export {
+  eventInvitationSchema,
+  publicPicturePath,
+  publicPrizeSchema,
+  publicRewardSchema,
+  publicSponsorSchema,
+  readEventInvitation,
+} from "./join/invitation";
 export type { NameAudience, NameDisplay, ShownName } from "./join/names";
 export {
   NAME_AUDIENCES,
@@ -431,7 +527,13 @@ export {
 } from "./join/names";
 export type { JoinFieldKind } from "./join/fields";
 export { JOIN_FIELD_KINDS, joinFieldKindKey, joinFieldLabel } from "./join/fields";
-export { JOIN_LINK_HOST, JOIN_LINK_HOSTS, joinLink, parseJoinLink } from "./join/link";
+export {
+  JOIN_LINK_HOST,
+  JOIN_LINK_HOSTS,
+  calendarLink,
+  joinLink,
+  parseJoinLink,
+} from "./join/link";
 export type { JoinOption, JoinOptionInput } from "./join/options";
 export {
   JOIN_OPTION_LABEL_MAX,
@@ -500,12 +602,13 @@ export type { SouvenirBody, SouvenirRule, SouvenirList } from "./souvenirs";
 export { frameDesign } from "./players/frame";
 export {
   ACHIEVEMENT_TIERS,
+  achievementTargetSchema,
   achievementTierSchema,
   achievementSchema,
   achievementsSchema,
   publicAchievementSchema,
 } from "./questify/achievements";
-export type { AchievementTier, Achievement } from "./questify/achievements";
+export type { AchievementTarget, AchievementTier, Achievement } from "./questify/achievements";
 export {
   QUESTIFY_METRICS,
   INTERESTS_METRIC,
@@ -648,13 +751,17 @@ export {
   RANK_STATES,
   ownEventSchema,
   ownEventsSchema,
+  passportLogoPath,
   publicStampSchema,
+  stampLogoPath,
   citySchema,
   citiesSchema,
 } from "./questify/events";
 export type { RankState, OwnEvent, PublicStamp, City } from "./questify/events";
 export { eventRecapSchema, recapRankSchema } from "./questify/recap";
 export type { EventRecap, RecapRank } from "./questify/recap";
+export { GOAL_SHUTS, goalShutOf, goalShutSchema } from "./rewards/goal";
+export type { GoalShop, GoalShut } from "./rewards/goal";
 export { SHOP_STATES, shopWindowSchema } from "./rewards/shop-window";
 export type { ShopState, ShopWindow } from "./rewards/shop-window";
 export {
@@ -812,6 +919,8 @@ export type {
   ChangeSetSummary,
   ChangeSetView,
 } from "./change-sets/change-sets";
+export { HISTORY_FIELDS, eventHistorySchema } from "./change-sets/event-history";
+export type { EventHistoryEntry, EventHistoryPage } from "./change-sets/event-history";
 export {
   FRESH_SETUP,
   SETUP_STEPS,
@@ -914,6 +1023,7 @@ export type {
   TeamMap,
   TeamMapPin,
 } from "./maps/maps";
+export { SPONSOR_MEDALS, type Medal } from "#src/design/medals";
 export {
   SPONSOR_LIMITS,
   MEMBER_TAG_KINDS,
@@ -941,6 +1051,7 @@ export type {
 } from "./sponsors/sponsors";
 export {
   IMAGE_PURPOSES,
+  IMAGE_SIZES,
   IMAGE_UPLOAD_BYTES,
   IMAGE_UPLOAD_TYPES,
   eventImagePath,
@@ -950,7 +1061,7 @@ export {
   storedImageSchema,
   teamImagePath,
 } from "./images/images";
-export type { ImagePurpose, SizedImage, StoredImage } from "./images/images";
+export type { ImagePurpose, ImageSize, SizedImage, StoredImage } from "./images/images";
 export { inboxSchema } from "./inbox/inbox";
 export type { Inbox } from "./inbox/inbox";
 export {
@@ -1010,6 +1121,22 @@ export type {
   Transports,
 } from "./platform/platform";
 export {
+  OVERVIEW_ROWS,
+  consoleOverviewAnswerSchema,
+  consoleOverviewSchema,
+} from "./platform/overview";
+export type { ConsoleOverview, ConsoleOverviewAnswer } from "./platform/overview";
+export { adminLogEntrySchema, adminLogQuerySchema, adminLogSchema } from "./platform/activity";
+export type { AdminLog, AdminLogEntry, AdminLogQuery } from "./platform/activity";
+export {
+  JOIN_SCENE_REASONS,
+  SCREEN_SCENES_DEFAULT,
+  SCREEN_SCENES_OFFERED,
+  joinSceneSchema,
+  sponsorsSceneSchema,
+} from "./screen/scenes";
+export type { JoinScene, SponsorsScene } from "./screen/scenes";
+export {
   OPERATOR_ACTIONS,
   OPERATOR_QUIET_MINUTES,
   OPERATOR_RECENT_FIRST,
@@ -1040,11 +1167,13 @@ export {
   ANALYTICS_PANELS,
   ANALYTICS_SCHEMAS,
   JOIN_SOURCES,
+  activityAnalyticsSchema,
   economySchema,
   participationSchema,
   questsAnalyticsSchema,
 } from "./analytics/analytics";
 export type {
+  ActivityAnalytics,
   AnalyticsPanel,
   Economy,
   JoinSource,

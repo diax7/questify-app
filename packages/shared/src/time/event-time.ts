@@ -216,16 +216,8 @@ export function formatLocalMonth(month: string, language: Language): string {
   }).format(new Date(`${month}-01T00:00:00Z`));
 }
 
-/**
- * A time window for people, in the event's zone (the prize desk's hours, ADR-150): "Thu 23 Oct, 16:00–22:00", or both
- * dates when it runs past midnight; 24-hour, Western digits, Gregorian, the zone named once.
- */
-export function formatTimeWindow(
-  opens: Date,
-  closes: Date,
-  timeZone: string,
-  language: Language,
-): string {
+/** The parts of a time window: its start, its end (without the day when it is the same one) and the zone they are in. */
+function windowParts(opens: Date, closes: Date, timeZone: string, language: Language) {
   const day = new Intl.DateTimeFormat(LOCALES[language], {
     timeZone,
     weekday: "short",
@@ -239,10 +231,46 @@ export function formatTimeWindow(
     hourCycle: "h23",
   });
   const separator = language === "ar" ? "، " : ", ";
-  const at = (instant: Date) => `${day.format(instant)}${separator}${clock.format(instant)}`;
-  const text =
-    day.format(opens) === day.format(closes)
-      ? `${at(opens)}–${clock.format(closes)}`
-      : `${at(opens)} – ${at(closes)}`;
-  return `${withArabicComma(text, language)} (${zoneLabel(timeZone, language)})`;
+  const at = (instant: Date) =>
+    withArabicComma(`${day.format(instant)}${separator}${clock.format(instant)}`, language);
+  const oneDay = day.format(opens) === day.format(closes);
+  return {
+    oneDay,
+    starts: at(opens),
+    ends: oneDay ? clock.format(closes) : at(closes),
+    zone: `(${zoneLabel(timeZone, language)})`,
+  };
+}
+
+/**
+ * A time window for people, in the event's zone (the prize desk's hours, ADR-150): "Thu 23 Oct, 16:00–22:00", or both
+ * dates when it runs past midnight; 24-hour, Western digits, Gregorian, the zone named once.
+ */
+export function formatTimeWindow(
+  opens: Date,
+  closes: Date,
+  timeZone: string,
+  language: Language,
+): string {
+  const { oneDay, starts, ends, zone } = windowParts(opens, closes, timeZone, language);
+  return `${starts}${oneDay ? "–" : " – "}${ends} ${zone}`;
+}
+
+/** Words that stay on one line together. */
+const together = (words: string): string => words.replaceAll(" ", "\u00a0");
+
+/**
+ * The same window for a narrow place, such as a card: the start on a line of its own, the end under it, so both can be
+ * compared at a glance; one line when it is one day. A day never parts from its month: a line that is too narrow breaks
+ * before the zone, and nowhere else.
+ */
+export function timeWindowLines(
+  opens: Date,
+  closes: Date,
+  timeZone: string,
+  language: Language,
+): readonly string[] {
+  const { oneDay, starts, ends, zone } = windowParts(opens, closes, timeZone, language);
+  const end = (time: string) => `${together(time)} ${together(zone)}`;
+  return oneDay ? [end(`${starts}–${ends}`)] : [together(`${starts} –`), end(ends)];
 }

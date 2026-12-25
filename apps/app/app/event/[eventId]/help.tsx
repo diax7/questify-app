@@ -1,101 +1,51 @@
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { ScrollView } from "react-native";
-import { api } from "#src/api/app-session.ts";
-import { AppText } from "#src/components/AppText.tsx";
-import { BackButton } from "#src/components/BackButton.tsx";
-import { Button } from "#src/components/Controls.tsx";
-import { Screen } from "#src/components/Screen.tsx";
-import { useEvent } from "#src/event/EventContext.tsx";
-import {
-  SENDING_OFF_LINES,
-  fetchMyTickets,
-  markSeen,
-  sendingOffFor,
-  type MyTicket,
-  type SendingOff,
-} from "#src/event/help.ts";
-import { fetchHome } from "#src/event/home-api.ts";
+import { Loaded } from "#src/components/Loaded.tsx";
+import { EventPage } from "#src/event/EventScreen.tsx";
 import { PhotosOn } from "#src/event/PhotoField.tsx";
 import { RequestList } from "#src/event/Requests.tsx";
+import { useHelp } from "#src/event/use-help.ts";
 import { initialOf } from "#src/help/center.ts";
 import { TicketCenter } from "#src/help/TicketCenter.tsx";
+import { useEventName } from "#src/places/use-info.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
+import { ListSkeleton } from "#src/motion/Skeleton.tsx";
 
-/** The player's requests in this event and whether sending is off, read on open and after each send. */
-function useHelp(eventId: string, helpOn: boolean) {
-  const [tickets, setTickets] = useState<MyTicket[] | undefined | "failed">(undefined);
-  const [off, setOff] = useState<SendingOff | null | undefined>(undefined);
-  const [photos, setPhotos] = useState(false);
-  const load = useCallback(async () => {
-    const [mine, home] = await Promise.all([
-      fetchMyTickets(api.session, eventId),
-      fetchHome(api.session, eventId),
-    ]);
-    setTickets(mine ?? "failed");
-    if (home.kind === "home") {
-      const { standing, event } = home.home;
-      setPhotos(home.home.photos);
-      setOff(
-        sendingOffFor(
-          { helpOn, standing: standing.status, statusNow: event.statusNow, endsAt: event.endsAt },
-          Date.now(),
-        ),
-      );
-    } else {
-      // Home could not be read: the form shows unless the server said this is no longer the player's event; the server
-      // checks every send again, and its refusal hides the form with the reason.
-      setOff(home.kind === "gone" ? "not_member" : helpOn ? null : "feature_off");
-    }
-    if (mine !== undefined) {
-      // Showing the list is seeing the answers on it; a failure is marked again next time.
-      void markSeen(api.session, eventId, mine).catch(() => undefined);
-    }
-  }, [eventId, helpOn]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  return { tickets, off, setOff, load, photos };
-}
+type Opened = { card?: string; kind?: string; questId?: string; questTitle?: string };
 
 /**
- * Get help inside an event (T-310, T-312): the ticket center with this event fixed, and Your requests in every state
- * (with the switch off, after leaving, or once sending closed: only the event team's cards hide, with a line saying
- * why; App problem and Suggestion stay, as they go to Questify).
+ * Get help inside an event (T-310, T-312): the ways to ask with this event fixed, and Your requests in every state. They
+ * stand first while the event's team takes nothing new, and when an answer waits that nobody has read, unless the page
+ * was opened to write something. App problem and Suggestion go to Questify and stay.
  */
 export default function HelpScreen() {
   const { t } = useI18n();
-  const { eventId, helpOn } = useEvent();
-  const params = useLocalSearchParams<{
-    card?: string;
-    kind?: string;
-    questId?: string;
-    questTitle?: string;
-  }>();
-  const { tickets, off, setOff, load, photos } = useHelp(eventId, helpOn);
+  const initial = initialOf(useLocalSearchParams<Opened>());
+  const { eventId, mine, home, pulled, answered, photos, off, refuse } = useHelp();
+  const name = useEventName(home);
+  const closed = off !== null && off !== undefined;
+  const first = closed || (answered && initial === undefined);
+  const requests = (
+    <Loaded
+      read={mine}
+      size="section"
+      outline={answered ? <ListSkeleton rows={1} tall={132} /> : <></>}
+    >
+      {(tickets) => <RequestList tickets={tickets} />}
+    </Loaded>
+  );
   return (
-    <Screen title={t("help.title")} header={<BackButton />}>
-      <ScrollView contentContainerStyle={{ gap: 12 }}>
-        <PhotosOn.Provider value={photos}>
-          <TicketCenter
-            event={{ id: eventId, sendingOff: off }}
-            initial={initialOf(params)}
-            onSent={() => void load()}
-            onOff={setOff}
-          />
-        </PhotosOn.Provider>
-        {off === null || off === undefined ? null : (
-          <AppText accessibilityRole="alert">{t(SENDING_OFF_LINES[off])}</AppText>
-        )}
-        {tickets === undefined ? <AppText muted>{t("common.loading")}</AppText> : null}
-        {tickets === "failed" ? (
-          <>
-            <AppText accessibilityRole="alert">{t("help.loadFailed")}</AppText>
-            <Button kind="quiet" label={t("common.retry")} onPress={() => void load()} />
-          </>
-        ) : null}
-        {Array.isArray(tickets) ? <RequestList tickets={tickets} /> : null}
-      </ScrollView>
-    </Screen>
+    <EventPage title={t("help.title")} scroll pull={pulled}>
+      {first ? requests : null}
+      <PhotosOn.Provider value={photos}>
+        <TicketCenter
+          event={{ id: eventId, sendingOff: off }}
+          name={name}
+          initial={initial}
+          onSent={mine.retry}
+          onOff={refuse}
+        />
+      </PhotosOn.Provider>
+      {first ? null : requests}
+    </EventPage>
   );
 }

@@ -1,53 +1,134 @@
-import { MAX_PLAYER_INTERESTS, type MessageKey, type Theme } from "@questify/shared";
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import { api } from "#src/api/app-session.ts";
+import { MAX_PLAYER_INTERESTS } from "@questify/shared";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { IDEA_ART } from "#src/art/meaning.ts";
+import { usePlayer } from "#src/auth/player.tsx";
 import { AppText } from "#src/components/AppText.tsx";
-import { BackButton } from "#src/components/BackButton.tsx";
-import { Button } from "#src/components/Controls.tsx";
+import { Section } from "#src/components/Card.tsx";
+import { Alarm, Button } from "#src/components/Controls.tsx";
+import { Loaded } from "#src/components/Loaded.tsx";
+import { Note } from "#src/components/Note.tsx";
+import { PickSheet } from "#src/components/PickSheet.tsx";
+import { Row, Rows } from "#src/components/Row.tsx";
 import { Screen } from "#src/components/Screen.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
-import {
-  fetchCities,
-  fetchInterests,
-  fetchPreferences,
-  savePreferences,
-} from "#src/marketing/marketing-api.ts";
-import {
-  preferencesChanged,
-  preferencesNotice,
-  syncsAfterSave,
-  toggleInterest,
-} from "#src/marketing/marketing-flow.ts";
-import { useQuestifySync } from "#src/questify/QuestifySyncProvider.tsx";
-import { useRead } from "#src/questify/use-read.ts";
-import { useThemedStyles } from "#src/theme/theme.tsx";
+import { Choice } from "#src/marketing/InterestChoice.tsx";
+import { inPairs } from "#src/marketing/interest-choice.ts";
+import { useInterests, type Interests } from "#src/marketing/use-interests.ts";
+import { ProfileGate } from "#src/questify/ProfileGate.tsx";
+import { useUnsaved } from "#src/screens/use-unsaved.ts";
 
-/** One tappable choice. The chosen ones carry a check mark as well as a border, so the state is never colour alone. */
-function Choice({
-  label,
-  chosen,
-  role,
-  disabled,
-  onPress,
-}: Readonly<{
-  label: string;
-  chosen: boolean;
-  role: "checkbox" | "radio";
-  disabled: boolean;
-  onPress: () => void;
-}>) {
-  const styles = useThemedStyles(makeStyles);
+type Lists = NonNullable<Interests["read"]["data"]>;
+
+/** Up to eight interests: how many are taken stands beside the title, and when all are, the rest rest. */
+function Chosen({ lists, mine }: Readonly<{ lists: Lists; mine: Interests }>) {
+  const { t, language } = useI18n();
+  const { chosen, busy, toggle } = mine;
+  const [done, total] = [chosen.length, MAX_PLAYER_INTERESTS];
+  const info = `${t("interests.limit", { max: total })}\n${t("interests.private")}`;
   return (
-    <Pressable
-      accessibilityRole={role}
-      accessibilityState={{ checked: chosen, disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.choice, chosen && styles.chosen, disabled && styles.disabled]}
+    <Section
+      title={t("interests.heading")}
+      info={info}
+      end={
+        <AppText variant="label" style={s.count} accessibilityLabel={t("me.of", { done, total })}>
+          {`${done} / ${total}`}
+        </AppText>
+      }
     >
-      <AppText variant="label">{chosen ? `✓ ${label}` : label}</AppText>
-    </Pressable>
+      <View style={s.lines}>
+        {inPairs(lists.interests).map((pair) => (
+          <View key={pair[0]?.id} style={s.line}>
+            {pair.map(({ id, name }) => {
+              const on = chosen.includes(id);
+              return (
+                <View key={id} style={s.half}>
+                  <Choice
+                    label={name[language]}
+                    chosen={on}
+                    disabled={busy || (!on && done >= total)}
+                    onPress={() => toggle(id)}
+                  />
+                </View>
+              );
+            })}
+            {pair.length === 1 ? <View style={s.half} /> : null}
+          </View>
+        ))}
+      </View>
+    </Section>
+  );
+}
+
+/** The one city, and behind it all of them with a search. */
+function City({ lists, mine }: Readonly<{ lists: Lists; mine: Interests }>) {
+  const { t, language } = useI18n();
+  const { cityId, busy, live } = mine;
+  const [open, setOpen] = useState(false);
+  const other = language === "ar" ? "en" : "ar";
+  const cities = [
+    { id: null, label: t("interests.noCity") },
+    ...lists.cities.map(({ id, name }) => ({ id, label: name[language], also: name[other] })),
+  ];
+  const chosen = cities.find(({ id }) => id === cityId) ?? cities[0];
+  return (
+    <Section title={t("interests.city")}>
+      <Rows>
+        <Row
+          icon="location-outline"
+          title={chosen?.label ?? ""}
+          onPress={() => (busy ? undefined : setOpen(true))}
+        />
+      </Rows>
+      <PickSheet
+        visible={open}
+        title={t("interests.city")}
+        choices={cities}
+        chosen={cityId}
+        search
+        onChoose={live}
+        onClose={() => setOpen(false)}
+      />
+    </Section>
+  );
+}
+
+function Save({ mine: { notice, changed, busy, save } }: Readonly<{ mine: Interests }>) {
+  const { t } = useI18n();
+  return (
+    <>
+      {notice === null ? null : notice === "interests.saved" ? (
+        <Note alert art={IDEA_ART.done} text={t(notice)} />
+      ) : (
+        <Alarm text={t(notice)} />
+      )}
+      <Button label={t("interests.save")} disabled={!changed} busy={busy} onPress={save} />
+    </>
+  );
+}
+
+function Own() {
+  const { t } = useI18n();
+  const mine = useInterests();
+  const { read, changed } = mine;
+  useUnsaved(changed);
+  return (
+    <Screen
+      title={t("interests.title")}
+      back="/settings/account"
+      scroll
+      pull={read}
+      footer={read.data === null ? undefined : <Save mine={mine} />}
+    >
+      <Loaded read={read}>
+        {(lists) => (
+          <>
+            <Chosen lists={lists} mine={mine} />
+            <City lists={lists} mine={mine} />
+          </>
+        )}
+      </Loaded>
+    </Screen>
   );
 }
 
@@ -56,120 +137,19 @@ function Choice({
  * replaces both, so clearing every choice and saving clears them (the change is kept).
  */
 export function InterestsScreen() {
-  const { t, language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const { syncNow } = useQuestifySync();
-  const lists = useRead(async () => {
-    const [interests, cities, saved] = await Promise.all([
-      fetchInterests(api.session),
-      fetchCities(api.session),
-      fetchPreferences(api.session),
-    ]);
-    return interests === null || cities === null || saved === null
-      ? null
-      : { interests, cities, saved };
-  }, []);
-  const [cityId, setCityId] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<readonly string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<MessageKey | null>(null);
-  const saved = lists.data?.saved;
-  useEffect(() => {
-    if (saved === undefined) return;
-    setCityId(saved.cityId);
-    setChosen(saved.interests);
-  }, [saved]);
-
-  const save = async () => {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    const outcome = await savePreferences(api.session, { cityId, interests: [...chosen] });
-    if (syncsAfterSave(outcome)) syncNow();
-    if (outcome.kind === "invalid") lists.retry();
-    if (outcome.kind === "saved") lists.retry();
-    setNotice(preferencesNotice(outcome));
-    setBusy(false);
-  };
-
+  const { t } = useI18n();
+  const { state } = usePlayer();
+  if (state.status === "signed_in") return <Own />;
   return (
-    <Screen title={t("interests.title")} header={<BackButton />}>
-      <ScrollView contentContainerStyle={{ gap: 16 }}>
-        <AppText muted>{t("interests.private")}</AppText>
-        {lists.failed && lists.data === null ? (
-          <>
-            <AppText accessibilityRole="alert">{t("interests.loadFailed")}</AppText>
-            <Button kind="quiet" label={t("common.retry")} onPress={lists.retry} />
-          </>
-        ) : null}
-        {lists.data === null ? null : (
-          <>
-            <AppText variant="title">{t("interests.heading")}</AppText>
-            <AppText muted>{t("interests.limit", { max: MAX_PLAYER_INTERESTS })}</AppText>
-            <View style={styles.wrap}>
-              {lists.data.interests.map((interest) => {
-                const on = chosen.includes(interest.id);
-                return (
-                  <Choice
-                    key={interest.id}
-                    label={interest.name[language]}
-                    chosen={on}
-                    role="checkbox"
-                    disabled={busy || (!on && chosen.length >= MAX_PLAYER_INTERESTS)}
-                    onPress={() => setChosen((now) => toggleInterest(now, interest.id))}
-                  />
-                );
-              })}
-            </View>
-            <AppText variant="title">{t("interests.city")}</AppText>
-            <View style={styles.wrap}>
-              <Choice
-                label={t("interests.noCity")}
-                chosen={cityId === null}
-                role="radio"
-                disabled={busy}
-                onPress={() => setCityId(null)}
-              />
-              {lists.data.cities.map((city) => (
-                <Choice
-                  key={city.id}
-                  label={city.name[language]}
-                  chosen={cityId === city.id}
-                  role="radio"
-                  disabled={busy}
-                  onPress={() => setCityId(city.id)}
-                />
-              ))}
-            </View>
-            {notice === null ? null : (
-              <AppText accessibilityRole="alert" accessibilityLiveRegion="polite">
-                {t(notice)}
-              </AppText>
-            )}
-            <Button
-              label={t("interests.save")}
-              disabled={busy || !preferencesChanged(lists.data.saved, cityId, chosen)}
-              onPress={() => void save()}
-            />
-          </>
-        )}
-      </ScrollView>
+    <Screen title={t("interests.title")} back="/settings/account" scroll>
+      <ProfileGate />
     </Screen>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  wrap: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: theme.spacing.sm },
-  choice: {
-    minHeight: 44,
-    justifyContent: "center" as const,
-    paddingVertical: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-  },
-  chosen: { borderColor: theme.colors.primaryAction },
-  disabled: { opacity: 0.5 },
+const s = StyleSheet.create({
+  lines: { gap: 8 },
+  line: { flexDirection: "row", gap: 8 },
+  half: { flex: 1 },
+  count: { writingDirection: "ltr" },
 });

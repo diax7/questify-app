@@ -13,6 +13,7 @@ import type { Actor } from "#src/events/events";
 import { audit, changes } from "#src/quests/builder";
 import { lockBuilderEvent, type Bilingual } from "#src/quests/store";
 import { teamSeat } from "#src/organizers/store";
+import { frameOf } from "#src/players/look";
 
 export type ResultsDeps = Readonly<{ pool: Pool }>;
 
@@ -455,8 +456,11 @@ export type ResultsState = "not_ended" | "open" | "confirmed" | "revealed";
 export type Place = Readonly<{
   rank: number;
   enrollmentId: string;
-  /** `username` is null for a deleted account: the place keeps its rank and score (FR-1739). */
-  player: Readonly<{ username: string | null; avatar: string }>;
+  /**
+   * `username` is null for a deleted account: the place keeps its rank and score (FR-1739). `avatar` is what the player
+   * wears, `frame` the frame around it (null when none is worn).
+   */
+  player: Readonly<{ username: string | null; avatar: string; frame: string | null }>;
   score: number;
   openFlags: number;
   flagKinds: readonly string[];
@@ -483,7 +487,7 @@ const usernameOf = (row: Readonly<Record<string, unknown>>): string | null =>
 const placeOf = (row: Readonly<Record<string, unknown>>): Place => ({
   rank: Number(row["rank"]),
   enrollmentId: String(row["enrollment_id"]),
-  player: { username: usernameOf(row), avatar: String(row["avatar"]) },
+  player: { username: usernameOf(row), avatar: String(row["avatar"]), frame: frameOf(row) },
   score: Number(row["score"]),
   openFlags: Number(row["open_flags"]),
   flagKinds: (row["flag_kinds"] as string[] | null) ?? [],
@@ -548,11 +552,14 @@ export function confirmResults(
   });
 }
 
-/** The owner reveals the winners with the claim deadline they chose (FR-520, FR-521, ADR-162, ADR-164). */
+/**
+ * The owner reveals the winners with the claim deadline they chose (FR-520, FR-521, ADR-162, ADR-164). Without a prize at
+ * any place there is nothing to collect: no deadline is asked for, and one that is sent is not kept.
+ */
 export function revealResults(
   deps: ResultsDeps,
   context: Actor,
-  request: Readonly<{ eventId: string; claimUntil: Date; requestId: string }>,
+  request: Readonly<{ eventId: string; claimUntil: Date | null; requestId: string }>,
 ): Promise<ResultsDone<ResultsView>> {
   return asTeam(deps, context, async (client) => {
     const { rows } = await client.query<{ outcome: string }>(
@@ -571,12 +578,13 @@ export type PlayerPlace = Readonly<{
   /**
    * `username` is null for a deleted account (FR-1739). `fullName` is set only where the event shows full names to every
    * player and the winner was told so when they joined (FR-1842, ADR-400). `hidden`: a player the reader blocked keeps
-   * the place, score and prize with no username, avatar or full name (FR-1415, T-705).
+   * the place, score and prize with no username, avatar, frame or full name (FR-1415, T-705).
    */
   player: Readonly<{
     username: string | null;
     fullName: string | null;
     avatar: string | null;
+    frame: string | null;
     hidden: boolean;
   }>;
   score: number;
@@ -610,6 +618,7 @@ export async function resultsFor(client: PoolClient, eventId: string): Promise<P
       username: usernameOf(row),
       fullName: typeof row["full_name"] === "string" ? row["full_name"] : null,
       avatar: typeof row["avatar"] === "string" ? row["avatar"] : null,
+      frame: frameOf(row),
       hidden: row["hidden"] === true,
     },
     score: Number(row["score"]),

@@ -82,6 +82,8 @@ export type HistoryEntry = Readonly<{
   bySupport: boolean;
   /** What the admin typed for a suspension, or for lifting one; null for every other entry. */
   reason: string | null;
+  /** The organizer's name before and after, only on an entry of its owner changing it (`organizer.rename`). */
+  renamed?: Readonly<{ from: string; to: string }>;
 }>;
 
 type Admin = Readonly<{ id: string }>;
@@ -297,9 +299,14 @@ async function readEventsOf(
   }));
 }
 
+/** An entry that says an admin only looked at something. It changed nothing, so only the Admin log shows it. */
+const ONLY_LOOKED = `(action ~ '^console[.][a-z_]+_read$' OR action IN ('console.players_search', 'marketing.consent_read'))`;
+
 /**
- * The last 50 audit entries of an organizer or of one event: what happened, never the values or who by name. The one
- * value shown is the reason an admin typed for a suspension or for lifting it, beside that entry.
+ * The last 50 audit entries of an organizer or of one event that changed something: what happened, never the values or
+ * who by name. Two values are shown beside their entry: the reason an admin typed for a suspension or for lifting it,
+ * and the organizer's name before and after its owner changed it (a new name can pose as somebody else, and players see
+ * it at once).
  */
 export async function readHistory(
   client: PoolClient,
@@ -315,10 +322,14 @@ export async function readHistory(
     event_id: string | null;
     by_support: boolean;
     reason: string | null;
+    renamed: { from: string; to: string } | null;
   }>(
     `SELECT id::text, at, actor_type, action, target_type, event_id, support_grant_id IS NOT NULL AS by_support,
-            CASE WHEN action = ANY ($2::text[]) THEN coalesce(after ->> 'reason', after ->> 'reasonCode') END AS reason
-     FROM audit_log WHERE ${byOrganizer ? "organizer_id" : "event_id"} = $1 ORDER BY audit_log.id DESC LIMIT 50`,
+            CASE WHEN action = ANY ($2::text[]) THEN coalesce(after ->> 'reason', after ->> 'reasonCode') END AS reason,
+            CASE WHEN action = 'organizer.rename'
+                 THEN jsonb_build_object('from', before ->> 'name', 'to', after ->> 'name') END AS renamed
+     FROM audit_log WHERE ${byOrganizer ? "organizer_id" : "event_id"} = $1 AND NOT ${ONLY_LOOKED}
+     ORDER BY audit_log.id DESC LIMIT 50`,
     [byOrganizer ? scope.organizerId : scope.eventId, REASON_ACTIONS],
   );
   return rows.map((row) => ({
@@ -330,5 +341,6 @@ export async function readHistory(
     eventId: row.event_id,
     bySupport: row.by_support,
     reason: row.reason,
+    ...(row.renamed === null ? {} : { renamed: row.renamed }),
   }));
 }

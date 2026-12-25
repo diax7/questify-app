@@ -31,6 +31,7 @@ type Finished = {
   points: string | null;
   score: string;
   attempts_left: number | null;
+  closed: boolean;
   replayed: boolean;
   result: Row | null;
 };
@@ -231,6 +232,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-game rounds (database)", 
     (
       await owner<{ done: boolean }>("SELECT quest_done($1, $2) AS done", [who.enrollment, quest])
     )[0]?.done;
+  /** The stage's bonus a round of the caller's own paid as the last try, without a pass (0252). */
+  const lastTryBonus = (who: RequestContext, round: string) =>
+    query(who, "SELECT category_id, points, name_en, item_outcome FROM own_round_bonus($1)", [
+      round,
+    ]);
   /** The status of each given game round, in the order given. */
   const statusesOf = async (roundIds: readonly string[]) =>
     (
@@ -249,6 +255,32 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-game rounds (database)", 
        WHERE id = $1`,
       [round],
     );
+  /** Play stops, a minute ago: every round of the event was issued a minute before that, so 60,000 ms is the end. */
+  const playIsOver = (event: string, by: "event" | "quest" = "event") =>
+    owner(
+      `WITH over AS (${
+        by === "event"
+          ? "UPDATE event SET ends_at = now() - interval '1 minute' WHERE id = $1"
+          : "UPDATE quest SET closes_at = now() - interval '1 minute' WHERE event_id = $1"
+      } RETURNING 1)
+       UPDATE game_round SET issued_at = now() - interval '2 minutes' WHERE event_id = $1 AND EXISTS (SELECT FROM over)`,
+      [event],
+    );
+  /** Whether a statement of this database that holds `fragment` waits on a lock, within ten seconds. */
+  const waitsOnLock = async (fragment: string) => {
+    for (let tries = 0; tries < 200; tries += 1) {
+      const rows = await owner(
+        `SELECT 1 FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE $1`,
+        [`%${fragment}%`],
+      );
+      if (rows.length > 0) {
+        return true;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return false;
+  };
   const setup = async (config: GameConfig = {}) => {
     const event = await newEvent();
     const quest = await newQuest(event, config);
@@ -518,6 +550,62 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-game rounds (database)", 
       ).toEqual([{ used: 1, attempts_left: 1, last_verdict: "short", last_result: SHORT }]);
     });
 
+    describe("whether the quest is over for the player", () => {
+      const short = { verdict: "short", result: SHORT } as const;
+
+      it("is said once no try is left and no round is open, also by an earlier result that arrives again", async () => {
+        const { quest, a } = await setup({ attempts: 2 });
+        const first = { ...short, key: randomUUID() };
+        const one = await start(a, quest);
+        expect(await finish(a, one.round_id, first)).toMatchObject({
+          attempts_left: 1,
+          closed: false,
+        });
+        const two = await start(a, quest);
+        // The second round counts as a try from its start, and it can still pass.
+        expect(await finish(a, one.round_id, first)).toMatchObject({
+          attempts_left: 0,
+          closed: false,
+          replayed: true,
+        });
+        expect(await finish(a, two.round_id, short)).toMatchObject({
+          attempts_left: 0,
+          closed: true,
+        });
+        expect(await finish(a, one.round_id, first)).toMatchObject({ closed: true });
+      });
+
+      it("is said when the last round's window ended, before the sweep has closed it", async () => {
+        const { quest, a } = await setup({ attempts: 2 });
+        const first = { ...short, key: randomUUID() };
+        const one = await start(a, quest);
+        await finish(a, one.round_id, first);
+        const two = await start(a, quest);
+        await pastDeadline(two.round_id);
+        expect(await finish(a, one.round_id, first)).toMatchObject({ closed: true });
+      });
+
+      it("is said of a game that was passed, and never of an unlimited one before that", async () => {
+        const { quest, a } = await setup({ attempts: null, cooldownMinutes: 5 });
+        const first = { ...short, key: randomUUID() };
+        const one = await start(a, quest);
+        expect(await finish(a, one.round_id, first)).toMatchObject({
+          attempts_left: null,
+          closed: false,
+        });
+        await owner(
+          "UPDATE game_round SET issued_at = now() - interval '301 seconds' WHERE id = $1",
+          [one.round_id],
+        );
+        const two = await start(a, quest);
+        expect(await finish(a, two.round_id)).toMatchObject({ verdict: "passed", closed: true });
+        expect(await finish(a, one.round_id, first)).toMatchObject({
+          verdict: "short",
+          closed: true,
+        });
+      });
+    });
+
     it("refuses an impossible round: no points, the attempt used, the flag raised and then extended", async () => {
       const { quest, a } = await setup({ attempts: 3 });
       const first = await start(a, quest);
@@ -607,10 +695,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-game rounds (database)", 
     it("writes nothing for a player who can no longer play, and keeps the round open", async () => {
       const { quest, a } = await setup();
       const round = await start(a, quest);
-      await owner("UPDATE quest SET closes_at = now() - interval '1 second' WHERE id = $1", [
-        quest,
-      ]);
-      expect((await refusal(finish(a, round.round_id))).startsWith("QN403")).toBe(true);
+      await owner("UPDATE quest SET closes_at = now() - interval '1 hour' WHERE id = $1", [quest]);
+      expect(await refusal(finish(a, round.round_id))).toBe("QN403:ended");
       expect(await roundOf(round.round_id)).toMatchObject({ status: "open", result_key: null });
       expect(await flagOf(a)).toBeUndefined();
     });
@@ -668,6 +754,156 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-game rounds (database)", 
     });
   });
 
+  describe("a result that comes after the end (Q-180, FR-1809)", () => {
+    const confirm = "SELECT confirm_results($1, $2, $3) AS outcome";
+    it.each([
+      ["the event's end", "event", "QN403:event_not_live"],
+      ["the quest's own close", "quest", "QN403:ended"],
+    ] as const)(
+      "pays a play that was over by %s, once, and refuses one that went on after it",
+      async (_name, by, refused) => {
+        const event = await newEvent();
+        const quest = await newQuest(
+          event,
+          {},
+          { category: await newCategory(event, { bonus: 20 }) },
+        );
+        const [a, late] = [await member(event), await member(event)];
+        const round = (await start(a, quest)).round_id;
+        const lateRound = (await start(late, quest)).round_id;
+        await playIsOver(event, by);
+
+        expect(await refusal(finish(late, lateRound, { lastMs: 60_001 }))).toBe(refused);
+        expect(await roundOf(lateRound)).toMatchObject({ status: "open", result_key: null });
+        expect(await ledger(late.enrollment)).toEqual([]);
+
+        const sent = { key: randomUUID(), lastMs: 60_000 };
+        const paid = { verdict: "passed", points: "40", score: "60" };
+        expect(await finish(a, round, sent)).toMatchObject({ ...paid, replayed: false });
+        expect(await finish(a, round, sent)).toMatchObject({ ...paid, replayed: true });
+        expect(await refusal(finish(a, round, { lastMs: 60_000 }))).toBe("QG409:finished");
+        expect(await ledger(a.enrollment)).toEqual([
+          { kind: "quest", score_delta: "40" },
+          { kind: "bonus", score_delta: "20" },
+        ]);
+      },
+    );
+
+    it("takes it though the quest was paused or hidden since the round was issued, and not for a deleted quest", async () => {
+      for (const [change, outcome] of [
+        ["paused_at = now(), paused_by = gen_random_uuid()", "none"],
+        ["visible = false", "none"],
+        ["visible = false, deleted_at = now(), deleted_by = gen_random_uuid()", "QN403:hidden"],
+      ] as const) {
+        const { quest, a } = await setup();
+        const round = await start(a, quest);
+        await owner(`UPDATE quest SET ${change} WHERE id = $1`, [quest]);
+        expect(await refusal(finish(a, round.round_id)), change).toBe(outcome);
+        expect(await completions(a.enrollment), change).toHaveLength(outcome === "none" ? 1 : 0);
+      }
+    });
+
+    it("refuses a banned account and an operator who may not play, as before the end", async () => {
+      const { event, quest, a } = await setup();
+      const operator = await member(event);
+      const rounds = [(await start(a, quest)).round_id, (await start(operator, quest)).round_id];
+      await playIsOver(event);
+      await owner("UPDATE player SET status = 'banned' WHERE id = $1", [a.player]);
+      await owner(
+        "INSERT INTO staff_assignment (organizer_id, event_id, player_id, can_play) VALUES ($1, $2, $3, false)",
+        [ids.orgA, event, operator.player],
+      );
+      expect(await refusal(finish(a, rounds[0] ?? ""))).toBe("QC404");
+      expect(await refusal(finish(operator, rounds[1] ?? ""))).toMatch(/^Q[NP]403/);
+      expect(await completions(a.enrollment)).toEqual([]);
+      expect(await completions(operator.enrollment)).toEqual([]);
+    });
+
+    it("gives nobody a first finisher's place once play is over", async () => {
+      const { event, quest, a } = await setup();
+      const b = await member(event);
+      await query(teamA(), "SELECT set_quest_first_bonus($1, $2, 7, 5, $3)", [
+        event,
+        quest,
+        randomUUID(),
+      ]);
+      const [inPlay, after] = [await start(a, quest), await start(b, quest)];
+      await finish(a, inPlay.round_id);
+      await playIsOver(event);
+      await finish(b, after.round_id);
+      expect((await ledger(a.enrollment)).map((row) => row.kind)).toEqual(["quest", "first_bonus"]);
+      expect((await ledger(b.enrollment)).map((row) => row.kind)).toEqual(["quest"]);
+    });
+
+    it("refuses it once the results are final, also when they are being confirmed at that moment", async () => {
+      const { event, quest, a } = await setup();
+      const round = await start(a, quest);
+      await playIsOver(event);
+      let result = Promise.resolve("");
+      const client = await pool.connect();
+      try {
+        await withRequestContext(client, teamA(), async () => {
+          const { rows } = await client.query(confirm, [event, [], randomUUID()]);
+          expect(rows).toEqual([{ outcome: "confirmed" }]);
+          result = refusal(finish(a, round.round_id));
+          expect(await waitsOnLock("finish_game_round")).toBe(true);
+        });
+      } finally {
+        client.release();
+      }
+      expect(await result).toBe("QN403:event_not_live");
+      expect(await refusal(finish(a, round.round_id))).toBe("QN403:event_not_live");
+      expect(await ledger(a.enrollment)).toEqual([]);
+    });
+
+    it("makes a confirmation that crosses it look at the new places first", async () => {
+      const { event, quest, a } = await setup();
+      const round = await start(a, quest);
+      await playIsOver(event);
+      let outcome: Promise<unknown> = Promise.resolve();
+      const client = await pool.connect();
+      try {
+        await withRequestContext(client, as(a.player), async () => {
+          await client.query(
+            "SELECT * FROM finish_game_round($1, $2, 'passed', $3, NULL, false, 0)",
+            [round.round_id, randomUUID(), JSON.stringify(PASS)],
+          );
+          outcome = query(teamA(), confirm, [event, [], randomUUID()]).catch(
+            (error: { code?: string; detail?: string }) => `${error.code}:${error.detail}`,
+          );
+          expect(await waitsOnLock("confirm_results")).toBe(true);
+        });
+      } finally {
+        client.release();
+      }
+      expect(await outcome).toBe("RF409:results_changed");
+      expect(await query(teamA(), confirm, [event, [a.enrollment], randomUUID()])).toEqual([
+        { outcome: "confirmed" },
+      ]);
+    });
+
+    it("closes a round nobody sent, and its last attempt still pays the category's bonus, once", async () => {
+      const event = await newEvent();
+      const category = await newCategory(event, { bonus: 20 });
+      const quest = await newQuest(event, { attempts: 1 }, { category });
+      const a = await member(event);
+      const round = (await start(a, quest)).round_id;
+      await playIsOver(event);
+      await owner("UPDATE game_round SET deadline_at = now() - interval '1 second' WHERE id = $1", [
+        round,
+      ]);
+      expect(await refusal(finish(a, round))).toBe("QG409:expired");
+      while ((await sweep()) !== null) {
+        // drain every due round of this database
+      }
+      expect(await roundOf(round)).toMatchObject({ status: "expired" });
+      expect(await query({}, "SELECT close_due_round($1) AS outcome", [round])).toEqual([
+        { outcome: null },
+      ]);
+      expect(await ledger(a.enrollment)).toEqual([{ kind: "bonus", score_delta: "20" }]);
+    });
+  });
+
   describe("the last attempt, the sweep and leaving", () => {
     it("counts the quest done when the last attempt fails, pays the category bonus once and opens the next quest", async () => {
       const event = await newEvent();
@@ -690,6 +926,30 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-game rounds (database)", 
         [event, quest],
       );
       expect(listed).toEqual({ done: 1, game_left: 0, game_passed: false });
+    });
+
+    it("says what the last try that fell short brought, to its own player only (0252)", async () => {
+      const event = await newEvent();
+      const category = await newCategory(event, { bonus: 20 });
+      const quest = await newQuest(event, { attempts: 2 }, { category });
+      const a = await member(event);
+      const b = await member(event);
+      const short = { verdict: "short", result: SHORT } as const;
+      const first = (await start(a, quest)).round_id;
+      await finish(a, first, short);
+      expect(await lastTryBonus(as(a.player), first)).toEqual([]);
+      const last = (await start(a, quest)).round_id;
+      await finish(a, last, short);
+      const bonus = { category_id: category, points: "20", name_en: "Games", item_outcome: null };
+      expect(await lastTryBonus(as(a.player), last)).toEqual([bonus]);
+      expect(await lastTryBonus(as(a.player), first)).toEqual([]);
+      expect(await lastTryBonus(as(b.player), last)).toEqual([]);
+      expect(await lastTryBonus({}, last)).toEqual([]);
+      // A round that passed has a completion, and own_bonus reads its bonus.
+      const passed = (await start(b, quest)).round_id;
+      await finish(b, passed);
+      expect(await ledger(b.enrollment)).toContainEqual({ kind: "bonus", score_delta: "20" });
+      expect(await lastTryBonus(as(b.player), passed)).toEqual([]);
     });
 
     it("pays the category bonus when the failed last attempt completes the category", async () => {
@@ -1181,7 +1441,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-game rounds (database)", 
   });
 
   describe("closed doors", () => {
-    it("lets the API role run only the five doors", async () => {
+    it("lets the API role run only the eight doors", async () => {
       const runnable = await owner<{ proname: string }>(
         `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
          WHERE n.nspname = 'public'
@@ -1190,10 +1450,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-game rounds (database)", 
          ORDER BY 1`,
       );
       expect(runnable.map((row) => row.proname)).toEqual([
+        "close_due_round",
         "close_one_due_round",
+        "due_rounds",
         "finish_game_round",
         "game_round_for_replay",
         "member_game",
+        "own_round_bonus",
         "start_game_round",
       ]);
     });
@@ -1207,6 +1470,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-game rounds (database)", 
         "SELECT game_left(gen_random_uuid(), NULL::quest)",
         "SELECT game_spent(gen_random_uuid(), NULL::quest)",
         "SELECT game_payable(NULL::enrollment)",
+        "SELECT game_played_in_time(NULL::game_round, 0, NULL::event, NULL::enrollment, NULL::quest)",
         "SELECT game_last_attempt(NULL::enrollment, NULL::quest)",
         "SELECT raise_game_flag(NULL::game_round, 'x')",
         "SELECT * FROM game_answer(NULL::game_round, false)",

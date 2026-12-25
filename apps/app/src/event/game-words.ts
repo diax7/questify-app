@@ -1,15 +1,15 @@
-import { levelUpMessage } from "#src/questify/level.ts";
 import {
   GAME_LEVEL_KEYS,
-  formatEventTime,
   formatNumber,
   targetWords,
-  type EventTerms,
   type Language,
   type MessageKey,
 } from "@questify/shared";
-import { playText } from "#src/event/amount.ts";
-import type { GameSheet, ResultAnswer, SheetAction } from "#src/event/games.ts";
+import { IDEA_ART } from "#src/art/meaning.ts";
+import type { ArtName } from "#src/art/registry.ts";
+import type { GameSheet, NotNow, ResultAnswer, RoundAnswer } from "#src/event/games.ts";
+import type { Refused } from "#src/event/outcome-text.ts";
+import { spanUntil } from "#src/event/span-until.ts";
 
 type Translate = (key: MessageKey, params?: Readonly<Record<string, string | number>>) => string;
 
@@ -26,36 +26,43 @@ export function levelLine(t: Translate, level: string): string {
 }
 
 /** The attempts in words: "2 of 3 attempts left", or "Unlimited attempts". */
-export function attemptsLine(t: Translate, sheet: GameSheet, language: Language): string {
-  return sheet.attempts === null || sheet.attemptsLeft === null
+export function attemptsLine(
+  t: Translate,
+  { attempts, attemptsLeft }: Pick<GameSheet, "attempts" | "attemptsLeft">,
+  language: Language,
+): string {
+  return attempts === null || attemptsLeft === null
     ? t("play.game.unlimited")
     : t("play.game.attemptsLeft", {
-        left: formatNumber(sheet.attemptsLeft, language),
-        total: formatNumber(sheet.attempts, language),
+        left: formatNumber(attemptsLeft, language),
+        total: formatNumber(attempts, language),
       });
 }
 
-/** Why the sheet offers no Play (FR-1807): passed, already played, no attempts left, or the next try's time. */
-export function actionLine(
+/** Why no round came. */
+export type NoRound = Exclude<RoundAnswer, { kind: "round" }>;
+
+const NOT_NOW: Readonly<Record<NotNow["kind"], Readonly<{ art: ArtName; text: MessageKey }>>> = {
+  passed: { art: IDEA_ART.done, text: "play.game.passed" },
+  already_played: { art: IDEA_ART.shut, text: "play.game.alreadyPlayed" },
+  no_attempts: { art: IDEA_ART.shut, text: "play.game.noAttempts" },
+  cooldown: { art: IDEA_ART.time, text: "moment.nextTry" },
+  update: { art: IDEA_ART.device, text: "play.game.update" },
+};
+
+/** One of the game's own reasons, which its page says with a picture; the others are said as at every quest. */
+export const isNotNow = (why: NotNow | Refused): why is NotNow => Object.hasOwn(NOT_NOW, why.kind);
+
+/** Why a game cannot be played now (FR-1807): passed, already played, no attempts left, or when the next try is. */
+export function notNowOf(
   t: Translate,
-  action: SheetAction,
+  why: NotNow,
   language: Language,
-  timeZone: string,
-): string | null {
-  switch (action.kind) {
-    case "passed":
-      return t("play.game.passed");
-    case "already_played":
-      return t("play.game.alreadyPlayed");
-    case "no_attempts":
-      return t("play.game.noAttempts");
-    case "cooldown":
-      return t("play.game.cooldown", {
-        time: formatEventTime(new Date(action.retryAt), timeZone, language),
-      });
-    default:
-      return null;
-  }
+  now: number,
+): Readonly<{ art: ArtName; text: string }> {
+  const { art, text } = NOT_NOW[why.kind];
+  const params = why.kind === "cooldown" ? { span: spanUntil(why.retryAt, now, language) } : {};
+  return { art, text: t(text, params) };
 }
 
 /** A short round's result beside its target (FR-217): what was found, moved, caught or scored, and what the level asks. */
@@ -94,33 +101,19 @@ function shortLines(
   }
 }
 
-/** A result's answer in words: paid, already complete, short, not counted, or counted as played; null to retry. */
-export function resultLine(
-  t: Translate,
-  answer: ResultAnswer,
-  terms: EventTerms,
-  language: Language,
-): string {
+/** How a round ended that paid nothing. */
+export type RoundOver = Exclude<ResultAnswer, { kind: "passed" | "waits" }>;
+
+/** In words: what was reached beside what the level asks, that it was complete before, or that it counted as played. */
+export function overLine(t: Translate, answer: RoundOver, language: Language): string {
   switch (answer.kind) {
-    case "passed": {
-      const paid = playText(t, terms, language, answer);
-      return answer.levelUp === null
-        ? paid
-        : `${paid} ${levelUpMessage(t, language, answer.levelUp)}`;
-    }
-    case "done":
-      return t("play.game.done");
     case "short":
       return shortLines(t, answer, language);
+    case "done":
+      return t("play.game.done");
     case "refused":
       return t("play.game.refused");
     case "expired":
       return t("play.game.expired");
-    default:
-      return t("play.game.unsent");
   }
 }
-
-/** Whether an answer leaves the result to send again (a lost answer, a busy server). */
-export const resendable = (answer: ResultAnswer): boolean =>
-  answer.kind === "network" || answer.kind === "failed";

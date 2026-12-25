@@ -1,124 +1,108 @@
-import { type LocalizedText } from "@questify/shared";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { StyleSheet } from "react-native";
 import { api } from "#src/api/app-session.ts";
-import { randomUuid } from "#src/api/uuid.ts";
 import { AppText } from "#src/components/AppText.tsx";
-import { Button, Problem } from "#src/components/Controls.tsx";
-import { voteSaid } from "#src/event/play-words.ts";
+import { Loaded } from "#src/components/Loaded.tsx";
 import { ChoiceList } from "#src/event/ChoiceList.tsx";
-import { useTerms } from "#src/event/EventContext.tsx";
-import { PollEntry } from "#src/event/PollEntry.tsx";
+import type { EntryProps } from "#src/event/entry.ts";
 import { castVote, fetchVote, type VoteView } from "#src/event/plays.ts";
-import { fetchPoll } from "#src/event/polls.ts";
-import type { Quest } from "#src/event/quests-api.ts";
+import { PollEntry } from "#src/event/PollEntry.tsx";
+import { PollResults } from "#src/event/PollResults.tsx";
+import { fetchPoll, type PollView } from "#src/event/polls.ts";
+import { SendButton } from "#src/event/SendButton.tsx";
+import { useSending } from "#src/event/sending.ts";
+import { useRefusal } from "#src/event/use-refusal.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
+import { useRead } from "#src/questify/use-read.ts";
 
-/**
- * A vote quest in the quest sheet (FR-207): a live poll gets the poll's own sheet (T-306, the same as the pop-up card);
- * a plain vote its options, one choice, one vote.
- */
-export function VoteEntry({ quest, onPaid }: Readonly<{ quest: Quest; onPaid: () => void }>) {
-  const { t } = useI18n();
-  const [kind, setKind] = useState<"live" | "plain" | "failed" | "off" | undefined>(undefined);
-  const decide = useCallback(async () => {
-    const read = await fetchPoll(api.session, quest.id);
-    if (read === undefined) setKind("failed");
-    else if (read === "not_live") setKind("plain");
-    else if (read === "off") setKind("off");
-    else setKind("live");
-  }, [quest.id]);
-  useEffect(() => {
-    void decide();
-  }, [decide]);
-  switch (kind) {
-    case undefined:
-      return null;
-    case "failed":
-      return (
-        <>
-          <AppText accessibilityRole="alert">{t("play.loadFailed")}</AppText>
-          <Button kind="quiet" label={t("common.retry")} onPress={() => void decide()} />
-        </>
-      );
-    case "off":
-      return <AppText accessibilityRole="alert">{t("play.pollsOff")}</AppText>;
-    case "live":
-      return <PollEntry questId={quest.id} onPaid={onPaid} />;
-    case "plain":
-      return <PlainVote quest={quest} onPaid={onPaid} />;
-  }
+const useVote = (questId: string) =>
+  useRead(async () => (await fetchVote(api.session, questId)) ?? null, [questId]);
+
+/** What the player voted, for a vote without results. */
+function OwnVote({ view }: Readonly<{ view: VoteView }>) {
+  const { t, language } = useI18n();
+  const mine = view.options.find((option) => view.mine.includes(option.id));
+  return mine === undefined ? null : (
+    <AppText variant="label" style={s.mine}>
+      {t("play.vote.yours", { option: textIn(mine.text, language) })}
+    </AppText>
+  );
 }
 
-/** A plain vote: one choice, one vote. A retry after a dropped connection keeps the same key. */
-function PlainVote({ quest, onPaid }: Readonly<{ quest: Quest; onPaid: () => void }>) {
-  const { t, language } = useI18n();
-  const terms = useTerms();
-  const [view, setView] = useState<VoteView | undefined | "failed">(undefined);
+/** One choice, one vote (FR-207). */
+function Ballot({ quest, view, onPaid, onRefused }: EntryProps & Readonly<{ view: VoteView }>) {
+  const { t } = useI18n();
+  const { busy, send } = useSending();
   const [chosen, setChosen] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
-  const [problem, setProblem] = useState<LocalizedText | null>(null);
-  const [last, setLast] = useState<{ key: string; option: string } | undefined>(undefined);
-
-  const load = useCallback(async () => {
-    setView((await fetchVote(api.session, quest.id)) ?? "failed");
-  }, [quest.id]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (view === undefined) {
-    return null;
-  }
-  if (view === "failed") {
-    return (
-      <>
-        <AppText accessibilityRole="alert">{t("play.loadFailed")}</AppText>
-        <Button kind="quiet" label={t("common.retry")} onPress={() => void load()} />
-      </>
-    );
-  }
-  const mine = view.options.find((option) => view.mine.includes(option.id));
+  const { refuse, ...refusal } = useRefusal();
   const vote = async (option: string) => {
-    const key = last?.option === option ? last.key : randomUuid();
-    setLast({ key, option });
-    setBusy(true);
-    setProblem(null);
-    const answer = await castVote(api.session, quest.id, [option], key);
-    setBusy(false);
+    refuse(null);
+    const answer = await send(option, (key) => castVote(api.session, quest.id, [option], key));
+    if (answer === null) return;
     if (answer.kind === "voted") {
-      setSaid(voteSaid(t, terms, language, answer));
-      onPaid();
-      await load();
+      onPaid(answer);
       return;
     }
-    if (answer.kind === "refused") {
-      setProblem(answer.message);
-    } else if (answer.kind === "network") {
-      setSaid(t("join.network"));
-    }
+    refuse(answer);
+    onRefused(answer);
   };
   return (
     <>
-      {said === null ? null : <AppText accessibilityRole="alert">{said}</AppText>}
-      <Problem problem={problem} />
-      {mine === undefined ? null : (
-        <AppText variant="label">
-          {t("play.vote.yours", { option: textIn(mine.text, language) })}
-        </AppText>
-      )}
-      {mine === undefined && quest.state === "open" ? (
-        <>
-          <AppText variant="label">{t("play.vote.choose")}</AppText>
-          <ChoiceList choices={view.options} chosen={chosen} disabled={busy} onChoose={setChosen} />
-          <Button
-            label={t("play.vote.send")}
-            disabled={busy || chosen === null}
-            onPress={() => chosen !== null && void vote(chosen)}
-          />
-        </>
-      ) : null}
+      <ChoiceList
+        choices={view.options}
+        chosen={chosen === null ? [] : [chosen]}
+        disabled={busy}
+        onChoose={setChosen}
+      />
+      <SendButton
+        refusal={refusal}
+        label={t("play.vote.send")}
+        busy={busy}
+        disabled={chosen === null}
+        onPress={() => chosen !== null && void vote(chosen)}
+      />
     </>
   );
 }
+
+function PlainVote(entry: EntryProps) {
+  const read = useVote(entry.quest.id);
+  return (
+    <Loaded read={read} size="section" rows={3}>
+      {(view) =>
+        view.mine.length > 0 ? <OwnVote view={view} /> : <Ballot {...entry} view={view} />
+      }
+    </Loaded>
+  );
+}
+
+const isPoll = (view: PollView | VoteView): view is PollView => "results" in view;
+
+/** A vote that is over: a live poll with its results, or the player's own choice. */
+function VoteBefore({ quest: { id, livePoll } }: Pick<EntryProps, "quest">) {
+  const { data } = useRead<PollView | VoteView>(async () => {
+    const poll = livePoll ? await fetchPoll(api.session, id) : "not_live";
+    if (typeof poll === "object") return poll;
+    return (await fetchVote(api.session, id)) ?? null;
+  }, [id, livePoll]);
+  if (data === null) return null;
+  return isPoll(data) ? <PollResults view={data} /> : <OwnVote view={data} />;
+}
+
+/** A vote quest (FR-207): one the organizer opens live is a poll, with its clock and everybody's results. */
+export function VoteEntry(entry: EntryProps) {
+  const { quest, onPaid, onRefused } = entry;
+  if (quest.state !== "open") return <VoteBefore quest={quest} />;
+  return quest.livePoll ? (
+    <PollEntry
+      questId={quest.id}
+      onPaid={(_quest, answer, more) => onPaid(answer, more)}
+      onRefused={onRefused}
+    />
+  ) : (
+    <PlainVote {...entry} />
+  );
+}
+
+const s = StyleSheet.create({ mine: { textAlign: "center" } });

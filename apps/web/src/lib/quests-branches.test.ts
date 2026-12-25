@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { blankQuest, questDraftOf, questProblem, type QuestView } from "#src/lib/quests.ts";
+import { questDraftOf, type QuestView } from "#src/lib/quests.ts";
 
-/** Pins every branch of `questProblem` and `questDraftOf` (inputs to outputs) so their split is provably neutral. */
+/** Pins every branch of `questDraftOf` (inputs to outputs) so its split is provably neutral. */
 
 const QUEST: QuestView = {
   id: "q1",
@@ -22,150 +22,18 @@ const QUEST: QuestView = {
   pollSentAt: null,
 };
 
-const fine = { ...blankQuest("c1"), titleEn: "Find" };
-const bonus = (change: object) => ({
-  firstBonusOn: true,
-  firstBonusPoints: 10,
-  firstBonusSlots: 10,
-  ...change,
-});
-const saved = (given: number) => ({
-  points: 10,
-  slots: 10,
-  given,
-  left: 10 - given,
-  locked: true,
-});
-const passport = (list: unknown[], needed = 1, extra: object = {}) => ({
-  type: "passport" as const,
-  verification: [],
-  config: { needed, steps: list },
-  ...extra,
-});
-const named = { id: "a", text: { en: "A" } };
-const arabic = (n: number) =>
-  Array.from({ length: n }, (_, i) => ({ id: `${i}`, text: { ar: "أ" } }));
-const LIVE = { options: [], live: { choices: "one", results: "never", minutes: 5 } };
-const POLL = { type: "vote" as const, config: LIVE, verification: [] };
-const LOCATION = { type: "location" as const };
-const BAD_OPENS = { opensAt: "2030-11-01T10:00", closesAt: "2030-11-01T09:00" };
-const MEET = (dailyCap: unknown, repeatCap: number, verification: string[] = []) => ({
-  type: "meet" as const,
-  config: { dailyCap },
-  repeatCap,
-  verification,
-});
-
-describe("questProblem branch table", () => {
-  const table: [string, object, string | undefined][] = [
-    ["a sound draft", {}, undefined],
-    ["title: both names blank", { titleAr: " ", titleEn: "" }, "title"],
-    ["only an Arabic title", { titleAr: "ع", titleEn: "" }, undefined],
-    ["points: NaN", { points: Number.NaN }, "points"],
-    ["points: negative", { points: -1 }, "points"],
-    ["points: fractional", { points: 1.5 }, "points"],
-    ["points: over the cap", { points: 100_001 }, "points"],
-    ["zero points", { points: 0 }, undefined],
-    ["the most points", { points: 100_000 }, undefined],
-    ["closesAt: before opens", BAD_OPENS, "closesAt"],
-    ["closesAt: equal to opens", { opensAt: "x", closesAt: "x" }, "closesAt"],
-    [
-      "closes after opens",
-      { opensAt: "2030-11-01T10:00", closesAt: "2030-11-01T11:00" },
-      undefined,
-    ],
-    ["only closesAt set", { closesAt: "2030-11-01T09:00" }, undefined],
-    ["only opensAt set", { opensAt: "2030-11-01T09:00" }, undefined],
-    ["place: location without a pin", LOCATION, "place"],
-    ["place: half a pin", { placeLat: "24.7" }, "place"],
-    ["a location with a pin", { ...LOCATION, placeLat: "24.7", placeLng: "46.6" }, undefined],
-    [
-      "a place on a type without one is not read",
-      { type: "enter_code", config: { code: "NAJD2030" }, placeLat: "999", verification: [] },
-      undefined,
-    ],
-    ["flash: a flash live poll", { flash: true, ...POLL }, "flash"],
-    ["flashWindow: shown flash without times", { flash: true }, "flashWindow"],
-    ["a hidden flash draft", { flash: true, visible: false }, undefined],
-    ["a running flash needs no window", { flash: true, flashRunning: true }, undefined],
-    [
-      "a shown flash with a window",
-      { flash: true, opensAt: "2030-11-01T10:00", closesAt: "2030-11-01T10:30" },
-      undefined,
-    ],
-    ["firstBonus: points out of range", bonus({ firstBonusPoints: 0 }), "firstBonus"],
-    ["firstBonus: slots out of range", bonus({ firstBonusSlots: 0 }), "firstBonus"],
-    [
-      "firstBonus: slots under those given",
-      bonus({ firstBonusSlots: 3, firstBonusSaved: saved(4) }),
-      "firstBonus",
-    ],
-    [
-      "slots equal to those given",
-      bonus({ firstBonusSlots: 4, firstBonusSaved: saved(4) }),
-      undefined,
-    ],
-    ["a valid bonus", bonus({}), undefined],
-    [
-      "a bad bonus switched off",
-      { firstBonusOn: false, firstBonusPoints: 0, firstBonusSlots: 0 },
-      undefined,
-    ],
-    ["steps: none", passport([]), "steps"],
-    ["steps: blank name", passport([{ id: "x", text: { ar: " ", en: "" } }]), "steps"],
-    ["steps: one of two blank", passport([named, { id: "y", text: {} }]), "steps"],
-    ["steps: too many", passport(arabic(31)), "steps"],
-    [
-      "steps: not an array count as none",
-      passport([], 1, { config: { needed: 1, steps: "x" } }),
-      "steps",
-    ],
-    ["the most steps", passport(arabic(30)), undefined],
-    ["needed: more than the steps", passport([named], 2), "needed"],
-    ["needed equals the steps", passport(arabic(2), 2), undefined],
-    ["config: passport needed zero", passport([named], 0), "config"],
-    [
-      "config: invalid code",
-      { type: "enter_code", config: { code: "AB" }, verification: [] },
-      "config",
-    ],
-    [
-      "a valid code",
-      { type: "enter_code", config: { code: "NAJD2030" }, verification: [] },
-      undefined,
-    ],
-    ["a meet without a daily cap", { ...MEET(undefined, 4), config: {} }, undefined],
-    ["dailyCap: meet with zero", MEET(0, 4), "dailyCap"],
-    ["dailyCap: over the repeat cap", MEET(5, 4), "dailyCap"],
-    ["a meet cap equal to the repeat cap", MEET(4, 4), undefined],
-    ["verification: scan with none", { verification: [] }, "verification"],
-    ["verification: unknown method", { verification: ["nope"] }, "verification"],
-    ["title beats points", { titleEn: "", points: -1 }, "title"],
-    ["points beats closesAt", { points: -1, ...BAD_OPENS }, "points"],
-    ["closesAt beats place", { ...BAD_OPENS, ...LOCATION }, "closesAt"],
-    ["place beats flash", { ...LOCATION, flash: true }, "place"],
-    ["flash beats flashWindow", { flash: true, ...POLL }, "flash"],
-    ["flashWindow beats firstBonus", bonus({ flash: true, firstBonusPoints: 0 }), "flashWindow"],
-    ["firstBonus beats steps", passport([], 1, bonus({ firstBonusPoints: 0 })), "firstBonus"],
-    ["steps beats needed", passport([], 5), "steps"],
-    ["steps beats config", passport([], 0), "steps"],
-    [
-      "config beats verification",
-      { type: "enter_code", config: { code: "AB" }, verification: ["nope"] },
-      "config",
-    ],
-    ["dailyCap beats verification", MEET(9, 1, ["nope"]), "dailyCap"],
-  ];
-
-  it.each(table)("%s", (_name, change, expected) => {
-    expect(questProblem({ ...fine, ...change } as typeof fine)).toBe(expected);
-  });
-});
-
 describe("questDraftOf branch table", () => {
   const zone = "Asia/Riyadh";
   const PAST = "2020-01-01T07:00:00.000Z";
   const FUTURE = "2099-01-01T07:00:00.000Z";
+  const NO_FACTS = {
+    placeNameAr: "",
+    placeNameEn: "",
+    minutes: "",
+    difficulty: "",
+    tipAr: "",
+    tipEn: "",
+  };
   const NO_BONUS = {
     firstBonusOn: false,
     firstBonusPoints: 10,
@@ -257,7 +125,37 @@ describe("questDraftOf branch table", () => {
       flashRunning: false,
       ...NO_BONUS,
       firstBonusStop: false,
+      ...NO_FACTS,
     });
+  });
+
+  it.each([
+    ["none from an older API", {}, NO_FACTS],
+    [
+      "each of them empty",
+      { placeName: null, minutes: null, difficulty: null, tip: null },
+      NO_FACTS,
+    ],
+    [
+      "all four",
+      {
+        placeName: { ar: "البوابة", en: null },
+        minutes: 10,
+        difficulty: "hard",
+        tip: { ar: null, en: "Look up" },
+      },
+      {
+        placeNameAr: "البوابة",
+        placeNameEn: "",
+        minutes: "10",
+        difficulty: "hard",
+        tipAr: "",
+        tipEn: "Look up",
+      },
+    ],
+    ["one this version does not know", { difficulty: "brutal", minutes: "ten" }, NO_FACTS],
+  ])("facts a player reads before starting: %s", (_name, change, expected) => {
+    expect(questDraftOf({ ...QUEST, ...change } as QuestView, zone)).toMatchObject(expected);
   });
 
   it("holds a place, an item and a sent poll as typed text and flags", () => {

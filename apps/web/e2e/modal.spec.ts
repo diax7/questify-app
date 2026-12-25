@@ -1,12 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
-import { expectModal, openMenu } from "#e2e/nav.ts";
+import { expectModal, openMenu, openMore } from "#e2e/nav.ts";
 
 /**
  * The two things that cover the dashboard page (ADR-366): a confirmation dialog and, on a phone, the Menu sheet. While
  * either is open the page behind it cannot take focus and Escape closes it. The sheet gives focus back to Menu; the
- * dialog gives it back to its opener (checked in console-questify.spec.ts, since this page's Delete draft button steps
- * aside while its dialog is open and returns afterwards).
+ * dialog gives it back to what opened it, here the page's "⋯" button.
  */
 test("a confirmation dialog shuts the top bar and navigation out of the keyboard, and Escape closes it", async ({
   page,
@@ -18,8 +17,8 @@ test("a confirmation dialog shuts the top bar and navigation out of the keyboard
   await topLink.focus();
   await expect(topLink, "the check can tell a reachable link from a shut-out one").toBeFocused();
 
-  const opener = page.getByRole("button", { name: "حذف المسودة" });
-  await opener.click();
+  const opener = page.getByRole("button", { name: "إجراءات أخرى: ملتقى نجد" });
+  await (await openMore(page, "ملتقى نجد")).getByRole("menuitem", { name: "حذف" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("حذف المسودة؟");
@@ -27,7 +26,7 @@ test("a confirmation dialog shuts the top bar and navigation out of the keyboard
 
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(opener).toBeVisible();
+  await expect(opener).toBeFocused();
 });
 
 test("the phone menu makes the page inert, and Escape closes it from anywhere and gives focus back", async ({

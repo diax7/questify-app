@@ -1,7 +1,9 @@
 import { MESSAGES } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import type { ApiRequest } from "#src/api/client.ts";
+import { keepKey } from "#src/api/kept-key.ts";
 import type { AuthedResult } from "#src/api/session.ts";
+import { CODE_OVER } from "#src/account/attempts-left.ts";
 import {
   contactFailureOf,
   requestContactCode,
@@ -18,6 +20,7 @@ import {
 const headers = new Headers();
 const MESSAGE = { ar: "رسالة", en: "Message" };
 const ok = (body: unknown): AuthedResult => ({ kind: "ok", status: 200, body, headers });
+const LOST: AuthedResult = { kind: "network" };
 const fail = (
   status: number,
   code: string,
@@ -31,18 +34,18 @@ const fail = (
   headers,
 });
 
-function setup(answer: AuthedResult) {
+function setup(...answers: AuthedResult[]) {
   const calls: Omit<ApiRequest, "accessToken">[] = [];
   let keys = 0;
   const deps = {
     session: {
       request: async (request: Omit<ApiRequest, "accessToken">) => {
         calls.push(request);
-        return answer;
+        return answers[Math.min(calls.length, answers.length) - 1] ?? LOST;
       },
     },
     now: () => 1_000,
-    newKey: () => `key-${++keys}`,
+    keys: keepKey(() => `key-${++keys}`),
   };
   return { deps, calls };
 }
@@ -102,26 +105,34 @@ describe("requestContactCode", () => {
     });
   });
 
-  it("treats an answer without a challenge as refused", async () => {
+  it("treats an answer without a challenge as refused, and says so", async () => {
     const { deps } = setup(ok({}));
     expect(
       await requestContactCode(deps, { channel: "email", value: "a@b.sa", lang: "en" }),
-    ).toEqual({ type: "refused", problem: null });
+    ).toEqual({ type: "refused", problem: MESSAGES["error.generic"] });
   });
 });
+
+const keysOf = (calls: readonly Omit<ApiRequest, "accessToken">[]) =>
+  calls.map((call) => call.headers?.["idempotency-key"]);
 
 describe("verifyContactCode", () => {
   const input = { challengeToken: "c1", code: "123456", lang: "ar" } as const;
 
-  it("sends a new Idempotency-Key on every tap", async () => {
-    const { deps, calls } = setup(ok({ id: "p" }));
+  it("sends a code whose answer was lost again with its key, so a change that was made is said", async () => {
+    const { deps, calls } = setup(LOST, ok({ id: "p" }));
+    expect(await verifyContactCode(deps, input)).toMatchObject({ type: "refused" });
     expect(await verifyContactCode(deps, input)).toEqual({ type: "changed" });
-    await verifyContactCode(deps, input);
-    expect(calls.map((call) => call.headers)).toEqual([
-      { "idempotency-key": "key-1" },
-      { "idempotency-key": "key-2" },
-    ]);
+    expect(keysOf(calls)).toEqual(["key-1", "key-1"]);
     expect(calls[0]).toMatchObject({ method: "POST", path: "/v1/me/contact/verify", body: input });
+  });
+
+  it("gives another code, and the next change, a key of its own", async () => {
+    const { deps, calls } = setup(fail(422, "invalid_code", { attemptsLeft: 2 }), ok({ id: "p" }));
+    await verifyContactCode(deps, { ...input, code: "000000" });
+    await verifyContactCode(deps, input);
+    await verifyContactCode(deps, input);
+    expect(keysOf(calls)).toEqual(["key-1", "key-2", "key-3"]);
   });
 
   it("reports a wrong code with the tries left", async () => {
@@ -133,19 +144,21 @@ describe("verifyContactCode", () => {
     });
   });
 
-  it("reads missing tries as none left", async () => {
-    const { deps } = setup(fail(422, "invalid_code", { attemptsLeft: "2" }));
-    expect(await verifyContactCode(deps, input)).toMatchObject({ attemptsLeft: 0 });
-  });
-
-  it("starts again when the code ended or another account has the value", async () => {
-    for (const answer of [fail(410, "challenge_expired"), fail(409, "contact_in_use")]) {
-      const { deps } = setup(answer);
-      expect(await verifyContactCode(deps, input)).toEqual({
+  it("starts again when the code is over, by its last try or its time", async () => {
+    const last = fail(422, "invalid_code", { attemptsLeft: 0 });
+    for (const answer of [last, fail(410, "challenge_expired")]) {
+      expect(await verifyContactCode(setup(answer).deps, input)).toEqual({
         type: "start_again",
-        problem: MESSAGE,
+        problem: CODE_OVER,
       });
     }
+  });
+
+  it("starts again when another account has the value", async () => {
+    expect(await verifyContactCode(setup(fail(409, "contact_in_use")).deps, input)).toEqual({
+      type: "start_again",
+      problem: MESSAGE,
+    });
   });
 
   it("keeps the step on any other refusal", async () => {
@@ -185,6 +198,16 @@ describe("contactStep", () => {
     });
   });
 
+  it("no longer speaks of a wrong code when the next try did not go through", () => {
+    const wrong = contactStep(CODE, { type: "wrong_code", attemptsLeft: 2, problem: MESSAGE });
+    const offline = MESSAGES["signIn.offline"];
+    expect(contactStep(wrong, { type: "refused", problem: offline })).toEqual({
+      ...CODE,
+      attemptsLeft: null,
+      problem: offline,
+    });
+  });
+
   it("counts wrong codes only on the code step", () => {
     const wrong = { type: "wrong_code", attemptsLeft: 2, problem: MESSAGE } as const;
     expect(contactStep(CODE, wrong)).toMatchObject({ attemptsLeft: 2, problem: MESSAGE });
@@ -218,7 +241,7 @@ describe("contactFailureOf", () => {
 
   it("starts again on a 410 or a value another account took, whatever the status", () => {
     const again = { type: "start_again", problem: MESSAGE };
-    expect(contactFailureOf(fail(410, "x"))).toEqual(again);
+    expect(contactFailureOf(fail(410, "x"))).toEqual({ type: "start_again", problem: CODE_OVER });
     expect(contactFailureOf(fail(409, "contact_in_use"))).toEqual(again);
     expect(contactFailureOf(fail(200, "contact_in_use"))).toEqual(again);
   });

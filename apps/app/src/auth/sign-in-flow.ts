@@ -1,18 +1,4 @@
-import type { LocalizedText, SignupAcceptance } from "@questify/shared";
-
-/**
- * A join the person tapped before signing in (ADR-089): it waits in memory through sign-in, the profile step
- * included, and fires once after success. Never stored, so a later launch cannot join on its own.
- */
-export type PendingJoin = Readonly<{
-  code: string;
-  via: "code" | "qr" | "link" | "public_list";
-  cardVersion: string;
-  /** The audience the card said would see the player's full name (ADR-400); absent when it said nothing. */
-  nameNotice?: "staff" | "everyone" | undefined;
-  /** The answers typed on the card (FR-130): personal data, held in memory with the join only. */
-  answers?: Readonly<Record<string, string>>;
-}>;
+import { MESSAGES, type LocalizedText, type SignupAcceptance } from "@questify/shared";
 
 export type Channel = "phone" | "email";
 
@@ -24,174 +10,265 @@ export type BanNotice = Readonly<{ reason: string | null; appealEmail: string }>
 
 type Problem = LocalizedText | null;
 
-/** What every step after the consent keeps, so an ended code or signup token can go back without losing anything. */
-type Carried = Readonly<{
-  versions: SignupAcceptance;
+/** A code on its way: where it went, what checks it, and when another one, or the way by email, may be asked for (ms). */
+export type SentCode = Readonly<{
   channel: Channel;
-  pending: PendingJoin | undefined;
+  contact: string;
+  challengeToken: string;
+  /** Until when it can be typed. */
+  expiresAt: number;
+  resendAt: number;
+  /** For a phone only (FR-1812). */
+  emailOfferAt: number | null;
 }>;
 
 /** Where the sign-in stands. Each screen renders one step; nothing here talks to the network. */
 export type SignInState =
   | Readonly<{
-      step: "consent";
-      versions: SignupAcceptance | undefined;
+      step: "contact";
+      channel: Channel;
       problem: Problem;
-      pending: PendingJoin | undefined;
+      /** A non-Saudi number was typed: the screen offers email (FR-108). */
+      offerEmail: boolean;
+      /** When the server takes the next request for a code, for a person it asked to wait (ms). */
+      waitUntil: number | null;
+      /**
+       * The code the person came back from. The next request names it, so it ends (FR-1812); the same contact goes on with
+       * it for a while (`goesOnWith`).
+       */
+      earlier: SentCode | undefined;
     }>
-  | (Carried &
-      Readonly<{
-        step: "contact";
-        problem: Problem;
-        /** A non-Saudi number was typed: the screen offers email (FR-108). */
-        offerEmail: boolean;
-        /** The SMS challenge the email offer replaces: sent with the email request, so it ends (FR-1812). */
-        previous: string | undefined;
-      }>)
-  | (Carried &
-      Readonly<{
-        step: "code";
-        contact: string;
-        challengeToken: string;
-        /** When the resend button wakes (ms), and, for a phone, when the email offer shows (FR-1812). */
-        resendAt: number;
-        emailOfferAt: number | null;
-        attemptsLeft: number | null;
-        problem: Problem;
-      }>)
-  | (Carried & Readonly<{ step: "profile"; signupToken: string; problem: Problem }>)
-  | Readonly<{ step: "done"; join: PendingJoin | undefined }>
-  | Readonly<{ step: "banned"; notice: BanNotice }>
-  | Readonly<{ step: "closed" }>;
+  | (SentCode & Readonly<{ step: "code"; attemptsLeft: number | null; problem: Problem }>)
+  | Readonly<{ step: "profile"; channel: Channel; signupToken: string; problem: Problem }>
+  | Readonly<{ step: "done" }>
+  | Readonly<{ step: "banned"; notice: BanNotice }>;
+
+/** A request that came to nothing for now. */
+type NotNow =
+  /** Too many people ask at once, or this one asked a moment ago: the server says from when it takes the next request. */
+  | Readonly<{ type: "asked_to_wait"; until: number }>
+  /** `nameTaken`: another player has this name already, and the next one may be tried. */
+  | Readonly<{ type: "refused"; problem: Problem; offerEmail?: boolean; nameTaken?: boolean }>;
 
 export type SignInEvent =
-  | Readonly<{ type: "versions_loaded"; versions: SignupAcceptance | undefined }>
-  /** The terms or privacy changed since the screen loaded them (422 `acceptance_required`): ask again (T-110). */
+  /** The terms or privacy changed since the screen loaded them (422 `acceptance_required`): accept again (T-110). */
   | Readonly<{ type: "versions_changed"; versions: SignupAcceptance | undefined; problem: Problem }>
-  | Readonly<{ type: "accepted" }>
   | Readonly<{ type: "channel_chosen"; channel: Channel }>
   | Readonly<{
       type: "code_sent";
       contact: string;
       challengeToken: string;
       now: number;
+      expiresInSeconds: number;
       resendAfterSeconds: number;
       emailFallbackAfterSeconds: number | null;
     }>
-  | Readonly<{ type: "resent"; now: number; resendAfterSeconds: number }>
-  | Readonly<{ type: "refused"; problem: Problem; offerEmail?: boolean }>
+  /** The person came back from the code and keeps the contact: that code still stands. `why`: no other one is sent now. */
+  | Readonly<{ type: "code_kept"; why?: NotNow }>
+  | Readonly<{ type: "resent"; now: number; expiresInSeconds: number; resendAfterSeconds: number }>
+  | NotNow
   | Readonly<{ type: "wrong_code"; attemptsLeft: number; problem: Problem }>
+  /** The code is over: by its time, or by its last try. */
   | Readonly<{ type: "expired"; problem: Problem }>
   | Readonly<{ type: "new_player"; signupToken: string }>
   | Readonly<{ type: "signed_in" }>
   | Readonly<{ type: "banned"; notice: BanNotice }>
-  | Readonly<{ type: "closed" }>;
+  /** Back, by the button or by Android's: one step, never out of the sign-in. */
+  | Readonly<{ type: "back" }>;
 
-/** The first step: the consent, carrying the join the person tapped, if any. */
-export function startSignIn(pending: PendingJoin | undefined): SignInState {
-  return { step: "consent", versions: undefined, problem: null, pending };
+type Contact = Extract<SignInState, { step: "contact" }>;
+type Code = Extract<SignInState, { step: "code" }>;
+type Profile = Extract<SignInState, { step: "profile" }>;
+type LiveState = Contact | Code | Profile;
+
+/** The first step: the phone, with the terms beside the button. */
+export function startSignIn(): SignInState {
+  return contactStep("phone", null);
 }
 
-const pendingOf = (state: SignInState): PendingJoin | undefined =>
-  state.step === "done" || state.step === "closed" || state.step === "banned"
-    ? undefined
-    : state.pending;
-
 const contactStep = (
-  carried: Carried,
+  channel: Channel,
   problem: Problem,
-  previous: string | undefined = undefined,
-): SignInState => ({
+  earlier: SentCode | undefined = undefined,
+): Contact => ({
   step: "contact",
-  versions: carried.versions,
-  channel: carried.channel,
-  pending: carried.pending,
+  channel,
   problem,
   offerEmail: false,
-  previous,
+  waitUntil: null,
+  earlier,
 });
 
-const carriedOf = (state: Carried): Carried => ({
-  versions: state.versions,
+type To = Readonly<{ channel: Channel; contact: string }>;
+
+/** Whether the code a person came back from went to this contact and can still be typed. */
+const lives = (earlier: SentCode | undefined, to: To, now: number): earlier is SentCode =>
+  earlier?.channel === to.channel && earlier.contact === to.contact && now < earlier.expiresAt;
+
+/**
+ * Whether a person who came back from a code goes on with it: to the same contact, while it can be typed and the server
+ * would not send another one yet. After that the button does what it says, and a new code goes out.
+ */
+export const goesOnWith = (earlier: SentCode | undefined, to: To, now: number): boolean =>
+  lives(earlier, to, now) && now < earlier.resendAt;
+
+/**
+ * What a request for a code came to, for a person who came back from one. The server ends that one only when the next has
+ * gone out: when it sends none now, the code that can still be typed stands there again, with the answer at its step.
+ */
+export const orKept = (
+  answer: SignInEvent,
+  earlier: SentCode | undefined,
+  to: To,
+  now: number,
+): SignInEvent =>
+  (answer.type === "asked_to_wait" || answer.type === "refused") && lives(earlier, to, now)
+    ? { type: "code_kept", why: answer }
+    : answer;
+
+const codeStep = (sent: SentCode): Code => ({
+  step: "code",
+  channel: sent.channel,
+  contact: sent.contact,
+  challengeToken: sent.challengeToken,
+  expiresAt: sent.expiresAt,
+  resendAt: sent.resendAt,
+  emailOfferAt: sent.emailOfferAt,
+  attemptsLeft: null,
+  problem: null,
+});
+
+const sentOf = (state: Code): SentCode => ({
   channel: state.channel,
-  pending: state.pending,
+  contact: state.contact,
+  challengeToken: state.challengeToken,
+  expiresAt: state.expiresAt,
+  resendAt: state.resendAt,
+  emailOfferAt: state.emailOfferAt,
 });
 
-function fromCode(state: Extract<SignInState, { step: "code" }>, event: SignInEvent): SignInState {
+const inMs = (now: number, seconds: number): number => now + seconds * 1000;
+
+/** What happens to the code itself: the person stays on its step. */
+function onCode(state: Code, event: SignInEvent): Code {
   switch (event.type) {
     case "resent":
       return {
         ...state,
-        resendAt: event.now + event.resendAfterSeconds * 1000,
+        expiresAt: inMs(event.now, event.expiresInSeconds),
+        resendAt: inMs(event.now, event.resendAfterSeconds),
         attemptsLeft: null,
         problem: null,
       };
+    case "asked_to_wait":
+      return { ...state, resendAt: event.until, problem: null };
     case "wrong_code":
       return { ...state, attemptsLeft: event.attemptsLeft, problem: event.problem };
+    // What is said now is why this try did not go through, not how the one before it went; and it is never silent.
     case "refused":
-      return { ...state, problem: event.problem };
-    // An ended code goes back to the contact step: a new code is a new request.
+      return {
+        ...state,
+        attemptsLeft: null,
+        problem: event.problem ?? MESSAGES["error.generic"],
+      };
+    default:
+      return state;
+  }
+}
+
+function fromCode(state: Code, event: SignInEvent): SignInState {
+  switch (event.type) {
+    // An ended code goes back to the contact step: a new code is a new request, and the server takes that as soon as it
+    // would have sent this one again.
     case "expired":
-      return contactStep(carriedOf(state), event.problem);
-    // A banned account: the notice replaces the sign-in, and the pending join is dropped.
+      return { ...contactStep(state.channel, event.problem), waitUntil: state.resendAt };
+    // A banned account: the notice replaces the sign-in.
     case "banned":
       return { step: "banned", notice: event.notice };
     case "new_player":
       return {
         step: "profile",
-        ...carriedOf(state),
+        channel: state.channel,
         signupToken: event.signupToken,
         problem: null,
       };
+    // The email offer after 30 seconds (FR-1812), or a number that was typed wrong.
     case "channel_chosen":
-      // The email offer after 30 seconds (FR-1812): the email request names this challenge so it ends.
-      return contactStep(
-        { ...carriedOf(state), channel: event.channel },
-        null,
-        state.challengeToken,
-      );
+      return contactStep(event.channel, null, sentOf(state));
+    case "back":
+      return contactStep(state.channel, null, sentOf(state));
     default:
-      return state;
+      return onCode(state, event);
   }
 }
 
-function fromContact(
-  state: Extract<SignInState, { step: "contact" }>,
-  event: SignInEvent,
-): SignInState {
+/** The step of the code the person came back from, with the reason why no other one is sent now. */
+function backAtCode(state: Contact, why: NotNow | undefined): SignInState {
+  if (state.earlier === undefined) return state;
+  const code = codeStep(state.earlier);
+  return why === undefined ? code : onCode(code, why);
+}
+
+function fromContact(state: Contact, event: SignInEvent): SignInState {
   switch (event.type) {
     case "channel_chosen":
-      return { ...state, channel: event.channel, problem: null, offerEmail: false };
-    case "refused":
-      return { ...state, problem: event.problem, offerEmail: event.offerEmail === true };
-    case "code_sent":
       return {
-        step: "code",
-        ...carriedOf(state),
+        ...state,
+        channel: event.channel,
+        problem: null,
+        offerEmail: false,
+        waitUntil: null,
+      };
+    case "refused":
+      return {
+        ...state,
+        problem: event.problem,
+        offerEmail: event.offerEmail === true,
+        waitUntil: null,
+      };
+    case "asked_to_wait":
+      return { ...state, problem: null, offerEmail: false, waitUntil: event.until };
+    case "code_kept":
+      return backAtCode(state, event.why);
+    case "code_sent":
+      return codeStep({
+        channel: state.channel,
         contact: event.contact,
         challengeToken: event.challengeToken,
-        resendAt: event.now + event.resendAfterSeconds * 1000,
+        expiresAt: inMs(event.now, event.expiresInSeconds),
+        resendAt: inMs(event.now, event.resendAfterSeconds),
         emailOfferAt:
           event.emailFallbackAfterSeconds === null
             ? null
-            : event.now + event.emailFallbackAfterSeconds * 1000,
-        attemptsLeft: null,
-        problem: null,
-      };
+            : inMs(event.now, event.emailFallbackAfterSeconds),
+      });
     default:
       return state;
   }
 }
 
-/** Steps nothing moves on from: signed in, closed, or a banned account's notice (the screen's Close leaves it). */
-const ENDED: ReadonlySet<SignInState["step"]> = new Set(["done", "closed", "banned"]);
-const hasEnded = (
-  state: SignInState,
-): state is Extract<SignInState, { step: "done" | "closed" | "banned" }> => ENDED.has(state.step);
+/** The way on from the profile step is only `signed_in`; an ended signup token, or Back, needs a new code. */
+function fromProfile(state: Profile, event: SignInEvent): SignInState {
+  switch (event.type) {
+    case "refused":
+      return { ...state, problem: event.problem };
+    case "expired":
+      return contactStep(state.channel, event.problem);
+    case "back":
+      return contactStep(state.channel, null);
+    default:
+      return state;
+  }
+}
+
+/** Steps nothing moves on from: signed in, or a banned account's notice (the screen's Close leaves it). */
+const ENDED: ReadonlySet<SignInState["step"]> = new Set(["done", "banned"]);
+const hasEnded = (state: SignInState): state is Exclude<SignInState, LiveState> =>
+  ENDED.has(state.step);
 
 /**
- * Moves the sign-in on. Closing drops everything, the pending join included (closing sign-in joins nothing, ADR-089);
- * signing in hands the pending join on exactly once; new versions of the terms send the person back to the consent.
+ * Moves the sign-in on. New versions of the terms bring the person back to the button that accepts them. A join that was
+ * tapped before is no part of it: it waits beside it, and leaving the sign-in drops it (`join/waiting.ts`, ADR-089).
  */
 export function signInStep(state: SignInState, event: SignInEvent): SignInState {
   if (hasEnded(state)) {
@@ -200,31 +277,20 @@ export function signInStep(state: SignInState, event: SignInEvent): SignInState 
   return anyStep(state, event) ?? fromStep(state, event);
 }
 
-type LiveState = Exclude<SignInState, { step: "done" | "closed" | "banned" }>;
-
-/** The events every live step answers the same way, before its own: close, signed in, new terms. */
+/** The events every live step answers the same way, before its own: signed in, new terms. */
 function anyStep(state: LiveState, event: SignInEvent): SignInState | undefined {
-  if (event.type === "closed") {
-    return { step: "closed" };
-  }
   if (event.type === "signed_in") {
-    return { step: "done", join: pendingOf(state) };
+    return { step: "done" };
   }
   if (event.type === "versions_changed") {
-    return {
-      step: "consent",
-      versions: event.versions,
-      problem: event.problem,
-      pending: state.pending,
-    };
+    const earlier = state.step === "contact" ? state.earlier : undefined;
+    return contactStep(state.channel, event.problem, earlier);
   }
   return undefined;
 }
 
 function fromStep(state: LiveState, event: SignInEvent): SignInState {
   switch (state.step) {
-    case "consent":
-      return fromConsent(state, event);
     case "contact":
       return fromContact(state, event);
     case "code":
@@ -232,32 +298,4 @@ function fromStep(state: LiveState, event: SignInEvent): SignInState {
     case "profile":
       return fromProfile(state, event);
   }
-}
-
-function fromConsent(
-  state: Extract<SignInState, { step: "consent" }>,
-  event: SignInEvent,
-): SignInState {
-  if (event.type === "versions_loaded") {
-    return { ...state, versions: event.versions };
-  }
-  // No versions in force, no consent, and so no code request (T-110).
-  if (event.type === "accepted" && state.versions !== undefined) {
-    return contactStep(
-      { versions: state.versions, channel: "phone", pending: state.pending },
-      null,
-    );
-  }
-  return state;
-}
-
-function fromProfile(
-  state: Extract<SignInState, { step: "profile" }>,
-  event: SignInEvent,
-): SignInState {
-  if (event.type === "refused") {
-    return { ...state, problem: event.problem };
-  }
-  // An ended signup token: back to the contact step for a new code, the pending join kept.
-  return event.type === "expired" ? contactStep(carriedOf(state), event.problem) : state;
 }

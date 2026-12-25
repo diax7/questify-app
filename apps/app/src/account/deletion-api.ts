@@ -1,13 +1,11 @@
-import { MESSAGES, type Language, type LocalizedText } from "@questify/shared";
+import type { Language } from "@questify/shared";
+import { problemOf } from "#src/api/problem.ts";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import type { DeletionEvent, PendingPrize } from "#src/account/deletion-flow.ts";
 import type { Channel } from "#src/auth/sign-in-flow.ts";
-import { attemptsLeftOf } from "#src/account/attempts-left.ts";
+import { CODE_OVER, codeRefusalOf } from "#src/account/attempts-left.ts";
 
-export type DeletionDeps = Readonly<{ session: Pick<Session, "request"> }>;
-
-const OFFLINE = MESSAGES["signIn.offline"];
-const SIGNED_OUT = MESSAGES["signIn.sessionEnded"];
+export type DeletionDeps = Readonly<{ session: Pick<Session, "request">; now: () => number }>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -37,17 +35,6 @@ export function pendingOf(value: unknown): PendingPrize[] {
   );
 }
 
-/** What a refused answer says: the API's own words, or why there were none. */
-function problemOf(answer: AuthedResult): LocalizedText | null {
-  if (answer.kind === "network") {
-    return OFFLINE;
-  }
-  if (answer.kind === "signed_out") {
-    return SIGNED_OUT;
-  }
-  return answer.kind === "error" ? answer.message : null;
-}
-
 /** Asks for a deletion code to the account's own phone, or its email (`POST /v1/me/deletion/code`). */
 export async function requestDeletionCode(
   deps: DeletionDeps,
@@ -63,7 +50,12 @@ export async function requestDeletionCode(
     isRecord(answer.body) &&
     typeof answer.body["challengeToken"] === "string"
   ) {
-    return { type: "code_sent", challengeToken: answer.body["challengeToken"] };
+    return {
+      type: "code_sent",
+      channel: input.channel,
+      challengeToken: answer.body["challengeToken"],
+      now: deps.now(),
+    };
   }
   return { type: "refused", problem: problemOf(answer) };
 }
@@ -93,19 +85,13 @@ export function verifiedOf(body: unknown): DeletionEvent | null {
     : null;
 }
 
-/** A wrong code, or a challenge that ended (410); null for any other answer. */
+/** A wrong code, or a code that is over; null for any other answer. */
 export function verifyFailureOf(answer: AuthedResult): DeletionEvent | null {
-  if (answer.kind !== "error") {
-    return null;
-  }
-  if (answer.code === "invalid_code") {
-    return {
-      type: "wrong_code",
-      attemptsLeft: attemptsLeftOf(answer.details),
-      problem: answer.message,
-    };
-  }
-  return answer.status === 410 ? { type: "start_again", problem: answer.message } : null;
+  const refusal = codeRefusalOf(answer);
+  if (refusal === null) return null;
+  return refusal === "over"
+    ? { type: "start_again", problem: CODE_OVER }
+    : { type: "wrong_code", ...refusal };
 }
 
 /** Deletes the account (`POST /v1/deletion/confirm`); a repeat after a lost answer is a 204 too. */

@@ -1,6 +1,9 @@
 import { spawn } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { build } from "esbuild";
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EmailSendError } from "#src/auth/email/sender";
@@ -34,29 +37,39 @@ const API_ROOT = join(import.meta.dirname, "..", "..");
 const PRELOAD = join(API_ROOT, "test", "support", "staff-cli-preload.mjs");
 const MAIL_OK_PRELOAD = join(API_ROOT, "test", "support", "staff-cli-mail-ok-preload.mjs");
 
+/** The CLI in one file, made as the package's `build` makes the one in the image (`staff.cjs`). */
+async function bundleCli(folder: string): Promise<string> {
+  const outfile = join(folder, "staff-cli.cjs");
+  await build({
+    entryPoints: [join(API_ROOT, "src", "staff-cli.ts")],
+    bundle: true,
+    external: ["@node-rs/argon2", "sharp"],
+    platform: "node",
+    target: "node22",
+    format: "cjs",
+    outfile,
+  });
+  return outfile;
+}
+
 /** What a run of the real CLI came to. `stdin` stays open until it exits, as a hung pipe would. */
 function runCli(
+  cli: string,
   args: readonly string[],
   env: Readonly<Record<string, string>>,
   preload: string = PRELOAD,
 ): Promise<{ code: number | null; output: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(
-      process.execPath,
-      [
-        "--experimental-strip-types",
-        "--no-warnings",
-        "--import",
-        preload,
-        "src/staff-cli.ts",
-        ...args,
-      ],
-      {
-        cwd: API_ROOT,
-        env: { PATH: process.env["PATH"] ?? "", ...env },
-        stdio: ["pipe", "pipe", "pipe"],
+    const child = spawn(process.execPath, ["--import", preload, cli, ...args], {
+      cwd: API_ROOT,
+      // The bundle leaves the native packages out; in the image they lie beside it.
+      env: {
+        PATH: process.env["PATH"] ?? "",
+        NODE_PATH: join(API_ROOT, "node_modules"),
+        ...env,
       },
-    );
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     let output = "";
     child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
     child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
@@ -299,8 +312,18 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff account administration",
   });
 
   describe("the CLI itself", () => {
+    let folder = "";
+    let cli = "";
+    beforeAll(async () => {
+      folder = await mkdtemp(join(tmpdir(), "questify-staff-cli-"));
+      cli = await bundleCli(folder);
+    }, 60_000);
+    afterAll(async () => {
+      await rm(folder, { recursive: true, force: true });
+    });
+
     it("never touches stdin, and exits 1 when the email cannot go out", async () => {
-      const run = await runCli(["create", "cli.down@najd.sa"], settings());
+      const run = await runCli(cli, ["create", "cli.down@najd.sa"], settings());
       expect(run.output).toContain("Created cli.down@najd.sa, but the email did not go out.");
       expect(run.code).toBe(1);
       expect(await owner("SELECT 1 FROM staff_user WHERE email = 'cli.down@najd.sa'")).toHaveLength(
@@ -315,6 +338,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff account administration",
         publicKeyEncoding: { type: "spki", format: "pem" },
       });
       const run = await runCli(
+        cli,
         ["create", "cli.sent@najd.sa"],
         {
           ...settings(),
@@ -338,14 +362,14 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff account administration",
     }, 60_000);
 
     it("refuses --admin with the usage text, and makes no account", async () => {
-      const run = await runCli(["create", "cli.admin@najd.sa", "--admin"], settings());
+      const run = await runCli(cli, ["create", "cli.admin@najd.sa", "--admin"], settings());
       expect(run.output).toContain("Usage: staff create <email>  |");
       expect(run.code).toBe(1);
       expect(await owner("SELECT 1 FROM staff_user WHERE email = 'cli.admin@najd.sa'")).toEqual([]);
     }, 60_000);
 
     it("prints why the email did not go out, and nothing of the link", async () => {
-      const run = await runCli(["create", "cli.why@najd.sa"], settings());
+      const run = await runCli(cli, ["create", "cli.why@najd.sa"], settings());
       expect(run.output).toContain('The invite email failed: Email sender "gmail" failed:');
       expect(run.output).not.toContain("token=");
       expect(run.output).not.toMatch(/[A-Za-z0-9_-]{43}/);
@@ -353,14 +377,32 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff account administration",
     }, 60_000);
 
     it("refuses an email that starts with a dash, as bare --admin does", async () => {
-      const run = await runCli(["create", "--admin"], settings());
+      const run = await runCli(cli, ["create", "--admin"], settings());
       expect(run.output).toContain("Usage: staff create <email>  |");
       expect(run.code).toBe(1);
       expect(await owner("SELECT 1 FROM staff_user WHERE email = '--admin'")).toEqual([]);
     }, 60_000);
 
+    it("reads an account out and erases it for a reason, needing nothing but the database", async () => {
+      await create("cli.leaves@najd.sa");
+      const env = { DATABASE_ADMIN_URL: ownerUrl };
+      const read = await runCli(cli, ["export", "cli.leaves@najd.sa"], env);
+      expect(JSON.parse(read.output)).toMatchObject({ account: [{ email: "cli.leaves@najd.sa" }] });
+      const refused = await runCli(cli, ["erase", "cli.leaves@najd.sa"], env);
+      expect([refused.code, refused.output]).toEqual([1, expect.stringContaining("--reason")]);
+      const args = ["erase", "cli.leaves@najd.sa", "--reason", "Asked by email, case 14"];
+      const erased = await runCli(cli, args, env);
+      expect([erased.code, erased.output]).toEqual([
+        0,
+        expect.stringMatching(/^Erased the account/),
+      ]);
+      expect(await owner("SELECT 1 FROM staff_user WHERE email = 'cli.leaves@najd.sa'")).toEqual(
+        [],
+      );
+    }, 60_000);
+
     it("refuses before writing anything when the mail settings are missing", async () => {
-      const run = await runCli(["create", "cli.nomail@najd.sa"], {
+      const run = await runCli(cli, ["create", "cli.nomail@najd.sa"], {
         ...settings(),
         MAIL_FROM: "",
       });

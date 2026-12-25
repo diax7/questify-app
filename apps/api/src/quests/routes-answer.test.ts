@@ -137,6 +137,10 @@ const quest = (over: Partial<BuilderQuest>): BuilderQuest =>
     skipped: false,
     firstBonus: null,
     steps: [],
+    placeName: null,
+    minutes: null,
+    difficulty: null,
+    tip: null,
     ...over,
   }) as unknown as BuilderQuest;
 
@@ -150,6 +154,24 @@ describe("questView", () => {
       flashLaunchedAt: null,
     });
     expect("steps" in view).toBe(false);
+  });
+
+  it("shows the facts beside the pin, which keeps its own name (0216)", () => {
+    const pin = { lat: 24.7, lng: 46.7, radiusM: 100 };
+    const facts = {
+      placeName: { ar: "القاعة ب", en: "Hall B" },
+      minutes: 15,
+      difficulty: "medium",
+      tip: { ar: null, en: "Go early" },
+    } as const;
+    expect(questView(quest({ place: pin, ...facts }))).toMatchObject({ place: pin, ...facts });
+    expect(questView(quest({}))).toMatchObject({
+      place: null,
+      placeName: null,
+      minutes: null,
+      difficulty: null,
+      tip: null,
+    });
   });
 
   it("shows each date as ISO text", () => {

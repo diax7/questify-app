@@ -15,6 +15,7 @@ type Target =
   | "ranking"
   | "info"
   | "agenda"
+  | "announcements"
   | "home"
   | "requests";
 
@@ -44,7 +45,7 @@ export const NOTIFICATION_TARGETS: ReadonlyMap<string, Target> = new Map<string,
   ["shop_closing", "rewards"],
   ["invitation", "center"],
   ["category_hint", "quests"],
-  ["announcement", "event"],
+  ["announcement", "announcements"],
   ["rank_top_ten", "ranking"],
   ["rank_top_ten_exit", "ranking"],
   ["session_reminder", "agenda"],
@@ -68,24 +69,24 @@ export type NotificationRoute =
 
 const CENTER: NotificationRoute = { kind: "center" };
 
-/** The route inside one event; `quest` (a quest id) opens that quest's sheet on the quests tab. */
-function eventRoute(
-  target: Exclude<Target, "center" | "home" | "requests">,
-  eventId: string,
-  refs: Readonly<Record<string, string>>,
-): string {
-  const base = `/event/${eventId}`;
-  if (target === "event") return base;
-  if (target !== "quests") return `${base}/${target}`;
-  const quest = refs["quest"];
-  return quest !== undefined && REF_VALUE.test(quest)
-    ? `${base}/quests?quest=${quest}`
-    : `${base}/quests`;
+/** The one thing on a page a notice can name: the page opens on it. The reference and the page's parameter share a name. */
+const NAMED: Readonly<Partial<Record<Target, string>>> = {
+  quests: "quest",
+  rewards: "redemption",
+  agenda: "session",
+  requests: "ticket",
+};
+
+/** The page, opened on what the notice is about when its id checks out. */
+function openedOn(page: string, target: Target, refs: Readonly<Record<string, string>>): string {
+  const name = NAMED[target];
+  const id = name === undefined ? undefined : refs[name];
+  return id !== undefined && REF_VALUE.test(id) ? `${page}?${name}=${id}` : page;
 }
 
 /**
  * The app route for a notification, or `center`. `eventId` is the notification's event (null for none), `refs` its
- * reference ids; both are checked here, so only an event UUID and a quest id are ever put in a route.
+ * reference ids; both are checked here, so only an event UUID and one checked id are ever put in a route.
  */
 export function notificationRoute(
   kind: string,
@@ -95,7 +96,9 @@ export function notificationRoute(
   const target = NOTIFICATION_TARGETS.get(kind);
   if (target === undefined || target === "center") return CENTER;
   if (target === "home") return { kind: "route", href: "/home" };
-  if (target === "requests") return { kind: "route", href: "/requests" };
+  if (target === "requests") return { kind: "route", href: openedOn("/requests", target, refs) };
   if (!isEventId(eventId)) return CENTER;
-  return { kind: "route", href: eventRoute(target, eventId, refs) };
+  const event = `/event/${eventId}`;
+  const page = target === "event" ? event : `${event}/${target}`;
+  return { kind: "route", href: openedOn(page, target, refs) };
 }

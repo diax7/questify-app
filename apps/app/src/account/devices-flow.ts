@@ -13,9 +13,9 @@ export type Device = Readonly<{
   current: boolean;
 }>;
 
-/** What the player is signing out: one other device, or all of them. */
+/** What the player is signing out: one other device, by the words its row has, or all of them. */
 export type Target =
-  | Readonly<{ kind: "one"; id: string; name: string }>
+  | Readonly<{ kind: "one"; id: string; name: string; signedIn: string }>
   | Readonly<{ kind: "others" }>;
 
 type Listed = Readonly<{ devices: readonly Device[]; notice: MessageKey | null; problem: Problem }>;
@@ -26,7 +26,8 @@ type Listed = Readonly<{ devices: readonly Device[]; notice: MessageKey | null; 
  */
 export type DevicesState =
   | Readonly<{ step: "loading"; notice: MessageKey | null }>
-  | Readonly<{ step: "failed"; problem: Problem }>
+  /** `notice`: what was done just before the list could not be read. */
+  | Readonly<{ step: "failed"; notice: MessageKey | null; problem: Problem }>
   | (Listed & Readonly<{ step: "list" }>)
   | (Listed & Readonly<{ step: "confirm"; target: Target }>)
   | (Listed &
@@ -46,7 +47,7 @@ export type DevicesEvent =
   | Readonly<{ type: "reauth_required" }>
   | Readonly<{ type: "code_sent"; challengeToken: string; sentTo: string; now: number }>
   | Readonly<{ type: "wrong_code"; attemptsLeft: number; problem: Problem }>
-  /** The code ended (410): ask for a new one. */
+  /** The code is over: ask for a new one. */
   | Readonly<{ type: "code_expired"; problem: Problem }>
   /** The code was right: the end is tried again by the screen. */
   | Readonly<{ type: "confirmed" }>
@@ -71,14 +72,19 @@ type ListEvent = Exclude<
 >;
 type Reauth = Extract<DevicesState, { step: "reauth" }>;
 
+/** What was done just before the list is read; a list that is only read again says nothing. */
+const justDone = (state: DevicesState): MessageKey | null =>
+  state.step === "loading" || state.step === "failed" ? state.notice : null;
+
 /** The answers any step takes: a list read, or an end that sends the screen back to reading it. */
 function anyStep(state: DevicesState, event: DevicesEvent): DevicesState | undefined {
   if (event.type === "loaded") {
-    const notice = state.step === "loading" ? state.notice : null;
-    return { step: "list", devices: event.devices, notice, problem: null };
+    return { step: "list", devices: event.devices, notice: justDone(state), problem: null };
   }
   if (event.type === "load_failed") {
-    return state.step === "loading" ? { step: "failed", problem: event.problem } : state;
+    return state.step === "loading"
+      ? { step: "failed", notice: state.notice, problem: event.problem }
+      : state;
   }
   if (event.type === "ended") {
     const notice = event.target.kind === "one" ? "myDevices.doneOne" : "myDevices.doneOthers";
@@ -110,7 +116,12 @@ const ON_REAUTH: Readonly<{
     attemptsLeft: event.attemptsLeft,
     problem: event.problem,
   }),
-  code_expired: (state, event) => ({ ...state, sent: null, problem: event.problem }),
+  code_expired: (state, event) => ({
+    ...state,
+    sent: null,
+    attemptsLeft: null,
+    problem: event.problem,
+  }),
   confirmed: (state, _event, base) => ({ ...base, step: "confirm", target: state.target }),
 };
 
@@ -120,8 +131,11 @@ function withList(state: DevicesState, base: Listed, event: ListEvent): DevicesS
       return { ...base, step: "confirm", target: event.target, notice: null, problem: null };
     case "cancel":
       return { ...base, step: "list", problem: null };
+    // What is said now is why this try did not go through, not how the one before it went.
     case "refused":
-      return { ...state, problem: event.problem } as DevicesState;
+      return state.step === "reauth"
+        ? { ...state, attemptsLeft: null, problem: event.problem }
+        : ({ ...state, problem: event.problem } as DevicesState);
     case "reauth_required":
       return state.step === "confirm"
         ? {
@@ -159,13 +173,25 @@ export function codeChannels(identifiers: Readonly<Record<Channel, string | null
   return (["phone", "email"] as const).filter((channel) => identifiers[channel] !== null);
 }
 
-/** The name a device shows: its model, else its platform's name. */
+/** What a device is where its model is not known. Of an old sign-in not even that is: it is a device. */
 export function fallbackNameKey(device: Pick<Device, "platform">): MessageKey {
   if (device.platform === "ios") return "myDevices.fallbackIos";
   if (device.platform === "android") return "myDevices.fallbackAndroid";
-  if (device.platform === "web") return "myDevices.fallbackWeb";
-  return "myDevices.fallbackPhone";
+  return device.platform === "web" ? "myDevices.fallbackWeb" : "me.device";
 }
+
+/** Whether a line of the list would say the same of another device: one name, signed in on one day. */
+export const readsAlike = (
+  device: Device,
+  all: readonly Device[],
+  nameOf: (device: Device) => string,
+): boolean =>
+  all.some(
+    (other) =>
+      other.id !== device.id &&
+      nameOf(other) === nameOf(device) &&
+      localDay(new Date(other.signedInAt)) === localDay(new Date(device.signedInAt)),
+  );
 
 /** The calendar day of an instant in the phone's own zone, as `YYYY-MM-DD`. */
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -174,6 +200,10 @@ const calendarDay = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDa
 export function localDay(instant: Date): string {
   return `${instant.getFullYear()}-${pad(instant.getMonth() + 1)}-${pad(instant.getDate())}`;
 }
+
+/** The time of day of an instant in the phone's own zone: "14:05". */
+export const localClock = (instant: Date): string =>
+  `${pad(instant.getHours())}:${pad(instant.getMinutes())}`;
 
 /** Whole calendar days between the device's last use and today, in the phone's own zone: a day, never a time. */
 export function daysSince(lastUsed: Date, now: Date): number {

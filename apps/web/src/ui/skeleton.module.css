@@ -1,12 +1,24 @@
-/* The loading state of a page (T-599c). */
+/* The loading state of a page or a part of one: the shape of what is coming. */
+.wait {
+  min-inline-size: 0;
+  /* Drawn only after 150 ms: an answer that comes sooner never shows a flash of grey bars. The words for a screen reader
+     are there at once. */
+  opacity: 0;
+  animation: reveal 0s linear 150ms forwards;
+}
+
 .page {
   display: flex;
   flex-direction: column;
   gap: var(--space-xl);
-  /* Drawn only after 0.4 s: a page that answers sooner never shows a flash of grey bars (T-813 part 2). The words
-     for a screen reader are there at once. */
-  opacity: 0;
-  animation: reveal 0s linear 0.4s forwards;
+}
+
+/* As high as a title, so the tabs under it stay where they are when the page comes. */
+.head {
+  flex: 1 1 18rem;
+  display: flex;
+  align-items: center;
+  block-size: calc(var(--text-2xl) * 1.5);
 }
 
 @keyframes reveal {
@@ -16,30 +28,142 @@
 }
 
 .title,
-.panel {
+.lead,
+.line,
+.tail {
+  display: block;
   background: color-mix(in srgb, var(--color-text) 10%, var(--color-background));
   border-radius: var(--radius-sm);
-  animation: pulse 1.2s ease-in-out infinite;
 }
 
 .title {
+  block-size: 2.4rem;
+  inline-size: min(16rem, 60%);
+}
+
+/* Rows with a picture, a name and a button. */
+.list {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+}
+
+.list .part {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+}
+
+.list .part + .part {
+  border-block-start: var(--line);
+}
+
+.list .lead {
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+}
+
+.list .line {
+  inline-size: clamp(8rem, 34%, 18rem);
+  block-size: 1rem;
+}
+
+.list .part:nth-child(even) .line {
+  inline-size: clamp(7rem, 26%, 14rem);
+}
+
+.list .tail {
+  flex: none;
+  inline-size: 4.5rem;
+  block-size: 1rem;
+  margin-inline-start: auto;
+}
+
+/* Labels over their fields. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  max-inline-size: 40rem;
+}
+
+.form .part {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.form .lead {
+  inline-size: 8rem;
+  block-size: 0.9rem;
+}
+
+.form .line {
+  block-size: var(--control-height);
+}
+
+.form .tail {
+  display: none;
+}
+
+/* Tiles with a number each. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-md);
+}
+
+.figures .part {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+}
+
+.figures .lead {
+  inline-size: 60%;
+  block-size: 0.9rem;
+}
+
+.figures .line {
+  inline-size: 40%;
   block-size: 2rem;
-  inline-size: min(18rem, 60%);
 }
 
-.panel {
-  block-size: 9rem;
+.figures .tail {
+  display: none;
 }
 
-@keyframes pulse {
-  50% {
-    opacity: 0.5;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: no-preference) {
   .title,
-  .panel {
-    animation: none;
+  .part {
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  .part:nth-child(2) {
+    animation-delay: 90ms;
+  }
+
+  .part:nth-child(3) {
+    animation-delay: 180ms;
+  }
+
+  .part:nth-child(4) {
+    animation-delay: 270ms;
+  }
+
+  .part:nth-child(5) {
+    animation-delay: 360ms;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.55;
+    }
   }
 }

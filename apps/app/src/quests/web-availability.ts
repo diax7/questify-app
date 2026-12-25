@@ -12,7 +12,7 @@ const METHOD_NEEDS: ReadonlyMap<string, "cameraQr" | "nfc" | null> = new Map([
 
 export type QuestAvailability =
   | Readonly<{ kind: "available" }>
-  | Readonly<{ kind: "needs_app"; text: MessageKey; hint: MessageKey }>;
+  | Readonly<{ kind: "needs_app"; text: MessageKey }>;
 
 const AVAILABLE: QuestAvailability = { kind: "available" };
 
@@ -32,5 +32,5 @@ export function questAvailability(
   if (needs.length === 0 || needs.some((need) => need === null || offered[need])) {
     return AVAILABLE;
   }
-  return { kind: "needs_app", text: "quests.needsApp", hint: "quests.needsAppHint" };
+  return { kind: "needs_app", text: "quests.needsApp" };
 }

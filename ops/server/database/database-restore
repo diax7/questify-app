@@ -1,0 +1,19 @@
+#!/bin/sh
+# Fills an empty volume with the database as it was at one moment: database-restore <place 1|2> <moment | latest> <line>.
+# The line of history is the one that was live at that moment (`latest` when nobody knows). The database that comes back never
+# writes into the store of copies (archiving off) until the questify command makes it the live one.
+set -eu
+place=$1
+moment=$2
+line=${3:-latest}
+if [ -s "$PGDATA/PG_VERSION" ]; then
+  echo "database-restore: this volume already holds a database; it is never overwritten" >&2
+  exit 1
+fi
+if [ "$moment" = latest ]; then
+  set -- --type=default
+else
+  # --type=time stops at the first change after the moment; --set is left to pgBackRest, which picks the copy before it.
+  set -- --type=time "--target=$moment" --target-action=promote
+fi
+exec pgbackrest --stanza=questify --repo="$place" --archive-mode=off "--target-timeline=$line" --log-level-console=warn "$@" restore

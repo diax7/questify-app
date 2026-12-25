@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
 import { expectCleanLayout, waitUntilSettled, watchRequests } from "#e2e/layout.ts";
-import { openMenu } from "#e2e/nav.ts";
+import { openFromMenu, openMore } from "#e2e/nav.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
@@ -14,12 +14,12 @@ async function checkLayout(page: Page, where: string): Promise<void> {
 }
 
 /**
- * The Operators page's activity and staff briefing (T-617, FR-1844), in Arabic: three operators (one active a minute or
- * two ago, one quiet for 45 minutes, one who never scanned) with the event's tiles, a card per operator, the latest
- * actions with "View more", and a briefing that is checked, confirmed with the number of operators it reaches, sent and
- * listed; then the English headings.
+ * The Operators page while the event is live (T-617, FR-1844), in Arabic: three operators (one active a minute or two
+ * ago, one quiet for 45 minutes, one who never scanned) in one list under the day's numbers, the most recently active
+ * first; one of them opened; the latest actions with whom each was for and "View more"; and a message to all of them that
+ * is checked, confirmed with the number of operators it reaches, sent and listed. Then the page in English.
  */
-test("the owner sees what each operator did and sends the operators a briefing", async ({
+test("the owner sees what each operator did and sends the operators a message", async ({
   page,
   request,
 }, info) => {
@@ -44,90 +44,109 @@ test("the owner sees what each operator did and sends the operators a briefing",
   expect(seeded.status(), await seeded.text()).toBe(204);
 
   await page.goto(eventUrl);
-  await openMenu(page);
-  await page.getByRole("link", { name: "المشغّلون", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "نشاط المشغّلين", level: 2 })).toBeVisible();
+  await openFromMenu(page, "المشغّلون");
+  await expect(page.getByRole("heading", { name: "المشغّلون", level: 1 })).toBeVisible();
 
-  // The tiles: one operator active in the last 30 minutes, eight scans in the last hour.
-  const tile = (name: string) => page.getByRole("region", { name, exact: true });
-  await expect(tile("نشطون خلال 30 دقيقة")).toContainText("1");
-  await expect(tile("مسحات آخر ساعة")).toContainText("8");
+  // The numbers: one operator active in the last 30 minutes, eight scans in the last hour.
+  const number = (list: string, name: string) =>
+    page.getByRole("list", { name: list }).getByRole("listitem").filter({ hasText: name });
+  await expect(number("نشاط كل مشغّل", "نشطون خلال 30 دقيقة")).toHaveText(/1$/);
+  await expect(number("نشاط كل مشغّل", "المسح خلال آخر ساعة")).toHaveText(/8$/);
 
-  // A card per operator, the most recently active first; the quiet ones are marked, and the one who never acted says so.
-  const operators = page.getByRole("region", { name: "حسب المشغّل" });
-  const rows = operators.getByRole("listitem");
-  await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText(`@nora_${tag}`);
-  await expect(rows.nth(0)).toContainText(/آخر نشاط: مسح · قبل (دقيقتين|\d+ دقائق)/);
-  await expect(rows.nth(0)).toContainText("المسحات: 6 آخر ساعة");
-  await expect(rows.nth(0)).not.toContainText("هادئ");
-  await expect(rows.nth(1)).toContainText(`@omar_${tag}`);
-  await expect(rows.nth(1)).toContainText(/قبل 4[5-9] دقيقة/);
-  await expect(rows.nth(1)).toContainText("هادئ");
-  await expect(rows.nth(2)).toContainText(`@sami_${tag}`);
-  await expect(rows.nth(2)).toContainText("لا نشاط بعد");
-  await expect(rows.nth(2)).toContainText("هادئ");
+  // Everybody, the most recently active first; the quiet ones are marked, and the one who never acted says so.
+  const people = page
+    .getByRole("main")
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: /^@/ }) });
+  await expect(people).toHaveCount(3);
+  await expect(people.nth(0)).toContainText(`@nora_${tag}`);
+  await expect(people.nth(0)).toContainText(/مسح · قبل (دقيقتين|\d+ دقائق)/);
+  await expect(people.nth(0)).toContainText("المسح اليوم: 6");
+  await expect(people.nth(0)).not.toContainText("بلا نشاط");
+  await expect(people.nth(1)).toContainText(`@omar_${tag}`);
+  await expect(people.nth(1)).toContainText(/قبل 4[5-9] دقيقة/);
+  await expect(people.nth(1)).toContainText("بلا نشاط");
+  await expect(people.nth(2)).toContainText(`@sami_${tag}`);
+  await expect(people.nth(2)).toContainText("لا نشاط بعد");
+  await expect(people.nth(2)).toContainText("بلا نشاط");
 
   // The latest actions: five, then all eight with "View more"; the button goes when there is no more.
   const recent = page.getByRole("region", { name: "آخر الإجراءات" });
   await expect(recent.getByRole("listitem")).toHaveCount(5);
-  await expect(recent.getByRole("listitem").first()).toContainText("مسح · البوابة الرئيسية");
-  await recent.getByRole("button", { name: /^عرض المزيد/ }).click();
-  await expect(recent.getByRole("listitem")).toHaveCount(8);
-  await expect(recent.getByRole("button", { name: /^عرض المزيد/ })).toHaveCount(0);
-
-  // The briefing: a refusal names the field, a good one asks first and says how many operators it reaches.
-  const briefing = page.getByRole("region", { name: "رسالة إلى المشغّلين" });
-  await expect(briefing.getByText("لم تُرسل رسائل بعد.")).toBeVisible();
-  await briefing.getByRole("button", { name: "إرسال" }).click();
-  await expect(briefing.getByRole("alert")).toContainText(
-    "راجع «العنوان بالعربية»: هذا الحقل مطلوب.",
+  await expect(recent.getByRole("listitem").first()).toContainText(
+    /مسح: .*البوابة الرئيسية.* ← .*@/,
   );
-  await briefing.getByLabel("العنوان بالعربية").fill("تغيير البوابة");
-  await briefing.getByLabel("العنوان بالإنجليزية").fill("Gate change");
-  await briefing.getByLabel("النص بالعربية").fill("البوابة 3 مغلقة. استخدموا البوابة 1.");
-  await briefing.getByLabel("النص بالإنجليزية").fill("Call 0551234567");
-  await briefing.getByRole("button", { name: "إرسال" }).click();
-  await expect(briefing.getByRole("alert")).toContainText("لا يُسمح بأرقام الهاتف في الرسالة.");
-  await briefing.getByLabel("النص بالإنجليزية").fill("Gate 3 is closed. Use gate 1.");
-  await expect(briefing.getByText("29 من 140")).toBeVisible();
-
+  await recent.getByRole("button", { name: "عرض المزيد" }).click();
+  await expect(recent.getByRole("listitem")).toHaveCount(8);
+  await expect(recent.getByRole("button", { name: "عرض المزيد" })).toHaveCount(0);
   await checkLayout(page, `${info.project.name} operators activity`);
 
-  await briefing.getByRole("button", { name: "إرسال" }).click();
+  // One of them in full: what they did today and at which stations.
+  await people.nth(0).getByRole("link").click();
+  const nora = page.getByRole("dialog", { name: `@nora_${tag}` });
+  await expect(nora).toContainText("المسح: 6 في آخر ساعة، 6 اليوم");
+  await expect(nora.getByRole("region", { name: "المحطات اليوم" })).toContainText(
+    "البوابة الرئيسية",
+  );
+  await nora.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await expect(nora).toHaveCount(0);
+
+  // The message: what is wrong with a field is said under it, a good one asks first and says how many it reaches.
+  const more = page.getByRole("main").getByRole("button", { name: "إجراءات أخرى", exact: true });
+  await more.click();
+  await page.getByRole("menuitem", { name: "رسالة إلى كل مشغّل" }).click();
+  const message = page.getByRole("dialog", { name: "رسالة إلى كل مشغّل" });
+  const send = message.getByRole("button", { name: "إرسال" });
+  await send.click();
+  await expect(message.getByText("هذا الحقل مطلوب.")).toHaveCount(4);
+  await expect(message.getByLabel("العنوان بالعربية")).toBeFocused();
+  await message.getByLabel("العنوان بالعربية").fill("تغيير البوابة");
+  await message.getByLabel("العنوان بالإنجليزية").fill("Gate change");
+  await message.getByLabel("النص بالعربية").fill("البوابة 3 مغلقة. استخدموا البوابة 1.");
+  await message.getByLabel("النص بالإنجليزية").fill("Call 0551234567");
+  await send.click();
+  await expect(message.getByText("لا يُسمح بأرقام الهاتف في الرسالة.")).toBeVisible();
+  await message.getByLabel("النص بالإنجليزية").fill("Gate 3 is closed. Use gate 1.");
+  await expect(message.getByText("29 من 140")).toBeVisible();
+  // Three operators are listed, but the banned one is not told.
+  await expect(message.getByText("ستصل إلى: 2")).toBeVisible();
+  await checkLayout(page, `${info.project.name} operators message`);
+  await send.click();
   const confirm = page.getByRole("alertdialog");
-  // Three operators are listed, but the banned one is not told, so the confirmation says two.
-  await expect(confirm).toContainText("المشغّلون الذين سيصلهم الإشعار: 2. لن يصل إلى اللاعبين.");
+  await expect(confirm).toContainText("عدد من سيصلهم الإشعار: 2، ولن يصل إلى غيرهم.");
   await confirm.getByRole("button", { name: "إرسال" }).click();
-  await expect(briefing.getByRole("status")).toContainText("عدد المشغّلين الذين وصلهم الإشعار: 2");
-  await expect(briefing.getByText("تغيير البوابة")).toBeVisible();
-  await expect(briefing.getByText("وصلت إلى: 2")).toBeVisible();
-  await expect(briefing.getByLabel("العنوان بالعربية")).toHaveValue("");
+  await expect(
+    page.getByRole("status").filter({ hasText: "عدد من وصلهم الإشعار: 2" }),
+  ).toBeVisible();
+  await expect(message).toHaveCount(0);
+  const sent = page.getByRole("region", { name: "الرسائل إلى كل مشغّل" }).getByRole("listitem");
+  await expect(sent).toContainText("وصلت إلى: 2");
+  await sent.getByRole("link", { name: "تغيير البوابة" }).click();
+  await expect(page.getByRole("dialog", { name: "تغيير البوابة" })).toContainText(
+    "Gate 3 is closed. Use gate 1.",
+  );
 
   await page.goto(`${eventUrl.replace("/ar/", "/en/")}/operators`);
-  await expect(page.getByRole("heading", { name: "Operator activity", level: 2 })).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Scans in the last hour", exact: true }),
-  ).toContainText("8");
-  const english = page.getByRole("region", { name: "By operator" });
-  await expect(english.getByRole("listitem").first()).toContainText(
-    "Last activity: Scan · 2 minutes ago",
-  );
-  await expect(english.getByRole("listitem").nth(1)).toContainText("Quiet");
-  await expect(page.getByRole("region", { name: "Message the operators" })).toContainText(
+  await expect(page.getByRole("heading", { name: "Operators", level: 1 })).toBeVisible();
+  await expect(number("Operator activity", "Scans in the last hour")).toHaveText(/8$/);
+  await expect(people.nth(0)).toContainText(/Scan · \d+ minutes ago/);
+  await expect(people.nth(1)).toContainText("Idle");
+  await expect(page.getByRole("region", { name: "Operator messages" })).toContainText(
     "Notified: 2",
   );
   await checkLayout(page, `${info.project.name} operators activity en`);
 });
 
-test("the Operators page shows no activity for an event with no operators", async ({
+test("the Operators page shows no numbers and offers no message for an event with no operators", async ({
   page,
 }, info) => {
   test.setTimeout(60_000);
   await openBuilder(page, info.project.name);
   const eventUrl = page.url().replace(/\/quests$/, "");
   await page.goto(`${eventUrl}/operators`);
-  await expect(page.getByText("لا مشغّلين بعد.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "نشاط المشغّلين" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "رسالة إلى المشغّلين" })).toHaveCount(0);
+  await expect(page.getByText("لا يوجد مشغّلون بعد")).toBeVisible();
+  await expect(page.getByRole("list", { name: "نشاط كل مشغّل" })).toHaveCount(0);
+  const menu = await openMore(page);
+  await expect(menu.getByRole("menuitem")).not.toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "رسالة إلى كل مشغّل" })).toHaveCount(0);
 });

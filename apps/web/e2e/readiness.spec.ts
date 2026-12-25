@@ -1,6 +1,7 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { openMore } from "#e2e/nav.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
@@ -12,7 +13,7 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-/** A new draft with dates set and nothing else: two items done, five to check, two needed. */
+/** A new draft with dates set and nothing else: two items done, four to check, two needed. */
 async function openOverview(page: Page, project: string) {
   await openBuilder(page, project);
   const eventUrl = page.url().replace(/\/quests$/, "");
@@ -20,87 +21,82 @@ async function openOverview(page: Page, project: string) {
   return { eventUrl, eventId: eventUrl.split("/").at(-1) ?? "" };
 }
 
-/** The cards of one grid row are as tall as the tallest: compare the cards that start at the same height. */
-async function expectEqualHeightsPerRow(page: Page, testId: string): Promise<void> {
-  const boxes = await page
-    .getByTestId(testId)
-    .evaluateAll((nodes) =>
-      nodes.map((node) => node.closest("section")?.getBoundingClientRect() ?? null),
-    );
-  const rows = new Map<number, number[]>();
-  for (const box of boxes) {
-    if (box !== null) {
-      const row = rows.get(Math.round(box.top)) ?? [];
-      row.push(Math.round(box.height));
-      rows.set(Math.round(box.top), row);
-    }
-  }
-  for (const heights of rows.values()) {
-    expect(new Set(heights).size, heights.join(",")).toBe(1);
-  }
-}
-
 /**
- * The owner's go-live checklist on the Overview (T-618, FR-1845), in Arabic: counts, blocking items first, a missing
- * rehearsal shown as missing, each item linked to the page that fixes it, nothing blocked and nothing sideways.
+ * The owner's go-live checklist on the event's own page (T-618, FR-1845, OD-28), in Arabic: how much is ready, what is
+ * needed first, each open line with a verb and the way to do it, the first of them as the page's main button, nothing
+ * blocked and nothing sideways.
  */
-test("the Overview lists what is ready, what to check and what is needed, with a fix link each", async ({
+test("the event's page lists what is needed, what to check and what is ready, each open line with its step", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
   const { eventUrl } = await openOverview(page, info.project.name);
-  const card = page.getByRole("region", { name: "قبل الانطلاق" });
-  await expect(card).toBeVisible();
-  await expect(card.getByTestId("readiness-count-done")).toContainText("مكتمل: 2");
-  await expect(card.getByTestId("readiness-count-warning")).toContainText("للمراجعة: 5");
-  await expect(card.getByTestId("readiness-count-blocking")).toContainText("مطلوب: 2");
-
-  const items = card.getByTestId("readiness-item");
-  await expect(items).toHaveCount(9);
-  await expect(items.first()).toHaveAttribute("data-status", "blocking");
-  await expect(items.last()).toHaveAttribute("data-status", "done");
-  const rehearsal = card.locator('[data-key="rehearsal"]');
-  await expect(rehearsal).toContainText("تجربة اللعب");
-  await expect(rehearsal).toContainText("ناقصة");
-  await expect(rehearsal).toHaveAttribute("data-status", "warning");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.getByTestId("readiness-counts")).toContainText("2 من 8 جاهزة");
+  const needed = page.getByRole("region", { name: "مطلوب", exact: true });
+  const check = page.getByRole("region", { name: "للمراجعة", exact: true });
+  await expect(needed.getByRole("listitem")).toHaveCount(2);
+  await expect(check.getByRole("listitem")).toHaveCount(4);
+  await expect(needed).toContainText("لم يُطلب التفعيل");
+  await expect(check.getByRole("listitem").filter({ hasText: "البروفة" })).toContainText(
+    "لم تُجرَ بعد",
+  );
+  // What is ready is folded away; it opens to its lines.
+  const ready = page.getByRole("list", { name: "جاهز" });
+  await expect(ready).toBeHidden();
+  await page.getByText(/^جاهز\s+2$/).click();
+  await expect(ready.getByRole("listitem")).toHaveCount(2);
+  await expect(ready).toContainText("البدء والانتهاء محدَّدان");
   await expectNoSidewaysScroll(page);
 
-  await card.getByRole("link", { name: "إصلاح: مهام" }).click();
-  await expect(page).toHaveURL(/\/quests$/);
+  // The first needed line is the page's main button too; the button in the line says what it is about.
+  const main = page.getByRole("link", { name: "إضافة مهمة", exact: true });
+  await expect(main).toHaveAttribute("href", /\/quests\?new=1$/);
+  await needed.getByRole("link", { name: "إضافة مهمة: المهام" }).click();
+  await expect(page).toHaveURL(/\/quests\?new=1$/);
+
   await page.goto(eventUrl);
-  await card.getByRole("link", { name: "إصلاح: تجربة اللعب" }).click();
-  await expect(page).toHaveURL(/#rehearsal-title$/);
-  await expect(page.getByRole("heading", { name: "التجربة", level: 2 })).toBeVisible();
+  await check.getByRole("button", { name: "البروفة على الجوال: البروفة" }).click();
+  await expect(page.getByRole("heading", { name: "البروفة على الجوال" })).toBeFocused();
 });
 
-test("the same checklist reads in English, and the guided setup's last step carries it", async ({
+test("the same checklist reads in English, asks Questify from its line, and is the guided setup's last step", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
   const { eventUrl } = await openOverview(page, info.project.name);
-  await page.goto(eventUrl.replace("/ar/", "/en/"));
-  const card = page.getByRole("region", { name: "Before you go live" });
-  await expect(card.locator('[data-key="rehearsal"]')).toContainText("Rehearsal run");
-  await expect(card.locator('[data-key="rehearsal"]')).toContainText("Missing");
-  await expect(card.locator('[data-key="activation"]')).toContainText("Not requested");
-  await expect(card.locator('[data-key="dates"]')).toHaveAttribute("data-status", "done");
-  await expect(card.getByRole("link", { name: "Fix: Activation" })).toHaveAttribute(
-    "href",
-    /#activation-title$/,
-  );
-  await expect(card.getByRole("link", { name: "Open: Dates" })).toBeVisible();
+  const event = eventUrl.replace("/ar/", "/en/");
+  await page.goto(event);
+  await expect(page.getByTestId("readiness-counts")).toContainText("2 of 8 ready");
+  const needed = page.getByRole("region", { name: "Needed", exact: true });
+  await expect(needed).toContainText("Not requested");
+  await expect(
+    page.getByRole("region", { name: "To check", exact: true }).getByRole("listitem"),
+  ).toHaveCount(4);
   await expectNoSidewaysScroll(page);
 
-  await page.goto(`${eventUrl.replace("/ar/", "/en/")}/setup?step=review`);
-  await expect(
-    page.getByRole("region", { name: "Before you go live" }).getByTestId("readiness-item"),
-  ).toHaveCount(9);
+  await needed.getByRole("button", { name: "Ask Questify: Activation" }).click();
+  await expect(page.getByText("Request sent", { exact: true })).toBeVisible();
+  // Now it is Questify's turn: the line says so, and its button is gone.
+  await expect(needed.getByRole("button", { name: /^Ask Questify/ })).toHaveCount(0);
+  await expect(page.getByRole("main").getByText("Waiting for Questify").first()).toBeVisible();
+  await (
+    await openMore(page, "Activation")
+  )
+    .getByRole("menuitem", { name: "Withdraw request" })
+    .click();
+  const asking = page.getByRole("alertdialog", { name: "Withdraw the request?" });
+  await asking.getByRole("button", { name: "Withdraw request" }).click();
+  await expect(needed.getByRole("button", { name: "Ask Questify: Activation" })).toBeVisible();
+
+  await page.goto(`${event}/setup?step=review`);
+  await expect(page.getByRole("heading", { name: "Try your event, then review it" })).toBeVisible();
+  await expect(page.getByTestId("readiness-counts")).toContainText("2 of 8 ready");
 });
 
 /**
- * The console's Readiness list (T-618): the events that start within 14 days with the checklist their owner reads, as
- * equal cards; platform admins only.
+ * The console's Readiness list (T-618): the events that start within 14 days, one row each with how far the checklist
+ * their owner reads is; what is open unfolds under the row. Platform admins only.
  */
 async function asAdminWithEventSoon(page: Page, project: string): Promise<string> {
   const { eventId } = await openOverview(page, project);
@@ -113,6 +109,10 @@ async function asAdminWithEventSoon(page: Page, project: string): Promise<string
   return eventId;
 }
 
+/** One event's row. Its name is no help: every event of these checks has the same one. */
+const rowOf = (page: Page, eventId: string) =>
+  page.locator(`[data-event="${eventId}"]`).locator("xpath=ancestor::li[1]");
+
 test("in English an admin reads the events starting soon with what is still open", async ({
   page,
 }, info) => {
@@ -120,17 +120,20 @@ test("in English an admin reads the events starting soon with what is still open
   const eventId = await asAdminWithEventSoon(page, info.project.name);
   await page.goto("/en/console/readiness");
   await expect(page.getByRole("heading", { name: "Readiness", level: 1 })).toBeVisible();
-  const open = page.locator(`a[href$="/console/events/${eventId}"]`);
-  await expect(open).toBeVisible();
-  const card = open.locator("xpath=ancestor::article[1]");
-  await expect(card.getByTestId("readiness-counts")).toContainText("Needed: 2");
-  await expect(card.getByTestId("readiness-counts")).toContainText("To check: 5");
-  await expect(card.getByTestId("readiness-counts")).toContainText("Ready: 2");
-  await expect(card.locator('[data-key="rehearsal"]')).toContainText("Missing");
-  await expect(card.locator('[data-key="dates"]')).toHaveCount(0);
-  await expectEqualHeightsPerRow(page, "readiness-counts");
+  const row = rowOf(page, eventId);
+  await expect(row.getByTestId("readiness-counts")).toContainText("Needed: 2");
+  await expect(row.getByTestId("readiness-counts")).toContainText("To check: 5");
+  await expect(row.getByTestId("readiness-counts")).toContainText("Ready: 2");
+  await expect(row).toContainText(/Starts .*\d{4}/);
+
+  // What is open unfolds under the row; what is done is only counted.
+  await row.getByRole("button", { expanded: false }).click();
+  const checks = row.locator("xpath=following-sibling::li[1]");
+  await expect(checks.locator('[data-key="rehearsal"]')).toContainText("Not played yet");
+  await expect(checks.locator('[data-key="dates"]')).toHaveCount(0);
   await expectNoSidewaysScroll(page);
-  await open.click();
+  // Several rows can be open at once, so each of these buttons names its own event.
+  await checks.getByRole("link", { name: /^Open the event: ./ }).click();
   await expect(page).toHaveURL(new RegExp(`/console/events/${eventId}$`));
 });
 
@@ -141,15 +144,14 @@ test("in Arabic the list reads right to left without sideways scrolling", async 
   const eventId = await asAdminWithEventSoon(page, info.project.name);
   await page.goto("/ar/console/readiness");
   await expect(page.getByRole("heading", { name: "الجاهزية", level: 1 })).toBeVisible();
-  const card = page
-    .locator(`a[href$="/console/events/${eventId}"]`)
-    .locator("xpath=ancestor::article[1]");
-  await expect(card.getByTestId("readiness-counts")).toContainText("مطلوب: 2");
+  const row = rowOf(page, eventId);
+  await expect(row.getByTestId("readiness-counts")).toContainText("مطلوب: 2");
+  await row.getByRole("button", { expanded: false }).click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expectNoSidewaysScroll(page);
 });
 
-test("two events with one name are two cards and no repeated landmark", async ({
+test("two events with one name are two rows and no repeated landmark", async ({
   page,
   browser,
 }, info) => {
@@ -166,12 +168,9 @@ test("two events with one name are two cards and no repeated landmark", async ({
     await other.goto("/en/console/readiness");
     await expect(other.getByRole("heading", { name: "Readiness", level: 1 })).toBeVisible();
     for (const eventId of [first, second]) {
-      const card = other
-        .locator(`a[href$="/console/events/${eventId}"]`)
-        .locator("xpath=ancestor::article[1]");
-      await expect(card.getByTestId("readiness-counts")).toBeVisible();
+      await rowOf(other, eventId).getByRole("button", { expanded: false }).click();
     }
-    // The cards are articles named by their heading, not regions: two with the same name must not trip axe.
+    await expect(other.getByRole("link", { name: /^Open the event: ./ })).toHaveCount(2);
     const result = await new AxeBuilder({ page: other }).withRules(["landmark-unique"]).analyze();
     expect(result.violations.map((one) => one.id)).toEqual([]);
   } finally {

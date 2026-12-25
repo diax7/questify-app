@@ -1,0 +1,726 @@
+/* Home's cards and the event's own page: what is ready, what is happening, what needs someone. */
+
+/* ---------------------------------------------------------------- Home */
+/* The same said longer for a wide window, and shorter for a narrow one. */
+.narrow {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: contents;
+  }
+}
+
+/* The running event's head, its numbers and what waits. On a phone they stand closer, so the first request is on the first
+   screen. */
+.evening {
+  display: grid;
+  gap: var(--space-xl);
+  min-inline-size: 0;
+}
+
+@media (max-width: 40rem) {
+  .evening {
+    gap: var(--space-md);
+  }
+}
+
+.home,
+.cards {
+  display: grid;
+  gap: var(--space-lg);
+  min-inline-size: 0;
+}
+
+.cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+
+/* Where two fit beside each other they are equally high in every row, and so are their buttons. */
+@media (min-width: 44rem) {
+  .cards {
+    grid-auto-rows: 1fr;
+  }
+}
+
+.hero,
+.card {
+  position: relative;
+  display: grid;
+  min-inline-size: 0;
+  overflow: clip;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.hero:has(.open:hover),
+.card:has(.open:hover) {
+  border-color: color-mix(in srgb, var(--pine) 55%, var(--color-border));
+  box-shadow: var(--shadow-md);
+}
+
+/* The large cover, with the event's name on it. The whole of it opens the event; what stands beside it has links of its
+   own. */
+.stage {
+  position: relative;
+  display: grid;
+  min-inline-size: 0;
+  min-block-size: 17rem;
+}
+
+.stage > * {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+
+/* The cover fills the stage and never makes it higher: the words and what stands beside it do that. */
+.stage > [data-cover] {
+  block-size: 0;
+  min-block-size: 100%;
+}
+
+.onCover {
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-block-start: 4rem;
+  padding: 0 var(--space-lg) var(--space-lg);
+  color: var(--on-cover);
+  background: var(--under-words);
+}
+
+/* The ground fades out over the words. That is a part of its own, so the colour behind the words can be measured. */
+.onCover::before {
+  content: "";
+  block-size: 4rem;
+  margin: -4rem calc(var(--space-lg) * -1) 0;
+  background: linear-gradient(to top, var(--under-words), transparent);
+}
+
+.onCover h2 {
+  padding-block: var(--room-title);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-title);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.onCover h2:lang(en) {
+  letter-spacing: -0.02em;
+}
+
+.onCover .open,
+.onCover > span {
+  color: var(--on-cover);
+}
+
+.onCover .when {
+  color: var(--on-cover-label);
+}
+
+/* On a picture one colour can vanish, so the ring has a light line and a dark one. */
+.onCover .open:focus-visible::after {
+  outline-color: var(--on-cover);
+  box-shadow: inset 0 0 0 6px var(--color-focus);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  min-inline-size: 0;
+  padding: var(--space-lg);
+}
+
+/* The cover and what stands beside it weigh the same. */
+@media (min-width: 52rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .stage {
+    min-block-size: 24rem;
+  }
+
+  .onCover {
+    padding-inline: var(--space-xl);
+    padding-block-end: var(--space-xl);
+  }
+
+  .onCover::before {
+    margin-inline: calc(var(--space-xl) * -1);
+  }
+
+  .panel {
+    justify-content: center;
+    padding: var(--space-xl);
+  }
+}
+
+/* Nothing waits: said in one line, where the rows would be. */
+.clear {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-block-size: var(--control-height);
+  margin: 0;
+  color: var(--pine);
+  font-weight: var(--weight-strong);
+}
+
+/* The cards after it: a strip of the cover, then the facts. */
+.card {
+  grid-template-rows: auto 1fr;
+}
+
+.strip {
+  block-size: 6.5rem;
+  overflow: hidden;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+  padding: var(--space-lg);
+}
+
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  color: var(--brass-ink);
+}
+
+.cardTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+}
+
+.cardTitle h2 {
+  min-inline-size: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.open {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* The press area of the name is the whole card; its own links and its button lie above it. */
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+}
+
+.open:focus-visible {
+  outline: none;
+}
+
+.open:focus-visible::after {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.news {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  min-block-size: 2.25rem;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.panel .news {
+  min-block-size: 2.75rem;
+  font-size: var(--text-lg);
+}
+
+.news a,
+.cardAction {
+  position: relative;
+}
+
+.cardAction {
+  display: flex;
+  gap: var(--space-sm);
+  margin-block-start: auto;
+  padding-block-start: var(--space-sm);
+}
+
+.panel .cardAction {
+  margin-block-start: 0;
+  padding-block-start: 0;
+}
+
+/* The main button is as wide as the thumb's reach on a phone. */
+@media (max-width: 40rem) {
+  .panel .cardAction > a {
+    flex: 1;
+  }
+}
+
+/* The first three, each face over the edge of the next. */
+.faces {
+  display: flex;
+}
+
+.faces > * + * {
+  margin-inline-start: -10px;
+}
+
+/* ---------------------------------------------------------------- Home while it is on the way */
+.waits {
+  min-inline-size: 0;
+  /* Seen only after 150 ms, as every loading shape: an answer that comes sooner never shows a flash of grey. */
+  opacity: 0;
+  animation: appear 0s linear 150ms forwards;
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+.bone,
+.boneTitle,
+.boneButton {
+  display: block;
+  inline-size: min(9rem, 60%);
+  block-size: 1rem;
+  background: color-mix(in srgb, var(--color-text) 10%, var(--color-background));
+  border-radius: var(--radius-sm);
+}
+
+.boneTitle {
+  inline-size: min(14rem, 80%);
+  block-size: 1.6rem;
+}
+
+.boneButton {
+  inline-size: 8rem;
+  block-size: var(--control-height);
+}
+
+/* The four numbers that come, each as high as its name and its figure. */
+.boneNumbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.boneNumber {
+  block-size: calc(26px + 1.2 * var(--text-2xl));
+}
+
+/* Two rows of the list that comes; on a phone a quote may take a second line. */
+.boneRows {
+  display: block;
+  block-size: 8.5rem;
+}
+
+@media (max-width: 40rem) {
+  .boneRows {
+    block-size: 10.25rem;
+  }
+}
+
+.boneNumber,
+.boneRows {
+  background: color-mix(in srgb, var(--color-text) 6%, var(--color-background));
+  border-radius: var(--radius-md);
+}
+
+.waits .stage,
+.waits .strip {
+  background: color-mix(in srgb, var(--color-text) 10%, var(--color-background));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .waits .stage,
+  .waits .strip,
+  .bone,
+  .boneTitle,
+  .boneNumber,
+  .boneRows,
+  .boneButton {
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.55;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- the lanterns of the checklist */
+.lanterns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.lantern {
+  --edge: color-mix(in srgb, var(--color-text) 42%, var(--color-surface));
+
+  flex: none;
+  inline-size: 16px;
+  block-size: 28px;
+  overflow: visible;
+}
+
+.frame {
+  stroke: var(--edge);
+}
+
+.dome,
+.rim {
+  fill: var(--edge);
+}
+
+.glass {
+  fill: color-mix(in srgb, var(--color-text) 9%, var(--color-surface));
+}
+
+.lit {
+  --edge: color-mix(in srgb, var(--brass-ink) 40%, var(--brass));
+
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--gleam) 75%, transparent));
+}
+
+.lit .dome {
+  fill: var(--pine);
+}
+
+.lit .glass {
+  fill: color-mix(in srgb, var(--brass) 55%, var(--gleam));
+}
+
+.flame {
+  fill: var(--cream);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* They light one after another, as when a player walks past them. */
+  .lit .glass,
+  .flame {
+    animation: light 420ms ease-out both;
+    animation-delay: calc(var(--at) * 45ms);
+  }
+
+  @keyframes light {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- the event's own page */
+.split {
+  display: grid;
+  gap: var(--space-xl);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+/* The checklist and the code are both on the first screen where there is room. */
+@media (min-width: 72rem) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+  }
+}
+
+.groups,
+.group {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.groups {
+  gap: var(--space-xl);
+}
+
+.group {
+  gap: var(--space-sm);
+}
+
+.count {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.withInfo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-lg);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.progress .lanterns {
+  gap: var(--space-xs);
+}
+
+.progress .lantern,
+.panel .news .lantern {
+  inline-size: 24px;
+  block-size: 42px;
+}
+
+/* The code to scan, over the same one in words, and what the phones have left behind. */
+.code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+}
+
+/* A finger needs more than a line of text is high: the way to all of it takes presses above and below its words. */
+.groupHead > a {
+  position: relative;
+}
+
+.groupHead > a::after {
+  content: "";
+  position: absolute;
+  inset: -0.625rem -0.25rem;
+}
+
+.halves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--space-xl);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+/* The two lines of the evening: beside each other they need more air than two cards, because nothing frames them. */
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--space-xl) calc(var(--space-xl) * 1.5);
+  min-inline-size: 0;
+}
+
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+/* What the line counts, and how long one step of it is. */
+.chartHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-sm);
+}
+
+/* ---------------------------------------------------------------- after the end */
+.podium {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+.winners {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.winner,
+.who,
+.won {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+}
+
+.winner {
+  padding: var(--space-lg) var(--space-md);
+  text-align: center;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.winner[data-rank="1"] {
+  background: var(--sand);
+  border-color: color-mix(in srgb, var(--brass) 45%, var(--color-border));
+}
+
+.winner strong {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-xs);
+}
+
+.note:empty {
+  display: none;
+}
+
+/* In a card that is there already they draw none of their own. */
+.panel .winner {
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+/* Too narrow for three names beside each other: one under the other, the points at the end of the name's line and the prize
+   under it. */
+@container (max-width: 30rem) {
+  .winners {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+
+  .winner {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px var(--space-xl);
+    padding: var(--space-md) var(--space-lg);
+    text-align: start;
+  }
+
+  .winner:has(.prize) > .portrait {
+    grid-row: 1 / span 2;
+  }
+
+  .winner:has(.prize) :is(.who, .points) {
+    align-self: end;
+  }
+
+  .who {
+    flex-flow: row wrap;
+    align-items: baseline;
+    column-gap: var(--space-sm);
+  }
+
+  .won {
+    display: contents;
+  }
+
+  .prize {
+    grid-area: 2 / 2 / auto / -1;
+    align-self: start;
+  }
+
+  .note {
+    grid-area: 3 / 2 / auto / -1;
+    justify-content: start;
+    margin-block-start: var(--space-xs);
+  }
+
+  .winner:has(.note:not(:empty)) > .portrait {
+    grid-row: 1 / span 3;
+  }
+}
+
+/* The smallest phone: a name has the whole line, and the points stand under it. */
+@container (max-width: 20rem) {
+  .who {
+    grid-column: 2 / -1;
+  }
+
+  .points {
+    grid-area: 2 / 2;
+  }
+
+  .prize {
+    grid-area: 3 / 2 / auto / -1;
+  }
+
+  .winner:not(:has(.prize)) > .portrait {
+    grid-row: 1 / span 2;
+  }
+
+  .winner:has(.prize) > .portrait {
+    grid-row: 1 / span 3;
+  }
+
+  .note {
+    grid-row: 4;
+  }
+
+  .winner:has(.note:not(:empty)) > .portrait {
+    grid-row: 1 / span 4;
+  }
+}
+
+.portrait {
+  position: relative;
+  display: inline-block;
+}
+
+.portrait > img {
+  position: absolute;
+  inset-block-end: -6px;
+  inset-inline-end: -10px;
+  object-fit: contain;
+}
+
+.place {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  color: var(--brass-ink);
+}
+
+.prize {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}

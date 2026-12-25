@@ -154,7 +154,11 @@ export const doorAnswerSchema = z.object({
   points: z.number().default(0),
   /** `fullName` is set while the event shows full names to its staff (T-615, FR-1842). */
   player: z
-    .object({ username: z.string(), fullName: z.string().nullable().optional() })
+    .object({
+      username: z.string(),
+      avatar: z.string().optional(),
+      fullName: z.string().nullable().optional(),
+    })
     .nullable()
     .optional(),
 });
@@ -292,8 +296,10 @@ function csvRows(text: string, delimiter: string): string[][] {
   }
   row.push(cell);
   rows.push(row);
-  return rows.filter((cells) => cells.some((value) => value.trim() !== ""));
+  return rows;
 }
+
+const holdsText = (cells: readonly string[]): boolean => cells.some((cell) => cell.trim() !== "");
 
 const normalizeColumn = (name: string): string =>
   name
@@ -396,19 +402,19 @@ function csvLine(
 export function parseSessionsCsv(text: string, zone: string, window: SessionWindow): SessionImport {
   const clean = text.replace(/^\uFEFF/u, "");
   const first = clean.split(/\r?\n/u, 1)[0] ?? "";
-  const table = csvRows(clean, delimiterOf(first));
-  const header = (table.shift() ?? []).map(normalizeColumn);
+  // An empty row holds nothing to read, but the rows after it keep the number a spreadsheet gives them.
+  const table = csvRows(clean, delimiterOf(first))
+    .map((cells, at) => ({ cells, line: at + 1 }))
+    .filter(({ cells }) => holdsText(cells));
+  const header = (table.shift()?.cells ?? []).map(normalizeColumn);
   const rows: SessionBody[] = [];
   const failed: SessionImportFailure[] = [];
-  table.slice(0, SESSION_LIMITS.importRows).forEach((cells, position) => {
-    const line = csvLine(cells, header, zone, window);
-    if (typeof line === "string") failed.push({ line: position + 2, issue: line });
-    else rows.push(line);
-  });
-  const skipped = table
-    .slice(SESSION_LIMITS.importRows)
-    .filter((cells) => cells.some((cell) => cell.trim() !== "")).length;
-  return { rows, failed, skipped };
+  for (const { cells, line } of table.slice(0, SESSION_LIMITS.importRows)) {
+    const read = csvLine(cells, header, zone, window);
+    if (typeof read === "string") failed.push({ line, issue: read });
+    else rows.push(read);
+  }
+  return { rows, failed, skipped: Math.max(0, table.length - SESSION_LIMITS.importRows) };
 }
 
 /** The attendance report as CSV text (FR-1795): one line a session, with a byte-order mark first so Excel reads Arabic. */

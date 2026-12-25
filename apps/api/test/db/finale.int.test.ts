@@ -377,11 +377,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("live finale (database)", () =>
     it("adds the finale last, and shows it alone from its time on", async () => {
       const event = await newEvent();
       const screen = await device(event);
-      expect((await view(screen))["scenes"]).toEqual(["ranking", "community", "poll"]);
+      expect((await view(screen))["scenes"]).toEqual(["ranking", "join", "community", "poll"]);
       await set(event, inHours(1));
       expect(await view(screen)).toMatchObject({
         shut: null,
-        scenes: ["ranking", "community", "poll", "finale"],
+        scenes: ["ranking", "join", "community", "poll", "finale"],
       });
       await query(team(), "SELECT set_big_screen($1, $2, $3)", [event, ["poll"], randomUUID()]);
       expect((await view(screen))["scenes"]).toEqual(["poll", "finale"]);
@@ -527,7 +527,12 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("live finale (database)", () =>
       expect(finale?.["phase"]).toBe("reveal");
       const winners = finale?.["winners"] as Row[];
       expect(winners.map((winner) => winner["place"])).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-      expect(Object.keys(winners[0] ?? {}).toSorted()).toEqual(["avatar", "place", "username"]);
+      expect(Object.keys(winners[0] ?? {}).toSorted()).toEqual([
+        "avatar",
+        "frame",
+        "place",
+        "username",
+      ]);
       const names = await owner<{ username: string }>(
         "SELECT username FROM player WHERE id = ANY($1) ORDER BY username",
         [players.slice(2).map((made) => made.player)],
@@ -598,7 +603,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("live finale (database)", () =>
       await owner("UPDATE enrollment SET status = 'left' WHERE id = $1", [gone.enrollment]);
       const winners = (await finaleOf(screen))?.["winners"] as Row[];
       expect(winners).toHaveLength(2);
-      expect(winners[0]).toEqual({ place: 1, username: null, avatar: "falcon" });
+      expect(winners[0]).toEqual({ place: 1, username: null, avatar: "falcon", frame: null });
     });
   });
 

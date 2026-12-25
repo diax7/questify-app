@@ -1,66 +1,61 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { directionOf, isLanguage, translatorFor } from "#src/lib/language.ts";
-import { DEFAULT_THEME } from "@questify/shared";
+import { DEFAULT_THEME, EXPEDITION } from "@questify/shared";
+import { SITE_ICONS } from "#src/lib/site-icons.ts";
 import { themeVariables } from "#src/lib/theme.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- Next loads global CSS only through a side-effect import.
 import "#src/app/globals.css";
 // oxlint-disable-next-line import/no-unassigned-import -- the dashboard's design tokens (ADR-364), global like the above.
 import "#src/ui/tokens.css";
 
-// The same font files the app ships (ADR-017), served from our own origin; both cover Arabic and Latin.
-// `next/font/local` needs a relative path literal here, so these are the one place the absolute-imports rule cannot apply.
+// Local variable fonts from the approved artwork. Keep Latin before Arabic to preserve Western digits.
+// Each face handles a different script, so a synthesized fallback in front of the next one would mask it.
 const display = localFont({
-  src: [
-    {
-      path: "../../../node_modules/@expo-google-fonts/baloo-bhaijaan-2/700Bold/BalooBhaijaan2_700Bold.ttf",
-      weight: "700",
-    },
-    {
-      path: "../../../node_modules/@expo-google-fonts/baloo-bhaijaan-2/800ExtraBold/BalooBhaijaan2_800ExtraBold.ttf",
-      weight: "800",
-    },
-  ],
-  variable: "--font-display",
-  display: "swap",
+  src: "../../fonts/fraunces.woff2",
+  weight: "500 800",
+  variable: "--fraunces",
+  adjustFontFallback: false,
 });
-
 const body = localFont({
-  src: [
-    {
-      path: "../../../node_modules/@expo-google-fonts/rubik/400Regular/Rubik_400Regular.ttf",
-      weight: "400",
-    },
-    {
-      path: "../../../node_modules/@expo-google-fonts/rubik/500Medium/Rubik_500Medium.ttf",
-      weight: "500",
-    },
-    {
-      path: "../../../node_modules/@expo-google-fonts/rubik/600SemiBold/Rubik_600SemiBold.ttf",
-      weight: "600",
-    },
-  ],
-  variable: "--font-body",
-  display: "swap",
+  src: "../../fonts/dm.woff2",
+  weight: "400 850",
+  variable: "--dm",
+  adjustFontFallback: false,
+});
+const naskh = localFont({
+  src: "../../fonts/nk.woff2",
+  weight: "400 700",
+  variable: "--naskh",
+  adjustFontFallback: false,
+  preload: false,
+});
+const arabic = localFont({
+  src: "../../fonts/ns.woff2",
+  weight: "400 800",
+  variable: "--arabic",
+  adjustFontFallback: false,
+  preload: false,
 });
 
 type Props = Readonly<{ children: ReactNode; params: Promise<{ lang: string }> }>;
 
-/** The tab icons are the brand's app icon, shipped in `public/brand` (T-599c). */
 const ICONS: Metadata["icons"] = {
   icon: [
-    { url: "/favicon.ico", sizes: "48x48" },
-    { url: "/brand/icon-192.png", type: "image/png", sizes: "192x192" },
+    { url: SITE_ICONS.tab, sizes: "48x48" },
+    { url: SITE_ICONS.bookmark, type: "image/png", sizes: "192x192" },
   ],
-  apple: "/brand/apple-touch-icon.png",
+  apple: SITE_ICONS.homeScreen,
 };
 
+/** A page's title is its own name in front of "Questify", from the server and from `ui/page-heading.ts` alike (CP8). */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang } = await params;
   return {
-    title: isLanguage(lang) ? translatorFor(lang)("staff.dashboard") : "Questify",
+    title: { default: EXPEDITION.name, template: `%s · ${EXPEDITION.name}` },
+    ...(isLanguage(lang) ? { description: translatorFor(lang)("visit.meta.site") } : {}),
     icons: ICONS,
   };
 }
@@ -75,8 +70,22 @@ export default async function LanguageLayout({ children, params }: Props) {
     <html
       lang={lang}
       dir={directionOf(lang)}
-      className={`${display.variable} ${body.variable}`}
-      style={themeVariables(DEFAULT_THEME)}
+      className={`${display.variable} ${body.variable} ${naskh.variable} ${arabic.variable}`}
+      style={
+        {
+          ...themeVariables(DEFAULT_THEME),
+          "--pine": EXPEDITION.pine,
+          "--night": EXPEDITION.night,
+          "--brass": EXPEDITION.gold,
+          "--brass-ink": EXPEDITION.brassInk,
+          "--gleam": EXPEDITION.gleam,
+          "--action-shadow": EXPEDITION.actionShadow,
+          "--error": EXPEDITION.error,
+          "--paper": EXPEDITION.paper,
+          "--cream": EXPEDITION.cream,
+          "--ink": EXPEDITION.ink,
+        } as CSSProperties
+      }
     >
       <body>{children}</body>
     </html>

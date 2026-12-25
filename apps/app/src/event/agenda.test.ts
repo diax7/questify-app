@@ -9,6 +9,7 @@ import {
   registerFor,
   seatsLeftOf,
   shownSessions,
+  sessionTime,
   statusKeyOf,
 } from "#src/event/agenda.ts";
 
@@ -123,6 +124,19 @@ describe("cancelRegistration", () => {
 });
 
 describe("what a session offers", () => {
+  it("groups by the venue date with both dates visible across midnight", () => {
+    const start = "2030-11-01T21:15:00.000Z";
+    const sameDay = session({ startsAt: start, endsAt: "2030-11-01T22:00:00.000Z" });
+    expect(sessionTime(sameDay, "Asia/Riyadh", "ar")).toEqual({
+      day: "2030-11-02",
+      hours: "00:15–01:00",
+    });
+    const overnight = session({ startsAt: "2030-11-01T20:45:00.000Z", endsAt: start });
+    const times = sessionTime(overnight, "Asia/Riyadh", "en");
+    expect(times.day).toBe("2030-11-01");
+    expect(times.hours).toMatch(/1 Nov.*23:45.*2 Nov.*00:15/u);
+  });
+
   it("offers registering only while a seat is free and registration is open", () => {
     expect(offerOf(session())).toBe("register");
     expect(offerOf(session({ status: "full" }))).toBe("full");

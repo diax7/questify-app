@@ -1,14 +1,20 @@
-import { DEFAULT_TERMS, FRESH_SETUP, SETUP_STEPS, stepNumber } from "@questify/shared";
+import {
+  DEFAULT_TERMS,
+  FRESH_SETUP,
+  SETUP_STEPS,
+  stepNumber,
+  type SetupProgress,
+} from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import { translatorFor } from "#src/lib/language.ts";
 import {
   alonePath,
+  openedAt,
   readSetup,
   setupPath,
   stepNameKey,
   stepOfPage,
   stepOfQuery,
-  stepTitleKey,
   withOverrides,
 } from "#src/lib/setup.ts";
 
@@ -42,6 +48,7 @@ describe("guided setup helpers", () => {
     expect(stepOfPage("operators")).toBe("screens");
     expect(stepOfPage("maps")).toBe("look");
     expect(stepOfPage("sessions")).toBe("look");
+    expect(stepOfPage("details")).toBe("basics");
     expect(stepOfPage("players")).toBeUndefined();
     expect(stepOfPage("")).toBeUndefined();
   });
@@ -51,7 +58,6 @@ describe("guided setup helpers", () => {
       for (const language of ["ar", "en"] as const) {
         const t = translatorFor(language);
         expect(t(stepNameKey(step)), step).not.toBe(stepNameKey(step));
-        expect(t(stepTitleKey(step)), step).not.toBe(stepTitleKey(step));
       }
     }
     expect(SETUP_STEPS.map(stepNumber)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
@@ -67,6 +73,26 @@ describe("guided setup helpers", () => {
   });
 });
 
+describe("where the interview opens", () => {
+  const halfway = {
+    currentStep: 6,
+    steps: FRESH_SETUP.steps.map((_, at) => (at < 5 ? "done" : "open")),
+    finished: false,
+  } satisfies SetupProgress;
+  const over: SetupProgress = { ...halfway, currentStep: 10, finished: true };
+
+  it("opens where it was left, or at the step the address names", () => {
+    expect(openedAt(FRESH_SETUP, undefined)).toEqual(FRESH_SETUP);
+    expect(openedAt(halfway, undefined)).toEqual(halfway);
+    expect(openedAt(halfway, "sponsors")).toEqual({ ...halfway, currentStep: 5 });
+  });
+
+  it("starts over once it was finished, and keeps what each step decided", () => {
+    expect(openedAt(over, undefined)).toEqual({ ...halfway, currentStep: 1 });
+    expect(openedAt(over, "sponsors")).toEqual({ ...halfway, currentStep: 5 });
+  });
+});
+
 describe("the wizard's translator", () => {
   const english = translatorFor("en");
   const arabic = translatorFor("ar");
@@ -74,32 +100,37 @@ describe("the wizard's translator", () => {
   it("shows an admin's changed text in place of the shipped one", () => {
     const t = withOverrides(english, "en", DEFAULT_TERMS, {
       ar: {},
-      en: { "wizard.sponsors.title": "Who backs your event?" },
+      en: { "wizard.sponsors.name": "Partners" },
     });
-    expect(t("wizard.sponsors.title")).toBe("Who backs your event?");
+    expect(t("wizard.sponsors.name")).toBe("Partners");
     expect(t("wizard.rewards.name")).toBe("Rewards");
   });
 
   it("falls back to the shipped text for a blank text or a missing placeholder", () => {
     const t = withOverrides(english, "en", DEFAULT_TERMS, {
       ar: {},
-      en: { "wizard.sponsors.title": "   ", "wizard.quests.title": "Which kinds will you use?" },
+      en: { "wizard.sponsors.name": "   ", "wizard.quests.name": "Tasks" },
     });
-    expect(t("wizard.sponsors.title")).toBe("Do you have sponsors?");
-    expect(t("wizard.quests.title")).toBe(english("wizard.quests.title"));
+    expect(t("wizard.sponsors.name")).toBe("Sponsors");
+    expect(t("wizard.quests.name")).toBe("Quests");
   });
 
   it("fills the event's words into a changed text and the other language is unaffected", () => {
     const changed = withOverrides(english, "en", DEFAULT_TERMS, {
       ar: {},
-      en: { "wizard.quests.title": "Where do {questMany} start?" },
+      en: { "wizard.quests.name": "Your {questCap}" },
     });
-    expect(changed("wizard.quests.title")).toBe("Where do quests start?");
+    expect(changed("wizard.quests.name")).toBe("Your Quests");
+    const named = withOverrides(english, "en", DEFAULT_TERMS, {
+      ar: {},
+      en: { "readiness.line.quests.ready": "So far {count} {questMany}" },
+    });
+    expect(named("readiness.line.quests.ready", { count: "5" })).toBe("So far 5 quests");
     const other = withOverrides(arabic, "ar", DEFAULT_TERMS, {
       ar: {},
-      en: { "wizard.quests.title": "Where do {questMany} start?" },
+      en: { "wizard.quests.name": "Your {questCap}" },
     });
-    expect(other("wizard.quests.title")).toBe(arabic("wizard.quests.title"));
+    expect(other("wizard.quests.name")).toBe(arabic("wizard.quests.name"));
   });
 });
 

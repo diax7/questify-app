@@ -42,15 +42,14 @@ export const LAYOUT_PRESETS: readonly LayoutPreset[] = [
   {
     id: "play_first",
     title: "layout.preset.playFirst",
-    layout: arranged({}, { front: ["standing", "upNext", "ranking"] }),
+    // The next quest and the points already stand on the town, so what follows them is what moves a player to play.
+    layout: arranged({}, { front: ["ranking", "live", "streak", "featured"] }),
   },
   {
     id: "prizes_first",
     title: "layout.preset.prizesFirst",
-    layout: arranged(
-      { front: ["index", "rewards", "scan"] },
-      { front: ["standing", "goal", "prizes", "upNext"] },
-    ),
+    // The player's own prizes stand under the town in every event: in the list it is what they save for, then the featured.
+    layout: arranged({ front: ["index", "rewards", "scan"] }, { front: ["goal", "featured"] }),
   },
   {
     id: "essentials",

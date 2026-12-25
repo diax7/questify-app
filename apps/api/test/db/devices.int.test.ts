@@ -287,6 +287,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("device pairing (database)", ()
         id,
       ])
     )[0];
+  /** A station a member of the team pairs on a new quest of the event: its id. */
+  const pairAt = async (event: string, who: RequestContext) =>
+    teamClaim(await openRequest(), event, "station", await newQuest(event), { team: who });
+  /** The owner limits an editor to some events, or lifts the limit. */
+  const limit = (staff: string, scope: string[] | null) =>
+    query(
+      teamA(),
+      "UPDATE organizer_member SET event_scope = $3::uuid[] WHERE organizer_id = $1 AND staff_user_id = $2",
+      [ids.orgA, staff, scope],
+    );
   const revokeAudit = async (id: string) =>
     (
       await owner<{ before: Row }>(
@@ -907,6 +917,38 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("device pairing (database)", ()
       });
     });
 
+    it("limiting a team member to some events revokes what they paired on the others, and nothing else", async () => {
+      const [kept, left] = [await newEvent(), await newEvent()];
+      const editor = await addMember(db.owner, ids.orgA, "editor");
+      const team = { organizerId: ids.orgA, staffUserId: editor };
+      const [stays, goes, owners] = [
+        await pairAt(kept, team),
+        await pairAt(left, team),
+        await pairAt(left, teamA()),
+      ];
+      const statuses = async () =>
+        Promise.all([stays, goes, owners].map(async (id) => (await deviceRow(id))?.status));
+      await limit(editor, [kept, left]);
+      expect(await statuses()).toEqual(["active", "active", "active"]);
+      await limit(editor, [kept]);
+      expect(await statuses()).toEqual(["active", "revoked", "active"]);
+      expect(await deviceRow(goes)).toMatchObject({ paired_by_staff: editor });
+      expect(await revokeAudit(goes)).toMatchObject({ reason: "member_scope", kind: "station" });
+      await limit(editor, null);
+      expect(await statuses()).toEqual(["active", "revoked", "active"]);
+    });
+
+    it("deleting an event a limited member had devices on takes them along and leaves the others (CTO 1)", async () => {
+      const [gone, kept] = [await newEvent("draft", "1 day", "2 days"), await newEvent()];
+      const editor = await addMember(db.owner, ids.orgA, "editor", [gone, kept]);
+      const team = { organizerId: ids.orgA, staffUserId: editor };
+      const theirs = await teamClaim(await openRequest("screen"), gone, "screen", null, { team });
+      const stays = await teamClaim(await openRequest("screen"), kept, "screen", null, { team });
+      expect(await refusal(owner("DELETE FROM event WHERE id = $1", [gone]))).toBe("none");
+      expect(await deviceRow(theirs)).toBeUndefined();
+      expect((await deviceRow(stays))?.status).toBe("active");
+    });
+
     it("deleting an event with operator- and team-paired devices succeeds; the devices go with it (CTO 1)", async () => {
       const event = await newEvent("draft", "1 day", "2 days");
       const quest = await newQuest(event);
@@ -999,8 +1041,40 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("device pairing (database)", ()
         quest: { titleAr: null, titleEn: "Screen", points: 10 },
         shut: null,
         scenes: null,
+        join: null,
         terms: null,
       });
+    });
+
+    it("carries the event's own words and coin to a station and to a kiosk, and no other event's", async () => {
+      const event = await newEvent();
+      const elsewhere = await newEvent();
+      const terms = {
+        currency: {
+          icon: "gem",
+          ar: { one: "جوهرة", many: "جواهر" },
+          en: { one: "gem", many: "gems" },
+        },
+      };
+      await owner(
+        "UPDATE event SET config = jsonb_set(coalesce(config, '{}'), '{terms}', $2::jsonb) WHERE id = $1",
+        [event, JSON.stringify(terms)],
+      );
+      const kiosk = await openRequest("kiosk");
+      const atGate = await teamClaim(
+        kiosk,
+        event,
+        "kiosk",
+        await newQuest(event, { verification: ["kiosk"] }),
+      );
+      await activate(kiosk.secret);
+      const { id: atStage } = await station(event, await newQuest(event));
+      const { id: other } = await station(elsewhere, await newQuest(elsewhere));
+      const words = [];
+      for (const device of [atStage, atGate, other]) {
+        words.push((await view(device))?.["terms"]);
+      }
+      expect(words).toEqual([terms, terms, null]);
     });
 
     it("shows no code while the quest is shut: method off, hidden, not started, ended, flash outside its window", async () => {
@@ -1357,6 +1431,43 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("device pairing (database)", ()
       expect(await owner("SELECT 1 FROM paired_device WHERE event_id = $1", [event])).toHaveLength(
         1,
       );
+    });
+
+    it("a new limit while its member claims: the limit waits, then ends the device the claim made", async () => {
+      const [event, other] = [await newEvent(), await newEvent()];
+      const editor = await addMember(db.owner, ids.orgA, "editor");
+      const pending = await openRequest("screen");
+      const held = await hold(
+        { organizerId: ids.orgA, staffUserId: editor },
+        "SELECT team_claim_device($1, $2, 'screen', NULL, 'One', $3) AS id",
+        [pending.code, event, randomUUID()],
+      );
+      const limited = limit(editor, [other]);
+      expect(await waitsOnLock("UPDATE organizer_member SET event_scope")).toBe(true);
+      held.release();
+      const [made] = (await held.done) as { id: string }[];
+      await limited;
+      expect((await deviceRow(made?.id ?? ""))?.status).toBe("revoked");
+    });
+
+    it("a claim while its member is being limited: the claim waits, then is refused (AN404)", async () => {
+      const [event, other] = [await newEvent(), await newEvent()];
+      const editor = await addMember(db.owner, ids.orgA, "editor");
+      const held = await hold(
+        teamA(),
+        "UPDATE organizer_member SET event_scope = $3::uuid[] WHERE organizer_id = $1 AND staff_user_id = $2",
+        [ids.orgA, editor, [other]],
+      );
+      const claim = refusal(
+        teamClaim(await openRequest("screen"), event, "screen", null, {
+          team: { organizerId: ids.orgA, staffUserId: editor },
+        }),
+      );
+      expect(await waitsOnLock("team_claim_device")).toBe(true);
+      held.release();
+      await held.done;
+      expect(await claim).toMatch(/^AN404/);
+      expect(await owner("SELECT 1 FROM paired_device WHERE event_id = $1", [event])).toEqual([]);
     });
 
     it("a revoke while a station fetches its code: the fetch reads without a lock and answers its window", async () => {

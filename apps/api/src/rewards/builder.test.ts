@@ -23,6 +23,7 @@ const STORED: RewardRecord = {
   closesAt: new Date("2030-11-01T09:00:00Z"),
   section: "merch",
   tags: { new: true, limited: true },
+  image: "22222222-2222-4222-8222-222222222222",
   position: 4,
 };
 const ZONE = "Asia/Riyadh";
@@ -39,6 +40,7 @@ describe("mergeReward", () => {
       closesAt: null,
       section: null,
       tags: { new: false, limited: false },
+      image: null,
     });
   });
 
@@ -53,7 +55,17 @@ describe("mergeReward", () => {
       closesAt: STORED.closesAt,
       section: "merch",
       tags: { new: true, limited: true },
+      image: STORED.image,
     });
+  });
+
+  it("takes a new picture, and null clears it", () => {
+    const next = "33333333-3333-4333-8333-333333333333";
+    expect(mergeReward(STORED, { image: next }, ZONE)).toMatchObject({ image: next });
+    expect(mergeReward(STORED, { image: null }, ZONE)).toMatchObject({ image: null });
+    expect(
+      mergeReward(undefined, { name: { en: "Cap" }, price: 5, stock: 1, image: next }, ZONE),
+    ).toMatchObject({ image: next });
   });
 
   it("takes what the input sets, and null clears the limit, the times and the section", () => {

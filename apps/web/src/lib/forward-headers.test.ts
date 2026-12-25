@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { forwardedResponseHeaders, imageLocation } from "#src/lib/forward-headers.ts";
+import {
+  forwardedRequestHeaders,
+  forwardedResponseHeaders,
+  imageLocation,
+} from "#src/lib/forward-headers.ts";
 import { forwardBodyBytes, forwardTimeoutMs, PHOTO_TIMEOUT_MS } from "#src/lib/forward-timeout.ts";
+import { readPlayerCookie } from "#src/lib/player-session.ts";
 
 const EVENT = "11111111-2222-4333-8444-555555555555";
 const IMAGE = "66666666-7777-4888-8999-aaaaaaaaaaaa";
@@ -41,6 +46,17 @@ describe("an image read's redirect", () => {
     expect(
       forwardedResponseHeaders(new Headers({ location: SIGNED }), "/v1/me", BUCKET).has("location"),
     ).toBe(false);
+  });
+});
+
+/** One image address has two answers, by what was asked for: a link as JSON for the app, a redirect for an `<img>`. */
+describe("an image read's two answers", () => {
+  it("can be told apart, by the API and by the browser's cache", () => {
+    const asked = new Headers({ accept: "application/json" });
+    const sent = forwardedRequestHeaders(asked, readPlayerCookie(null));
+    expect(sent.get("accept")).toBe("application/json");
+    const answered = new Headers({ vary: "accept" });
+    expect(forwardedResponseHeaders(answered, PLAYER_READ, BUCKET).get("vary")).toBe("accept");
   });
 });
 

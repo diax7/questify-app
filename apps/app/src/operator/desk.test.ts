@@ -37,6 +37,7 @@ const ITEM: DeskItem = {
   id: "d1",
   kind: "item",
   name: { ar: "هودي", en: "Hoodie" },
+  photo: null,
   reservedUntil: null,
   ready: false,
   offered: false,
@@ -147,6 +148,7 @@ describe("lookupOf", () => {
           id: "d1",
           kind: "experience",
           name: { ar: null, en: "Lounge" },
+          photo: null,
           reservedUntil: LATER,
           ready: true,
           offered: false,
@@ -158,6 +160,7 @@ describe("lookupOf", () => {
           id: "d2",
           kind: "item",
           name: { ar: null, en: null },
+          photo: null,
           reservedUntil: null,
           ready: false,
           offered: true,
@@ -167,6 +170,18 @@ describe("lookupOf", () => {
         },
       ],
     });
+  });
+
+  it("reads the organizer's photo of a prize, and none from a server that sends none", () => {
+    const player = { username: "a", avatar: "b" };
+    const read = (more: object) =>
+      lookupOf({ result: "found", player, items: [{ id: "d1", kind: "item", ...more }] });
+    const photo = { photoUrl: "https://s3.test/cap.jpg", photoExpiresAt: LATER };
+    expect(read(photo)).toMatchObject({
+      items: [{ photo: { url: "https://s3.test/cap.jpg", until: LATER } }],
+    });
+    for (const none of [{}, { photoUrl: null, photoExpiresAt: null }, { ...photo, photoUrl: 7 }])
+      expect(read(none)).toMatchObject({ items: [{ photo: null }] });
   });
 
   it("names each refusal, and an unknown one as not a player's code", () => {
@@ -227,7 +242,7 @@ describe("findOf (FR-1848)", () => {
   it("reads nobody found as a refusal with its words, and anything else like a scan", () => {
     expect(findOf({ result: "none" })).toEqual({
       kind: "refused",
-      reason: "operator.desk.noMatch",
+      reason: "crew.nobody",
     });
     expect(
       findOf({ result: "found", player: { username: "a", avatar: "b" }, active: true, items: [] }),
@@ -290,10 +305,8 @@ describe("itemAction", () => {
 
 describe("actionLabel", () => {
   it("confirms an experience and hands over an item", () => {
-    expect(actionLabel({ ...ITEM, kind: "experience" }, "hand_over")).toBe("operator.confirm");
-    expect(actionLabel({ ...ITEM, kind: "experience" }, "offer")).toBe("operator.confirm");
-    expect(actionLabel(ITEM, "hand_over")).toBe("operator.desk.handedOver");
-    expect(actionLabel(ITEM, "offer")).toBe("operator.desk.handOver");
+    expect(actionLabel({ ...ITEM, kind: "experience" })).toBe("operator.confirm");
+    expect(actionLabel(ITEM)).toBe("operator.desk.handOver");
   });
 });
 

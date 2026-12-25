@@ -1538,7 +1538,7 @@ Windows-to-iPhone path); two native apps (ruled out by the user).
 the app (Q-079). Updating React Native/Expo versions is a regular chore.
 
 ## ADR-102 — Technical shape (modular monolith, PostgreSQL, TypeScript everywhere)
-**Status:** Accepted (user, 2026-10-17), after the Stage 6 grill (`_blueprint/STAGE6_GRILL.md`).
+**Status:** Accepted (user, 2026-10-17), after the Stage 6 grill (`archive/STAGE6_GRILL.md`).
 **Decision:**
 - **One TypeScript server** (Node 22, Fastify) as a modular monolith with a few workers; no separate
   services until a proven need (`ARCHITECTURE.md`).
@@ -1584,7 +1584,7 @@ the registered-sender rules (ADR-065).
   sessions, tenant isolation, prize reservation and handover, wallet signing, signed QR/NFC proofs,
   admin powers.
 - The root `CLAUDE.md` is **not** changed until planning ends and the user approves; the proposed
-  diff is `_blueprint/CLAUDE_BUILD_DRAFT.md`.
+  diff is `archive/CLAUDE_BUILD_DRAFT.md`.
 **Why:** The rules come from real requirements (NFR-016 to NFR-021). Max everywhere would slow one
 developer against an already large plan (Q-077); Standard everywhere would give the money-like parts
 (points, prizes) no extra rigor.
@@ -1623,7 +1623,7 @@ developer against an already large plan (Q-077); Standard everywhere would give 
 ## ADR-108 — Build process and the quality baseline
 **Status:** Accepted (user, 2026-10-19). Ends the planning phase.
 **Decision:**
-- **Planning ends and the build starts.** The root `CLAUDE.md` changes from PLANNING to BUILD (using `_blueprint/CLAUDE_BUILD_DRAFT.md`).
+- **Planning ends and the build starts.** The root `CLAUDE.md` changes from PLANNING to BUILD (using `archive/CLAUDE_BUILD_DRAFT.md`).
 - **Process driver: `TASKS.md` plus the Superpowers skills plus `cto-cycle`; GitHub Spec Kit is not used.** The user asked about Spec Kit (a GitHub tool for spec-driven development; installed as `specify` 0.13.0). Claude's comparison (blog and ThoughtWorks reviews, 2026): Spec Kit adds a second set of spec, plan and task files next to our 546 requirements and 125 tasks; its user-story model fits infrastructure phases poorly; and it leans toward large runs while the core needs small steps with review. OpenSpec (lighter, per-change) may be adopted after launch.
 - **A quality and security baseline** (`docs/QUALITY_BASELINE.md`): OWASP ASVS 5.0 Level 2 for the core and Level 1 elsewhere, OWASP MASVS L1 plus privacy for the app, a test pyramid with mutation tests, property tests and a load test on the core, infrastructure as code, observability with service levels and runbooks, a second backup copy in Saudi Arabia, and an independent penetration test before the first public event. New tasks T-016 to T-019 (Phase 0) and T-809 to T-811 (Phase 8).
 **Why:** The user wants the build to follow worldwide best practice for infrastructure, security, code and tests, not only to follow our own plan.
@@ -1648,7 +1648,7 @@ For later: the user's preference for the decryption key is **a secret stored in 
 **Why:** React Native reads the layout direction once, at launch, so a full mirror needs a restart. Per-component direction handling costs much more and needs extra right-to-left testing on every screen; choosing once would strand a player who picked wrong or shares a phone. Most players never switch.
 **Consequences:** A first launch needs no restart (an Arabic phone is already right to left; any other phone is left to right, which is English). A player whose saved language differs in direction from the phone sees one quick restart at their first launch after reinstalling, only if the choice survived (it does not, so in practice only after an in-app switch). The choice is stored on the phone in a key named `questify.language`.
 **Note (2026-10-20, found on the user's phone):** Expo Go cannot apply an in-app direction change: it resets the right-to-left setting every time it opens a project (Expo localization guide). So in Expo Go the switch restarts, the texts turn Arabic, but the layout stays left to right. A development build and the store app mirror fully. When a restart does not change the direction, the app now keeps the chosen language for the texts (earlier it fell back to the layout's language, which looked like the switch did nothing) and does not restart again. `extra.supportsRTL: true` in `app.json` lets Expo Go and builds mirror when the phone itself is set to Arabic.
-**Note (2026-10-20, user decision):** screen content mirrors by itself (each screen frame takes the language's direction and text starts at the language's reading side), so Arabic screens read right to left in Expo Go too. **The bottom tab bar keeps the same order in both languages** (Home on the left), by the user's choice over the usual Arabic convention of reversing it; the tab bar is locked to left to right in code.
+**Note (2026-10-20, user decision):** screen content mirrors by itself (each screen frame takes the language's direction and text starts at the language's reading side), so Arabic screens read right to left in Expo Go too. **The bottom tab bar keeps the same order in both languages** (Home on the left), by the user's choice over the usual Arabic convention of reversing it; the tab bar is locked to left to right in code. *Changed by the owner on 2026-12-24: every bar reads from the right in Arabic (ADR-884).*
 
 ## ADR-111 — Foundation review: mutation testing on the core, infrastructure tasks stay in Phase 0
 **Status:** Accepted (user, 2026-10-19), after an independent review of the Phase 0 foundation (score 79/100, "solid with fixes").
@@ -1849,7 +1849,7 @@ success, refused, level up, reward redeemed, rank change, button taps and the ot
 its licence are listed in the design references. Sounds respect the phone's silent switch.
 
 ## ADR-130 — The mascot is Saqr, the falcon explorer
-**Status:** Accepted (user, 2026-10-21). Answers Q-069.
+**Status:** Replaced (2026-12-24, ADR-844): the design source is `docs/design/LANTERN_TRAIL.md`, and its guide is a fennec fox. Was: Accepted (user, 2026-10-21). Answers Q-069.
 **Decision:** Saqr is the mascot for onboarding, tips, empty states and celebrations. Its character sheet comes next
 in the design work (Phase 6); the other four concepts are dropped.
 
@@ -1870,6 +1870,8 @@ Apple account exists (T-010). Google Play does not require unique names.
 - Q-099: the event's about text, address and map position are added to the event form in T-613. (T-613 built it differently: ADR-398.)
 - Q-101 and Q-102: optional location, estimated minutes, difficulty and tips join the quest form when the builder
   grows (T-3xx); steps come with multi-step quests; "Up next" switches to points per minute then.
+**2026-12-24 (ADR-844):** the place, the minutes, the difficulty and the tip are built with the new quest editor, all four optional. The words for the place are
+`placeName`, because `place` already is the pin on the map. "Up next" keeps the organizer's order: points per minute would send everyone to the shortest quest.
 
 ## ADR-133 — Rewards: derived stock, spending in the ledger, one reservation per expiry transaction
 **Status:** Accepted (user, 2026-10-22). Proposed by Claude, 2026-10-21; T-201, T-202. Extends ADR-043, ADR-048, ADR-049.
@@ -1905,7 +1907,7 @@ option for them."). Amends ADR-043 and ADR-133.
 unbalances a return. Spending after the end follows ADR-135.
 
 ## ADR-135 — After the event ends, spending moves the balance only
-**Status:** Proposed (Claude, 2026-10-22, from the T-219 CTO plan review; Q-106 asks Dhia).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-22, from the T-219 CTO plan review; Q-106 asks Dhia).
 **Decision:** with "spending lowers rank" on, a purchase lowers the score only while the event is live. In the days the
 shop stays open after the end (ADR-048) a purchase lowers the balance only, so the final score, the final ranking and
 rank prizes (T-214) never change after the end. A post-end cancel of a purchase made while live still gives its score
@@ -1914,7 +1916,7 @@ back, since a return mirrors its payment.
 they were read.
 
 ## ADR-136 — Digital rewards are delivered at once, and their codes are encrypted by the API
-**Status:** Proposed (Claude, 2026-10-22; T-203).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-22; T-203).
 **Decision:**
 - Redeeming a digital reward gives the oldest unused uploaded code at once and records the redemption as `delivered`:
   no pickup time, no timeout and no cancel, since the player has seen the code. The per-player limit counts delivered
@@ -1950,7 +1952,7 @@ own email to match; the invite email is cleared once the invite is claimed, canc
 **Why:** Dhia: "send email only". SMS costs money per message and a personal QR already covers people at the venue.
 
 ## ADR-139 — Operator management is the owner's; one completion engine serves both scans
-**Status:** Proposed (Claude, 2026-10-22; T-204, T-205).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-22; T-204, T-205).
 **Decision:**
 - Only the event's owner (or a Questify admin) invites, changes and removes operators; editors read the list. Claim
   addresses go to the owner only: an editor holding one could make themselves an operator.
@@ -1978,7 +1980,7 @@ place; a rate limit would add a write per scan and stop nothing a signed code do
 audited, and no write grant on the new tables or columns.
 
 ## ADR-141 — A seat is a pending, active or banned player; the hard limit is a wall at the enrollment
-**Status:** Proposed (Claude, 2026-10-22; T-210). Needs Dhia's acceptance: a ban keeps the seat.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written; ADR-168 amends who counts). Proposed (Claude, 2026-10-22; T-210). Needs Dhia's acceptance: a ban keeps the seat.
 **Decision:**
 - Seats are enrollments that are pending, active or banned. A player who left or was removed frees the seat. A banned
   player keeps the seat, so an organizer who bans cheaters cannot fill those seats with new players past the paid size.
@@ -1993,15 +1995,17 @@ audited, and no write grant on the new tables or columns.
 **Why:** the paid size is what Questify sells (ADR-076); a wall outside the database could be raced by two joins.
 
 ## ADR-142 — What an event needs before activation
-**Status:** Proposed (Claude, 2026-10-22; T-210). Completes the note in the T-102 plan.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-22; T-210). Completes the note in the T-102 plan.
 **Decision:** activation refuses (422 `activation_incomplete`, with the field) an event without a start and an end, or
 whose end has passed, and a physical event without a venue in either language. The rest of the checklist only advises
 (DASHBOARD_AND_CONSOLE A3). An event activated after its start becomes live at once.
 **Why:** a scheduled event must have its times (`event_times_once_active`), and players of a physical event need to know
 where it is.
+**After activation (developer, 2026-12-24; answers Q-117):** the event's team can still move the end and change the kind and the place; only the start of a running
+event is locked. The history shows Questify every such change. A limit on the end comes when events are paid by their length.
 
 ## ADR-145 — The join locks work on any access type, and a guest passes them
-**Status:** Proposed (Claude, 2026-10-22; T-212).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-22; T-212).
 **Decision:** "guest list only" (FR-134) and the email-domain lock (FR-135) are event settings that apply whatever the
 access type, though the SRS phrases them for private events. A person whose verified phone or email is on the guest
 list passes both locks and joins active even in a private event (FR-1819's invited half). A member is never refused by
@@ -2012,14 +2016,14 @@ fields and both locks: the owner chose them.
 lock; the organizer named the guest, so a second gate for them would only cause support calls.
 
 ## ADR-146 — The domain lock is checked at the join only
-**Status:** Proposed (Claude, 2026-10-22; T-212, answers the T-108 note).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-22; T-212, answers the T-108 note).
 **Decision:** a member of a domain-locked event whose email later leaves the domain (`confirm_contact_change`) stays a
 member. The lock gates the join; it does not pause a membership.
 **Why:** pausing needs a new enrollment state, a trigger on contact changes and a way back, for a rare case the
 organizer can handle by banning. Revisit if a company asks for it.
 
 ## ADR-147 — The welcome reward is a ledger entry granted when an enrollment first becomes active
-**Status:** Proposed (Claude, 2026-10-22; T-212, CTO plan review).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-22; T-212, CTO plan review).
 **Decision:** `event.welcome_points` (1 to 100 000, empty = off), set by the owner or an editor. A trigger on
 `enrollment` writes one `welcome` entry (actor `system`, score and balance by the same amount) the first time an
 enrollment becomes active: a join, an invited join, the owner's approval of a pending join (T-218) or a lifted ban.
@@ -2032,7 +2036,7 @@ score and balance (FR-137). The one-time rule across account deletion waits for 
 other briefly; 0027 alone had avoided that. Fine at this scale.
 
 ## ADR-148 — Join answers: the card 0.2, team-only reads, a versioned save of the fields
-**Status:** Proposed (Claude, 2026-10-22; T-212).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-22; T-212).
 **Decision:**
 - The join card is version 0.2 for every event; an event with join fields adds "Your answers in the fields below" to
   what the organizer receives. An app on 0.1 is asked to read the card again (`card_version_stale`).
@@ -2073,7 +2077,7 @@ a desk hours is optional things. Like by default, it is open all the time. But h
 applies to all the rewards." Claude read "all the rewards" as every reward that goes through the desk.
 
 ## ADR-151 — Prize desk details
-**Status:** Proposed (Claude, 2026-10-23; T-206).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-206).
 **Decision:**
 - While the desk is closed between windows, a new reservation's pickup time starts at the next opening, so a
   reservation made overnight does not expire before the desk opens.
@@ -2103,7 +2107,7 @@ cheater cannot simply scan again; the list and quest-completer targets cover the
 the person on the floor on event day.
 
 ## ADR-153 — Flags in v1: same device and bursts; location, speed and integrity later
-**Status:** Proposed (Claude, 2026-10-23; T-209). Q-119, Q-120.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-209). Q-119, Q-120.
 **Decision:**
 - T-209 builds two detectors, run by a trigger on every new completion inside its transaction: **same device**
   (FR-330, FR-1745: every account of the event seen on one install id gets a case, once per account and phone) and
@@ -2117,7 +2121,7 @@ the person on the floor on event day.
 yet. A trigger covers every completion path without copying the completion engine.
 
 ## ADR-154 — The desk's hold and the owner's pause
-**Status:** Proposed (Claude, 2026-10-23; T-209). Amends FR-1747 ("release" = lifting the ban). Q-120.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-209). Amends FR-1747 ("release" = lifting the ban). Q-120.
 **Decision:**
 - One check in `finish_handover` (both confirm paths), the desk's offer and the desk lookup: paused (FR-1604) first,
   then banned (FR-1747), then an open flag while the event's hold is on (FR-1815, default on, owner's switch).
@@ -2130,7 +2134,7 @@ yet. A trigger covers every completion path without copying the completion engin
 **Why:** one gate in the one handover body cannot be skipped; not naming the reason keeps flags private to the team.
 
 ## ADR-155 — Flag cases: who acts and how a case closes
-**Status:** Proposed (Claude, 2026-10-23; T-209).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-209).
 **Decision:**
 - Owners and editors (in their events) read cases, clear them and close them as "points removed" (only after a
   removal entry for that player since the case was raised; the removal is T-207's). Only the owner bans, pauses and
@@ -2140,14 +2144,14 @@ yet. A trigger covers every completion path without copying the completion engin
 **Why:** FR-1815 lets editors end the hold; FR-518 and the 0019 ban are the owner's.
 
 ## ADR-156 — The desk finds a player by username or phone
-**Status:** Proposed (Claude, 2026-10-23; T-209). New FR-1848.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-209). New FR-1848.
 **Decision:** an operator with the hand-over ability can find an event member by exact username or exact Saudi mobile
 when My QR cannot be read, and sees the same items as after a scan. 30 finds per operator per 10 minutes.
 **Why:** every handover still needs the player's Collect or Accept in their own app (ADR-137), so finding by name
 gives nothing away; it is the same lookup as the manual award's (T-207).
 
 ## ADR-157 — Rehearsal data is stamped and erased at go-live
-**Status:** Proposed (Claude, 2026-10-23; T-211). Amends NFR-019 (Proposed sentence).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-211). Amends NFR-019 (Proposed sentence).
 **Decision:**
 - Every ledger entry carries an immutable `rehearsal` flag, set at insert from the enrollment (a rehearsal account,
   ADR-158). At go-live one definer deletes the event's rehearsal entries with the completions, reservations, flags,
@@ -2162,7 +2166,7 @@ every rule and read forever, and the team could not complete a one-time quest li
 engine; a shadow event breaks the printed QR codes ADR-080 wants tested. Rehearsal rows belong to no real player.
 
 ## ADR-158 — Who rehearses: a rehearsal code and separate rehearsal accounts
-**Status:** Proposed (Claude, 2026-10-23; T-211).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-211).
 **Decision:**
 - The owner and editors see a rehearsal code (`XXXX-XXXX`, 32 unambiguous capitals and digits) on the event page and
   may rotate it. Joining with it creates a
@@ -2175,7 +2179,7 @@ engine; a shadow event breaks the printed QR codes ADR-080 wants tested. Rehears
 standing code. The cap and the erase stop a leaked code becoming a free unpaid event (F-265).
 
 ## ADR-159 — Rehearsal plays like live
-**Status:** Proposed (Claude, 2026-10-23; T-211).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-211).
 **Decision:** for a rehearsal account before go-live, the event counts as live: quests, shop (open), prize desk
 (hours ignored), awards, removals, flags and spend-lowers-rank work. Per-quest and per-reward rules apply as written.
 A digital reward shows a random test code and never touches the code pool or its stock.
@@ -2189,7 +2193,7 @@ the start against the clock, so none commits after the erase. Events that never 
 **Why:** live is computed from the start time, so there is no single go-live transaction to hang the erase on.
 
 ## ADR-161 — The goal: one pin per event, and FR-522 moves to T-304
-**Status:** Proposed (Claude, 2026-10-23; T-213).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-213).
 **Decision:** a member pins at most one reward per event as their goal, stored on their enrollment
 (`goal_reward_id`, written only by `set_goal`). Home shows the pinned reward while it is in the shop, not closed and
 under the player's limit, whatever its stock, with what is left to earn (0: "you have enough"; sold out says so). With no pin, Home shows the
@@ -2201,7 +2205,7 @@ its partner FR-1617; shop sections (FR-516) were already built in T-201.
 handover for an item outside the shop, which T-304 brings.
 
 ## ADR-162 — Rank prizes: their own table, collected as desk items with no price
-**Status:** Proposed (Claude, 2026-10-23; T-214; amended after the CTO plan review; Q-130 asks Dhia).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-214; amended after the CTO plan review; Q-130 asks Dhia).
 **Decision:** a rank prize is a `rank_prize` row (a rank range 1–100, item or experience, names and description),
 never a `reward`, so no shop read can ever list or sell it. At the reveal each winner gets a `redemption` with
 `rank_prize_id` and price 0, picked up through the same desk flow as shop items (FR-521): the flag hold, ban hold and
@@ -2218,7 +2222,7 @@ no player request can collide with it.
 handover path the desk already enforces.
 
 ## ADR-163 — Confirming results: owner only, after the end, against what the owner saw
-**Status:** Proposed (Claude, 2026-10-23; T-214; Q-127, Q-128 and Q-129 ask Dhia).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-214; Q-127, Q-128 and Q-129 ask Dhia).
 **Decision:** only the owner confirms, only once the event has ended. The confirmation carries the ranked enrollment
 ids the owner saw and is refused if the places changed since. Open flags are shown and named in the dialog but never
 block. Confirming stores the top places (`result_place`, at least 10) and freezes them: removals are refused from
@@ -2230,7 +2234,7 @@ expires. Rehearsal cannot confirm, since it never ends.
 effect); checking against what the owner saw means the owner confirms exactly the list they reviewed.
 
 ## ADR-164 — The reveal is a separate owner step; the winner's push waits for T-501
-**Status:** Proposed (Claude, 2026-10-23; T-214).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-214).
 **Decision:** after confirming, the owner presses Reveal winners. Only then do winners get their prize item, the
 player app shows the results and a "You won" card on Home, and the event's results become readable by players. The
 push of FR-1718 is sent by T-501 from the revealed places; until then the Home card carries the message.
@@ -2238,7 +2242,7 @@ push of FR-1718 is sent by T-501 from the revealed places; until then the Home c
 big-screen scene calls the same reveal). There is no push infrastructure yet.
 
 ## ADR-165 — Each event's official rules: a fixed block from data, then the organizer's text
-**Status:** Proposed (Claude, 2026-10-23; T-214; amended after the CTO plan review: store gate).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-214; amended after the CTO plan review: store gate).
 **Decision:** for an event with active rank prizes the server builds a fixed rules block from data, in Arabic and
 English: Questify administers the contest and the organizer provides the prizes (wording for counsel, Q-040/Q-041);
 Apple and Google are not sponsors; how winners are picked (final score, ties to whoever reached it first, the team,
@@ -2251,7 +2255,7 @@ Apple and Google are not involved; building them from data means no event with p
 rules page per event, which T-110 and T-113 left here.
 
 ## ADR-166 — Today's ranking: read from the ledger, one Redis copy per event day
-**Status:** Proposed (Claude, 2026-10-23; T-216; Q-132 asks Dhia).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-216; Q-132 asks Dhia).
 **Decision:** today's points are the sum of the player's ledger entries created inside the current event day (FR-1714's
 day start), so awards, removals and rank-lowering spends of that day count as they do overall; ties go to whoever
 reached today's points first (the last of today's entries, lowest first). Who is ranked is the overall rule plus today's
@@ -2263,7 +2267,7 @@ trigger change: the after-scan write, the repair job and the backstop each keep 
 gives the reset for free and reuses the whole Redis store, its rebuilds and its PostgreSQL fallback.
 
 ## ADR-167 — A declined join request is a status of its own
-**Status:** Proposed (Claude, 2026-10-23; T-218; Q-133 asks Dhia).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-218; Q-133 asks Dhia).
 **Decision:** declining a Private event's join request sets the enrollment to a new status `declined`: no seat, not
 ranked, cannot score. The player sees "Your request was declined" and cannot ask again, unless the organizer puts
 them on the guest list (then they go in as an invited person). The owner or an editor can still accept a declined
@@ -2273,7 +2277,7 @@ organizer's power over who plays. Accept and decline are audited with the enroll
 queue, without reusing `removed` (an organizer's sanction) or `left` (the player's own choice).
 
 ## ADR-168 — Seats count accepted players; the waiting list is a flagged pending join
-**Status:** Proposed (Claude, 2026-10-23; T-218; amends ADR-141; Q-134 asks Dhia).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-218; amends ADR-141; Q-134 asks Dhia).
 **Decision:** a seat under the player limit is an `active` or `banned` enrollment (FR-1821: accepted players only);
 `pending` and `declined` take none, and the limit is checked on every move into `active`: a request already made is
 never dropped for being over the limit, while its acceptance is checked. A hard-limited event at its limit answers a
@@ -2288,7 +2292,7 @@ would take a seat the limit never checked, and a lift would make them active wit
 left and rejoins can be banned then; until they do, they hold no seat and cannot score.
 
 ## ADR-169 — Changing an event's access type keeps everyone where they are
-**Status:** Proposed (Claude, 2026-10-23; T-218; Q-135 asks Dhia).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-218; Q-135 asks Dhia).
 **Decision:** the owner or an editor changes the access type on the event form at any time, after a confirmation
 that names the effect. Members keep their status; pending requests stay pending after a switch to Public or
 Unlisted, and the owner still accepts or declines them (the queue shows while any exist).
@@ -2296,7 +2300,7 @@ Unlisted, and the owner still accepts or declines them (the queue shows while an
 people the owner never looked at.
 
 ## ADR-170 — One targeting rule per category or reward, enforced in the database
-**Status:** Proposed (Claude, 2026-10-23; T-220; kept by the CTO plan review; Q-136 asks Dhia).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-220; kept by the CTO plan review; Q-136 asks Dhia).
 **Decision:** a category or a reward may carry one rule: *answer* (a join field and chosen options of it) or *tag* (a
 set of guest tags); none means everyone. A player outside the audience does not see the item (quests, Home, the shop,
 the public event page hides every targeted category), cannot complete its quests (`record_completion`: 403
@@ -2307,7 +2311,7 @@ enrollments see everything. The owner or an editor in scope sets rules; audited 
 route can forget it, and a refusal with a reason at the booth beats a silent "not found" for a visible QR code.
 
 ## ADR-171 — Only choice fields can target
-**Status:** Proposed (Claude, 2026-10-23; T-220; kept by the CTO plan review; Q-137 asks Dhia).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-220; kept by the CTO plan review; Q-137 asks Dhia).
 **Decision:** a `custom` join field gains optional options (2 to 20, each with an id and Arabic and English labels);
 the app shows a picker and the join accepts only an option id. Targeting by answer is allowed only on such a field.
 Options are set only while the field has no answers; afterwards labels change and options are added, but an option an
@@ -2316,7 +2320,7 @@ answer or a rule names cannot be removed (ADR-173). A returning player keeps the
 believes in but that silently misses players is worse than none.
 
 ## ADR-172 — A guest entry carries one optional tag
-**Status:** Proposed (Claude, 2026-10-23; T-220; kept for now by the CTO plan review; Q-138 asks Dhia).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-220; kept for now by the CTO plan review; Q-138 asks Dhia).
 **Decision:** `event_guest.tag` (1 to 30 characters, matched case-insensitively). The paste box applies one tag to the
 whole paste; pasting a contact already listed with a tag sets its tag. A player's tags are those of every entry that
 matches a verified phone or email. A tagged contact is on the guest list, so it is invited and skips a private
@@ -2326,7 +2330,7 @@ their own answers (the reward editor says so).
 format to learn; several groups are several pastes.
 
 ## ADR-173 — Targeting fails closed
-**Status:** Proposed (Claude, 2026-10-23; T-220; kept by the CTO plan review).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-23; T-220; kept by the CTO plan review).
 **Decision:** a join field named by a rule cannot be deleted, nor one of its options in use removed or its options
 cleared (409 `join_field_in_use {reason: rules}`, naming the categories and rewards; `{reason: answers}` when answers
 name it). A removed reward that still holds a rule is listed in "Who sees what" so its rule can be cleared.
@@ -2344,7 +2348,7 @@ organizer most; refusing with the names lets them change the rule first.
 low, and 90% is the core target ADR-111 already set.
 
 ## ADR-175 — A deleted account becomes a tombstone; its records stay, naming no one
-**Status:** Proposed (Claude, 2026-10-24; T-217).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-217).
 **Decision:** account deletion keeps the `player` row as a tombstone (id, `status = 'deleted'`, `deleted_at`; username,
 birth year and avatar cleared) and keeps the player's enrollments, ledger entries, completions, handed-over prizes and
 frozen result places, which then name no one. Contacts, sessions, username history, acceptances, join answers, flags,
@@ -2355,7 +2359,7 @@ frozen result shows "Deleted player". No restore exists.
 totals and frozen results right (FR-1739) while removing everything personal. Answers Q-086 and Q-092.
 
 ## ADR-176 — Deletion fingerprints: a keyed hash, kept only as ban and welcome marks
-**Status:** Proposed (Claude, 2026-10-24; T-217).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-217).
 **Decision:** each contact carries an HMAC-SHA256 fingerprint computed by the API with a key derived from the server
 secret. On deletion only marks are kept: (fingerprint, event, banned | welcomed), and (fingerprint, platform, banned)
 for a platform-banned account; no player id. Joining an event with a `banned` mark is refused, the welcome reward is
@@ -2365,7 +2369,7 @@ ban and no welcome leaves nothing. A mark goes with its event's data.
 be reversed by trying every number. The key cannot be rotated without losing the marks (Q-141).
 
 ## ADR-177 — Deletion always takes a fresh code, in the app and on the web page
-**Status:** Proposed (Claude, 2026-10-24; T-217).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-217).
 **Decision:** one flow for both: a one-time code to the account's phone or email (purpose `deletion`, never usable to
 sign in), then a short-lived single-use deletion token that lists pending handovers, then the confirmation. The public
 code request answers the same whether or not an account uses the contact. Deletion is immediate. A platform-banned
@@ -2374,7 +2378,7 @@ account may delete.
 (FR-127) needs a way to prove ownership without the app.
 
 ## ADR-178 — Pending handovers are forfeited with consent; handed-over records stay anonymised
-**Status:** Proposed (Claude, 2026-10-24; T-217).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-217).
 **Decision:** a player with a reserved prize or a desk item waiting sees the list and must tick that they give them
 up; the deletion then cancels them through the normal cancel path (stock returns) before erasing. Handed-over records
 stay, attached to the anonymised enrollment.
@@ -2392,27 +2396,27 @@ the rows point at `player_xp`, not `player`, so they never wait on a deletion's 
 `docs/plans/2026-10-24-t-401-xp.md`.
 
 ## ADR-180 — 100 XP per quest; 30 levels on a gentle curve
-**Status:** Proposed (Claude, 2026-10-24; T-401). Q-145.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-401). Q-145.
 **Decision:** `platform_setting` `xp.questXp` = 100 (server only, never in the public config). Level n starts at
 `50·(n−1)·(n+2)` XP: level 2 at 200, 5 at 1,400, 10 at 5,400, 30 at 46,400. Both seeded; T-709 edits them.
 **Why:** an early level-up comes after two quests (levels 2 to 6 after 2, 5, 9, 14 and 20 quests); a full event of
 about 20 quests (2,000 XP) reaches level 6; level 10 takes 54 quests and level 30 464, so many events.
 
 ## ADR-181 — Level titles, one per five levels
-**Status:** Proposed (Claude, 2026-10-24; T-401). Q-148.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-401). Q-148.
 **Decision:** 1–5 مستكشف Explorer, 6–10 مقتفي الأثر Pathfinder, 11–15 مغامر Adventurer, 16–20 صائد الكنوز Treasure
 Hunter, 21–25 بطل Champion, 26–30 أسطورة Legend. Stored as data (`level_title`); T-709 edits them.
 **Why:** FR-706 and F-128's adventure theme.
 
 ## ADR-182 — Not in T-401: XP on repeats, difficulty-based XP, the level-up item and gems
-**Status:** Proposed (Claude, 2026-10-24; T-401). Q-147.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-401). Q-147.
 **Decision:** the platform switches for XP on repeats and by difficulty (ADR-083: "later") are not built. T-401
 records each level reached; T-402 grants the item for each (FR-721) and T-404 the gems (ADR-046). Until T-402, the XP
 bar shows the next level without its reward (FR-416).
 **Why:** no speculative switches; the item catalogue does not exist yet.
 
 ## ADR-183 — Photo submissions are a separate task (T-301b)
-**Status:** Proposed (Claude, 2026-10-24; T-301; revised after the CTO plan review). Q-149.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-301; revised after the CTO plan review). Q-149.
 **Decision:** T-301 ships text submissions from start to finish and builds no photo pipeline. The quest schema refuses
 `photo` with "not available yet", as `video` (FR-1006); `submission.kind` keeps the column. T-301b builds photos once a
 Questify bucket exists; sharing `b7r-media` under a prefix is not used.
@@ -2432,7 +2436,7 @@ path: `remove_award` marks the linked submission removed. The `sub:` key prefix 
 **Why:** score, balance, ranking, flags and XP need no new path, and the ledger never holds points that did not move.
 
 ## ADR-185 — Photos are uploaded through the API and re-encoded (T-301b)
-**Status:** Proposed (Claude, 2026-10-24; T-301; moved to T-301b). Q-151.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-301; moved to T-301b). Q-151.
 **Decision:** `POST /v1/quests/{id}/photo` takes up to 8 MB (JPEG, PNG, HEIC by magic bytes) and re-encodes it with
 `sharp` (with `limitInputPixels`, one image at a time) to JPEG of at most 2,048 px, which strips EXIF (GPS, device). The team views photos through 5-minute signed URLs
 on the bucket's host, never the API origin. New dependencies: `sharp`, `aws4fetch`.
@@ -2441,7 +2445,7 @@ on the bucket's host, never the API origin. New dependencies: `sharp`, `aws4fetc
 JPEG, PNG and WebP by magic bytes, and the app's picker hands over JPEG. The pixel cap starts at 32 MP.
 
 ## ADR-186 — Retention of submission photos (T-301b)
-**Status:** Proposed (Claude, 2026-10-24; T-301; moved to T-301b). Q-152.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written; ADR-841 holds the retention now). Proposed (Claude, 2026-10-24; T-301; moved to T-301b). Q-152.
 **Decision:** rejected and removed photos, and those of a deleted account or a wiped rehearsal, are deleted at once
 through a `media_delete` outbox the worker drains (timeout, retry). Approved photos follow event retention (Q-075).
 **Why:** PDPL minimisation: a rejected photo has no further purpose.
@@ -2449,26 +2453,26 @@ through a `media_delete` outbox the worker drains (timeout, retry). Approved pho
 tickets) is deleted 365 days after its event ends (`media_purge_due`).
 
 ## ADR-187 — Auto-approved submissions stay in the queue until seen
-**Status:** Proposed (Claude, 2026-10-24; T-301). Q-153.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-301). Q-153.
 **Decision:** an auto-approved submission pays at once and shows in the team's queue as "not yet seen" until a reviewer
 opens it (`mark_submissions_seen`; any review sets it too); the team can remove it (FR-328).
 **Why:** ADR-042's accepted risk stays small, and Google's UGC policy asks that points follow moderation.
 
 ## ADR-188 — Resubmission
-**Status:** Proposed (Claude, 2026-10-24; T-301). Q-154.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-301). Q-154.
 **Decision:** with the quest's resubmit option off, a rejection closes the quest for that player. With it on, a new
 submission is allowed while the quest is open. Always at most one pending submission per player and quest, and pending
 ones count against the repeat cap.
 **Why:** FR-1709 with no double pending points.
 
 ## ADR-189 — Who reviews and who removes submissions
-**Status:** Proposed (Claude, 2026-10-24; T-301). Q-155.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-301). Q-155.
 **Decision:** the owner, editors and operators with the `review` ability approve or reject (FR-324); removing an
 approved submission is for the owner and editors only, as removals of awards (ADR-152).
 **Why:** reviewing is daily venue work; taking points back is a manager's act.
 
 ## ADR-190 — T-302's scope: text vote options, no new enter-code work
-**Status:** Proposed (Claude, 2026-10-24; T-302). Q-158.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-302). Q-158.
 **Decision:** vote options are the organizer's text for now; organizer images wait for a Questify bucket (Q-149). FR-1629
 holds by construction: options live only in the quest's config, typed by the organizer. FR-211 (enter a code) shipped in
 T-105 and its "variants" are the existing `hint`; no typed-answer quiz question in v1. Showing vote results to players
@@ -2476,7 +2480,7 @@ comes with live polls (F-100, T-306).
 **Why:** ships the two types without waiting on storage, and keeps T-302 to what its FRs ask.
 
 ## ADR-191 — Quiz shape
-**Status:** Proposed (Claude, 2026-10-24; T-302). Q-156.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-302). Q-156.
 **Decision:** multiple-choice questions (1 to 20, 2 to 6 choices, one right); one attempt per player (`repeat_cap = 1`);
 `quest.points` is the points per right answer, frozen on the attempt at start; the server serves one question at a time
 and returns the right answer only after the player answered or the question closed. Start, next and answer are
@@ -2485,7 +2489,7 @@ quest's full XP, as any completion.
 **Why:** FR-208 and FR-209 with no way to read ahead or retry, and an edit of the quest changes nothing already started.
 
 ## ADR-192 — The quiz timer runs on the server
-**Status:** Proposed (Claude, 2026-10-24; T-302). Q-157.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-302). Q-157.
 **Decision:** one timer for every question of a quiz (5 to 300 seconds, or none). A question's clock starts when the
 server serves it and ends at `served_at + timer + 2 s` of grace; an answer after that is refused and the question closes
 with no points. There is no clock between questions.
@@ -2493,7 +2497,7 @@ with no points. There is no clock between questions.
 before going on.
 
 ## ADR-193 — A quiz pays once, at the end
-**Status:** Proposed (Claude, 2026-10-24; T-302). Q-159.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-302). Q-159.
 **Decision:** when the last question is answered or closed, right answers × the frozen points are paid as one completion
 (key `quiz:<attempt>`, reserved) and one ledger entry through the shared payment path; no right answers pays nothing and
 writes no completion, and the quest shows as done. An attempt left unfinished is paid by the lifecycle tick once the
@@ -2501,14 +2505,14 @@ quest closes or the event leaves live, with the approval's re-checks (ADR-184) a
 **Why:** one entry per completion keeps the ledger's shape; a player who walks away still gets what they earned.
 
 ## ADR-194 — Vote and quiz edits after the first answer
-**Status:** Proposed (Claude, 2026-10-24; T-302).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-302).
 **Decision:** once anyone has voted or started the quiz, only text may change; ids, the number and order of options,
 questions and choices, the right answers and the timer are locked (`quest_locked`). Points stay editable for the
 future: an attempt froze its points at start, and a vote pays at once.
 **Why:** a moved right answer or a removed option would make earlier answers and votes mean something else.
 
 ## ADR-195 — Vote counts and erasure
-**Status:** Proposed (Claude, 2026-10-24; T-302). Q-158.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-302). Q-158.
 **Decision:** the owner and editors see each option's count; players see only their own choice in T-302. A deleted
 account's votes and quiz answers are deleted (counts drop); its quiz attempts stay for the ledger.
 **Why:** STORE_COMPLIANCE PD-16 lists votes among what deletion removes.
@@ -2522,7 +2526,7 @@ with the QR fallback, the location prompt's timing and the far-from-venue and im
 own short-lived proof (ADR-137) and a two-player payment; neither fits one session beside the other three types.
 
 ## ADR-197 — A challenge is confirmed at the station
-**Status:** Proposed (agreed by CTO review) (Claude, 2026-10-24; T-303). Q-161.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (agreed by CTO review) (Claude, 2026-10-24; T-303). Q-161.
 **Decision:** a `challenge` quest's only verification is My QR: an operator with `scan_quests` (and FR-909's quest
 limits) picks it at the station and scans the player's My QR; an owner or editor may confirm with a manual award. The
 player has no path to complete it, and there is no "request confirmation" queue.
@@ -2530,7 +2534,7 @@ player has no path to complete it, and there is no "request confirmation" queue.
 would be a second review system for the same outcome.
 
 ## ADR-198 — Survey quests
-**Status:** Proposed (agreed by CTO review) (Claude, 2026-10-24; T-303). Q-162.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (agreed by CTO review) (Claude, 2026-10-24; T-303). Q-162.
 **Decision:** 1 to 20 questions, each a choice (2 to 10), a rating (1 to 5) or short text (up to 500 characters), each
 required unless the organizer says not. One response per player, paid on submit; a manual award also completes the
 quest, so the player cannot send the survey after one. The owner and editors see the total, counts, averages and the
@@ -2540,7 +2544,7 @@ response (ADR-194); a deleted account's responses are deleted.
 speakers.
 
 ## ADR-199 — Share quests
-**Status:** Proposed (agreed by CTO review) (Claude, 2026-10-24; T-303). Q-163.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (agreed by CTO review) (Claude, 2026-10-24; T-303). Q-163.
 **Decision:** a share quest holds the organizer's message and an optional `https://` link; the app opens the system share
 sheet and pays on its `sharedAction` (Android always reports it: the cost ADR-034 accepted). Feature `shareQuests` is on
 by default; creating a share quest is turning it on, and the event's switch off hides every share quest and refuses the
@@ -2556,7 +2560,7 @@ rewards for a quest or category (FR-522, FR-1617). FR-238 (reveal a hidden categ
 share one idea of "done" that the others build on. Push does not exist before T-501.
 
 ## ADR-201 — Category gates
-**Status:** Proposed (Claude, 2026-10-24; T-304). Q-165.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-304). Q-165.
 **Decision:** a category may open at a set time, unlock after one other category (no self, no cycle) and require its
 quests in order. The gates bind the player's paths and the operator's station scan; an owner's or editor's manual award
 passes them. A quest is done with a completion, or a quiz finished with no right answers; a category is done when each
@@ -2566,7 +2570,7 @@ the next quest. A quiz already started finishes and pays under a lock set later.
 **Why:** staff fix problems by hand and already pass the method check; a zero-right quiz is finished play (FR-208).
 
 ## ADR-202 — The completion bonus
-**Status:** Proposed (Claude, 2026-10-24; T-304). Q-166.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-304). Q-166.
 **Decision:** a category's bonus is points, paid once per player by the database in the transaction whose completion
 (or zero-right quiz finish) finishes the category (ledger kind `bonus`, actor `system`), at the amount set then, with
 no XP. It moves the balance only while the shop is open, as a quest's points do. It is its own removable credit
@@ -2576,7 +2580,7 @@ is not paid again. A quest added, hidden or deleted later neither takes a paid b
 that makes "last quest" safe under races.
 
 ## ADR-203 — Passport quests
-**Status:** Proposed (Claude, 2026-10-24; T-304b). Q-167.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-304b). Q-167.
 **Decision:** a passport is a quest type with 1 to 30 steps in their own table (`passport_step`), each step its own
 signed code (format byte 0x04, its own derived key, versioned for reprints, bound to the step it is posted for). The
 database pays the quest's points once, through `pay_completion` with the completion key `pass:{quest id}`, when the
@@ -2626,7 +2630,7 @@ reservation; recording `claim_closed` under a threshold was rejected (it would r
 over).
 
 ## ADR-206 — Location check-in: a placed quest with its QR, distances kept, never coordinates
-**Status:** Proposed (Claude, 2026-10-24; T-303b). Q-170.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-303b). Q-170.
 **Decision:** a `location` quest has a required place (pin and radius, 20 to 2000 m) and always its own quest QR at
 the spot (a database check, FR-216). A check-in passes when the phone's fix, no older than 2 minutes and accurate to
 500 m or better, lies within the radius plus its accuracy, the allowance capped at the radius; outside, the player is
@@ -2643,7 +2647,7 @@ CranL). Amended after the CTO plan review (82/100).
 map, so storing less is the safer default; the capped allowance stops a coarse fix passing a far player.
 
 ## ADR-207 — Location flags: far from the venue and impossible speed
-**Status:** Proposed (Claude, 2026-10-24; T-303b). Q-171.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-303b). Q-171.
 **Decision:** `raise_completion_flags` raises two new kinds. `far_from_venue`: the completion's fix, less its
 accuracy, lies beyond the event's venue radius (default 1 km) plus 1 km, or the phone marked the fix as mocked.
 `impossible_speed`: two consecutive counted completions at quests with places are more than 300 m apart edge to edge
@@ -2655,7 +2659,7 @@ reading, no far flag. The numbers live in their own `location_tuning()` until T-
 `{completions}` shape so the Flags page reads it through `flag_detail`.
 
 ## ADR-208 — When the app asks for location, and the platform switch
-**Status:** Proposed (Claude, 2026-10-24; T-303b). Q-172.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-303b). Q-172.
 **Decision:** never at launch. The app shows its own explanation sheet with one button, "Continue", that always
 opens the system prompt (no "Not now", no close, no "Allow" wording: Apple rejects those under 5.1.1(iv)). It is shown
 when the player taps "Check in" on a location quest, or once per install right after joining an in-person event
@@ -2669,7 +2673,7 @@ off the app never asks or reads, the builder refuses the type, and existing loca
 keeps ADR-072's "while open" with less data and battery.
 
 ## ADR-209 — Meet-someone proof: a one-minute meet code, not My QR
-**Status:** Proposed (Claude, 2026-10-24; T-303c). Q-173. Amends FR-212 and FR-306.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-303c). Q-173. Amends FR-212 and FR-306.
 **Decision:** a meet quest is proved by its own code, not My QR. The shown player taps "Show my code"; the API makes a
 128-bit random token for that quest, keeps only its SHA-256 hash with the player's enrollment and device, and it lives
 one minute. The first meeting that pays uses it up; a new code ends the player's earlier open one. Issuing checks the
@@ -2683,7 +2687,7 @@ the pair rule and the daily cap (ADR-210).
 **Build notes (T-303c, 2026-10-23):** the screen's brightness is not raised while the code shows: that needs `expo-brightness`, a native module and a new EAS build (Q-173 asks whether to add it). The code's minute is a bar that empties; the app reads its state every 2 seconds (5 after a 429), never past its minute, and draws a fresh code when it ends.
 
 ## ADR-210 — Meet-someone rules
-**Status:** Proposed (Claude, 2026-10-24; T-303c). Q-174.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-303c). Q-174.
 **Decision:** one meeting per pair of players per quest, in either direction. A daily cap per player (organizer-set, 1
 to 50, default 5) counts the player's own meet completions, on either side, since the start of the event's day (so the
 other player's erasure never lowers it). The quest's repeat cap is the most meetings it pays a player. If either player
@@ -2695,7 +2699,7 @@ hidden and refused. Allowed in every event kind.
 **Build notes (T-303c, 2026-10-23):** (1) the rehearsal wipe deletes the rehearsal accounts' codes, not every code of the event (a live player's code stays); (2) a meet quest's code rows cascade with a deleted quest; (3) the platform's `meetSomeone` switch is checked by the API, the event's by the database (`meet_on`); (4) the switch route is the owner's, like the share switch, not the editors' too; (5) the daily-cap line says the cap as a number ("today's limit (5)") because the messages have no Arabic plural forms yet.
 
 ## ADR-211 — Meet-someone locks and collusion signals
-**Status:** Proposed (Claude, 2026-10-24; T-303c). Q-175.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-303c). Q-175.
 **Decision:** a function that runs during play and locks more than one enrollment takes them all in one statement in id
 order, before item, redemption and advisory locks, and takes more than one device advisory key only in ascending key
 order. The meet payer locks both enrollments, then the pass, then the quest's items, then both device keys, and only
@@ -2731,7 +2735,7 @@ perfect play, the unlikely checks catch the cheap version, and the reward is one
 move (the quiz's model) would make the games unplayable on a venue network.
 
 ## ADR-213 — Mini-game attempts, pass and retry
-**Status:** Proposed (Claude, 2026-10-24; T-305). Q-177.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-305). Q-177.
 **Decision:** one quest type `game` with a game and a level (easy, medium, hard). Attempts 1 to 10 (default 1), or
 unlimited with a cooldown of 1 to 1,440 minutes; an attempt is used when a round is issued, and Play is idempotent (a
 retried request returns the same round). The quest pays its points, frozen at issue, once, on the first pass; the item
@@ -2754,7 +2758,7 @@ refuses the two later games as "not available yet".
 need uploads that are blocked on the bucket (ADR-183).
 
 ## ADR-215 — Mini-game levels and how the games are drawn
-**Status:** Proposed (Claude, 2026-10-24; T-305). Q-178.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-305). Q-178.
 **Decision:** each game's easy, medium and hard numbers (board size, time limit, target) are Questify tuning kept on
 the server and sent with every round, so retuning is a deploy, not a store release; the organizer picks only the level.
 The board never mirrors in Arabic (the instructions and the bar do). Motion uses React Native's own `Animated`, so the
@@ -2799,7 +2803,7 @@ calibration file and 150 ms in the unit file, which Stryker also runs. The plan 
 2-core runner.
 
 ## ADR-218 — Catch and tap rush rules and levels
-**Status:** Proposed (Claude, 2026-10-24; T-305c plan). Q-182. Extends ADR-215.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-305c plan). Q-182. Extends ADR-215.
 **Decision:** catch runs 45 s and every item can be caught by a perfect player; tap rush runs 30 s on a 3 × 4 grid
 and scores hits minus misses. The level numbers in the T-305c plan are starting tuning, sent with each round. The
 64 KB result body limit stays one number for every game (a full catch round is under 40 KB).
@@ -2816,7 +2820,7 @@ needs its own lock, batch and idempotency rules; unlocks add a gate to every que
 screen do not exist yet.
 
 ## ADR-220 — A live poll is a vote quest with a live block
-**Status:** Proposed (Claude, 2026-10-24; T-306 plan). Q-184.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-306 plan). Q-184.
 **Decision:** a vote quest may carry `live: {choices: one | several, results: after_vote | at_close | never, minutes:
 1..1440}`. Saved as a draft (hidden, no window); Send sets `visible`, `opens_at = now()` and `closes_at = now() +
 minutes`, Close moves `closes_at` to now; the API role cannot set those columns on a live poll (guard trigger). Several
@@ -2857,7 +2861,7 @@ no CORS (the dashboard reaches it through its own proxy and does not read `Serve
 `Access-Control-Expose-Headers` is needed (CTO re-review 4).
 
 ## ADR-222 — Community quest counting
-**Status:** Proposed (Claude, 2026-10-24; T-306 plan, built in T-306b). Q-186.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-306 plan, built in T-306b). Q-186.
 **Decision:** nothing in the scan transaction touches a community goal. A community tick (every 5 s, `FOR UPDATE SKIP
 LOCKED` per goal) keeps a settled tally: it adds the slice older than 30 s to a settled value and shows settled plus
 the open tail; it settles only up to the oldest open transaction's start (and the API's connections end an idle
@@ -2869,7 +2873,7 @@ the event's) plus 15 s: reached or missed; a missed goal pays nothing. One runni
 open transactions (5 s statement timeout), so a settled slice is read once and never again.
 
 ## ADR-223 — The community payer
-**Status:** Proposed (Claude, 2026-10-24; T-306 plan, built in T-306b). Q-187.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-306 plan, built in T-306b). Q-187.
 **Decision:** a community points reward is ledger kind `community`, actor `system`, balance only while the shop is
 open, no XP (XP follows `quest` entries only). The tick pays due payout rows in batches of 500: payout rows taken in
 enrollment order with SKIP LOCKED, then the batch's enrollments locked in one statement in id order before any other
@@ -2907,7 +2911,7 @@ so the slice is read in a statement whose snapshot follows the session read (CTO
 monitoring session the owner cannot see would otherwise stop settling for good.
 
 ## ADR-225 — Community counting details
-**Status:** Proposed (Claude, 2026-10-24; T-306b plan). Q-189.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-306b plan). Q-189.
 **Decision:** contributors are written from every committed row the tick reads (settled slice and tail) and never
 removed; a reached `contributors` step is topped up with contributors whose first counted row is older than the reach,
 until the settled point passes it. A removal counts only when the entry it reverses was counted (inside the window,
@@ -2921,7 +2925,7 @@ the enrollments, as `remove_award`, so `confirm_results` and a batch serialise. 
 `event_has_live`.
 
 ## ADR-226 — Community switches and the owner's settle
-**Status:** Proposed (Claude, 2026-10-24; T-306b plan). Q-190.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-306b plan). Q-190.
 **Decision:** the event's `community` switch turned off finishes every running goal at once (`reached` if its goal
 step was reached, else `missed`; reached steps still pay) and keeps scheduled goals from starting; the tick still
 finishes a scheduled goal whose window ended. The platform switch off hides the bar and refuses the builder, but goals
@@ -2936,7 +2940,7 @@ reached. Accepted: the owner chose to stop the goal; the window between a row's 
 the 5 s statement limit.
 
 ## ADR-227 — The community unlock
-**Status:** Proposed (Claude, 2026-10-24; T-306c plan, CTO plan review 84 folded in). Q-191.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-306c plan, CTO plan review 84 folded in). Q-191.
 **Decision:** a community step's `unlock` reward names one quest, category or shop reward of its event. The target is
 locked from the moment the goal is saved until the step is reached (`community_reach`), the same for every player, and
 a target can be locked once in the event's life. A live poll, a removed reward, another event's item, or the quest or
@@ -2963,7 +2967,7 @@ goals never hold each other back; the event switch off now ends scheduled goals 
 not "starts …"); the bar's padlock is the brand icon (`icon-padlock`), not an emoji.
 
 ## ADR-228 — How a locked item shows
-**Status:** Proposed (Claude, 2026-10-24; T-306c plan). Q-192.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-306c plan). Q-192.
 **Decision:** a locked quest or reward stays listed where the player already saw it, with a line naming the goal and
 its threshold (or when the goal starts, or that it was missed), never the target; its sheet's content is not served;
 the public event page leaves it out until unlocked; a closed live poll's results are not shown and Send is refused
@@ -2974,7 +2978,7 @@ reach and shows a one-time card.
 player's audience.
 
 ## ADR-229 — Missed unlocks and rehearsal
-**Status:** Proposed (Claude, 2026-10-24; T-306c plan). Q-193.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-306c plan). Q-193.
 **Decision:** a step missed, or ended by the event's community switch, leaves its target locked for the rest of the
 event, with no owner override; the switch's confirm and the builder form say so. In rehearsal targets stay locked
 (goals do not run there, Q-186). The gate only reads reach rows, all written after the go-live wipe, so nothing
@@ -2991,7 +2995,7 @@ exist yet; a finale page of its own on the dashboard would duplicate T-504's sce
 payer and need their own review.
 
 ## ADR-231 — Flash quests
-**Status:** Proposed (Claude, 2026-10-24; T-307 plan). Q-195.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-307 plan). Q-195.
 **Decision:** a flash quest is any quest but a live poll with `flash` set. It is launched now for 1 to 1,440 minutes
 (once; a rehearsal launch goes back to draft at go-live) or scheduled with both an opening and a closing time; End now
 closes it early (any time left, but not before a scheduled one starts). Players see it only inside its window (never
@@ -3006,7 +3010,7 @@ with its own times is not launched by hand (`409 flash_scheduled`): hide it firs
 `field` (`flash`, `flashWindow`, `flashLaunched`), not `issues`.
 
 ## ADR-232 — Double-point boosts
-**Status:** Proposed (Claude, 2026-10-24; T-307 plan). Q-196.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-307 plan). Q-196.
 **Decision:** a boost doubles (×2) the quest payments of one category (a "zone" is a category under the event's own
 word, F-187) for 1 to 1,440 minutes, started now or scheduled; two boosts of one category never overlap; at most 100 an
 event; a scheduled boost can be edited or deleted until a minute before it starts (and never once an entry names it),
@@ -3024,7 +3028,7 @@ refused before a boost starts (`not_started`; Delete until a minute before), so 
 can be neither changed nor stopped.
 
 ## ADR-233 — When a boost applies
-**Status:** Proposed (Claude, 2026-10-24; T-307 plan). Q-197.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-307 plan). Q-197.
 **Decision:** a boost is judged at the time the quest's points were fixed: the completion, a submission's send, a
 quiz's start, a game round's issue. It is looked up by that time; since a window never moves once it starts (only Stop
 shortens it to now), the answer never changes. The event's `boosts` switch off stops every boost paying at once; the
@@ -3038,7 +3042,7 @@ passes the time explicitly (no default), held by a completeness test over every 
 stored on submissions, quizzes or rounds.
 
 ## ADR-234 — NFC tags: basic tags
-**Status:** Proposed (Claude, 2026-10-24; T-308 plan). Answers Q-071; ADR-040 stands (signed NFC tags not chosen;
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-308 plan). Answers Q-071; ADR-040 stands (signed NFC tags not chosen;
 Dhia, 2026-10-24: basic tags only, Q-198). Q-199.
 **Decision:** a **basic tag** (any NTAG213/215/216 sticker) holds a signed Questify URL of its own (`/t/{token}`, code
 purpose 0x06: the tag's id and version; the quest is looked up on the server, so a tag can be moved to another quest of
@@ -3083,7 +3087,7 @@ design is fixed in `docs/plans/2026-10-24-t-309-stations-kiosks-pairing.md`.
 **Why:** three core pieces (a credential, a rotating proof, a door with no staff present); the kiosk needs both others.
 
 ## ADR-239 — Device pairing
-**Status:** Proposed (Claude, 2026-10-24; T-309 plan). Q-204.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-309 plan). Q-204.
 **Decision:** an unpaired station, kiosk or big-screen page shows an 8-character code (10 minutes, about 40 bits) and
 holds its own secret in an HttpOnly `__Host-qs_device` cookie, stored only as its hash; nothing of any event shows until
 staff claim the code. Operators claim from staff mode (stations with `show_rotating_qr`, kiosks with `scan_quests`,
@@ -3104,7 +3108,7 @@ no new native module; CTO code review 6). A pairing request renews for at most a
 activate take 10 a minute per device (CTO code review 1).
 
 ## ADR-240 — Rotating screen QR
-**Status:** Proposed (Claude, 2026-10-24; T-309 plan). Q-203.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-309 plan). Q-203.
 **Decision:** a screen code is purpose 0x07: the quest id and the 30-second window number, both issued and judged on
 the database clock (never the screen's or the phone's). The previous window is accepted for the first 15 seconds of
 the next. Not single-use. The method `screen_qr` is offered on scan quests only and never with the printed quest QR.
@@ -3118,13 +3122,13 @@ answers 422 `code_expired` ("This code has changed. Scan the screen again"). The
 `screenQrRotationSeconds` was removed (Q-206, CTO code review 5).
 
 ## ADR-241 — The big-screen link holds nothing
-**Status:** Proposed (Claude, 2026-10-24; T-309 plan). Q-202. Amends FR-1713's "regenerate a big-screen link".
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-309 plan). Q-202. Amends FR-1713's "regenerate a big-screen link".
 **Decision:** the big-screen link is the plain `/{lang}/screen` address; a screen works only once paired, and the
 dashboard's "Revoke all big screens" takes the place of regenerating the link.
 **Why:** with pairing, a link carries no power, so there is nothing to regenerate.
 
 ## ADR-242 — Kiosks read a live code
-**Status:** Proposed (Claude, 2026-10-24; T-309 plan, built in T-309b). Q-201. Amends FR-315 ("live code" for "live My
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-309 plan, built in T-309b). Q-201. Amends FR-315 ("live code" for "live My
 QR"); ADR-137 stands for stations and the prize desk.
 **Decision:** a kiosk reads the player's **live code** (purpose 0x08: the player id and the 30-second window, judged
 as screen codes are), shown in My QR's "For kiosks" tab while online; the fixed My QR is refused with a hint. Method
@@ -3153,7 +3157,7 @@ the read-back or the lock) left a signed link on it, and the next tap answered "
 reads as success.
 
 ## ADR-244 — What a kiosk shows and refuses
-**Status:** Proposed (Claude, 2026-10-24; T-309b plan, `docs/plans/2026-10-24-t-309b-kiosk.md`). Q-208. Builds on ADR-242.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-309b plan, `docs/plans/2026-10-24-t-309b-kiosk.md`). Q-208. Builds on ADR-242.
 **Decision:** a kiosk is a public screen. Its green and orange cards show the scanned player's @username and avatar
 only (never a score, balance, rank or status); a red card names no one, and a reason that would describe the person
 (banned, paused, removed, left) reads "This quest isn't open to you now". The operator who paired a kiosk cannot be
@@ -3191,7 +3195,7 @@ without waiting for a scan. The live code's window comes from a granted `live_co
 scan back.
 
 ## ADR-246 — Help-desk tickets: one closed table, one answer
-**Status:** Proposed (Claude, 2026-10-24; T-310 plan, `docs/plans/2026-10-24-t-310-help-desk.md`). Builds on ADR-105.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-310 plan, `docs/plans/2026-10-24-t-310-help-desk.md`). Builds on ADR-105.
 **Decision:** A help-desk ticket is one row of a closed `ticket` table (RLS forced, PUBLIC revoked, no grant; definers
 are the only doors). T-310's kinds are `question` and `problem`, its only queue is `event`. A ticket is open, then
 closed as `answered` (the team's one reply, ADR-105) or `solved` (closed with no reply); a further question is a new
@@ -3202,7 +3206,7 @@ escalation, without moving data. FR-338's "reply and mark it solved" reads as th
 **Trade-offs:** No follow-up in the same ticket; if Q-081 allows one, the reply moves to a message table.
 
 ## ADR-247 — Who sees a help-desk ticket
-**Status:** Proposed (Claude, 2026-10-24; T-310 plan).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-310 plan).
 **Decision:** The sender reads their own tickets in any enrollment status while their account is active. Owners and
 editors in the event's scope read and answer every ticket of the event. Operators with `help_desk` read and answer open
 tickets where `quest_id IS NULL OR operator_reviews_quest(...)`, never their own, and read a closed one only if they
@@ -3214,7 +3218,7 @@ errors, audit rows or push text.
 **Why:** FR-339: private between the player and the event team; the same limits as the submission queue.
 
 ## ADR-248 — Sending, limits, notice and retention of tickets
-**Status:** Proposed (Claude, 2026-10-24; T-310 plan).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-310 plan).
 **Decision:** Active members of a scheduled, live or ended event send tickets, until 30 days after the end, while the event
 switch `helpDesk` (on by default) is on; only sending stops in any other state: Your requests (per event, and every
 event's in the profile) stays reachable whenever the player has tickets; at most 3 open and 10 in 24 hours per player per event, checked in the database; text 1 to 1,000
@@ -3259,7 +3263,7 @@ outer ROLLBACK destroys the pooled connection (MINOR-8). The station-today refus
 existing `403 outside_quests` (the plan said `outside_station`).
 
 ## ADR-250 — Practice mode covers station scans only and locks the writing tools
-**Status:** Proposed (Claude, 2026-10-24; T-311 plan).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-311 plan).
 **Decision:** Tools → Practice mode is a switch held in memory for the staff-mode session (never stored; off after
 leaving staff mode or restarting). While on, every staff screen shows "Practice: nothing is saved", the station scan
 (scan and challenge quests) uses the practice route and its result cover adds "Practice · not saved", and the Desk and
@@ -3273,7 +3277,7 @@ comes from the server's `practice: true`, and a mode change forgets the last cod
 pending key, which practice scans never send or clear, so a retry after a lost reply replays (code review MINOR-1).
 
 ## ADR-251 — My station today counts the station's quest for everyone; waiting is the Inbox count
-**Status:** Proposed (Claude, 2026-10-24; T-311 plan).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-311 plan).
 **Decision:** Operator Home's "Today at this station" (FR-928) counts completions of the picked station's quest by
 every method and operator in the event's day (timezone and day start hour) and in the last 60 minutes, through
 `operator_station_today` (operator of the event, a station quest, inside the quest limit; counts only). Waiting items
@@ -3295,7 +3299,7 @@ Questify's word by mistake. A test (`apps/app/src/i18n/words.test.ts`) reads eve
 name and fails on a hard-coded «مهمة/فئة» or "quest/category".
 
 ## ADR-253 — Arabic uses a renamed noun only where it needs no article, agreement or count
-**Status:** Proposed (Claude, 2026-10-24; T-311b; Arabic lines checked with `ux-araby`).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-311b; Arabic lines checked with `ux-araby`).
 **Decision:** In Arabic a renamed noun stands only as a label or heading («{questMany}», «{questOne}: {title}»), as an
 indefinite object after a verb («أنجز {questOne} لتدخل الترتيب»), in a construct («جائزة {questOne}», «مكافأة إكمال
 {categoryOne}») or after لا. Every other sentence is rephrased with no noun and no gendered pronoun for it («انتهت المدة
@@ -3327,7 +3331,7 @@ not a second store. T-312 delivers My tickets (the profile's Your requests).
 **Why:** nothing to list until T-501; building a store first would duplicate T-501's.
 
 ## ADR-256 — Ticket types and routing
-**Status:** Proposed (Claude, 2026-10-24; T-312 plan). Answers Q-209 as recommended.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-312 plan). Answers Q-209 as recommended.
 **Decision:** Four cards, six stored kinds: `question`, `problem` (T-310's), `prize` and `report_player` go to the event
 team; `app_problem` and `suggestion` go to the Questify team and never carry an event, even when sent from inside one.
 The routing is fixed by the kind in the table's CHECKs; an event kind reaches Questify only by escalation. Reports of a
@@ -3338,7 +3342,7 @@ capped at 10 an hour per player and event (the lookup can reveal a member the bo
 **Trade-offs:** an app problem sent from an event does not show the event to its team (the text can name it).
 
 ## ADR-257 — Who sees a ticket after T-312
-**Status:** Proposed (Claude, 2026-10-24; T-312 plan). Replaces ADR-247's visibility table; answers Q-211.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-312 plan). Replaces ADR-247's visibility table; answers Q-211.
 **Decision:** A platform admin reads exactly the tickets with `queue = 'questify'` (app problems, suggestions, and event
 tickets while escalated or after Questify closed them), only through the console's definers, each re-reading
 `app_admin_id()`; a ticket sent back leaves the console. Every console read and action is audited with ids (and the
@@ -3348,7 +3352,7 @@ says Questify may read the ticket if the team asks for help.
 **Why:** FR-1823 needs Questify to read escalated tickets; a single rule keeps the new cross-tenant reader narrow.
 
 ## ADR-258 — Escalation to Questify
-**Status:** Proposed (Claude, 2026-10-24; T-312 plan).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-312 plan).
 **Decision:** Owners and editors in scope escalate an open event ticket with a required note; the ticket moves whole to
 the Questify queue (it leaves every operator's inbox and the team's answer doors) and stays one of the sender's open
 tickets. Questify answers or solves it (one reply closes it, whatever the event's state) or sends it back with a
@@ -3358,7 +3362,7 @@ required note; app problems and suggestions are never sent back; a returned tick
 **Why:** FR-1823 with the smallest door: no claims, no assignment, one queue column.
 
 ## ADR-259 — Sending outside an event and the device facts
-**Status:** Proposed (Claude, 2026-10-24; T-312 plan).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-24; T-312 plan).
 **Decision:** `open_platform_ticket` sends app problems and suggestions with no enrollment, under a per-player advisory
 lock and then the player row `FOR KEY SHARE` while active (erasure holds it `FOR UPDATE`, so no send outlives an
 erasure): 3 open and 5 in 24 hours in the Questify queue per player, replays by key. An app problem carries the app version,
@@ -3387,7 +3391,7 @@ absolute terms against NFR-002's 1 s (Q-229).
 **Trade-offs:** a residual rank change is possible only for two claims committing within the same milliseconds.
 
 ## ADR-261 — Which completions take a first-N bonus
-**Status:** Proposed (Claude, 2026-10-25; T-313 plan).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-25; T-313 plan).
 **Decision:** A player's first completion of the quest through any door, at its pay moment: the approval for a
 submission (approval order decides), the finish for a quiz, the result for a game, the stamp that finishes a
 passport, each side of a meet. Never a repeat, a period refresh, a manual award (which, as a first completion, uses up
@@ -3399,7 +3403,7 @@ its slot (Q-223).
 **Why:** FR-1840 rewards being early; the results-time sweep must not change the frozen places.
 
 ## ADR-262 — The first-N bonus in the builder
-**Status:** Proposed (Claude, 2026-10-25; T-313 plan).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-25; T-313 plan).
 **Decision:** The quest save takes `firstBonus: {points, slots} | {stop: true} | null` and calls the setter in its
 transaction after the quest write. Its points and switching it off lock once a real player got it (`first_bonus_paid`);
 N may change to any value at least the number given (`below_given`); lowering deletes free slots from the highest place
@@ -3419,7 +3423,7 @@ slots}` (place null: all taken). The app's ribbon takes `left` from `/live` and 
 **Trade-offs:** "left" lags by at most 12 seconds; while a bonus has free slots every player's `/live` runs its query.
 
 ## ADR-264 — The dashboard's event pages say the event's quest and category words
-**Status:** Proposed (Claude, 2026-10-25; T-311c; Arabic lines checked with `ux-araby`).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (Claude, 2026-10-25; T-311c; Arabic lines checked with `ux-araby`).
 **Decision:** The layout of `/[lang]/organizers/{o}/events/{e}` reads the event once on the server with the staff
 session (`fetchEventTerms`; any failure gives Questify's words) and offers its terms to every page below it through
 `TermsScope`. Components call `useTranslator(language)` instead of `translatorFor(language)`; texts name the words with
@@ -3451,7 +3455,7 @@ keep their original model names. The existing config already pins GPT-6.1 Sol wi
 configured High default; the mechanical-edit exception never applies to plans or reviews.
 
 ## ADR-266 — Separate profile ownership from organizer souvenir rules
-**Status:** Proposed (worker recommendation, 2026-10-25; Q-230).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (worker recommendation, 2026-10-25; Q-230).
 **Decision:** T-402 builds the locker/equipment and public privacy boundary, guaranteed level-up items and next-level
 reward. A new core T-402b immediately after it delivers all FR-723/FR-1622 souvenir rules and dashboard grants, using
 that ownership primitive. FR-701/702 stay partial until T-403 supplies real achievements/passport and owner history;
@@ -3461,7 +3465,7 @@ batched grants, beyond a profile screen. Each boundary deserves its own plan and
 **Trade-offs:** more than one task completes the original T-402 requirement group; TASKS records every handoff.
 
 ## ADR-267 — Cosmetics are server-owned grants with separate public reads
-**Status:** Proposed (worker recommendation, 2026-10-25; Q-231).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (worker recommendation, 2026-10-25; Q-231).
 **Decision:** A data catalog and level-to-item map feed one idempotent grant per `level_reached` row through an AFTER
 INSERT trigger, with a migration backfill. Own-only inventory and equipment use narrow definers, never direct API
 writes; choosing a starter avatar clears the earned character slot. XP drops retain earned items. Erasure removes
@@ -3478,7 +3482,7 @@ player_xp and level_reached SHARE ROW EXCLUSIVE, in that order, before creating 
 This closes the old-function in-flight erasure race; two actual pre-upgrade connection schedules are required tests.
 
 ## ADR-268 — A deterministic shipped level-reward catalog
-**Status:** Proposed (worker recommendation, 2026-10-25; Q-232).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (worker recommendation, 2026-10-25; Q-232).
 **Decision:** Seed one distinct item at each level 2–30: a treasure-chest character at level 4 (existing shipped
 chest art), frames at other even levels, cosmetic titles at odd levels. Use 14 finite shipped frame designs and
 14 bounded bilingual titles. Six starter avatars stay freely selectable. The catalog's names and level mapping are
@@ -3489,7 +3493,7 @@ art upload/storage service or dependency. Existing art and native frame primitiv
 release; T-709 edits names/mappings only within ownership/grant invariants. No random item selection or duplicates.
 
 ## ADR-269 — Explicit, frozen organizer souvenir promises
-**Status:** Proposed (worker recommendation, 2026-10-25; Q-233).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (worker recommendation, 2026-10-25; Q-233).
 **Decision:** An owner/editor prepares a bilingual frame/title/character rule using shipped visual renderers, then
 explicitly activates its permanent promise. Each rule has a distinct opaque item; activation freezes public cosmetic
 content, audience and nonempty eligible quest targets. Joined means an approved active real enrollment, not proof of
@@ -3502,7 +3506,7 @@ list. Rank rules freeze before owner confirmation. At most100 rules per event, w
 These recommended semantics require Dhia's review and are not Accepted by this planning commit.
 
 ## ADR-270 — Souvenirs extend owned items through durable scoped grants
-**Status:** Proposed (worker recommendation, 2026-10-25; Q-234).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (worker recommendation, 2026-10-25; Q-234).
 **Decision:** Extend0063's tagged ownership provenance with an event/rule receipt, keeping every level constraint and
 public item DTO. Deny-by-default rules, targets, receipts and durable work have only narrow authorized SQL doors.
 Fact triggers enqueue real recipients; bounded automatic workers evaluate relational eligibility and grant once.
@@ -3517,7 +3521,7 @@ admin context cannot impersonate the empty-context system worker. Retry/repair i
 celebration promised. Source attribution survives leaving and archive for the earned item's owner.
 
 ## ADR-271 — Souvenir rank awards use owner-confirmed snapshots
-**Status:** Proposed (worker recommendation, 2026-10-25; Q-235).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (worker recommendation, 2026-10-25; Q-235).
 **Decision:** Extend result_depth through the highest active souvenir rank, capped100, independently of physical-prize
 enablement. Existing preview/expected-place confirmation includes that depth; preserve community payout and quiz
 settlement barriers. Grant only frozen result_place recipients after owner confirmation; never live/cache ranks or
@@ -4081,7 +4085,7 @@ daily challenge.
 **Why:** FR-732 needs the sponsor shown; Google Play's ads help treats a disclosed paid placement apart from ads, while
 sponsored native content counts as an ad, so the editorial rule keeps the "No ads" declaration (PD-27) true; no prize
 keeps the games out of contest and competition-licence rules.
-**Trade-offs:** No logo in v1 of the feature; the commercial terms (Q-279) and the disclosure wording (Q-280) are open.
+**Trade-offs:** No logo: the owner chose "Name only" (Q-279). The disclosure wording (Q-280) is with the lawyer.
 
 ## ADR-312 — Platform switches for the daily challenge and the daily word
 **Status:** Accepted (developer, delegated by Dhia, 2026-10-27; T-406 CTO code review 94, about 96 after the fold-in; Q-278). Extends ADR-299.
@@ -4200,7 +4204,7 @@ shown). (7) Consent is erased with the account (Q-289).
 needs an app release (the wording ships in the app, ADR-073).
 
 ## ADR-317 — A possible minor is never offered or accepted for marketing; a signed link opts out with no sign-in
-**Status:** Accepted (developer, delegated by Dhia, 2026-10-27; T-407 code review 86, about 93 after the fold-in; Q-285). Specifies STORE_COMPLIANCE §3.1. Q-286 and Q-288 stay open for Dhia and counsel.
+**Status:** Accepted (developer, delegated by Dhia, 2026-10-27; T-407 code review 86, about 93 after the fold-in; Q-285). Specifies STORE_COMPLIANCE §3.1. Q-286 and Q-288 are with the lawyer.
 **Decision:** (1) Marketing consent needs full legal capacity (IR Art. 11), and the age that means is "to check with
 counsel". Build-around: a player may opt in only when this Riyadh year minus the birth year is at least 19 (a birth
 year alone proves 18 only from the year after). Anyone else is refused (403 `consent_age`), is not shown the sign-up
@@ -4630,7 +4634,7 @@ cannot be spent reads like money lost.
 **Trade-offs:** A player who wants to know their unspent leftover adds it up from the points record.
 
 ## ADR-339 — The recap card: what it shows, and sharing it as an image made on the phone
-**Status:** Accepted (developer, delegated by Dhia, 2026-10-27; T-410 plan; plan review 88 folded; Q-308). Specifies FR-752, F-141 under ADR-048.
+**Status:** Accepted (developer, delegated by Dhia, 2026-10-27; T-410 plan; plan review 88 folded; Q-308). Specifies FR-752, F-141 under ADR-048. (2) changed by ADR-885: the picture names nobody.
 **Decision:** (1) From the end, a member who played, as the passport counts it (not pending, declined, banned or
 removed; `joined_via IS DISTINCT FROM 'rehearsal'`; `left` included), may read the recap; active members open "Your
 recap" from Home. (2) It shows the event's name, local start date and city; the final rank once results are revealed
@@ -5594,7 +5598,7 @@ does not run again when only the page changes.
 ## ADR-369 - T-307b the live finale: a closed row, a scene that takes the screen, the reveal stays the owner's
 
 **Status:** Accepted (developer, delegated by Dhia, 2026-10-30; T-307b review 93 GO; Q-337). Fills in the T-307 plan's last section and ADR-230. Tier B: it only
-reads `event_result` and `result_place`; points, the ledger, `confirm_results`, `reveal_results` and prize handover are untouched.
+reads `event_result` and `result_place`; points, the ledger, `confirm_results`, `reveal_results` and prize handover are untouched. (5) changed by ADR-885: when the winners open by themselves.
 **Decision:** (1) **The finale** is one closed row per event (`finale`: `starts_at`, an optional `goal_id` of one of the event's community
 goals). The owner alone sets it (`set_finale`) and clears it (`clear_finale`), audited with ids and the time. The time must be in the
 future, inside the event's start and 24 hours after its end (the screen's own life); the goal must be this event's, not final, and
@@ -5831,7 +5835,7 @@ tab, which is hidden while the shop is off (FOLLOWUPS).
 
 ## ADR-385 - T-603 live control room: one page of existing doors, one polled read, and pause/skip split to T-603b
 
-**Status:** Accepted (developer, delegated by Dhia, 2026-10-31; T-603 review 88, its MAJOR and two minors fixed in 2bd71f1; Q-352). No money, no points path: one read-only migration (0096) and a page.
+**Status:** Accepted (developer, delegated by Dhia, 2026-10-31; T-603 review 88, its MAJOR and two minors fixed in 2bd71f1; Q-352). No money, no points path: one read-only migration (0096) and a page. Changed by ADR-853: the room opens with the event, not before.
 **Decision:** (1) **One page, existing doors.** "Control room" (`…/events/{id}/control`, first in the Run group) composes
 what T-307, T-502, T-113 and the quest list already offer: flash Launch now and End now, live poll Send now and Close now
 (each with its confirmation, now one hook, `useQuestLiveActions`, shared with the quest builder), the Up next pin, the
@@ -6220,7 +6224,7 @@ Off needs the desk's place (409 `desk_needed`). The shop's own On/Off stays T-60
 is neither a reservation nor a sale. (2) **Off:** the app shows "Redeem at the prize desk" with the desk's place and hours and no Reserve
 button for an item or an experience; `reserve_reward` refuses them RS403 `reservation_off`. Digital rewards stay in the app (the desk cannot
 hand over a code). Reservations made before Off stand (Collect, desk offer, hand over, cancel and expiry run as before). (3) **The sale:**
-the operator scans My QR, picks a reward from "Sell from the shop" and taps Offer (a `desk_sale` row, 2 minutes, no points, no stock); the
+the operator scans My QR, picks a reward from "Redeem from the shop" (called "Sell from the shop" until 2026-12-24: a player redeems points, nobody sells) and taps Offer (a `desk_sale` row, 2 minutes, no points, no stock); the
 player sees the offer under My QR (price, balance after, the desk's place, the rules before a first redemption) and taps Pay. Pay runs
 the shared spend body (`spend_checks`, `spend_reward`, also used by `reserve_reward`) under the enrollment and reward locks and writes one
 `handed_over` redemption, one `redeem` (actor `player`) and one `handover` (actor `operator`): exactly the rows a reserve plus a handover
@@ -6386,6 +6390,8 @@ reply from the operator are not asked for.
 the center, the claim re-checks and the rate-limit pattern (`session_message`).
 **Trade-offs:** a manual quest award counts as a scan; reviews and replies are one number; the page shows ten operators before "View more" (the most recently active first, so the quiet ones are
 last on a big event, but the active-operators tile counts them all); the read costs about 0.15 s on the largest event we measured, which the 30-second refresh repeats while the page is open.
+
+**Note (2026-12-25, ADR-888):** the latest actions now name the player each one was for, by username only and to the same readers. The numbers per operator still name nobody.
 
 ## ADR-403 - T-618 go-live readiness checklist: facts from the database, items from one shared function, advice that blocks nothing
 
@@ -7085,6 +7091,10 @@ retention periods) wait for counsel (T-807, Q-288) and stay visible.
 **Status:** Accepted (developer, delegated by Dhia, 2026-11-03, after the T-708 code review 87, MAJOR fixed; T-708; FR-1778).
 **Decision:** `console_player_export` and `admin_erase_player` check the admin, take a reason code (`legal_request`, `player_request`) and an opaque case reference (`^[A-Za-z0-9._/-]{3,64}$`, at least one letter, never 8 digits in a row once the separators `. _ / -` between them are ignored, so `966551234567`, `ID-1234-567-890` and `p055-123-4567` are refused; no email, phone or national id can enter the durable record, but a name in Latin letters cannot be told from a case code and is left to the form's hint), and write `player.data_export` / `player.delete` audit entries with the admin as actor. The audit log is the record FR-1778 asks for, because it outlives the account; no `player_admin_action` row is written (those are erased with the account) and no new table is added. The admin erase locks the player's deletion challenges (ordered by id) `FOR UPDATE NOWAIT` and then the player. A self-erase holds one challenge and then needs all of them, so an admin that waited for a higher id while holding a lower one could deadlock against it (found in the code review); with NOWAIT the admin never waits for a challenge: it either takes them all and finishes before a waiting self-erase (which then finds its challenge deleted and answers `expired`), or fails at once with 55P03, which the API answers 503 `busy` with Retry-After, and the retry finds the tombstone (`already_deleted`) or erases. A hang or a 40P01 between the two cannot happen (race tested, one and two challenges, both orders). It shares the erase body (`erase_account`, which marks a self-deletion's challenge when given one), requires the username typed exactly, asks for a forfeit when handovers are pending, and answers `already_deleted` on a repeat. An admin export sends no notice to the player (Q-444); a player's own export does.
 **Trade-offs:** an admin who meets a self-erase in flight retries once; one admin can delete an account alone (Q-445); the request's verification evidence lives in the legal case file outside the system.
+**Staff accounts (developer, 2026-12-24, under ADR-844; answers Q-445):** a team member's or an admin's own data is read out and erased with `staff.cjs export` and
+`staff.cjs erase` by whoever runs the server, not from the console: it is rare, and a page would only add a door. The row stays without the person, because the
+histories name it by its id. The owner of an organizer and the last platform admin are refused until someone has taken their place. No second admin approves an
+erasure; the audit entry and the limit per admin cover it.
 
 ## ADR-484 - A deleted account can never be restored, including after a backup restore
 
@@ -7455,7 +7465,7 @@ and a fill, never both pass it for the same player.
 
 ## ADR-535 - T-706c the promotional email sender is a separate identity with its own budget, List-Unsubscribe and a Saudi-resident provider (Q-421, part 1)
 
-**Status:** Proposed (developer, 2026-11-03; decided here for T-706c to build; Q-421; ADR-112, ADR-318, `docs/INTEGRATIONS.md`).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (developer, 2026-11-03; decided here for T-706c to build; Q-421; ADR-112, ADR-318, `docs/INTEGRATIONS.md`).
 **Decision:** Promotional email is sent from an address and a provider adapter of its own, never the sign-in mailbox: its own
 daily budget (a `promo_mail` bucket; it can never take `outboundMailPerDay` or `team_alert_mail`), a signed `List-Unsubscribe`
 (https, and one-click `List-Unsubscribe-Post`) beside the `{optOutUrl}` in the body, the recipients through `marketing_audience`
@@ -8274,7 +8284,7 @@ on staging and production and every backup taken before those re-seals has expir
 
 ## ADR-730 - T-804e one BEFORE and one AFTER trigger on `ledger_entry`
 
-**Status:** Proposed-deferred (developer, 2026-11-05; T-804e: the one lever left, about 0.5 to 0.8 ms, with the plan review's MAJORs 1 to 3; built only if the 10 ms gate becomes binding at T-804).
+**Status:** Deferred (developer, 2026-12-24: the numbers of T-804e are enough for the first events). Proposed-deferred (developer, 2026-11-05; T-804e: the one lever left, about 0.5 to 0.8 ms, with the plan review's MAJORs 1 to 3; built only if the 10 ms gate becomes binding at T-804).
 **Decision:** migration 0158 replaces the four BEFORE INSERT triggers (`ledger_a_stamp_rehearsal`,
 `ledger_operator_play_guard`, `ledger_player_guard`, `ledger_suspension_guard`) and the three AFTER INSERT triggers
 (`apply_ledger_entry`, `ledger_streak`, `ledger_xp`) with `ledger_before()` and `ledger_after()`, which run the same
@@ -8720,14 +8730,14 @@ writes one index less.
 
 ## ADR-812 - The staging monitoring app was replaced, not renamed; the account holds four apps until the old one is deleted
 
-**Status:** Proposed (developer, 2026-11-06, recording what Dhia did the same day). Q-610.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (developer, 2026-11-06, recording what Dhia did the same day). Q-610.
 **Decision:** staging's monitoring app is `questify-monitoring-staging` (id `24b87cd2-f985-4db3-a1fd-18f9d75ac108`), created from `/ops/monitoring/stack` with a `monitoring-data` volume on `/data` and a new metrics password held only in CranL settings. `ops/cranl/staging.json` names it, and carries the API's `TELEMETRY_EXPORTER`, `OTEL_EXPORTER_OTLP_ENDPOINT` (a template on the monitoring address), `OTEL_EXPORTER_OTLP_HEADERS` (an operator secret) and `TELEMETRY_TRACE_RATIO` (`0`). The old `questify-prometheus-staging` stays, stopped, until Dhia deletes it; nothing else deletes it.
 **Why:** the first plan (Q-610) was to change the old app's build folder through `PUT /apps/{id}/source`. CranL refused: the old app is a `public_repo` app and its source cannot be changed that way ("unsupported"). The file's `plan: true` check had passed without testing that, so the refusal showed only on the real call. A new app was the only way left, and the new password replaced the lost first one.
 **Trade-offs:** until the old app is deleted the account holds 4 apps, against the 3-app limit (ADR-626; the CranL limit Dhia named); a deleted app also holds its slot for 7 days (Q-610), so the limit is met again only after that. The old app's password and `/data` are abandoned. `plan staging` must show no differences once the key covers the new app. Setup is `scripts/cranl/monitoring-setup.py`, which now refuses a second `create`.
 
 ## ADR-813 - FOLLOWUPS batch 14: a session message counts announcements, not the other way round
 
-**Status:** Proposed (developer, 2026-11-07). Q-743.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (developer, 2026-11-07). Q-743.
 **Decision:** `session_message`'s limit (3 an hour, 10 a day for the event) adds the event's announcements that are `scheduled` or `sent` with a send time inside the window. An announcement due later does not count, and `announcement_send` still counts only announcements.
 **Why:** the T-505b plan names the limit as shared. Restating `announcement_send` too would let a burst of session messages block a planned announcement, the more important of the two, and adds a door to a small batch.
 **Trade-offs:** an event can still send up to 3 announcements after 3 session messages in the same hour. Three due announcements block session messages for up to an hour, and ten for up to a rolling day, with no bypass.
@@ -9044,7 +9054,7 @@ cost, timed by turns above, is unchanged, so the median's rise is the shared mac
 
 ## ADR-818 - The player web session is a `__Host-qs_player` cookie held by the web forwarder; the API stays bearer only
 
-**Status:** Proposed (T-803 P2, 2026-11-10; plan `docs/plans/2026-11-10-t-803-p2-web-session.md`, plan review 86 folded). Q-757.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (T-803 P2, 2026-11-10; plan `docs/plans/2026-11-10-t-803-p2-web-session.md`, plan review 86 folded). Q-757.
 **Decision:** in a browser the web app's `/v1` forwarder keeps the player's access and refresh tokens in one cookie,
 `__Host-qs_player=<access>.<refresh>` (`Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=15552000`, set again on each
 rotation), answers verify, signup, refresh and logout itself and rebuilds their bodies to `{ signedIn, expiresInSeconds,
@@ -9060,7 +9070,7 @@ over it does not log out either old family (accepted: `__Host-` makes a duplicat
 
 ## ADR-819 - The forwarder's Origin rule, read from `DASHBOARD_ORIGIN`
 
-**Status:** Proposed (T-803 P2, 2026-11-10).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (T-803 P2, 2026-11-10).
 **Decision:** a POST, PUT, PATCH or DELETE that carries the player cookie (well-formed or not) or targets `/v1/auth/*` must
 send `Origin` equal to the web origin, else 403 `csrf_rejected` and nothing reaches the API. GET and HEAD are not checked,
 and no `access: "player"` GET writes (pinned on the route inventory). The web app reads the origin under the API's name,
@@ -9071,7 +9081,7 @@ it on these requests; the phone app calls the API directly).
 
 ## ADR-820 - The `web` device platform is set by the forwarder, never with a model or a user agent
 
-**Status:** Proposed (T-803 P2, 2026-11-10). Migration 0188.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (T-803 P2, 2026-11-10). Migration 0188.
 **Decision:** the forwarder replaces a sign-in body's `device` with `{ "platform": "web" }`. `player_sign_in_device.platform`
 accepts `web` and a `web` row holds no model (both checks in the table); the API drops a model sent with `web`. The devices
 list shows "Web browser" / «متصفح الويب»; the data export lists it. A web family counts in the 10 (ADR-717).
@@ -9081,7 +9091,7 @@ name in the player's own list).
 
 ## ADR-821 - One refresh at a time across tabs, with a retry before refreshing
 
-**Status:** Proposed (T-803 P2, 2026-11-10).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (T-803 P2, 2026-11-10).
 **Decision:** the web session (`apps/app/src/api/cookie-session.ts`) answers a 401 by taking
 `navigator.locks.request("questify.refresh")`, sending the request once more inside the lock, and refreshing only when that
 is a 401 too; without `navigator.locks` it de-duplicates in the tab. Only the refresh's `session_expired` ends the session.
@@ -9092,7 +9102,7 @@ seconds reads as reuse, as on a phone (RUNBOOK).
 
 ## ADR-822 - The player web build is served at `/play` by the web app, under its own CSP
 
-**Status:** Proposed (T-803 P3, 2026-11-10).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (T-803 P3, 2026-11-10).
 **Decision:** `expo export --platform web` (apps/app, `baseUrl /play`, single-page output) is built into
 `apps/web/public/play` by `pnpm --filter @questify/web build:play` (Dockerfile.web, CI) and served by the Next.js app:
 files as they are, every other path under `/play` rewritten to `index.html`, `/play/index.html` redirected to `/play`.
@@ -9109,7 +9119,7 @@ dashboard pages keep their own nonce policy. A missing file under `/play` with a
 
 ## ADR-823 - Anonymous and per-organizer mail cannot drain the shared daily mail budget
 
-**Status:** Proposed (security audit fix, 2026-11-11); the numbers in (2) and (3) decided by the PM (Dhia, 2026-11-11).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (security audit fix, 2026-11-11); the numbers in (2) and (3) decided by the PM (Dhia, 2026-11-11).
 **Decision:** (1) `POST /v1/staff/auth/sign-up/resend` takes a unit of `outboundMailPerDay` only after the pending sign-up
 is found and passes every check (not expired, attempts and resends left, 60 seconds since the last send), inside the
 same transaction that holds the sign-up row and writes the new code (`takeOutboundMailIn`). A refused budget leaves the
@@ -9137,7 +9147,7 @@ codes are outside the budget, so they still go out when it is spent. A venue NAT
 
 ## ADR-824 - Seeing needs the ability that acting needs
 
-**Status:** Proposed (security audit fix, 2026-11-11; Q-760).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (security audit fix, 2026-11-11; Q-760).
 **Decision:** a read that serves one operator action answers only an operator who holds that action's ability (migration
 0189). `operator_scan_subject` (the scanned player's username, avatar and full name) needs `scan_quests` and, when the
 operator has a quest limit, the quest inside it, written as `device_paused`; so a refused `ability_off` or
@@ -9150,7 +9160,7 @@ station screen. A device an operator paired stays governed by `device_paused` (h
 
 ## ADR-825 - A suspended event's objects are walled by their event, and its souvenirs wait
 
-**Status:** Proposed (security audit fix, 2026-11-11; amends ADR-406; Q-761).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (security audit fix, 2026-11-11; amends ADR-406; Q-761).
 **Decision:** (1) the player guard derives the event from the object a route names, as the maintenance gate does: a
 player route without `:eventId` that carries `questId`, `stepId`, `categoryId`, `rewardId`, `saleId`, `roundId`,
 `sessionId`, `passId` or `redemptionId` answers 404 `event_unavailable` while that object's event (or its organizer) is
@@ -9172,7 +9182,7 @@ primary-key lookup.
 
 ## ADR-826 - Opt-out links carry a key id, so a rotated `AUTH_SECRET` keeps them working for a while
 
-**Status:** Proposed (security audit hardening, w2-crypto 4, 2026-11-11; amends ADR-317; Q-763).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (security audit hardening, w2-crypto 4, 2026-11-11; amends ADR-317; Q-763).
 **Decision:** the opt-out token becomes `id16 ‖ channel1 ‖ keyId1 ‖ tag16` (34 bytes, 46 base64url characters), the tag
 over `keyId\nplayerId\nchannel` under the `marketing-opt-out` key. `AUTH_KEY_ID` (1 to 255, default 1) names the current
 secret; during a rotation `AUTH_PREVIOUS_SECRET` and `AUTH_PREVIOUS_KEY_ID` (together, ids and secrets differ, 32+
@@ -9187,7 +9197,7 @@ this release stop working (no production message was ever sent).
 
 ## ADR-827 - Reward code marks are keyed per organizer
 
-**Status:** Proposed (security audit hardening, w2-crypto 3, 2026-11-11; amends ADR-136 and ADR-727).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (security audit hardening, w2-crypto 3, 2026-11-11; amends ADR-136 and ADR-727).
 **Decision:** the mark that finds a code uploaded twice is `HMAC-SHA-256(markKeyFor(key, organizer), code)`, where
 `markKeyFor` is HKDF-SHA-256 from the secret's mark key, empty salt, info `questify/reward-code/v2/mark/<organizer id>`
 (a lowercase UUID). The upload derives it from the organizer whose event it has locked, for the current and, during a
@@ -9203,10 +9213,11 @@ and only the database owner can swap ciphers (SECURITY.md V11).
 
 ## ADR-828 - Photo storage, phase 1: one private bucket per environment, deleted by construction
 
-**Status:** Proposed (T-301b phase 1, 2026-11-12; plan `docs/plans/2026-11-12-photo-storage.md` with its CTO review,
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written; ADR-839 replaced the bucket). Proposed (T-301b phase 1, 2026-11-12; plan `docs/plans/2026-11-12-photo-storage.md` with its CTO review,
 section 10). Carries out ADR-183, changes ADR-185 (HEIC refused) and adds ADR-186's interim purge. Q-149 resolved;
 Q-150 to Q-152 as recommended; Q-764 to Q-766. **Its "Bucket" bullet is to be replaced by ADR-839 (Proposed,
 2026-11-15): photos in a second PostgreSQL database.**
+**Note (2026-12-25, ADR-888, 12):** the player's own answers show the photo itself now, through links of five minutes; none once it is gone and none while Questify holds it back.
 **Decision:**
 - **Bucket.** One private CranL bucket per environment (`questify-media-staging` now, production later), declared in
   `ops/cranl/<env>.json`; `apply` sends the region and counts buckets in the project's budget (1). The API reads
@@ -9245,7 +9256,7 @@ sees a photo in phase 1). The exports carry no photo column yet (FOLLOWUPS).
 
 ## ADR-829 - Photo storage, phase 2 part A: organizer images by id, two read doors, a sweep for what nothing names
 
-**Status:** Proposed (photo phase 2 part A, 2026-11-12; plan `docs/plans/2026-11-12-organizer-images.md` sections 2
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (photo phase 2 part A, 2026-11-12; plan `docs/plans/2026-11-12-organizer-images.md` sections 2
 and 3). Builds on ADR-828; T-602b, T-610b, T-613b, T-506b, T-507b, T-305b and vote option images (ADR-190). Q-767.
 **Decision:**
 - **Kinds.** `logo` and `icon` are PNG at most 512 px (transparency kept); `banner` and `map` are JPEG at most 2,048 px;
@@ -9280,7 +9291,7 @@ the screen poll draw no pictures yet (FOLLOWUPS).
 
 ## ADR-830 - The photo wall: per-photo consent, a pick tied to its event, one rule at every read, and an in-app wall with Report and Block (amends ADR-054 and ADR-068)
 
-**Status:** Proposed (T-504b, 2026-11-12; plan `docs/plans/2026-11-12-organizer-images.md` sections 4, 7 and 9).
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (T-504b, 2026-11-12; plan `docs/plans/2026-11-12-organizer-images.md` sections 4, 7 and 9).
 Amends ADR-054 (the photo wall scene) and ADR-068 (safety); builds on ADR-828 and ADR-829. Q-766 reopened.
 **Decision:**
 - **Consent is per photo and off by default** (ADR-084): `submission.on_screen`, set at the send (`onScreen`) or later
@@ -9308,7 +9319,8 @@ the team's pick, and a way to take it down quickly.
 
 ## ADR-831 - Store form answers for the first submission (T-806 preparation)
 
-**Status:** Proposed (developer, 2026-11-13; tier C, no review). Written into `docs/store/`; recorded for Dhia to overturn.
+**Status:** Replaced where ADR-862 says something else; the rest Accepted (developer, 2026-12-24, under the authority of ADR-844). Was: Proposed (developer,
+2026-11-13; tier C, no review). Written into `docs/store/`; recorded for Dhia to overturn.
 **Decision:** (1) Apple privacy labels: Name, Email, Phone, Precise Location, Photos or Videos, Customer Support, Other User
 Content, User ID, Device ID, Product Interaction and Other Data Types, all linked, none used for tracking; no diagnostics
 claimed. (2) Apple age rating: user-generated content Yes; messaging, social media, unrestricted web access, parental
@@ -9441,7 +9453,7 @@ this host.
 
 ## ADR-839 - Photos in a second PostgreSQL database: a dumb byte store keyed by object key; S3 removed (amends ADR-828)
 
-**Status:** Proposed (T-814 plan, 2026-11-15; `docs/plans/2026-11-15-photos-in-postgres.md` section 2.1). Carries out
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (T-814 plan, 2026-11-15; `docs/plans/2026-11-15-photos-in-postgres.md` section 2.1). Carries out
 Dhia's choice of 2026-11-15 ("Second Postgres DB", INBOX), which resolves Q-768. Replaces ADR-828's "Bucket" bullet. Q-785.
 **Decision:**
 - Photo and image bytes live in their own CranL PostgreSQL database in `riyadh-1` (`questify-media-db`), one table
@@ -9461,7 +9473,7 @@ Saudi Arabia later is a second implementation of the same `ObjectStore` interfac
 
 ## ADR-840 - Photos are served by the API through 5-minute HMAC links (supersedes ADR-837's "not through the API")
 
-**Status:** Proposed (T-814 plan, 2026-11-15; plan section 2.2). Q-786.
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (T-814 plan, 2026-11-15; plan section 2.2). Q-786.
 **Decision:** `GET /v1/media/<key>?e=<expiry>&s=<signature>` (public access; the link is the authorization). The
 signature is 128 bits of HMAC-SHA256 under a key derived from `MEDIA_URL_SECRET`, over the key and the expiry, checked
 in constant time before any read; an expiry more than 305 s away is refused. Team links last 300 s, wall links 120 s
@@ -9477,7 +9489,7 @@ a loaded wall picture by its id so a new minute's link does not reload it, and a
 
 ## ADR-841 - The media database's retention, size and recovery target
 
-**Status:** Proposed (T-814 plan, 2026-11-15; plan section 2.3); the recovery target (4 hours, a day of photos) is Accepted (Dhia, 2026-11-15, Q-787: "Accept 4h / 1 day (Recommended)").
+**Status:** Accepted (developer, 2026-12-24, under ADR-844: built and reviewed as written). Proposed (T-814 plan, 2026-11-15; plan section 2.3); the recovery target (4 hours, a day of photos) is Accepted (Dhia, 2026-11-15, Q-787: "Accept 4h / 1 day (Recommended)").
 **Decision:** retention is the main database's (30-minute sweep, ADR-828 deletions, 365-day purge); the media database
 keeps nothing on its own. Size is measured (`questify_media_db_bytes`, an alert at 70 % of the plan's disk). CranL daily
 backups kept 7, and the media database joins T-019's second copy. NFR-026 (5 minutes, 1 hour) stays the main database's
@@ -9487,3 +9499,1076 @@ reconcile over every row, then traffic.
 **Why:** keeping the bytes apart keeps the main restore inside its hour as photos grow (about 12 GB a year at the guess
 in the plan).
 **Trade-offs:** after a media restore, photos sent since its backup show as unavailable.
+
+## ADR-842 — Expedition player experience and private rehearsal
+
+**Status:** Accepted (founder, 2026-12-13). Its appearance is replaced by ADR-843 and ADR-844.
+
+Accepted for development on 2026-12-13 under the founder's design mandate. Production and store decisions remain open.
+
+The event's Home screen uses a landscape with selected eligible tasks and a journal. The desktop map stays in place. Phones scroll from the map to the next action. The signature lantern is a lazily loaded perspective mesh on the web with touch, keyboard and pointer input. Its inlays use confirmed progress. Completing a task opens a night view. A still action remains on native devices and whenever motion or rendering is unavailable. Organizers retain their names, labels, accents, placements and feature gates. The venue plan remains the authority for physical pins. We prioritize the next enabled activity above secondary blocks on an active member's Home.
+
+Keep the brand profile in `packages/shared/src/design/expedition.ts`. Shared artwork and presentation are independent of the ledger. A change of appearance offers no customer isolation. Staff workspaces use the same typography, palette and illustrations at lower density. The private development launcher serves synthetic guests, a temporary database and a loopback-only test mailbox. It is absent from the production server entry point.
+
+Browser play remains conditional on its existing server switch. The player can enter through the local invitation without installing a client. Operator work still requires the assigned native session. An unavailable device description offers an explicit Send as feedback action. No fabricated native identity is attached. New organizer history reads are limited to event-scoped, allowlisted staff actions and selected safe changes. No audit mutation is exposed. Displaying quiz ceilings requires migration 0203 before the updated API starts.
+
+## ADR-843 — Lantern Trail, approved V3
+
+**Status:** Accepted (founder, 2026-12-13). Continued by ADR-844. The order of the bars outside events: ADR-884.
+
+Accepted 2026-12-13 for the development branch. This updates the appearance decisions in ADR-013, ADR-017 and ADR-842, the native text-size limit in ADR-121 and the event-specific order in ADR-110 / Q-100. The founder approved Concept C and the raised center Scan action. The deck remains a source of atmosphere and material references.
+
+Keep semantic colors, motion and brand choices in the shared design package. App text can grow to twice its regular size, with a tighter cap on the bar. Warm paper, green actions, gold only for rewards and small details, and bilingual local faces carry into the web portal. Keep the console compact. The app renders a miniature for the next eligible action and a turnable two-sided seal for each visible activity with a confirmed completion. A repeat can advance an activity without issuing an additional seal. Event completion still follows the server's repeat cap. Pending review, a lock and a replay have distinct messages. No stamp awards points. The active pickup pass must match both the server receipt and catalog ID. A missing or no-longer-active receipt leaves the real list in control.
+
+The five saved event navigation keys stay valid. A shared function derives the player and organizer preview from the supplied order and switches. Scan is always physical center. Profile moves into the heading and stays reachable in one press. A venue tab follows visible quests when maps are enabled. Event screens mirror in Arabic, including the preview. The global and staff destinations keep their previous order and permissions. All three use a common bar with distinct scanner targets. A floor plan and its pins stay in their physical coordinates.
+
+Optional sound starts off. Expo SDK 57's compatible MIT expo-audio 57.0.5 adds native playback for short original local tones. The browser synthesizes notes on demand. Phones without that module remain usable. Recording and background playback are disabled. This change requires a native build for release. No external sound service, user identifier, tracking or purchases. The Play install hint has a shared one-second time budget, opens a join card only on a fresh signed-out Android install and yields to explicit links. Wait for language boot before the first translation request. The browser allows signed image requests under the configured media host's /v1/media/ path while API connections remain same-origin.
+
+Risk and reversal. The V2 build and its local checkpoint d448a1d6 remain available. No database or organizer preference migration. Confirm real-device taps, text enlargement, the microphone-free merged manifest, Play handoff, audio and gesture behavior on signed builds before inviting a pilot.
+
+**Visitor pass.** A first-time member keeps the configured story after joining. For an existing member on a fresh install, expose the optional skip from FR-1801 on the join card next to the full tour. Only an explicit skip marks it seen. Use the same named place for collection in the reservation and map. When the localized name matches exactly one non-quest venue pin, offer a link to it. When a map is absent, switched off or ambiguous the directions remain readable without a link.
+
+**Sign-in handoff.** The app holds one short-lived join response in memory during the transition from sign-in to the event card. A route can identify that transition and code. It can supply neither a membership result, a personalized error message nor a welcome amount. A reload without a live receipt opens the normal card. Confirmation, pending approval and waiting-list membership use the same classification for invitation and direct joins. The shared map shortcut and updated Arabic menu have separate small-screen checks.
+
+## ADR-844 — Finish program: one design source, one picture per meaning, parallel work
+
+**Status:** Accepted by the owner on 2026-12-24 for the direction: keep Lantern Trail and extend it, redesign pages, flows, icons and pictures where that
+helps, use several agents without a cost cap, use ChatGPT Astra for pictures. The engineering choices below are the developer's, under that authority.
+
+**Decision.**
+1. `docs/design/LANTERN_TRAIL.md` is the only design source. It replaces ADR-013 as source of truth and ADR-017 for fonts. `CLAUDE.md` and the agent briefs say so.
+2. Every concept has its own picture in one art registry, and a picture is used for one concept only. A test fails when two slots resolve to the same file, when a
+   screen loads an image around the registry, or when a file from the two older art sets returns. The older sets leave the app.
+3. Animation stays on React Native `Animated`. It runs in the phone builds and in the browser export, needs no new native module, and one shared kit holds every
+   timing and its reduced-motion form.
+4. Empty, loading, error, offline, locked and ended states are designed screens: a picture, a short title, one action (ADR-370 still holds).
+5. The model policy of ADR-265 and the two-builder cap are suspended for this program. Reviews by someone other than the author, one full test suite at a time and no
+   local mutation testing stay.
+6. Work stays on `questify/expedition`. The GitHub repository is public, so nothing is pushed, merged, deployed, submitted or sent until the owner says yes.
+
+**Why.** Three art generations were mixed on the same screen and many slots shared one file, which is what made the product look unfinished. Agents were still told to follow
+the brand deck and the old fonts.
+
+**Trade-offs.** More pictures to download (budget: the app's own art stays under 6 MB). A longer branch to merge later; the plan keeps commits small and grouped by area.
+
+## ADR-845 - The player's screens: one next quest, one celebration, one frame for every page
+
+**Status:** Accepted (developer, 2026-12-24, under the authority the owner gave in ADR-844). The owner can change any point.
+
+**Decision:**
+1. **One next quest everywhere.** Home, the trail and the celebration name the same quest: the pinned one, else the open flash quest that ends first, else the
+   first open stop in the trail's order. A quest whose answer waits for review is never next. The server decides (`upNextId`). This replaces the second half of
+   FR-1748 ("best points for its estimated time") and closes the three choices FR-804 left open.
+2. **The trail is the first view of Quests** for everybody, the list is one tap away. The organizer's choice of list or cards (FR-1833) styles the list.
+3. **Finishing any quest looks the same**: the quest's lantern is lit by its seal, the points fly to the purse, and one button leads on. The button says
+   "Up next", not "Claim" (FR-406 changes in that word only; the points were always recorded without it).
+4. **Terms and the sign-in code are one step.** The button says "Accept and send the code", the links to the terms stand above it, and the version and time are
+   recorded as before.
+5. **Nothing is asked in the first session that can wait.** The question about marketing offers comes at the next start of the app, never in the session that
+   created the account.
+6. **The story after a join stays** (FR-1801), and every one of its cards has "Go to the event".
+7. **Level rewards are things a player can wear or see**: the characters sand cat (level 9), oryx (15) and horse (21) replace three text titles, and every
+   frame has its own picture.
+8. **Five page frames and no others**: a tab, a page inside, an arrival step, a camera, a full-screen moment (`docs/design/APP_PARTS.md`).
+9. **Not built, although drawings showed them:** the distance to the next player on the ranking (the owner's list, `docs/FEATURES.md` area 7) and a route on the
+   map (FR-825).
+
+**Why:** a player met three different "next" quests, six different endings of a quest and nine kinds of page header. Each was reasonable alone. Together they
+felt like several apps.
+
+**Trade-offs:** an organizer who wants "best points per minute" uses the pin. The next stop can be a slow quest; the trail shows the others beside it.
+
+## ADR-846 - A lost database connection never stops the API and is never used again
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844, after an independent review: GO, 95 of 100; finish program area J1; findings BE-2, BE-7 and BE-8 of the server audit).
+
+**Decision:**
+1. Every pool, and every connection it opens, has an `error` listener for its whole life (`guardPool`, `src/db/connection.ts`).
+2. One list says which errors are about the connection and not about the statement (`connectionTroubleOf`, `src/db/trouble.ts`): the
+   database ended or refused the session, the network failed, no answer came, or no connection came free. The driver raises some of these
+   with a message and no code; a unit test looks each message up in the installed driver, so an update that rewords one fails there.
+3. A connection that had such an error, or that still has a transaction open, is destroyed when it is given back.
+4. A failed transaction is rolled back only on a connection that still works, and the caller always gets the error that made it fail.
+5. These errors answer 503 `busy` with `Retry-After: 2`, like a lock timeout, and are logged as `database.busy` with a short code.
+6. TCP keep-alive starts after 10 quiet seconds on every connection. The system's own default is two hours.
+7. A request has two minutes to arrive in full. The longest upload allowed by the app and the website is 95 s.
+8. Shutdown has steps and one deadline (`src/shutdown.ts`): requests in hand get 5 s, everything together 9 s. An answer sent while the
+   server is closing ends its connection.
+
+**Why:** ending one database session while a request held it stopped the whole API (`Unhandled 'error' event`), so a restart or a failover
+of the database during an event would take every player down with it. A connection whose answer never came went back into the pool with its
+transaction still open, and the next request's `COMMIT` could have written the first one's work. A full pool answered 500 "Something went
+wrong", which tells a phone not to try again. Point 8 came out of the test for point 7: a connection that was busy when the stop signal
+came was kept open for 72 s after its answer, so the stop never finished, the host killed the process, and the work after an answer
+(emails) was lost.
+
+**Not done, on purpose:** a time limit on the handler itself. Fastify's `handlerTimeout` answers 503 while the handler goes on; the
+idempotency key would be free again although the first run may still commit, and the retry would run the action twice. Every statement (5 s)
+and every outside call already has its own limit.
+
+**Trade-offs:** a request whose connection dies during `COMMIT` answers `busy` although the write may have happened; it was a 500 before. The
+`Idempotency-Key` does not help there, because a refusal frees it (ADR-848), so the database itself has to know the repeat. All 188 routes that
+take a key were looked at for this. Points, prizes, answers and messages to players have their own key in the database, and a changed state is
+refused or simply set again. A push to a group had neither and would have reached everybody twice: the same words to the same people within two
+minutes now answer with the push already sent, whatever the key. What is left is at worst a second row that the team sees and can remove, or a
+second invitation email to one person. After a database restart each connection logs one line.
+
+## ADR-853 - The organizer's dashboard: 18 links, an event page that says what to do next, and the real app as preview
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Amends ADR-088 (phone menu), ADR-364 and ADR-366 (order of the menu), ADR-378
+(groups that open and close), ADR-390 (the guided setup's card on the Overview) and ADR-403 (guided setup as a checklist row).
+
+**Decision:**
+1. **The menu has 18 links in groups that open and close**, and only the groups that matter now are open: Build and Invite before the event, Run during it,
+   Rewards and Reports after it. Every old address keeps working and opens the right tab.
+2. **An event's first page is a control page, not a form.** Before: what is missing and "Try on your phone". Live: numbers and what waits for a person. After:
+   winners, report and wrap-up. The details have their own page.
+3. **A new event needs five fields and one press.** Everything else has a default and is changed later. The guided setup keeps its addresses (FR-1751 to
+   FR-1756, FR-1846) and leaves the menu.
+4. **The preview is the player app itself** in a frame, drawing the unsaved draft. It holds no session and calls no `/v1` address.
+5. **What waits for a person is one queue** with one number in the menu that is right within a second of an answer.
+6. **A button that takes something away is red, says what it takes, and asks once.**
+7. **Celebration style** (Calm, Classic, Festive) is a new optional choice, default Classic. It is how much of the one celebration plays, never a different one.
+8. The blocks an organizer orders in the Home editor (FR-1831) are the ones the app draws below the town; the town, the next step and the points always come first.
+
+**Why:** a first-time organizer met about 30 links, a 7,000 pixel form and messages that appeared off the screen.
+
+**Trade-offs:** people who know the old menu must look once; every old link still opens, and the search finds a page by its old name.
+
+## ADR-854 - The console's first page, the admins' log, the landing page and the event page as an invitation
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844).
+
+**Decision:**
+1. The console opens on **Today**: what waits, what is live, how the system is, what starts soon. The strip of recent actions never says who did them, so opening
+   the page writes no audit entry. Activation has its own page.
+2. **The admins' log** is a page of its own (`/console/activity`, `GET /v1/admin/activity`). It shows names, and every read of it is recorded.
+3. A read that a timer makes is marked and never renews a session, so an unattended admin is signed out on time.
+4. **`/{lang}` is a page about Questify** for visitors, and the way in for organizers.
+5. **The event page is the invitation** (FR-115): banner, date, place, what you can win (ranking prizes, then up to six rewards), sponsors, how to join. A private
+   event gives no quests and no rewards.
+6. **Pictures of an event are public through one door** that is asked for a kind (`banner`, `logo`, `sponsor-{id}`, `prize-{rewardId}`), never for the id of a
+   picture. Every refusal is the same 404. A shared link shows the event's own picture; its address changes when the banner does.
+   **Note (2026-12-25, ADR-888, 13):** a stamp on another player's page names the logo's own id; that address gives it only for a public event that is over and whose card opens, with the same limit and the same 404.
+
+**Why:** the first thing a guest and an admin see was a list of text. An admin could not see who had changed what.
+
+## ADR-855 - The big screen shows up to six scenes and never names what a person just finished
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Amends ADR-365.
+
+**Decision:** an organizer picks up to six scenes; the default is ranking, how to join, the community goal, the poll and the sponsors. A scene with nothing to
+show is skipped without a wait. Ten players always fit, in both languages, from 1280 to 3840 pixels wide and upright. The winners are revealed from the last
+place to the first. After 12 seconds without an answer the screen says that it is catching up. The screen may show a name and points, never the quest a
+person just finished, because that tells the hall where someone is.
+
+**Why:** in a hall the places 9 and 10 and the winners 8 to 10 were cut off, and an old ranking looked live.
+
+## ADR-856 - What the store build of version 1 asks a phone for
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Lawyer and store forms follow it.
+
+**Decision:**
+1. **No location in version 1.** The store build does not ask for it, and location quests are off for every event. One documented setting and a new build bring
+   both back. Google wants a form and a film for precise location, and no planned event needs it.
+2. **The camera, notifications and saving a picture** are asked for at the moment they are needed, after one card of our own with one button. The button never says
+   "Allow".
+3. **Sound is on inside operator mode** and has its own switch there; vibration always works. Player sounds stay off until switched on (ADR-842).
+
+**Why:** a permission that is not used is the most common reason for a refusal in review, and a scanner that is silent makes an operator look at every result.
+
+## ADR-847 - Only wrong join codes count, and nobody pays for a neighbour's
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844, after an independent review: GO, 95 of 100; finish program area J1; findings BE-1 and BE-11 of the server audit). Amends the limits of T-111.
+
+**Decision:**
+1. A lookup first counts the wrong codes already recorded, then looks the code up, and records it only when it names no event. A right code writes nothing.
+2. People who are not signed in share their address's limit: **600 wrong codes in 10 minutes** (60 before). A signed-in player answers for their own wrong
+   codes only: 20 in 10 minutes as before, and now 100 in a day. This holds on the card, the quests, the rules, the join and the rehearsal codes. The reads take
+   the player's session when it is sent; a session that is over counts as none.
+3. Past the limit, an event that the public list shows still opens. Every other code gets the same refusal, so the refusal says nothing about an unlisted event.
+4. The refusal carries the real wait: the moment the next attempt has room, not the whole window.
+5. The public list takes 1,200 reads a minute from one address (240 before).
+
+**Why:** each lookup used to record a wrong code first and take it back when the code was right. A hall where 61 guests opened the invitation at the same moment
+held 61 "wrong codes" for that moment, so guests with the right code were refused, and the answer sent them away for ten minutes. One bored guest could shut the
+door for everyone on the venue's network.
+
+**What 600 wrong codes can find.** A code has 6 characters out of 31, drawn at random by the server: 31^6 = 887,503,681 codes. An organizer cannot choose one. One
+address may try 600 x 144 = 86,400 codes a day.
+
+| Open events that are not in the public list | Finds a day by one address that never stops | One find in |
+|---|---|---|
+| 10 | 0.001 | 2.8 years |
+| 100 | 0.01 | 103 days |
+| 1,000 | 0.1 | 10 days |
+| 10,000 | 1 | 1 day |
+
+T-111 accepted about 0.1 a day. We stay under that until about 1,000 such events are open at once. A find shows the invitation card and lets a stranger join an
+unlisted event, as anyone may who was handed the code; a private event keeps its approval, its guest list and its email domains. So the codes are long enough, and
+there is no extra limit now. Q-790 says what to do when the number of events grows: one more character makes a code 31 times harder to find.
+
+**The daily limit per account** closes what point 2 would open. Accounts are free: 200 new email accounts an hour from one address are 4,800 after a day, and
+with 20 wrong codes in every 10 minutes they could try 13.8 million codes a day. With 100 a day each they try 480,000, and 864 accounts are worth one address.
+
+**Rejected:** a stricter limit for addresses that never find anything. It needs a write for every right code, and one bored guest would shut everyone who is not
+signed in out of an unlisted event for a day.
+
+**Trade-offs:** wrong codes that run at the same moment can pass the limit by fewer than the number of database connections, because each lookup holds one from the
+count to the record. A lookup that fails because the database is busy counts for nobody; it counted as a wrong code before.
+
+## ADR-857 - One brand mark: the lantern under the arch
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Replaces the compass star, the compass medal and the drawn word mark.
+
+**Decision:** Questify has one mark, a lit brass lantern. The app icon shows it under an arch on palm green; beside the name it stands in a round gold ring; where a
+phone or a browser tab colours or shrinks the icon it is one flat shape. All of them come from four layers in `docs/design/brand` through
+`node scripts/app-icons.mjs`, never by hand. No text and no letters inside an icon. An event's own logo never replaces it on the phone's home screen.
+
+**Why:** the app, the web pages, the browser tab and the shared link showed four different marks, and none of them said what the product is about: every quest you
+finish lights a lantern.
+
+## ADR-848 - The server remembers what was done, never a refusal
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844, after an independent review: GO, 95 of 100; finish program area J1; findings BE-3 and BE-9 of the server audit). Narrows the idempotency rule of `docs/API.md`.
+
+**Decision:**
+1. Only the answer of an action that was done (below 400) is kept for its `Idempotency-Key`. A refusal frees the key: the same key may be sent again, with the
+   same body or another one, and is judged afresh.
+2. An expired answer leaves the memory with the first action after it (checked once a minute).
+3. All kept answers together have 100 MB of room, about 43,000 answers. When it is used up the oldest go first, a tenth of the room at a time. An action that is
+   still running is never dropped, because a retry would then run it twice.
+4. Deleting an account touches only that account's answers.
+
+**Note (2026-12-25, `apps/app/src/api/kept-key.ts`):** where the app proves something with a code (a new email or phone, the code before a device is signed out) it now keeps its key until the server has taken the code; it was a new key for
+each tap. A new email whose answer was lost is therefore said to be saved on the next press, not refused. Signing out a device takes a new key each time: it is safe to repeat, and an older answer must not stand for a device that came since.
+
+**Why:** several screens keep their key while the person tries again. A guest who had to accept the new community guidelines first, or whose quest was paused for a
+minute, got yesterday's refusal back for 24 hours; a photo that was uploaded again after the first one expired answered "this key was already used". And no answer was
+ever removed: 100,000 answers took 214 MB and the same number a day later 428 MB, until the next restart.
+
+**Who relied on a kept refusal.** All 188 routes with a key were read. A refusal rolls its transaction back, so running it again changes nothing. What stays is a counted
+try: in every rate limit, and where wrong tries are counted by themselves (the code for a new contact, the "confirm it's you" code of players and of staff, a wrong typed
+quest code, a check-in refused for its position, a refused meeting, an unknown pairing code of a device, a report about a name that is not in the event). If the answer to
+such a try is lost and the app sends it again, it counts as a second try. The limits stay as they are: the tightest are three tries a code for players and five for staff,
+and a new code is one tap away; the others allow 5 to 30 wrong tries in ten minutes or an hour. An operator's or a kiosk's scan answers a refusal with 200 and stays as it
+was: every scan has its own key.
+
+**Measured** (850 letters an answer, one of them Arabic): 2.3 KB an answer in memory, which is what the store counts for it; the same 93 MB after a second day as after the
+first; deleting an account 0.4 ms (38 to 84 ms before). Dropping a full store's oldest answer on every request would cost 67 microseconds each time, a tenth at once 2.
+
+**Trade-offs:** at 100 actions a second the room holds the last seven minutes. A retry later than that runs again; what pays points, prizes, tickets or submissions has its
+own key in the database and is not paid twice. Q-762 (a second server instance) stays open.
+
+## ADR-858 - One name for one thing, and three small rules of the player's screens
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). The Arabic wording waits for the native reviewer; legal lines wait for the lawyer.
+
+**Decision:**
+1. **The glossary decides every word** (`docs/design/ARABIC_GLOSSARY.md`): one Arabic and one English name for each thing. New: the quest type passport is a "Stamp card" («بطاقة أختام»), so
+   "Event passport" («جواز الفعاليات») is only the lifetime page; a quiz is «أسئلة», not an exam; a rehearsal is «بروفة», so «تجربة» is only an experience reward; what a player sends is an
+   "answer" («إجابة»); flash is «بوقت محدود»; the community goal is a goal, never a quest.
+2. **In Arabic a number never stands before a noun** («نقاط: 40»), because the noun would need another form for 1, 2, 3 to 10 and 11 or more. Renamed words follow ADR-058.
+3. **The Quests tab switches between the trail and a list** (changes FR-826). The map has its own tab and shows the same quests as pins; two maps side by side said nothing new.
+4. **Joining:** the closed gate stands before the join, the event's own cover after it. The gate opens only when the server has said yes.
+5. **An answer changes a balance the phone already knows, and never creates one.** No answer names its event, and a scanned code can belong to another event of the same player.
+
+**Why:** the audits found up to four names for one thing, Arabic counts that no Saudi reader would write, and a balance that could show the points of another event.
+
+## ADR-859 - Handing over an organizer, giving back an account, and how long a guest list lives
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). The guest list rule and the texts of the notices are on the lawyer's list (Q-115).
+
+**Decision:**
+1. **An owner's handover asks for a fresh sign-in.** Inviting an owner, handing over and removing an owner need the same recent code that ending a session needs, and every present owner gets an email at each step.
+2. **Support can open the way back to an account, and the person walks through it.** When a player says a contact change was not theirs, an admin types the contact the player names. The server accepts it only when it once
+   belonged to that account and to no other account now, and sends it a link for one use and 24 hours. Nothing changes before the person presses the button behind that link. Then the contact goes back, every session ends, the
+   reason stays in the record and the contact that was taken off is told. Nobody ever reads a code to support, and nobody can push the present holder out without holding the earlier contact. The notice of a change has no undo
+   link, because a person who moved their account away from a lost phone must not lose it to whoever holds that phone; it points at the public contact page, which needs no sign-in. ADR-120 stays as it is.
+3. **A guest list is emptied 30 days after its event has ended**, and a deleted account leaves every guest list and takes its answers to the join questions with it (answers Q-115).
+
+**Why:** these are the three places where a normal right or a normal mistake could not be undone, or left personal data behind.
+
+## ADR-860 - Questify has its own sounds, the same on a phone and in the browser
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Amends the sound part of ADR-843.
+**Decision:** nine short sounds, made in code by `scripts/app-sounds.mjs`: an oud-like string, a small brass bell, a frame drum and wood. Each says one thing (`docs/design/LANTERN_TRAIL.md`, "Sounds"). A browser plays the same files instead of
+making tones of its own. Sound stays off until a player turns it on, follows the phone's silent switch and mixes with the person's music. Only inside operator mode it is on by default, with its own switch.
+**Why:** a celebration that is heard is felt twice, and bought sounds would need a licence and sound like every other app.
+
+## ADR-861 - PostgreSQL 17.12 everywhere, and the two migrations it refuses restated
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844).
+**Decision:**
+1. Tests, CI, the private preview and the production images use PostgreSQL 17.12 (`postgres:17.12-alpine`, pinned by its digest). It fixes 52 security holes, two of them in row-level security, which keeps our organizers apart. No server of ours starts on an older one.
+2. A function that takes a whole row of a table has a text body (`AS $$ … $$`), never a standard one (`RETURN`, `BEGIN ATOMIC`). 17.12 and 16.16 refuse to add a column with a default to a table that such a function reads.
+3. `0030_manual_awards.sql` and `0035_today_ranking.sql` are restated that way, because a new database could not get past `0031`. The runner knows the checksums they were deployed with, so a database that ran the old text is left alone. Migration 0209 gives every database the same four functions.
+4. This is the only exception to "a deployed migration never changes". Another one needs its own decision and its own line in `apps/api/src/db/migrate.ts`.
+
+**Proof:** all migrations run on an empty 17.12; `test/db/row-functions.int.test.ts` adds a column with a default to every table; the completion path's plans still have the functions inlined (`test/db/hot-path-plpgsql.int.test.ts`).
+**After an update of a running server:** take a full backup at once, because incremental ones made before it are not to be trusted (its release notes).
+
+## ADR-849 - A finished quiz is paid later, never thrown away
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844, after an independent review: GO, 95 of 100; finish program area J1; findings BE-5 and BE-12 of the server audit, Q-157 and Q-180). Changes ADR-193 and ADR-213.
+
+**Decision:**
+1. Every 30 seconds the server lists the quizzes and mini-game rounds that were left open and are over, once, and settles each in its own transaction. One that
+   fails holds up no other. A run settles for about 10 seconds at most, stops early when the server stops, and leaves the rest to the next run.
+2. Only an error about the quiz or the round itself (SQLSTATE classes 22, 23 and P0: bad data, a broken constraint, a rule of ours) ends it without points, with
+   the audit entry as before. After any other error, a lock held too long among them, it stays open and the next run pays it.
+3. What belongs to a suspended event or organizer waits until the suspension is lifted.
+4. A quiz carries the moment it is over: `quiz_attempt.due_at`, written with its last question.
+5. Migration 0204 brings back what the old rule threw away. The audit log names every quiz and round that ended on an error, with the error's code, so there is no
+   doubt which ones were lost to a passing one. They are opened again and the next run pays them, once: the payment keeps the quiz's own key. Two kinds stay closed,
+   because the team may have made them good by hand in the meantime: a quiz whose quest was awarded, and whatever a player lost before they were given points as an
+   amount. Nothing says what such an amount was for, so a person decides (RUNBOOK lists them).
+6. A mini-game round counts by when it was played, not by when its result arrives (migration 0205). Inside the round's window, its time limit plus ten minutes, a
+   result is taken after the event's end or the quest's own close too, if the last move came before that. It pays once. The conditions are a quiz's: account and
+   membership active, nobody whom an operator's post keeps from playing, the quest not deleted, the results not final. A quest paused or hidden since the start
+   takes nothing away (ADR-386: work already started finishes and pays). A quest that waits for a community goal takes no result until the goal is reached, as
+   before (ADR-228). After the end no first finisher's place is given any more, as for a quiz.
+7. A late result and the confirmation of the results wait for each other: the result is paid before the places freeze, or not at all.
+8. A round whose result never came is closed at the end of its window without its points, as before. The server learns the moves only with the result, so it cannot
+   know whether the round was won. If it was the last attempt, the category's bonus is paid, after the event's end too.
+9. The other three jobs that settle one thing after another follow point 1 (migration 0208): reservations past their pickup time, the wipe of an event's rehearsal
+   data when it goes live, and community rewards, event by event. Each of them used to stop at the first error, and what could not be settled came first again on the
+   next run, so one organizer's held up everybody's.
+10. Each of these runs begins at a random place in its list. Otherwise a few that fail every time, each after two seconds of waiting for a lock, would stand in
+    front and use up the run's time again and again.
+11. The community job counts the goals that waited longest first. It took the 200 that started first, so with more than 200 running goals the newest would never
+    have been counted. Goals and rewards of a suspended event are neither listed nor reported as late: they stand still on purpose until the lift.
+
+**Why:** the old sweep treated every error as the quiz's fault. The API waits two seconds for a lock, so a bulk award that held the event's ranking row a little longer
+was enough: each quiz the sweep tried in that time was closed for good, without points. A quiz that came due while its event was suspended was always lost. The
+second reason is cost: every call read all open quizzes of the platform to find one.
+A round's result was checked like a new start. Whoever finished in the last seconds of an event, on a venue's slow network, was refused and lost the points, though the
+app promises ten minutes (FR-1809).
+
+**Measured** (a busy machine, a mix of running events):
+
+| Open quizzes | One old call that finds nothing due | The new list |
+|---|---|---|
+| 2,000 | 0.5 to 0.7 s | 5 ms |
+| 10,000 | 2.3 to 2.5 s | 24 to 67 ms |
+| 50,000 | 14.5 to 17 s; the API stops a statement at 5 s, so nothing would be paid | 0.09 to 0.21 s |
+
+Paying one quiz takes 11 to 20 ms, so a run settles several hundred; it was 50 before.
+With 20,000 players waiting for a community reward, one batch of 500 cost 0.9 to 1.1 s of processor time, because the database asked for each of the 20,000 whether
+the event is suspended. That is part of the one query now: 0.5 to 0.8 s, on a machine far busier than the real server should ever be.
+
+**No index on `due_at`,** though the audit asked for one. The existing index on open attempts already limits the work to the open ones, and with 10,000 of them the
+list took 64 to 99 ms with the extra index and 21 to 52 ms without when nothing was due, 4 to 7 ms and 34 to 94 ms when everything was. It would be one more index to
+keep up to date for nothing.
+
+**Trade-offs:** an error nobody foresaw is tried again every 30 seconds until its cause is fixed; it shows as `quiz.sweep_failed` or `game.sweep_failed` in the log, with
+its code (RUNBOOK). Confirming an event's results still pays all its open quizzes in one statement, which reaches the 5 second limit at about 450 of them; the sweep
+clears that many in one run, so confirming again half a minute later works. The end of a round is its start plus the times of its moves. A player who put the phone away
+in the middle and finished after the event's end is therefore paid as well; that is one open round per quest at most, and only inside its window.
+The repair of point 5 looks at each game by itself: who lost the bonus of one category in two games, and was given points by hand between the two, gets it on top.
+`finish_one_due_quiz` and `close_one_due_round` stay for an API older than 0204, `expire_one_reservation` for one older than 0208; they can go in a later migration.
+
+## ADR-850 - Nobody is kept out because of what others typed on the same Wi-Fi
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844, after an independent review: GO, 95 of 100; finish program area J1; findings BE-4, BE-6 and BE-13 of the server audit). Changes ADR-691 for SMS codes and the
+address limits of ADR-078, T-101, T-407, T-409 and ADR-823.
+
+**Decision:**
+1. **SMS codes.** An address may ask for 600 an hour at once (it was 200) and earns 2 more for each contact that types a right code from it, up to 5,000 (it was
+   2,000), the platform's own hourly budget. Email codes keep 200 and 2,000 but count apart, so a rush of one kind never closes the other.
+2. **The wait.** While an address can still earn room it is told to wait 30 seconds at most: the next right code may open it. At the top it is told the real wait.
+3. **Staff.** 300 wrong passwords in 15 minutes close an address for passwords (it was 30, for everything). An emailed sign-in or sign-up code and a right reset
+   link are never refused because of the address. The email's own limit stays at 8.
+4. **The same mistake elsewhere.** A right code for a contact change, for "confirm it's you" and for deleting an account was refused once the address had 100 wrong
+   ones; now at 500, the most sign-in itself allows. Staff ask for a code again 300 times an hour from one address (30), open team invites 300 times (20).
+   Invitation and opt-out links open 1,200 times a minute (120 and 30 an hour).
+5. **Clean-up.** The lifecycle tick removes old staff sessions, codes, links and counted attempts every ten minutes, the attempts in parts of 10,000. It also removes
+   organizer sign-ups nobody finished, a day after they began: `DATA_MODEL.md` promised that, and nothing did it.
+
+**Why:** a hall is one address. With 60 people a minute asking for a code, 200 were spent before the first few had typed theirs, and everyone after them was told to
+come back in an hour. Thirty mistyped passwords, by guests or by one person with a script, kept the event's own team out of the dashboard for a quarter of an hour,
+right password and right code alike. An SMS campaign reaches up to 100,000 people, thousands of them behind one carrier address, and 120 could open their link.
+
+**What guards what.** A limit per address slows down one machine. It is not what protects an account: that is the limit on the account (8 wrong passwords, 3 tries for
+a player's code, 10 wrong codes in 15 minutes), the emailed second step, and tokens of 128 bits and more. So the address limits may be generous, and must never stand
+between a person and a right code.
+
+**Kept as they are:** starting a sign-up or asking for a reset link (10 an hour from one address: each sends an email to an address somebody typed), a sign-up's
+resends (30), survey result links (120 an hour: one speaker's link), pairing a screen (60 in 10 minutes), links that stop an email change (20 in 15 minutes).
+
+**Measured** (a busy machine): clearing a million old attempts took one statement of 2.9 s, two million 4.8 s, inside the sign-in of whichever organizer came first,
+before their code was sent. The API stops a statement at 5 s, so a little more would have failed every time and grown. In parts the median is 33 ms and the longest
+0.34 s, a million gone in two runs. A run that finds nothing old among 200,000 takes 0.1 to 0.3 s.
+
+**Trade-offs:** somebody with a script can still close the password step for a venue's address for up to 15 minutes. The people signed in are not affected, a phone's
+own network works, and the RUNBOOK has the one line that frees the address. An address that never types a code back can cost 600 SMS an hour, an eighth of the
+platform's budget (200 before); the weak spot of IPv6 addresses in SECURITY.md stays. The numbers are to be reviewed after the first event (Q-650).
+
+## ADR-862 - The first submission: version 1.0.1, what the forms say today, and fixes without a store
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Changes ADR-831 and follows ADR-856. What only the owner can do or decide stands in
+`docs/store/README.md`, section 1.
+
+**Decision:**
+1. **The version is 1.0.1.** Demo phones carry 1.0.0 with other native parts. From now on a change to the native half of the app raises the version and rewrites
+   `apps/app/plugins/native-record.json`; a test fails when one of the two is forgotten. While nobody has made a build of a version, its number may stay when the
+   native half changes (`native-record.mjs --not-built`). 1.1 is kept for the build that brings location back.
+2. **The forms follow the build.** The phone's location is out. The city a player picks from a list is declared as coarse location (Apple) and approximate location
+   (Google), because Google names a city as an example and Apple's definition covers it. "Gameplay content" and "Crash data" are in, because the app sends a player's results and the update service
+   receives the error of a failed start. The two age questions both stores added are answered, and Google's ages are 13-15, 16-17 and 18 and over.
+   `store-build.test.ts` and `store-forms.test.ts` compare every form with the app on each run.
+3. **Small fixes keep going out without a store** (ADR-073) through Expo's update service. It is in the United States and sees, at every start, a random number of
+   the installation, the phone's system, the app's version and the internet address. The privacy policy and both forms say so. If the lawyer refuses that (Q-043),
+   the same files can come from our own server, or the service is switched off and every fix goes through the stores.
+4. **Ads stay declared "No"** (the owner, Q-773). The owner reads both sides once more before submitting (`docs/store/play-content-rating.md`, section 3). It is
+   asked again as Q-794, because the question of November left out a sponsor's banner and an organizer's slides and links.
+
+**Why:** the answers of November described a build with location and without the update service. A wrong form costs the listing; a missing one costs a week.
+
+**Trade-offs:** each native change means a new store build, which is what the stores require anyway.
+
+## ADR-863 - Details of the console's server, the big screen and the emails
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Details of ADR-854 and ADR-855; changes ADR-365 and ADR-462.
+
+**Decision:**
+1. The admins' log also lists what an admin did through a support visit. It never shows a value before or after a change.
+2. The scene "how to join" shows the code, or says why there is none (four reasons). A paired screen shows a private event's code in its own hall: that is what the
+   scene is for, and only a screen the organizer paired can read it.
+3. The chart of finished quests shows hours for up to 7 days, and days after that.
+4. A legal text is completed when it is published, never when it is read. Publishing refuses a text with an open `{{place}}` and names what is missing. A contact
+   address that changes later therefore needs a new version of the text.
+5. An organizer changes its name five times a day at most; the same name again does not count. The history shows both names.
+6. Every email has one frame: HTML and a text copy, nothing loaded from outside, one button or one big code, both languages with the reader's first. The email
+   provider's click and open tracking stays off, because the buttons hold links that work once.
+
+**Why:** each was open in the plans of ADR-854 and ADR-855 and had to be settled to build them.
+
+## ADR-852 - The functions behind the event card and the join keep their plan
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844, after an independent review: GO, 95 of 100; finish program area J1; found while measuring the join burst of BE-1). Extends ADR-670.
+
+**Decision:** ten functions change from SQL to PL/pgSQL in migration 0206, with the same signature, rights, answers and refusals: `public_event`,
+`public_event_join_rules`, `public_event_rules`, `rules_of`, `event_join_fields_json`, `event_name_notice`, `player_invited`, `erased_marked`, `feature_enabled`
+and `platform_feature_on`. The rule of ADR-670 now covers everything on the way from a join code to a seat. `test/db/hot-path-plpgsql.int.test.ts` asks the old
+body and the new one the same questions and compares every answer.
+
+**Why:** PostgreSQL plans a SQL function that is a definer or has a `SET` clause again on every call, and keeps the plan of a PL/pgSQL one. The card and the join are
+what a whole hall sends in the same minute. Since ADR-847 nobody in that hall is refused for a neighbour's wrong code, so the database's time is the next limit, and
+since migration 0211 every card asks for the rules as well.
+
+**Measured** (one connection, 300 calls one after another, two events of 3,000 players, a busy machine):
+
+| | Database time before | After |
+|---|---|---|
+| Event card | 8.2 ms | 3.0 ms |
+| Join | 7.2 ms | 3.8 ms |
+| Rules page | 7.6 ms | 0.3 ms |
+
+`rules_of` alone fell from 4.2 to 0.13 ms.
+
+**Trade-offs:** each body stands inside a frame of a few lines. No list gets slower: PostgreSQL never folds a function with a `SET` clause into the query around it, in
+either language. To go back, a new migration restates the ten old bodies from `test/db/hot-path-plpgsql.fixture.json`.
+
+## ADR-851 - Twenty database connections, idle connections that outlast the proxy, and a load test for the join door
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844, after an independent review: GO, 95 of 100; finish program area J1; finding BE-1 and the operations points of the audit).
+
+**Decision:**
+1. `DATABASE_POOL_SIZE` is 20 for the API in `ops/cranl` (10 before, the code's default, which stays for a developer's machine).
+2. The API keeps an idle connection for 125 s (`KEEP_ALIVE_MS`), and `ops/cranl` tells the web server the same (`KEEP_ALIVE_TIMEOUT`, 125,000 ms).
+3. `ops/load` sends a hall of guests through the join door from one network address: 100 at the same moment, 100 a second for 5 seconds, then 200 a second, one in
+   twenty with a wrong code first. It passes when nobody with the right code is turned away.
+4. The load test takes the pool size from `ops/cranl/production.json`, so it measures what production has. `ops/cranl/limits.test.ts` holds the numbers together.
+
+**Why:**
+- **The pool.** Nine timed jobs use the same connections as the requests, and several start in the same second. With 10 they could hold nine and leave one to a full
+  hall. 20 is the 10 the load test was measured with plus one for each job, rounded up. More does not help: PostgreSQL's processor is the limit (Q-620), and a pool of
+  30 changed nothing there. Each process also has 3 connections for push; the photos have a database of their own. During a deploy every process runs twice, so two
+  processes need 2 x 2 x 23 = 92 of the 97 that PostgreSQL gives by default. A third process needs a higher `max_connections` first. CranL's real limit is not
+  known (Q-630).
+- **Idle connections.** A proxy keeps connections to a server open and reuses them. When the server gives up first, a request can arrive on a connection that is just
+  closing, and the visitor sees a 502 that nobody finds in our logs. Next's own limit is 5 s and Fastify's 72 s. How long CranL's edge waits is written nowhere; the usual
+  proxies wait 60 s (nginx), 90 s (Traefik) and 120 s (Caddy). Proven on the web image: without the setting it closed a connection after 5 s, with it the same
+  connection still answered after 115 idle seconds.
+
+**Measured** (API and drivers on a PC with three to nine times more work than processors; one address; guests with the right code who did not get in):
+
+| | 100 at once | 100 a second, 5 s | 200 a second, 5 s |
+|---|---|---|---|
+| Before this work (pool of 10) | 58 of 100 | 436 of 500 | 978 of 1,000 |
+| Limits of ADR-847, pool of 10 | 20 of 100 | 330 of 500 | 81 of 1,000 |
+| The same, pool of 20 | 0 of 100 | 243 of 500 | 22 of 1,000 |
+| With migration 0206 (ADR-852), pool of 20 | 0 of 100 | 0 of 500 | 98 of 1,000 |
+
+Before, every one of them got "too many wrong codes" (429). Now the answer is "busy, try again in 2 seconds" (503), and only because the machine was: the API got a
+tenth to two fifths of one processor. The last two rows differ by chance as much as by the change, so the numbers to trust are the refusals of the first row and the
+database times in ADR-852. The test is to be repeated on the real server before the first event.
+
+**Trade-offs:** more connections, and idle ones that stay open longer, cost some memory. Production moves to another server (Q-789), whose own kit calculates its limits
+from the same setting (`ops/server`).
+
+## ADR-864 - The phone in the dashboard is a page with no origin
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Follows ADR-848 and ADR-859.
+
+**Decision:** the player app that an organizer sees beside the editor runs in a frame with `sandbox allow-scripts` and nothing more. The server says so itself (`7e2b1c91`), so it holds wherever that
+page is shown. The audit had drawn the frame with `allow-same-origin` and called this one "a stronger second step"; we took it at once.
+
+**Why:** with `allow-same-origin` the frame could reach the dashboard's own session. Without it the page has no cookie, no storage and no parent, and no request leaves it. Fonts, icons and pictures still
+draw, and the browser's file cache still works. Tried on the real build in Chromium, Firefox and WebKit.
+
+**Trade-offs:** the hashed files under `/play/_expo` and `/play/assets` answer every origin (`Access-Control-Allow-Origin: *`; they are public files), and the phone keeps its history in memory, because
+WebKit refuses a new path in such a page.
+
+## ADR-865 - The web's frame: a menu that follows the event, tabs over the title, one account button
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Changes ADR-088, ADR-364, ADR-366, ADR-378, ADR-390, ADR-403 and the example in FR-1831.
+
+**Decision:**
+1. An event's menu follows the event's life: the overview, then five groups that fold (build, invite, run, rewards, reports). Pages that belong together are tabs over the title, not links in the menu. Numbers beside a page say what
+   waits there. On a phone the menu is a sheet, with a bar of four pages while the event is live. The console has six groups under a night bar.
+2. Account, team, the person's other organizers, the other language and "Sign out" stand behind one button in the top bar, at every width. The mark leads home. "New organizer" is offered in the dashboard only.
+3. "Not activated yet" is a chip in the header that leads to the activation card. "No connection" is a strip over the page.
+4. Unsaved edits are asked about when somebody leaves, also with the browser's Back (FR-1757).
+5. The frame says when a session has ended. A page with edits stays as it is; after the new sign-in the person returns to the page they were on, for the console, an organizer's pages and the account only.
+6. The console's search asks the server only on Enter. A phone number, an email or a username never stands in an address.
+7. A read that a timer makes never keeps a session alive, so no page needs a rule of its own for how long it may refresh.
+
+**Why:** the audit found 29 links in one flat list, pages nobody could find, and three different ways to say the same state.
+
+**Trade-offs:** people who know the old menu look for a page once; the search in the top bar finds every page by its old and new name.
+
+## ADR-866 - Search engines list the public site only
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844).
+
+**Decision:** `questify.nafes.com` is the only address search engines may list. Every copy (preview, staging) and the console's own host ask to stay out. The sitemap holds the first page, the legal pages and
+at most 1,000 public events, and is kept for 10 minutes. The pictures for shared links under `/v1/public/` stay open. The web manifest offers no install, because the app belongs in the stores.
+
+**Why:** a copy in a search result sends people to an event that does not exist.
+
+## ADR-867 - Texts: what the server may say, names that never change, and texts split by reader
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Changes ADR-125 where it named single words.
+
+**Decision:**
+1. A text that the server sends holds no place to fill and names nothing an event can rename (player, operator, quest, category, points). The app and the web fill in the event's own words; the server cannot.
+   `apps/api/src/server-texts.test.ts` guards it.
+2. "Operator mode" and "Player mode" are names of the app and stay the same in every event.
+3. The texts are split by who shows them: `app.ts` (the app and shared code) and `pages.ts` (only the web). The app is built without the second file. `messages.ts` joins both, so nobody's import changes. A guard fails
+   when the app names a text from `pages.ts`.
+
+**Why:** a renamed event read Questify's word in refusals and emails. The split makes the app's script 728 KB smaller (19 %).
+
+**Trade-offs:** whoever adds a text decides first who shows it; `docs/agents/WORKER_BRIEF.md` says how.
+
+## ADR-868 - A cheers moment keeps a running total
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Extends ADR-377.
+
+**Decision:** the 30-second job adds the cheers that have settled to the moment's own row (migration 0207), and the big screen counts only the newest ones. The total stands only while the last cheer it counted
+exists, so a new start, the rehearsal wipe and the purge clear it without knowing about it.
+
+**Why:** the big screen counted the whole moment every two seconds, for each server process, and no index helps while the rows are new. With a million cheers one read took 0.44 to 0.66 s; now 0.016 s.
+
+**Trade-offs:** without the job the picture is slower, never wrong.
+
+## ADR-869 - Small rules of the player screens' server
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Extends ADR-845.
+
+**Decision:**
+1. **The next quest** is also never one whose answer was refused with no second try, nor a "meet" quest whose meetings of today are used up. The pinned quest comes first, then a flash quest, then the first open stop.
+2. **The place in words** of a quest is `placeName`; `place` stays the pin on the map. The dashboard says "Map pin" for the second one.
+3. **The facts of a locked quest** (place, minutes, difficulty, tip) stay hidden. The public list knows no player, so it shows none in any category that opens after another one. A report of a quest keeps the place and the tip
+   only when its reporter could read them.
+4. **Events that were duplicated before migration 0215** hold quests with ids the routes refuse. Before the first real event, `SELECT count(*) FROM quest WHERE id::text !~ '^.{14}[1-8].{4}[89ab]'` is run once
+   (`docs/RUNBOOK.md`); if it is not zero, the event is duplicated again.
+5. **A quest refused for good** still has the state `open` in the list, and the app reads the refusal from the player's own answers.
+6. A planned change does not turn stale because a release adds a field: a missing field reads as "not set".
+
+**Why:** the main button must never lead to a closed door, and a reward for opening a category is spoiled when its places can be read before.
+
+**Trade-offs:** rule 3 shows a guest fewer facts than a player sees.
+
+## ADR-870 - What the app keeps, how it waits for a connection, and small rules of its screens
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Extends ADR-029 and ADR-858.
+
+**Decision:**
+1. **What a phone keeps of a player** (the last home of each event, the recent events, the registration for messages) is marked as that player's. Another player's sign-in, a sign-out and a session that was ended empty it.
+   The ranking is never kept. When no kept event is running, the server is asked (FR-624).
+2. **The question about offers** waits for the next start of the app and never stands before a live event.
+3. **No connection:** a read waits 8 seconds and is asked once more; a change is never repeated by itself. While the connection is gone and the app is in front, it asks one light question every ten seconds and then reads the open
+   pages again. The strip keeps quiet when the page itself already says it.
+4. **The update page** opens the App Store by itself when the server named no link. A second "Try again" within a minute starts the app anew.
+5. **The camera:** the phone's own question comes at once, and the fact about privacy stands in that question.
+6. **A quest type or a notice the app does not know** gets the check mark or the bell. A notice shows the picture of what it is about.
+7. **The level's crest** is never narrower than 30 points and its digits never smaller than 12.
+8. **Achievements** show their tier as a medal on the corner. One that is not earned is a silhouette with a padlock (FR-708).
+9. **At a station** "done before" is light amber with dark words, so the three results differ in light and in colour.
+10. **The profile tab** shows the player's own character.
+11. **A purchase, a return and a goal show the server's own answer at once**, before the shop is read again. A reward keeps its idempotency key until the server has decided, whatever the player taps in between.
+12. **A change of language is the same sitting.** The app starts itself again for it, and that does not count as "the next start".
+13. **Before a closed list grows** (the 24 lists named in `HELD`, `packages/shared/src/answers-open.test.ts`), open the field or raise the minimum version of the app. A new topic for messages needs neither.
+14. **After an update in the browser** the player is back on the page they were on.
+
+**Why:** a shared phone must not show the person before; a player in a hall with a weak connection must never wonder whether to press again; and an app from the store meets kinds that did not exist when it was built.
+
+**Trade-offs:** a new value in one of the 24 closed lists still makes an installed app refuse the whole list; new values wait for the version that knows them.
+
+## ADR-871 - The trail stands at night, and a finished stop lights once
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Extends ADR-845; follows ADR-860 for the sound.
+
+**Decision:**
+1. The road of the Quests tab is a night road: dark warm sand, a pool of light under every lantern that burns, locked stops without light, and one bright card, the next stop. The header, the list view, the quest's sheet and every
+   other page stay on paper.
+2. When a player comes back from a finished quest, its lantern catches light, a spark runs along the road, the stones light as it passes, and the next stop comes forward. All of it is one value on one clock (1.25 seconds), so no part can
+   be late. With reduced motion the new state simply stands there.
+3. The view waits with the finished stop and glides on with the light. It never moves once the player has moved the road.
+4. Each phone remembers which lanterns it has shown lit (`questify.trails`, six events, no player's id, emptied at sign-out). A lantern lights once, also when the app was closed before.
+5. The lantern's sound is a moment of its own.
+
+**Why:** light cannot be seen on a pale ground: side by side, "locked" looked washed out and "lit" looked like decoration. The road is where a player sees what they have done, so it has to be the brightest thing they did.
+
+**Trade-offs:** one dark page between light ones. Its words are cream and sand, at least 5 to 1 on the ground.
+
+## ADR-872 - What the public pages show, and what they never do
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Extends ADR-445, ADR-854 and ADR-866.
+
+**Decision:**
+1. **An event's page is its invitation.** It shows the event's own picture, or its cover, and never its accent colour: the one button of a public page is always palm green, so "Join" looks the same at every event and is always readable.
+2. **A page behind a code or a link** shows one picture, one line and one button. When the link no longer works, it says which of the reasons it is and offers the way on.
+3. **`/op` keeps its title "Operator invite".** The button says where it opens.
+4. **A legal text with an open place counts as not published.** The site reads published texts from the database only; the drafts in `docs/legal/` are never served.
+5. **A guest who has to wait** sees the time that is left on the button itself, and the button then tries again.
+
+**Why:** these pages are the first thing a guest sees, on a phone, in a queue, in the sun. One thing to press beats every other wish.
+
+**Trade-offs:** an organizer's colour appears on the public page through the picture and the logo only.
+
+## ADR-873 - An event's Home: what stands first, and what hides itself
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Extends ADR-391 and ADR-845.
+
+**Decision:**
+1. **Three places.** On the town: the countdown and the next quest. Right under it: the player's points and place, then the prizes that wait for them. Both are the player's own and stand the same in every event; an organizer can
+   switch the first two off but moves none of the four. Everything else is the list below, in the organizer's order.
+2. **The list's own order**, for an event that never saved one: live, community goal, banner, announcements, quick links, page, streak, featured, ranking, podium, sponsors, links. What everybody reaches together comes first, sponsors
+   come near the end.
+3. **A block with nothing true to say is not there.** The community goal is hidden before the start and after the end, unless it was reached and pays. The streak shows while the event runs, and "+25" only on a day it can still be won.
+4. A flash quest that is also the next quest is named once, as the next step, with the time it ends.
+5. Hiding the block "banner" hides the event's own banner too.
+6. "Add to calendar" opens a small calendar file from the event's public page. The app never asks for the calendar itself.
+
+**Why:** Home answers three questions before a thumb moves: where am I, what do I do next, what have I won. Everything an organizer adds comes after that.
+
+**Trade-offs:** an organizer who wants a sponsor above the player's points cannot have that; the big screen and the banner are the places for it.
+
+## ADR-874 - Handing over, giving back and guest lists: the small print
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Details of ADR-859.
+
+**Decision:**
+1. Support can open the way back to an earlier contact for **90 days** after that kind of contact changed. The account's other contact goes as well when it was added or changed in the same 90 days; an older one stays and is told.
+2. The page at the end of that way offers "Sign in" only where players can sign in on the web; elsewhere it leads to the app and the stores.
+3. A new owner owns nothing before the emailed code is in. Removing a former owner asks for a code too. The emails to the owners do not count toward the day's email limit, so they always arrive. Nobody at Questify hands an
+   organizer over in the console; the runbook has the steps.
+4. **One code a minute**, for each way of signing in on its own. Signing in ends the wait, and so does a message the provider refused. Wrong tries do not.
+5. When a guest list is emptied, the tags it gave go with it. A category or prize that only such a tag opens is then no longer shown.
+
+**Why:** each was open when ADR-859 was built. Every rule prefers that the right person is told over that a step is quick.
+
+## ADR-875 - An event's word that stands alone takes the Arabic article
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844; on the native reviewer's list). Adds to ADR-253 and ADR-867.
+
+**Decision:** where an event's word for player, operator, quest or category stands alone as the name of a page, a tab, a menu entry or a section, Arabic shows it with the article: «المهام», «اللاعبون», and «المستكشفون» for an organizer's own
+word. The article is added by the shared code (`{questHeading}` and its three sisters), never typed by the organizer. A word of two or more parts stays as it was typed. English is unchanged.
+
+**Why:** a bare «مهام» on a tab reads like a form field, not like a name.
+
+## ADR-876 - A quest type that is switched off is off for everybody
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Extends ADR-350.
+
+**Decision:** a member sees a quest when it is listed for them, its time has come **and** its type is switched on. The same rule decides about its sponsor label and about notices to the event's members. A player's own news, such as an
+approved photo, still arrives. Points already earned stay.
+
+**Why:** a quest of a type that is off cannot be done; no list showed it, but a label or a notice could still point to it.
+
+## ADR-877 - One thing at a time: what may open by itself in the player's app
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Extends ADR-845 and ADR-871.
+
+**Decision:**
+1. A player's own act always comes first: the seal of the quest they just did, then its lantern on the trail.
+2. Everything else that comes by itself (a live poll, a reached goal, an achievement, a new level, an answer from the team) waits for a **calm screen**: no sheet is open, no camera and no game is on, and no moment plays on the page.
+   Its seconds start only then.
+3. One card or one line at a time, in the order they happened. Each comes once on a phone; the phone remembers which ones it has told, for this player only, and forgets at sign-out.
+4. What happened before this phone first opened the event is noted as told. It stands in its place, but does not open by itself.
+5. A live poll that was seen or closed waits on Home and on the trail; it does not open a second time.
+
+**Why:** three good moments at once are none. A card that covers a camera or a quiz costs the player what they came for.
+
+## ADR-878 - The venue's screens: what they do when a picture is old, empty or slow
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Details of ADR-855 and ADR-863; amends ADR-365 and ADR-377.
+
+**Decision:**
+1. **An old picture says so.** After 12 seconds without an answer a wide brass strip at the foot says "Updates paused", and the old numbers stay above it, dimmed. A photo, the sponsors and how to join do not change by the minute: they keep a
+   small mark at the top. After five minutes "No connection" fills the screen. A list of winners is final and never counts as old. The
+   screen comes back by itself, without a reload.
+2. **An empty scene is passed by**, the ranking too. When every scene is empty, the town at night shows the event's name and its code. The code stands in the header of every scene except "how to join", the town and the winners.
+3. **A scene goes up only when its answer is here, a photo only when it is loaded.** The last one stays until then; a photo that cannot be loaded gives its turn to the next. Photos and pages of sponsors change every 5.2 seconds,
+   photos in one cut, never two at once.
+4. **Winners:** from the last place to the first; the first stands alone for 4.4 seconds, then the full board; from then on the town behind them is lit. With reduced motion, or opened late, the whole list is there at once.
+5. **The final countdown and the cheers run on one steady reading of the server's clock**, not on a new one with every answer, so no second is skipped or shown twice.
+6. **A kiosk looks after itself:** its camera opens again after a pause, an unplugged one is noticed, the page never reloads itself. "Paid" stays 3 seconds, everything else 4.
+7. **A ring around the camera's picture says that a code was caught** while the answer is on its way. A scan waits 8 seconds and is asked once more with the same key. A phone that is still held up when the answer comes is the same scan, so a
+   slow network no longer turns "+50" into "Already done".
+8. A paused event shows the waiting fennec; every other reason for a shut screen shows the closed gate.
+
+**Added on 2026-12-25, after the outside review of the design:**
+- The brass strip stands only where numbers change by the minute; the news at the foot goes away while the data is old.
+- The reveal of the winners is skipped only after a minute or more without an answer.
+- The guide to taking part stands on the photo wall until the first photo is there, and stays when none can be loaded.
+- Pictures come only from `https` addresses or from this very machine, by one rule with the organizer's photo wall.
+- An unplugged camera is tried again every 10 seconds.
+- Names are measured as they are drawn, so none runs into its neighbour. A Latin name has the same weight on the Arabic page as on the English one, and an Arabic name on the English page.
+
+**Why:** a hall has nobody beside the screen who could press "Reload", and an old ranking that looks live is worse than none.
+
+**Trade-offs:** the big screen needs a browser from Chrome 111 on; many browsers built into televisions are older. A laptop or a small PC works, and the help texts say so.
+
+## ADR-879 - The organizer's pages: what a new event asks, and what is saved at once
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Details of ADR-853; changes the acceptance of FR-1001 and the status of FR-1820.
+
+**Decision:**
+1. **A new event asks five fields:** name, start, end, kind, place. Who may join and how stay at their defaults (everyone, all four ways) and stand on Details. A live event's access is changed there too, after one question that says what it means.
+2. **The live page's order:** the numbers, "Needs you" beside "Right now", the quick actions, then the chart. On a phone a chart in second place pushed what waits for a person off the first screen.
+3. **What saves at once, and what waits for "Save".** A single switch or choice saves at once with "Undo" beside "Saved": the event's features, the scenes of the big screen, the look step of a new event. What belongs together and changes what
+   players see (Design, texts, forms) is a draft until "Save". A choice the server refuses is taken back and says why.
+4. **A style is a starting point.** The four styles set colour, coin, arrangement, ranking and celebration together. An event stores what a style set, never the style's name, so changing a style later never changes an event.
+5. That the data of a rehearsal is deleted at the start stands behind the information button of "Try on your phone". Asking for activation has no question, because one press takes it back.
+6. The place takes a pair of coordinates or a long map link, which is only read: nothing is asked of a map service.
+
+**Why:** an organizer should be able to make an event in one minute, and to change a live one without fear.
+
+## ADR-880 - The pages of a running event: one press, one question, one undo
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Extends ADR-853 and ADR-879.
+
+**Decision:**
+1. **The Inbox is one queue** of the requests themselves (help, requests to join, answers to review, cases), each with its one button. After an answer the next request takes the focus.
+2. **A row opens the thing beside the list.** Harmful actions (ban, take points back, remove an operator, cancel a code, unpair, stop, delete) are red, stand last and always ask. Cancelling an operator's code or invite and stopping a cheers
+   moment ask now too. A ban is not offered where the server would refuse it.
+3. **"Give points" is one drawer** for one person or many: who, how much, why, and one question that names them. It is offered while the event is live. A rehearsal account gets points from its own row while the event is a draft or scheduled.
+4. **The control room** shows one button in the row of a flash quest or a live poll; pin, pause and skip are in the row's menu. A planned double-points time opens on its own page.
+5. **"Exclusion list" keeps its name.** An excluded person takes part and only wins nothing, so "not ranked" would say something else.
+6. **The photo wall saves each photo at once, with Undo.** An operator and the code that waits for one stand in one list.
+7. **Times:** "5 min ago" in a queue, the event's own zone everywhere else, seconds nowhere. Number fields take Arabic-Indic digits and turn them into 0 to 9.
+8. A read that repeats by itself says so in a header, so a tab that nobody uses still signs out.
+
+**Why:** the evening of an event is the one time nobody has a minute to read. One queue, one button in a row, and nothing harmful without a question.
+
+## ADR-881 - What the phone does when a quest is finished
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Extends ADR-845, ADR-871 and ADR-877; details of FR-1809 and Q-180.
+
+**Decision:**
+1. **One ending for every quest, whoever finished it:** the player, a member of staff, a kiosk, an approved photo, or an answer that got lost on the way. When only the list says that a quest is done, the seal falls too.
+2. **A finished game is never lost.** Its result stays on the phone until the server has said yes or a final no. It is sent again at once, at the next start, when the network returns, and every minute while the event is open. A locked quest,
+   a pause or "too many" does not end it: the player reads that the result is safe.
+3. **A photo is made smaller before it is sent** (2,048 points on its longer side). Closing the page does not stop an upload; its result stands there when the page opens again.
+4. **The rules of the community stand once where the form would be**, before a player's first own text or photo.
+5. **A quest worth nothing shows no coin and no number.**
+6. **A refusal in the scanner has a calm page** with "Scan another" and "Back to the trail"; the same code is not read again at once. A code that fell on a lost connection is asked again by itself, with the same key.
+7. **Going back before "Start" costs no try.** Leaving a running round asks first.
+8. A live poll counts seconds only in its last ten minutes. A poll that was open when the phone first opened the event does not open by itself.
+9. Under every seal stands a thumb up or down with a small skip.
+
+**Why:** a player pays with their attention for one moment, the seal. It has to come every time, look the same every time, and never be taken back by a weak connection.
+
+## ADR-882 - What comes after the launch
+
+**Status:** Proposed (developer, 2026-12-24). It takes Musts out of version 1, and ADR-069 leaves every cut to the owner, so it counts only once the owner says yes.
+
+**Decision:**
+1. **After launch, each waiting for an account only the owner can open:** wallet passes (FR-1758 to FR-1763), promotional SMS and email (the sending in FR-737, FR-1111, FR-1112, FR-1114, FR-1404 and FR-1738), and an organizer's alerts by email (FR-1110).
+2. **After launch, waiting for no account but the last one's keys:** email as the first way to sign in (FR-1813, first of all, because it saves the organizer the cost of text messages), the missing counts of the usage page (FR-1730), pictures on the slides of Questify Home (FR-1838), the app's half of the check of the phone (FR-334).
+3. The list stands once, in `SCOPE.md` under "Deferred".
+
+**Why:** none of these stops an event from running. Codes, team invitations and push to a group go out without them, and My QR does what a wallet pass would do.
+
+**Trade-offs:** the first release is smaller than ADR-069 promised, and an organizer learns what happens only by opening the dashboard.
+
+## ADR-883 - What the staff's phone does at a station, a session's door and the prize desk
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Extends ADR-029, ADR-845 and ADR-870; details of FR-301 to FR-310. The living rules stand in `docs/ux/OPERATOR_MODE.md`, part 3.
+
+**Decision:**
+1. **Entering leads to the camera** of the station this phone was last at, once, and only from Home. The phone keeps the event and the station for the person signed in, so the mode opens without a connection.
+2. **Nobody is moved.** When a station or a session is gone, nothing takes its place by itself: the list opens and the operator picks.
+3. **Four answers, told apart by ground, sign, word, tone and buzz:** counted, done before, refused with the reason, and "not counted" when the server gave no answer. A check mark means counted and nothing else; "done before" has a sign
+   of its own. An answer stays until another code is read or someone taps.
+4. **A lost scan costs nobody anything.** The same code is asked again by itself under its first key. The words "not counted" stay until the server has answered, and a scan the server had already counted turns green, not amber.
+5. **Without a connection the camera rests** and says so. Nothing is queued and nothing is replayed later.
+6. **A hand-over, an award or a cancelled reservation without an answer** says "Not saved" and asks the server until it knows; if it was saved after all, it says so once. "Next player" waits as long.
+7. **Sound has its own switch in operator mode, on from the start,** and is heard on a silent phone only there. The phone buzzes either way.
+8. **Every award is read back before it is made:** to whom, for what, how many points, and why.
+
+**Why:** an operator looks at a person, not at the phone. One glance from an arm's length has to say what happened, and a weak network in a hall must never cost a player their points or a prize its receipt.
+
+**Trade-offs:** an answer that stays has to be followed by the next code or a tap; the scanner does not clear itself.
+
+## ADR-884 - Every bottom bar reads from the right in Arabic
+
+**Status:** Accepted (owner, 2026-12-24). Answers Q-788. Replaces the note of 2026-10-20 in ADR-110 and the last word of ADR-843 on the bars outside events.
+
+**Decision:** the bottom bars of Questify Home and of operator mode run right to left in Arabic, as the bar inside an event does since ADR-843: Home stands at the right, the round scan button stays in the middle, and a count sits on the outer
+corner of its picture. The order of the destinations itself is the same in both languages. There is one rule for all bars, without an exception to switch on.
+
+**Why:** the owner's words: "If you needed to reverse the order of them. Yes, please do it." An app that mirrors in one place and not in another makes a thumb learn two maps.
+
+## ADR-885 - The climb, the winners and the story: what a player sees of their own place
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Extends ADR-870, ADR-871 and ADR-877. Changes ADR-339 (2) for the picture, and ADR-369 (5) on when the winners open.
+
+**Decision:**
+1. **The climb stands at night, header and all**, although every other page but the trail is on paper: only in the dark can one step be the lit one. While the event runs the arch at the top is dark; it fills with light when the event has ended.
+2. **The phone remembers the last place it showed the player in each event**: their own number and nothing else. So "you moved up" is seen once, also when the app was closed in between. The ranking itself is still never kept (ADR-870). Forgotten at sign-out.
+3. **The winners open by themselves once, and only on a phone that opened the event before they were known** (ADR-877, 4; until now once on every phone). They wait for a calm screen, and count as seen when they open, not when they are closed.
+   The phone forgets at sign-out which events it waits for: after a new sign-in, winners that are already known do not open by themselves. They stand in the ranking, and the player's own place in the story too.
+   Who has no place sees the three medals and thanks, never "no rank".
+4. **The story is turned by hand**, page by page; nothing runs on by itself. It ends in one picture of 1080 × 1920, drawn on the phone: the event, date and city, the player's place, quests done and up to three souvenirs.
+   No name, points, code or address stands on it, and nothing is uploaded. Before the results are out the picture has no place on it and does not mention one; the story's page says that it comes with the results.
+   In a browser it is saved or shared as the picture itself, no longer as a line of text.
+5. **Eleven rows always fit without scrolling (FR-603), so the height of a row follows the window.** With eleven rows it is 34 points on the smallest phone (320 × 568), 36 at 375 × 667, 41 at 390 × 763 and 48 from 390 × 844 on; a primary action keeps its 48 everywhere. The whole width of the row can be pressed.
+
+**Why:** the place somebody reached is what they compare and what they show. It has to be seen at a glance, told once, and be safe to post.
+
+## ADR-886 - The organizer's pages after the outside review: the event is always named, and what runs stands first
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Changes ADR-865 (points 1 and 3) and, on a phone, point 2 of ADR-879; extends ADR-880.
+
+**Decision:**
+1. **A person always sees which event they are working on.** On a phone the header inside an event carries the event's name and its state, also over an open drawer or a question. The state stands once on a screen: in the event switcher, or in
+   that header.
+2. **Two totals, the same on every page:** what waits in the Inbox (help, submissions, flagged activity), and rewards that are running out. No third number mixes the two.
+3. **What runs stands first.** The control room begins with what is running now (double points, flash quests, open polls, a cheers moment), in the order in which it ends. On a phone the first request of a live event stands on the first screen,
+   so on Overview and Control room the main button moves into the page's head.
+4. **A device that went silent says so** after five minutes of a live event. Devices that are no longer paired are one closed line at the end.
+5. **"Features" has its own line in the menu.** Details says what the event is, Features what it can do.
+6. **Letting prizes go asks first.** "Hold prizes of flagged players" is a line of its own with the number of players it concerns; switching it off names that number again.
+7. **One date and time field on the web,** in our words and with a 24-hour clock in both languages, over the browser's own picker.
+8. **A photo that waits for an answer is shown as the photo;** the picture of the letter stands for written answers only. That a player agreed to the big screen is said in the opened request, never as a badge that reads like an approval.
+
+**Why:** an outside review gave the dashboard 6 of 10 for clarity. On a phone nobody could see to which event a message would go, running things stood among finished ones, and four numbers counted the same work.
+
+**Trade-offs:** two things that review asked for are refused: a fixed place for "Saved" beside every title (a form has its bar, a switch its message with "Undo"), and charts whose time runs from right to left in Arabic.
+
+## ADR-887 - The report of an event: what a sponsor is handed
+
+**Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Details of FR-1201 and FR-1208; extends ADR-392.
+
+**Decision:**
+1. **The first sheet is the whole report** and stands on its own: cover and logo, five numbers, the evening as one curve, favorite quests, prizes given, sponsors. It names no player. It is what gets printed; a second sheet with the tables
+   behind it is printed only when "With tables" is ticked.
+2. **"Prizes given" means handed over.** The database counts a reserved prize as redeemed until it is collected or runs out; a sponsor is told what people took home.
+3. **The report has a language of its own,** chosen on its page: an organizer who works in Arabic hands over an English sheet without switching the dashboard.
+4. **Prizes of the ranking stand on it by their names, never with who won them.** A count of one to four people reads "Fewer than 5", also where a total would give it away.
+5. **The paper is there as a whole, or the page says it failed.** A sheet without its sponsors is not one.
+6. **An event nobody has joined shows "No figures yet",** in Analytics and in the report, not an empty paper or a page of zeros.
+
+**Why:** the sheet leaves the house. Whoever reads it was not at the event, cannot ask, and may publish it.
+
+**Trade-offs:** while prizes still wait at the desk, the paper shows fewer than the dashboard's stock does.
+
+## ADR-888 - Small rules of the server behind the organizer's and the staff's pages
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Extends ADR-863 and ADR-869; changes point 1 of ADR-402; narrows ADR-162.
+
+**Decision:**
+1. **Small copies of pictures** lie beside the picture in the media database, without a row of their own in the main one. They are made at the upload, copied and deleted with the picture. Their sizes are a fixed list of names, never a
+   number somebody may ask for. The same holds for the photos players send as an answer (`submission`). A help request's photo has no small copy, and the big screen always shows the large one.
+2. **A usual reason is a key beside its words** (`submission.reason_key`), never instead of them: an app that does not know the key still shows words.
+3. **The desk's list leaves out** the operator's own prizes and those whose time to collect is over with nobody at the desk. A held or paused player's prize is shown as held or paused, as after a scan.
+4. **The console's first page is read in four parts** (live events, coming events, daily content, health), one after another over one connection, each shared for 30 seconds among Questify's admins. A page waits at most a second for a part
+   that said something before, five for one that said nothing yet. A part that cannot be read is answered with what it said last and the time of that; only one that was never read is left out, by name.
+   **An event's figures are shared for 30 seconds among its team,** after the database has accepted each caller. The report and the exports always read afresh.
+5. **An organizer's history** holds what changed something. What an admin only looked at stays in the Admin log.
+6. **The operators' latest actions name the player,** by username only, to the owner and the event's editors. ADR-402 (1) said that no player is named there; these readers see most of these pairs elsewhere already. The numbers per operator
+   still name nobody.
+7. **A search by phone number for an award** (`find-player`) **may answer with the full name** by the rule of a scan, as the prize desk's own search has since ADR-400 (4): only while the event shows full names to its team, for an active or pending member, to an operator with the ability, 30 searches
+   in ten minutes, each with its record, without the number or the name.
+8. **A station's times are the ones of the scan:** `opensAt` is the later of the quest's own opening and its stage's. What has no time stays the scan's to say.
+9. **A reveal has a last day to collect only where a place has a prize.** Without one the day is not asked for and not kept, and the desk's hours stop nothing (ADR-162 asked for it always).
+10. **The team's list of players is newest first,** the only order it has.
+11. **Help topics** are five pictures (question, problem, prize, report, app); none is allowed.
+12. **A player sees the photo they sent** in their own answers, through links of five minutes: none once it is gone, none while Questify holds it back (ADR-828 showed only whether it was deleted).
+13. **A logo has a public address of its own** (`/v1/public/logos/{logoId}`), beside the one door of ADR-854 (6): a stamp on another player's page names neither the code nor the id of its event, and must not.
+14. **Questify's quests are counted from the awards,** once in 30 seconds for all admins. A count that cannot be renewed is left out after a minute and never shown as 0.
+
+**Why:** each of these was a wish of a page that is built now, and each is the smallest answer that keeps the page honest and quick on an evening with two thousand guests.
+
+## ADR-889 - The console: evidence before the decision, one name for one thing
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844, after an outside design review). Extends ADR-854 and ADR-865; follows ADR-882.
+
+**Decision:** for every page of Questify's own team:
+1. **What somebody judges stands before what they press.** The complaint and what it is about, or what a campaign asks for and what matches now, stand on the first screen; the decision is right under them. The harmful one of two is red,
+   stands last and names the thing in its question.
+2. **A number is a number, also when it is 0.** A check mark says that the server counted something; it never stands beside the name of a problem.
+3. **One name for one thing** in the menu, on Today and as a title. Suspicious accounts are "Cases to review / حالات للمراجعة": a shared phone is a hint, not a verdict.
+4. **The top of a page** is its title with the page's button, a line, then the tabs. What repeats in a list stands in columns of fixed width. A list of switches is at most 40 rem wide.
+5. **Today says the same whether something waits or not.** On a phone it is one panel of rows. A line about the system stands there only when a part of it needs a look.
+6. **Switching a feature off for everybody asks once** and may carry words for the players; switching it on happens at once, with Undo. Pausing play everywhere needs a message.
+7. **Support access:** looking at an event is the button. Changing it is the quiet one under it and asks with the event's name and a reason.
+8. **App texts** shows every text of the product by where it appears, found by its key, its English or its Arabic. What is filled in later is one piece that cannot be typed wrong, the shipped text stands over each box, and what nobody would
+   read has a lock instead of a pencil.
+9. **The same page has the same places in both languages.** A line of text has one height that fits both scripts (`ui/` parts, for the whole dashboard).
+
+**Why:** this team decides about other people's money, prizes and accounts, often in a hurry. The page has to put the facts in front of the button.
+
+## ADR-890 - Winners and results: one page leads through the end of the evening
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Extends ADR-880; details of FR-520, FR-1718 and FR-1719; follows ADR-162 and ADR-888 (9).
+
+**Decision:**
+1. Three steps on one line: confirm, reveal, hand over. One button at a time. Before the reveal the page says what players, winners and the big screen will see. An event without a prize ends with the reveal.
+2. The last day to collect opens at the desk's last closing time when that is one hour to sixty days away, else a week from now on the full hour.
+3. "The last answers are being counted" is said calmly, not as an error. The same button tries again.
+4. Once the result is confirmed, an open case about somebody is no longer shown here: it cannot change a place any more.
+5. After an event has ended no quest item can be added. Removing one that a quest still gives names that quest and leads there.
+6. The first prize asks for the prize desk's place in its own form, instead of refusing until it is set somewhere else.
+7. After the reveal the page leads to "On site" while prizes wait, then to the report.
+
+**Why:** it is done once, late, with everybody watching. Nobody should have to know the order by heart.
+
+## ADR-891 - Building an event: the quests page is the trail itself
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Extends ADR-853 and ADR-879; details of FR-201 to FR-246.
+
+**Decision:**
+1. Stages stand as numbered stops with their quests under them, in the order a player walks them. They are moved by a handle, the menu or the keys.
+2. **On a live event the button of a form says "Save and publish",** and that press is the confirmation the server asks for. Moving, hiding, deleting and revoking a tag are one press, so they ask first.
+3. A new quest goes to the last stage, unless it was asked for with a stage's own "Add". "Duplicate" opens a new quest that holds everything but the secret code.
+4. "Most times per player" is one number. Unticking "First players bonus" stops one that somebody already got; what is left of it stands under it.
+5. A flash quest and a live poll are visible in their hours; "Visible" is not shown for them.
+6. What players thought of a quest is a fact in its row. A badge is only for what needs somebody or is not open.
+7. **The live phone beside the form never shows a quiz's questions,** only how long the quiz is.
+
+**Why:** whoever builds a trail thinks in the order people walk it, not in tables.
+
+## ADR-892 - Outside an event: a crossroads by night
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Extends ADR-845 and ADR-857; details of FR-730, FR-832 and FR-1810; follows ADR-300.
+
+**Decision:**
+1. **Home is a crossroads.** The painting slides with the page, and the ground under the cards is the painting's own sand. The sky follows the phone's hour; it fades and never jumps.
+2. **One event stands in the gate:** the one opened last on this phone if it is live, else the live one that ends first, else the next to start within 14 days, else the one that ended last within three days. Its lantern tells the truth: lit
+   is live, out is not begun or over. Where nothing could be read, the gate stands closed and says nothing.
+3. **Explore** stands on the same road: the player's city first, then what suits them, then the rest.
+4. **The daily games are corners of the same painting,** always at night because they are played by lantern light: the well for the word, the pond for the challenge, the signpost for the quests.
+5. **Daily challenge:** a right answer lights its own lantern and any other leaves it dark, so the picture at the end is the score. A wrong answer stays for 2.6 seconds, because the right one has to be read.
+6. **Daily word:** the language of the word can be changed until the first guess, and what is typed goes with it. The result takes the place of the keys, so the board never moves.
+7. The next game is named by day and hour in the phone's own zone, never by a running timer (ADR-300).
+8. The level grows only when the points have landed on the crest, and a level-up waits until then (ADR-877).
+9. Notices of the platform (a pause, news, a part switched off) stand under the header of every page outside an event, not only on Home.
+
+**Changed on 2026-12-25 while it was finished:**
+- Point 2: the live event opened last on this phone, else the live one that ends first; else one the player may enter that begins within 12 hours; else a live one that still waits for the organizer's yes; else the next to begin, however far
+  off; else the one that ended last, for 14 days, with the way to its story. A declined request never stands there.
+- An event's painted cover follows its **name** (harbour, camp, garden, campus, hall or market), the same everywhere; a place in the name comes before the occasion. A name that speaks of none keeps one that suits any event. A cover the team chooses itself is a
+  wish for later.
+- The points on an event's card are the number the event itself shows: what is left to spend where the phone knows of an open shop, else all that was earned there.
+- Whether an event begins or ends goes by the server's clock, not the phone's.
+- A finished daily game has one way on: the other game while it can be played, else Questify quests. For somebody who listens to the screen the challenge goes on by a button.
+- A pause of the platform stands before the first card on Home and right at the next move in a daily game.
+- The daily word is not read again by a pull: the board would slip while somebody types. It is read again on return and when its day is over.
+
+**Why:** between two events the app is a place to come back to, not a list of links.
+
+## ADR-893 - The shop: one place per prize, and a refusal reads the shop again
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Extends ADR-161 and ADR-883; changes the detail of FR-1616 as point 2 says.
+
+**Decision:**
+1. Two prizes on a shelf is the look a new shop starts with. An organizer's own choice stays, and a player may switch to rows. Sections with one to three prizes show wide rows by themselves.
+2. **A prize stands in one place at a time.** Reserved, it is a ticket; the lane shows no goal's card for the same picture right under it. The goal that is chosen by itself is never a prize the player already has, on Home and in the shop, and
+   the app ends a pinned goal when it is reserved.
+3. After cancelling, the ticket goes back into the counter and the prize stands there again.
+4. **A refusal (sold out, price changed, limit) reads the shop again at once.** Another deal than the one the player opened is told before anything can be paid.
+5. "My QR" asks the server as long as the desk lists something for the player; without anything it stops after three minutes. A payment at the desk whose answer got lost is asked for again with its own key; only the server's yes tears the ticket.
+6. **The points history stands day by day** in the event's own time, with the purse in its header. A removal that took another amount from the ranking says so.
+7. **The price on the button is the price that is paid.** The app says with Reserve which price it showed. A new reservation that would take another one, dearer or cheaper, is undone whole and refused with `price_changed`; the app shows the
+   new deal, and the next tap is a new wish. A repeated request is never compared: it gets its first answer. An app that says no price pays what the prize costs.
+8. **What came of a payment at the desk is told to whoever left the page before the answer.** Its key is kept until the end was shown, and the next visit asks once more with that same key. A ticket is torn once, either among the rewards or at the
+   desk.
+9. **An address may name a prize or a ticket** (`?reward=`, `?redemption=`): a notice and a sponsor's page lead to the thing itself. One that is gone just opens the shop.
+
+**Why:** two pictures of one prize look like two prizes, and a price that changed under a finger is the fastest way to lose a guest's trust.
+
+## ADR-894 - The way in: what a person sees before and right after joining
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844, after an outside design review). Extends ADR-842 and ADR-845; completes FR-111; changes FR-1799 and FR-1801 as ADR-845 said.
+
+**Decision:**
+1. **The join card shows what can be won** before anybody signs in: up to three prizes by picture and name, without a price. The first prize of the ranking first, then rewards with the organizer's own photo. An event without prizes shows
+   nothing there.
+2. **What the event asks stands right under its details,** the first empty required field whole above the button. Who will see the full name stands under that field and first in the list of what the organizer sees.
+3. **Being let in changes one line and moves nothing else.** The first points fly whole into the purse, and the purse shows them as the way in opens.
+4. **The open gate is the first card of the story.** The others follow by themselves after 2.6 seconds, only on a phone that has not told them yet. Every card has the one button "Go to the event". With Reduce Motion or a screen reader they wait
+   for "Next".
+5. **A wrong code stays in its field,** marked and selected, so that typing replaces it. Too many tries counts down and offers the way back.
+6. Every stop on the way in says its own thing with its own picture: by invitation only, paused, full, over, no connection, not found. The wrench is for maintenance alone.
+7. **The terms are accepted by the button that says so, and by nothing else;** the keyboard's own key only puts the keyboard away. Terms that cannot be loaded are asked for again; a button that would do nothing is never shown.
+8. **A card that changed while somebody read it is read again, whole, before anybody can agree to it.** Without a connection the join has simply not got through and is tried again. Whoever leaves the card has turned away from the join too.
+
+**Why:** the first minute decides whether somebody plays. Nothing in it may look like an error that is not one.
+
+## ADR-895 - The map, the agenda and the event's notice board
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Details of FR-809, FR-820 to FR-827 and FR-1828; the map stays a reference only, without routes (FR-825).
+
+**Decision:**
+1. **The map lies on a table.** The organizer's picture is printed on paper; pins stand on it by kind and state, and their names never cover one another: a name without room stands on the pin's card and in the list below. A map without a picture
+   shows its places by name; a picture that cannot be loaded says so and shows no pins on blank paper.
+   **The next quest is always seen:** its pin joins no group and its place is lettered first, and a button under the map names both. It is the quest Home and the trail name, or the first one to play that has a place. A quest that has ended has no
+   pin; its row in the list says so.
+2. **The agenda is one line of hours** with a lamp at this moment. A seat is taken in one tap, and only an overlap or giving it back is asked about. A session that was moved says so once. **Every time on this line is a time of day,** also until
+   when a running session goes on: a countdown beside "11:16" could be read as one.
+3. **Info, the organizer's page and a sponsor's page are the event's notice board:** papers on dark wood. A sponsor stands there with its own logo and the colour of its tier. A colour of its own is not asked for: the logo carries the brand, and
+   the page stays part of the event.
+4. **"Open in maps"** goes by the device: Apple Maps on an iPhone, the phone's own choice on Android, a web page in a browser.
+5. **A page that holds nothing gets no door:** neither Home's own doors nor a button of the organizer's lead to an agenda or a map that is known to be empty.
+6. A notice about a session opens the agenda on its day, with that session in view.
+
+**Why:** these pages are read standing, on the way somewhere. One look has to say where and when.
+
+## ADR-896 - A player's own pages: the lit road, one painted stage and the book of stamps
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Extends ADR-845 and ADR-877; details of FR-407, FR-709 and FR-1703.
+
+**Decision:**
+1. **Journey is one lit road up a cliff, by night in every theme,** because the cliff is painted at night. The lit stones end at the player's own post; the XP on the way to the next one stand only in the bar, which measures the same way
+   everywhere. Level 1 shows its crest and is no button. New lamps light after the party, three at most, one after the other.
+2. **A level-up is a night sheet over the dimmed page,** not a full screen (FR-407: medium) and without confetti, which stays with the seal and the finale. It is told in about one second. "Wear it now" is its one green button; "Continue" becomes
+   the green one as soon as the new thing is worn, or when the level brought nothing to wear.
+3. **A level is told once per phone,** before other news. A phone that meets its player for the first time tells nothing.
+4. **What plays once waits until it is looked at:** a half of a page that does not show plays nothing and notes nothing as seen.
+5. **Locked things can be held up in the locker** but never enter the look that is saved. The second line of every tile says where a thing comes from or where it waits; what waits at the next level has one look everywhere.
+6. **A change of the profile is saved in one way** (`useSaveProfile`: the look, "Wear it now", the name), and the profile itself says what is saved, also when the answer got lost on its way. As long as nobody can say, Undo rests.
+7. **A change that failed is told also after its page was left,** with "Try again", but only to the one who asked and only as far as they still want it: an older choice never goes over a newer one. What the server has refused has only "Close".
+8. **The day of the next name change stands there before the name is saved** (ADR-370, point 4). After a new name is saved the page goes back to the profile, where it stands on the stage.
+9. **The passport is a book of stamps with the events' own logos.** It has no sign for who can see a stamp: what others see is the public profile itself. "Not ranked" is left off a stamp and kept in the list of events. An event without a logo has
+   a print of its cover; on another player's page, where a stamp names no event, its first letter.
+10. **Another player's page** says that they are blocked and offers Unblock; a name that is not there shows the fennec searching and Back. Neither says more. Reporting has one look in the whole app.
+11. **Sign out comes first, leaving the event last and in red** (ADR-880).
+
+**Why:** these pages belong to the player and not to an event. They have to say truthfully what is theirs, also on a bad connection.

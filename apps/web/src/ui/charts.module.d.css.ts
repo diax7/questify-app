@@ -2,7 +2,6 @@
 declare const styles: {
   readonly tiles: string;
   readonly panels: string;
-  readonly wide: string;
   readonly tile: string;
   readonly tileLabel: string;
   readonly tileTitle: string;
@@ -21,13 +20,16 @@ declare const styles: {
   readonly area: string;
   readonly plot: string;
   readonly gridLine: string;
+  readonly cut: string;
   readonly wash: string;
   readonly line: string;
   readonly dot: string;
+  readonly peak: string;
   readonly cross: string;
   readonly tip: string;
   readonly tipValue: string;
   readonly tipTime: string;
   readonly xAxis: string;
+  readonly names: string;
 };
 export default styles;

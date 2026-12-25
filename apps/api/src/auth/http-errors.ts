@@ -1,5 +1,6 @@
+import type { FastifyReply } from "fastify";
 import { MESSAGES } from "@questify/shared";
-import { HttpError } from "#src/http-error";
+import { HttpError, waitThen } from "#src/http-error";
 
 type Details = Readonly<Record<string, unknown>>;
 
@@ -12,14 +13,9 @@ export const invalidCredentials = make(
   401,
   "invalid_credentials",
   "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
-  "The email or password is not correct.",
+  "The email or password isn't correct.",
 );
-export const invalidCode = make(
-  401,
-  "invalid_code",
-  "الرمز غير صحيح.",
-  "That code is not correct.",
-);
+export const invalidCode = make(401, "invalid_code", "الرمز غير صحيح.", "That code isn't correct.");
 export const unauthenticated = make(
   401,
   "unauthenticated",
@@ -35,8 +31,8 @@ export const sessionExpired = make(
 export const csrfRejected = make(
   403,
   "csrf_rejected",
-  "الطلب مرفوض.",
-  "This request was rejected.",
+  "انتهت صلاحية الصفحة. حدّثها وحاول مرة أخرى.",
+  "This page has expired. Refresh it and try again.",
 );
 export const challengeExpired = make(
   410,
@@ -62,6 +58,17 @@ export const resendTooSoon = make(
   "انتظر قليلًا قبل طلب رمز جديد.",
   "Wait a moment before asking for a new code.",
 );
+/** The answer to a request that has to wait: `retry-after`, and the seconds in the body. */
+export function waitRefused(
+  reply: FastifyReply,
+  wait: Readonly<{ kind: "throttled" | "resend_too_soon"; retryAfterSeconds: number }>,
+): HttpError {
+  const { kind, retryAfterSeconds } = wait;
+  waitThen(reply, retryAfterSeconds);
+  return kind === "throttled"
+    ? tooManyAttempts({ retryAfterSeconds })
+    : resendTooSoon({ retryAfterSeconds });
+}
 export const resendLimit = make(
   429,
   "resend_limit",
@@ -89,16 +96,16 @@ export const busy = make(
 export const emailUnavailable = make(
   503,
   "email_unavailable",
-  "تعذّر إرسال الرمز. حاول مرة أخرى بعد قليل.",
-  "We could not send the code. Try again shortly.",
+  "تعذّر إرسال البريد الإلكتروني. حاول مرة أخرى بعد قليل.",
+  "We couldn't send the email. Try again shortly.",
 );
 export const invalidRequest = make(
   400,
   "invalid_request",
-  "الطلب غير صالح.",
-  "The request is not valid.",
+  "راجع ما أدخلته وحاول مرة أخرى.",
+  "Check what you entered and try again.",
 );
-export const notFound = make(404, "not_found", "غير موجود.", "Not found.");
+export const notFound = make(404, "not_found", "لم نجد ما تبحث عنه.", "We couldn't find that.");
 /**
  * The same answer as `notFound`, for a central check that refuses access (another organizer's door, the console to a
  * non-admin): the caller cannot tell it from absence, and the server logs it as `authz.denied` (ADR-703).
@@ -107,7 +114,7 @@ export const hiddenNotFound = (reason?: string): HttpError =>
   new HttpError(
     404,
     "not_found",
-    { ar: "غير موجود.", en: "Not found." },
+    { ar: "لم نجد ما تبحث عنه.", en: "We couldn't find that." },
     {},
     reason === undefined ? { denied: true } : { denied: true, reason },
   );
@@ -127,13 +134,13 @@ export const currentPasswordWrong = make(
   403,
   "current_password_wrong",
   "كلمة المرور الحالية غير صحيحة.",
-  "Your current password is not correct.",
+  "Your current password isn't correct.",
 );
 export const breachCheckUnavailable = make(
   503,
   "breach_check_unavailable",
   "تعذّر فحص كلمة المرور الآن. حاول بعد قليل.",
-  "We could not check the password right now. Try again shortly.",
+  "We couldn't check the password right now. Try again shortly.",
 );
 export const ownerOnly = make(
   403,
@@ -199,7 +206,7 @@ export const inviteSelf = make(
   422,
   "invite_self",
   "لا يمكنك دعوة نفسك.",
-  "You cannot invite yourself.",
+  "You can't invite yourself.",
 );
 export const invitesPendingFull = make(
   409,
@@ -210,20 +217,20 @@ export const invitesPendingFull = make(
 export const invalidEvent = make(
   422,
   "invalid_event",
-  "راجع بيانات الفعالية: الحقل المحدد غير صالح.",
-  "Check the event's details: the named field is not valid.",
+  "راجع بيانات الفعالية: إحدى القيم غير صالحة.",
+  "Check the event's details: one value isn't valid.",
 );
 export const invalidTerms = make(
   422,
   "invalid_terms",
-  "راجع كلمات الفعالية: الحقل المحدد غير صالح.",
-  "Check the event's words: the named field is not valid.",
+  "راجع كلمات الفعالية: إحدى القيم غير صالحة.",
+  "Check the event's words: one value isn't valid.",
 );
 export const invalidTexts = make(
   422,
   "invalid_texts",
-  "راجع التسميات: التسمية المحددة غير صالحة.",
-  "Check the labels: the named label is not valid.",
+  "راجع التسميات: إحداها غير صالحة.",
+  "Check the labels: one of them isn't valid.",
 );
 export const invalidTranslation = make(
   422,
@@ -241,25 +248,25 @@ export const invalidBranding = make(
   422,
   "invalid_branding",
   "اختر لونًا من القائمة.",
-  "Pick a colour from the list.",
+  "Pick a color from the list.",
 );
 export const invalidLayout = make(
   422,
   "invalid_layout",
-  "راجع التخطيط: العنصر المحدد غير صالح.",
-  "Check the layout: the named item is not valid.",
+  "راجع تصميم الشاشات: أحد العناصر غير صالح.",
+  "Check the screen layout: one item isn't valid.",
 );
 export const layoutItemProtected = make(
   422,
   "layout_item_protected",
   "هذا العنصر يظهر دائمًا ولا يمكن إخفاؤه.",
-  "This item is always shown and cannot be hidden.",
+  "This item is always shown and can't be hidden.",
 );
 export const eventArchived = make(
   409,
   "event_archived",
   "الفعالية مؤرشفة، فلا يمكن تعديلها.",
-  "The event is archived, so it cannot change.",
+  "The event is archived, so it can't change.",
 );
 export const eventTimesLocked = make(
   409,
@@ -276,26 +283,26 @@ export const eventCityLocked = make(
 export const invalidQuestify = make(
   422,
   "invalid_questify",
-  "راجع بيانات المهمة أو الموسم: الحقل المحدد غير صالح.",
-  "Check the quest or campaign details: the named field is not valid.",
+  "راجع بيانات المهمة أو الحملة: إحدى القيم غير صالحة.",
+  "Check the quest or campaign details: one value isn't valid.",
 );
 export const questifyConflict = make(
   409,
   "questify_conflict",
-  "لا يمكن إجراء هذا التغيير الآن. راجع حالة المهمة أو الموسم.",
-  "This change is not possible now. Check the quest or campaign's status.",
+  "لا يمكن إجراء هذا التغيير الآن. راجع حالة المهمة أو الحملة.",
+  "This change isn't possible now. Check the quest or campaign's status.",
 );
 export const invalidPreferences = make(
   422,
   "invalid_preferences",
-  "راجع المدينة أو الاهتمامات: الحقل المحدد غير صالح.",
-  "Check the city or interests: the named field is not valid.",
+  "راجع المدينة أو الاهتمامات: إحدى القيم غير صالحة.",
+  "Check your city or interests: one value isn't valid.",
 );
 export const invalidPushDevice = make(
   422,
   "invalid_push_device",
-  "تعذّر تسجيل الجهاز: الحقل المحدد غير صالح.",
-  "Couldn't register the device: the named field is not valid.",
+  "تعذّر تفعيل الإشعارات على هذا الجهاز. حاول مرة أخرى.",
+  "Couldn't turn on notifications on this device. Try again.",
 );
 export const consentTextOutdated = make(
   409,
@@ -307,20 +314,20 @@ export const consentAge = make(
   403,
   "consent_age",
   "لا يمكن تفعيل الرسائل الترويجية لهذا الحساب.",
-  "Promotional messages cannot be turned on for this account.",
+  "Promotional messages can't be turned on for this account.",
 );
 export const invalidOptOut = make(
   400,
   "invalid_opt_out",
   "رابط إلغاء الاشتراك غير صالح.",
-  "This opt-out link is not valid.",
+  "This opt-out link isn't valid.",
 );
 /** One answer for a malformed key: the conventions' format check and a door that needs a UUID key. */
 export const idempotencyKeyInvalid = make(
   400,
   "idempotency_key_invalid",
-  "مفتاح Idempotency-Key غير صالح.",
-  "The Idempotency-Key is not valid for this action.",
+  "تعذّر إكمال الطلب. حدّث الصفحة وحاول مرة أخرى.",
+  "That didn't go through. Refresh the page and try again.",
 );
 export const eventNotDraft = make(
   409,
@@ -331,8 +338,8 @@ export const eventNotDraft = make(
 export const eventNotEmpty = make(
   409,
   "event_not_empty",
-  "القالب يبدأ فعالية فارغة فقط. في هذه الفعالية مهام أو جوائز أو أسئلة انضمام.",
-  "A template can only start an empty event. This one already has quests, rewards or join questions.",
+  "القالب يبدأ فعالية فارغة فقط، وفي هذه الفعالية محتوى.",
+  "A template can only start an empty event, and this one already has content.",
 );
 export const eventNotLive = make(
   409,
@@ -344,37 +351,37 @@ export const scopeLimited = make(
   403,
   "scope_limited",
   "أنت محدود بفعاليات مختارة، فلا يمكنك إنشاء فعالية جديدة.",
-  "You are limited to chosen events, so you cannot create a new one.",
+  "You are limited to chosen events, so you can't create a new one.",
 );
 export const confirmRequired = make(
   409,
   "confirm_required",
-  "الفعالية جارية: يرى اللاعبون هذا التغيير فورًا. أكّد للمتابعة.",
-  "The event is live: players see this change at once. Confirm to go ahead.",
+  "الفعالية جارية: يظهر هذا التغيير فورًا. أكّد للمتابعة.",
+  "The event is live: this change shows at once. Confirm to go ahead.",
 );
 export const eventClosed = make(
   409,
   "event_closed",
-  "انتهت الفعالية، فمهامها وفئاتها ثابتة.",
-  "The event has ended, so its quests and categories are fixed.",
+  "انتهت الفعالية، فلا يمكن تغيير هذا.",
+  "The event has ended, so this can't change.",
 );
 export const invalidQuest = make(
   422,
   "invalid_quest",
-  "راجع بيانات المهمة: الحقل المحدد غير صالح.",
-  "Check the quest's details: the named field is not valid.",
+  "راجع البيانات: إحدى القيم غير صالحة.",
+  "Check the details: one value isn't valid.",
 );
 export const invalidCategory = make(
   422,
   "invalid_category",
-  "راجع بيانات الفئة: الحقل المحدد غير صالح.",
-  "Check the category's details: the named field is not valid.",
+  "راجع البيانات: إحدى القيم غير صالحة.",
+  "Check the details: one value isn't valid.",
 );
 export const limitReached = make(
   409,
   "limit_reached",
-  "وصلت إلى الحد الأقصى لهذه الفعالية.",
-  "This event has reached its limit.",
+  "بلغت الفعالية الحد الأقصى من هذا النوع. أزل واحدًا لتضيف غيره.",
+  "This event has reached its limit for these. Remove one to add another.",
 );
 export const orderStale = make(
   409,
@@ -385,62 +392,62 @@ export const orderStale = make(
 export const lastCategory = make(
   409,
   "last_category",
-  "تحتاج الفعالية إلى فئة واحدة على الأقل.",
-  "An event needs at least one category.",
+  "لا يمكن حذف الأخير: تحتاج الفعالية إلى واحد على الأقل.",
+  "The last one can't be deleted: an event needs at least one.",
 );
 export const categoryInUse = make(
   409,
   "category_in_use",
-  "تُفتح فئات أخرى بعد إكمال هذه الفئة. غيّر ذلك فيها أولًا.",
-  "Other categories unlock after this one. Change them first.",
+  "يُفتح محتوى آخر بعد إكمال هذا. غيّر ذلك أولًا.",
+  "Something else unlocks after this one. Change that first.",
 );
 export const categoryNotEmpty = make(
   409,
   "category_not_empty",
-  "في هذه الفئة مهام. اختر نقلها إلى فئة أخرى أو حذفها.",
-  "This category holds quests. Choose to move them to another category or delete them.",
+  "هذا ليس فارغًا. اختر نقل ما بداخله أو حذفه.",
+  "This one isn't empty. Choose to move what's inside or delete it.",
 );
 export const questNotOpen = make(
   403,
   "quest_not_open",
-  "هذه المهمة غير متاحة الآن.",
-  "This quest is not open right now.",
+  "هذا غير متاح الآن.",
+  "This isn't open right now.",
 );
 export const enrollmentInactive = make(
   403,
   "enrollment_inactive",
   "لا يمكنك المشاركة في هذه الفعالية الآن.",
-  "You cannot take part in this event right now.",
+  "You can't take part in this event right now.",
 );
 export const alreadyCompleted = make(
   409,
   "already_completed",
-  "أكملت هذه المهمة من قبل.",
-  "You already completed this quest.",
+  "سبق أن أنجزت هذا.",
+  "You've already done this.",
 );
 export const questCodeInvalid = make(
   422,
   "invalid_code",
-  "هذا الرمز لا يعمل لهذه المهمة.",
-  "This code does not work for this quest.",
+  "هذا الرمز لا يعمل هنا. تحقق منه وحاول مرة أخرى.",
+  "This code doesn't work here. Check it and try again.",
 );
 export const idempotencyKeyReused = make(
   422,
   "idempotency_key_reused",
-  "استُخدم هذا المفتاح مع طلب مختلف.",
-  "This key was already used with a different request.",
+  "تعذّر إكمال الطلب. حدّث الصفحة وحاول مرة أخرى.",
+  "That didn't go through. Refresh the page and try again.",
 );
 export const hasCompletions = make(
   409,
   "has_completions",
-  "أكمل لاعبون هذه المهمة، فنقاطهم محفوظة. أخفِها بدلًا من حذفها.",
-  "Players completed this quest, so their points stay. Hide it instead of deleting it.",
+  "أُنجز هذا من قبل، فتبقى نقاطه. أخفِه بدلًا من حذفه.",
+  "This was already completed, so its points stay. Hide it instead of deleting it.",
 );
 export const stepInUse = make(
   409,
   "step_in_use",
-  "ختم لاعبون هذه الخطوة، فلا يمكن حذفها. غيّر اسمها بدلًا من ذلك.",
-  "Players stamped this step, so it can't be deleted. Rename it instead.",
+  "خُتمت هذه الخطوة من قبل، فلا يمكن حذفها. غيّر اسمها بدلًا من ذلك.",
+  "This step was already stamped, so it can't be deleted. Rename it instead.",
 );
 export const phoneNotSupported = make(
   422,
@@ -452,7 +459,7 @@ export const smsUnavailable = make(
   503,
   "sms_unavailable",
   "تعذّر إرسال الرسالة الآن. استخدم بريدك الإلكتروني بدلًا منها.",
-  "We could not send the text right now. Use your email instead.",
+  "We couldn't send the text right now. Use your email instead.",
 );
 export const accountBanned = make(
   403,
@@ -513,7 +520,7 @@ export const questifyRankingOff = make(
   404,
   "ranking_off",
   "ترتيب Questify غير متاح الآن.",
-  "The Questify ranking is not available right now.",
+  "The Questify ranking isn't available right now.",
 );
 export const todayRankingOff = make(
   404,
@@ -555,19 +562,19 @@ export const eventEnded = make(
   409,
   "event_ended",
   "انتهت هذه الفعالية، فلا يمكن الانضمام إليها.",
-  "This event has ended, so it cannot be joined.",
+  "This event has ended, so it can't be joined.",
 );
 export const joinMethodOff = make(
   403,
   "join_method_off",
-  "لا تقبل هذه الفعالية الانضمام بهذه الطريقة. اسأل منظّمها.",
-  "This event does not take joins this way. Ask its organizer.",
+  "لا تقبل هذه الفعالية الانضمام بهذه الطريقة. اسأل منظِّمها.",
+  "This event doesn't take joins this way. Ask its organizer.",
 );
 export const joinNotAllowed = make(
   403,
   "join_not_allowed",
   "لا يمكنك الانضمام إلى هذه الفعالية.",
-  "You cannot join this event.",
+  "You can't join this event.",
 );
 export const joinCardStale = make(
   422,
@@ -578,20 +585,20 @@ export const joinCardStale = make(
 export const membershipPending = make(
   403,
   "membership_pending",
-  "طلب انضمامك بانتظار موافقة المنظّم.",
+  "طلب انضمامك بانتظار موافقة المنظِّم.",
   "Your request to join is waiting for the organizer's approval.",
 );
 export const membersOnly = make(
   403,
   "members_only",
-  "مهام هذه الفعالية لأعضائها فقط.",
-  "This event's quests are for its members only.",
+  "لا يرى هذا إلا أعضاء الفعالية.",
+  "Only this event's members can see this.",
 );
 export const banNotAllowed = make(
   409,
   "ban_not_allowed",
-  "هذا اللاعب ليس في الفعالية الآن: أُزيل أو غادر أو ينتظر قبول طلبه، فلا يمكن حظره أو رفع الحظر عنه.",
-  "This player is not in the event now (removed, left, or waiting on a join request), so they cannot be banned or unbanned.",
+  "هذا الشخص ليس في الفعالية الآن: أُزيل أو غادر أو ينتظر قبول طلبه، فلا يمكن حظره أو رفع الحظر عنه.",
+  "This person isn't in the event now (removed, left, or waiting on a join request), so they can't be banned or unbanned.",
 );
 export const invalidExclusion = make(
   422,
@@ -609,19 +616,19 @@ export const cannotLeave = make(
   409,
   "cannot_leave",
   "لا يمكنك مغادرة هذه الفعالية.",
-  "You cannot leave this event.",
+  "You can't leave this event.",
 );
 export const contactCodeWrong = make(
   422,
   "invalid_code",
   "الرمز غير صحيح.",
-  "That code is not correct.",
+  "That code isn't correct.",
 );
 export const contactInUse = make(
   409,
   "contact_in_use",
   "هذا الرقم أو البريد مرتبط بحساب آخر، فلا يمكن إضافته إلى حسابك.",
-  "This number or email belongs to another account, so it cannot be added to yours.",
+  "This number or email belongs to another account, so it can't be added to yours.",
 );
 export const contactLocked = make(
   409,
@@ -632,7 +639,7 @@ export const contactLocked = make(
 export const reviewDemoLocked = make(
   409,
   "review_demo_locked",
-  "فعالية العرض التجريبي تبقى مباشرة وعامة وبلا حد للاعبين.",
+  "فعالية العرض التجريبي تبقى جارية وعامة وبلا حد للاعبين.",
   "The review demo event stays live, public and without a player limit.",
 );
 export const reviewDemoExists = make(
@@ -656,8 +663,8 @@ export const reviewDemoStale = make(
 export const invalidReviewDemo = make(
   422,
   "invalid_review_demo",
-  "راجع الحقل المحدد: القيمة غير صالحة.",
-  "Check the named field: its value is not valid.",
+  "راجع بيانات العرض التجريبي: إحدى القيم غير صالحة.",
+  "Check the review demo's details: one value isn't valid.",
 );
 export const contactUnchanged = make(
   409,
@@ -668,8 +675,8 @@ export const contactUnchanged = make(
 export const invalidReward = make(
   422,
   "invalid_reward",
-  "راجع بيانات الجائزة: الحقل المحدد غير صالح.",
-  "Check the reward's details: the named field is not valid.",
+  "راجع بيانات الجائزة: إحدى القيم غير صالحة.",
+  "Check the reward's details: one value isn't valid.",
 );
 export const stockFromCodes = make(
   409,
@@ -686,20 +693,20 @@ export const notDigital = make(
 export const tooManyCodes = make(
   422,
   "too_many_codes",
-  "تتجاوز هذه الرموز الحد الأعلى للجائزة (100000 رمز).",
-  "These codes would take the reward over its limit of 100000 codes.",
+  "تتجاوز هذه الرموز الحد الأقصى للجائزة (100,000 رمز).",
+  "These codes would take the reward over its limit of 100,000 codes.",
 );
 export const settingLocked = make(
   409,
   "setting_locked",
   "لا يمكن تغيير هذا الإعداد بعد بدء الفعالية.",
-  "This setting cannot change once the event has started.",
+  "This setting can't change once the event has started.",
 );
 export const stockBelowReserved = make(
   409,
   "stock_below_reserved",
   "لا يمكن أن تقل الكمية عن المحجوز منها والمُسلَّم.",
-  "The stock cannot be lower than the units already reserved or handed over.",
+  "The stock can't be lower than the units already reserved or handed over.",
 );
 export const shopClosed = make(
   403,
@@ -718,7 +725,7 @@ export const rewardNotOpen = make(
   403,
   "reward_not_open",
   "هذه الجائزة غير متاحة الآن.",
-  "This reward is not available right now.",
+  "This reward isn't available right now.",
 );
 export const soldOut = make(409, "sold_out", "نفدت هذه الجائزة.", "This reward is sold out.");
 export const rewardLimitReached = make(
@@ -731,31 +738,31 @@ export const notEnoughBalance = make(
   422,
   "not_enough_balance",
   "رصيدك لا يكفي لهذه الجائزة.",
-  "Your balance is not enough for this reward.",
+  "Your balance isn't enough for this reward.",
 );
 export const reservationEnded = make(
   409,
   "reservation_ended",
   "انتهى هذا الحجز، فلا يمكن إلغاؤه.",
-  "This reservation has ended, so it cannot be cancelled.",
+  "This reservation has ended, so it can't be cancelled.",
 );
 export const inviteNotFound = make(
   404,
   "invite_not_found",
-  "رمز المشغّل هذا غير صالح أو أُلغي.",
-  "This operator code is not valid or was cancelled.",
+  "هذا الرمز غير صالح أو أُلغي.",
+  "This code isn't valid or was cancelled.",
 );
 export const inviteUsed = make(
   409,
   "invite_used",
-  "استُخدم رمز المشغّل هذا من قبل.",
-  "This operator code has already been used.",
+  "استُخدم هذا الرمز من قبل.",
+  "This code has already been used.",
 );
 export const inviteExpired = make(
   409,
   "invite_expired",
-  "انتهت صلاحية رمز المشغّل هذا.",
-  "This operator code has expired.",
+  "انتهت صلاحية هذا الرمز.",
+  "This code has expired.",
 );
 export const inviteEmailMismatch = make(
   403,
@@ -766,26 +773,26 @@ export const inviteEmailMismatch = make(
 export const alreadyOperator = make(
   409,
   "already_operator",
-  "أنت مشغّل في هذه الفعالية بالفعل.",
-  "You are already an operator at this event.",
+  "أنت في فريق هذه الفعالية بالفعل.",
+  "You're already on this event's team.",
 );
 export const notOperator = make(
   403,
   "not_operator",
-  "لم تعد مشغّلًا في هذه الفعالية.",
-  "You are no longer an operator at this event.",
+  "لم تعد في فريق هذه الفعالية.",
+  "You're no longer on this event's team.",
 );
 export const operatorInvitesFull = make(
   409,
   "operator_invites_full",
-  "في الفعالية 500 رمز مشغّل مفتوح. ألغِ بعضها أولًا.",
-  "This event has 500 open operator codes. Cancel some first.",
+  "في الفعالية 500 رمز مفتوح. ألغِ بعضها أولًا.",
+  "This event has 500 open codes. Cancel some first.",
 );
 export const invalidOperator = make(
   422,
   "invalid_operator",
-  "تحقق من بيانات المشغّل.",
-  "Check the operator's details.",
+  "راجع البيانات وحاول مرة أخرى.",
+  "Check the details and try again.",
 );
 export const tooManyResets = make(
   429,
@@ -796,13 +803,13 @@ export const tooManyResets = make(
 export const operatorPlayOff = make(
   403,
   "operator_play_off",
-  "لم يسمح لك المنظّم باللعب في هذه الفعالية.",
-  "The organizer has not allowed you to play this event.",
+  "لم يسمح لك المنظِّم باللعب في هذه الفعالية.",
+  "The organizer hasn't allowed you to play this event.",
 );
 export const eventFull = make(
   409,
   "event_full",
-  "اكتمل عدد اللاعبين في هذه الفعالية.",
+  "اكتمل العدد في هذه الفعالية.",
   "This event is full.",
 );
 export const alreadyActivated = make(
@@ -821,25 +828,25 @@ export const notActivated = make(
   409,
   "not_activated",
   "لم تُفعَّل الفعالية بعد.",
-  "This event is not activated yet.",
+  "This event isn't activated yet.",
 );
 export const activationIncomplete = make(
   422,
   "activation_incomplete",
-  "لا يمكن تفعيل الفعالية قبل إكمال الحقل المحدد.",
-  "The event cannot be activated until the named field is complete.",
+  "أكمل بيانات الفعالية الناقصة، ثم اطلب التفعيل.",
+  "Complete the missing event details, then request activation.",
 );
 export const invalidLimit = make(
   422,
   "invalid_limit",
-  "حد اللاعبين غير صالح: بلا حد، أو عدد صحيح من 1 إلى 1000000.",
-  "The player limit is not valid: none, or a whole number from 1 to 1000000.",
+  "الحد غير صالح: بلا حد، أو عدد صحيح من 1 إلى 1,000,000.",
+  "The limit isn't valid: none, or a whole number from 1 to 1,000,000.",
 );
 export const unknownAddon = make(
   422,
   "unknown_addon",
   "هذه الإضافة غير موجودة في التطبيق.",
-  "This add-on does not exist in the app.",
+  "This add-on doesn't exist in the app.",
 );
 export const invalidJoinAnswers = make(
   422,
@@ -864,13 +871,16 @@ export const joinInviteOnly = make(
   "This event is by invitation only.",
 );
 
+/** A domain or an address in an Arabic sentence, held left to right: without it the "@" stands behind the domain. */
+const leftToRight = (text: string): string => `\u2066${text}\u2069`;
+
 /** FR-135: the refusal names the domains the event takes, in both languages. */
 export const joinDomainRequired = (domains: readonly string[]): HttpError =>
   new HttpError(
     403,
     "join_domain_required",
     {
-      ar: `تقبل هذه الفعالية بريدًا مؤكَّدًا على: ${domains.map((d) => `@${d}`).join("، ")}`,
+      ar: `تقبل هذه الفعالية بريدًا مؤكَّدًا على: ${domains.map((d) => leftToRight(`@${d}`)).join("، ")}`,
       en: `This event takes a verified email at: ${domains.map((d) => `@${d}`).join(", ")}`,
     },
     { domains },
@@ -884,20 +894,20 @@ export const joinFieldsChanged = make(
 export const joinFieldInUse = make(
   409,
   "join_field_in_use",
-  'لا يمكن حذف هذا الحقل أو هذا الخيار: إجابات اللاعبين أو قواعد "من يرى ماذا" تستخدمه.',
-  'This field or option cannot go: players\' answers or a "Who sees what" rule use it.',
+  "لا يمكن حذف هذا الحقل أو هذا الخيار: تستخدمه إجابات وصلت أو قواعد «من يرى ماذا».",
+  "This field or option can't go: answers already sent or a “Who sees what” rule use it.",
 );
 export const nameDisplayLocked = make(
   409,
   "name_display_locked",
-  "لا يمكن توسيع من يرى الأسماء الكاملة: انضم لاعبون لم يُخبَروا بذلك. يمكنك التضييق فقط.",
-  "Who sees full names cannot be widened: players joined without being told. You can only narrow it.",
+  "لا يمكن توسيع من يرى الأسماء الكاملة: انضم أشخاص لم يُخبَروا بذلك. يمكنك التضييق فقط.",
+  "Who sees full names can't be widened: people joined without being told. You can only narrow it.",
 );
 export const fullNameFieldInUse = make(
   409,
   "full_name_field_in_use",
-  "لا يمكن حذف حقل «الاسم الكامل» وأسماء اللاعبين تُعرض. اختر اسم المستخدم في «الأسماء» أولًا.",
-  "The Full name field cannot go while full names are shown. Set Names to Username first.",
+  "لا يمكن حذف حقل «الاسم الكامل» ما دامت الأسماء الكاملة تظهر. اختر اسم المستخدم في «الأسماء» أولًا.",
+  "The Full name field can't go while full names are shown. Set Names to Username first.",
 );
 export const nameDisplayNeedsField = make(
   422,
@@ -909,13 +919,13 @@ export const invalidAudience = make(
   422,
   "invalid_audience",
   "هذه القاعدة غير صالحة. اختر حقلًا بخيارات وخيارًا واحدًا على الأقل، أو وسمًا واحدًا على الأقل.",
-  "This rule is not valid. Choose a field with options and at least one option, or at least one tag.",
+  "This rule isn't valid. Choose a field with options and at least one option, or at least one tag.",
 );
 export const guestListFull = make(
   409,
   "guest_list_full",
-  "تتجاوز هذه القائمة الحد الأعلى (10000 مدعو).",
-  "This would take the guest list over its limit of 10000 entries.",
+  "تتجاوز هذه القائمة الحد الأقصى (10,000 مدعو). احذف من لا تحتاجهم ثم أضفها.",
+  "This would take the guest list over its limit of 10,000 people. Remove the ones you no longer need, then add it.",
 );
 export const deskNeeded = make(
   409,
@@ -932,20 +942,20 @@ export const deskClosed = make(
 export const abilityOff = make(
   403,
   "ability_off",
-  "أوقف المنظّم هذه الصلاحية لك.",
-  "The owner turned this off for you.",
+  "أوقف المنظِّم هذه الصلاحية لك.",
+  "The organizer turned this off for you.",
 );
 export const notReady = make(
   409,
   "not_ready",
-  "اطلب من اللاعب الضغط على «استلام» في تطبيقه أولًا.",
-  "Ask the player to tap Collect in their app first.",
+  "يجب الضغط على «استلام» في التطبيق أولًا.",
+  "Collect has to be tapped in the app first.",
 );
 export const selfHandover = make(
   409,
   "self_handover",
   "لا يمكنك تسليم جائزتك أو إلغاؤها بنفسك.",
-  "You cannot hand over or cancel your own reward.",
+  "You can't hand over or cancel your own reward.",
 );
 export const handoverMode = make(
   409,
@@ -963,27 +973,34 @@ export const offerGone = make(
 export const reservationOff = make(
   403,
   "reservation_off",
-  "تُستبدل هذه الجائزة عند مكتب الجوائز.",
-  "Redeem this prize at the prize desk.",
+  "تُستبدل هذه الجائزة من مكتب الجوائز.",
+  "Redeem this reward at the prize desk.",
 );
 /** The event reserves prizes in the app, so the desk does not sell (T-612). */
 export const reservationOn = make(
   409,
   "reservation_on",
   "تُحجز الجوائز من التطبيق في هذه الفعالية.",
-  "Prizes are reserved in the app at this event.",
+  "Rewards are reserved in the app at this event.",
 );
 export const deskBusy = make(
   409,
   "desk_busy",
-  "يخدم مكتب آخر هذا اللاعب الآن.",
-  "Another desk is serving this player now.",
+  "يتولّى مكتب آخر هذا الطلب الآن.",
+  "Another desk is handling this now.",
 );
 export const priceChanged = make(
   409,
   "price_changed",
   "تغيّر سعر الجائزة. اطلب من المكتب عرضها من جديد.",
-  "The prize's price changed. Ask the desk to offer it again.",
+  "The reward's price changed. Ask the desk to offer it again.",
+);
+/** The same for a player who reserves in the app: the new price is theirs to look at, not the desk's to offer. */
+export const shopPriceChanged = make(
+  409,
+  "price_changed",
+  "تغيّر سعر الجائزة. راجع السعر الجديد ثم حاول مرة أخرى.",
+  "The reward's price changed. Check the new price, then try again.",
 );
 export const saleGone = make(
   410,
@@ -1007,7 +1024,7 @@ export const selfAward = make(
   403,
   "self_award",
   "لا يمكنك منح النقاط لنفسك.",
-  "You cannot award points to yourself.",
+  "You can't award points to yourself.",
 );
 export const reasonRequired = make(
   400,
@@ -1024,8 +1041,8 @@ export const alreadyRemoved = make(
 export const openReservation = make(
   409,
   "open_reservation",
-  "ألغِ الجائزة المحجوزة لهذا اللاعب أولًا.",
-  "Cancel this player's reserved prize first.",
+  "ألغِ الحجز المفتوح أولًا.",
+  "Cancel the open reservation first.",
 );
 export const notRemovable = make(
   422,
@@ -1042,26 +1059,26 @@ export const removalClosed = make(
 export const tooManyLines = make(
   400,
   "too_many_lines",
-  "القائمة أطول من 2000 سطر.",
-  "The list is longer than 2000 lines.",
+  "القائمة أطول من 2,000 سطر. أضفها على دفعات.",
+  "The list is longer than 2,000 lines. Add it in parts.",
 );
 export const outsideStation = make(
   403,
   "outside_station",
-  "هذه المهمة خارج المهام المسندة إليك.",
-  "This quest is outside the quests you were given.",
+  "هذا ليس ضمن ما أُسند إليك.",
+  "This isn't assigned to you.",
 );
 export const heldAtDesk = make(
   409,
   "held",
-  "هذه الجائزة معلّقة. اطلب من المالك مراجعتها.",
-  "This item is held. Ask the owner.",
+  "هذه الجائزة معلّقة. راجع المنظِّم.",
+  "This item is on hold. Ask the organizer.",
 );
 export const pausedAtDesk = make(
   409,
   "paused",
-  "الاستبدال موقوف لهذا اللاعب. اطلب من المالك.",
-  "Redeeming is paused for this player. Ask the owner.",
+  "الاستبدال موقوف لهذا الحساب. راجع المنظِّم.",
+  "Redeeming is paused for this account. Ask the organizer.",
 );
 export const redeemPaused = make(
   403,
@@ -1078,44 +1095,44 @@ export const caseClosed = make(
 export const noRemoval = make(
   409,
   "no_removal",
-  "أزِل النقاط من سجل اللاعب أولًا، ثم أغلق الحالة.",
-  "Remove the points from the player's record first, then close the case.",
+  "أزِل النقاط من السجل أولًا، ثم أغلق الحالة.",
+  "Remove the points from the record first, then close the case.",
 );
 export const rehearsalClosed = make(
   404,
   "rehearsal_closed",
-  "رمز التجربة هذا لا يعمل. اطلب الرمز الحالي من فريق الفعالية.",
+  "رمز البروفة هذا لا يعمل. اطلب الرمز الحالي من فريق الفعالية.",
   "This rehearsal code doesn't work. Ask the event team for the current one.",
 );
 export const rehearsalFull = make(
   409,
   "rehearsal_full",
-  "اكتمل عدد حسابات التجربة لهذه الفعالية.",
+  "اكتمل عدد حسابات البروفة لهذه الفعالية.",
   "This event has reached its rehearsal accounts limit.",
 );
 export const alreadyPlayer = make(
   409,
   "already_player",
-  "انضممت إلى هذه الفعالية لاعبًا، فلا يمكن لهذا الحساب أن يشارك في التجربة.",
-  "You joined this event as a player, so this account can't rehearse.",
+  "سبق أن انضممت إلى هذه الفعالية، فلا يمكن لهذا الحساب أن يشارك في البروفة.",
+  "You already joined this event, so this account can't rehearse.",
 );
 export const rehearsing = make(
   409,
   "rehearsing",
-  "أنت في تجربة هذه الفعالية. انضم من جديد بعد أن تبدأ.",
+  "أنت في بروفة هذه الفعالية. انضم من جديد بعد أن تبدأ.",
   "You're rehearsing this event. Join again after it starts.",
 );
 export const rehearsalOver = make(
   409,
   "rehearsal_over",
-  "بدأت الفعالية، فانتهت التجربة.",
+  "بدأت الفعالية، فانتهت البروفة.",
   "The event has started, so rehearsal is over.",
 );
 export const rehearsalData = make(
   409,
   "rehearsal_data",
-  "في هذه الفعالية بيانات تجربة. امسحها أولًا.",
-  "This event has rehearsal data. Erase rehearsal first.",
+  "في هذه الفعالية بيانات بروفة. احذفها أولًا.",
+  "This event has rehearsal data. Delete it first.",
 );
 export const souvenirData = make(
   409,
@@ -1123,20 +1140,20 @@ export const souvenirData = make(
   MESSAGES["souvenir.eventDeleteError"].ar,
   MESSAGES["souvenir.eventDeleteError"].en,
 );
-// The builder's refusals keep Questify's own words, as its other 409s here do: the dashboard shows an API message as
-// sent, so it cannot carry the event's {questOne}/{categoryOne} placeholders that messages.ts texts must use (FR-942).
+// The API fills no placeholder: a text it sends holds none, and names no word an event can rename (FR-941, FR-942;
+// `server-texts.test.ts` keeps it so). Such a sentence says "this" or needs no noun at all.
 export const SOUVENIR_IN_USE = {
   category: {
-    ar: "يرتبط تذكار بهذه الفئة. احذف مسودة التذكار أولًا. إذا كان التذكار نشطًا أو متوقفًا، فلا يمكن حذف الفئة.",
-    en: "A souvenir uses this category. Delete the souvenir draft first. If the souvenir is active or stopped, the category can't be deleted.",
+    ar: "يرتبط تذكار بهذا. احذف مسودة التذكار أولًا. إذا كان التذكار نشطًا أو متوقفًا، فلا يمكن الحذف.",
+    en: "A souvenir uses this. Delete the souvenir draft first. If the souvenir is active or stopped, this can't be deleted.",
   },
   quest: {
-    ar: "هذه المهمة مطلوبة لتذكار نشط أو متوقف، فلا يمكن حذفها.",
-    en: "An active or stopped souvenir requires this quest, so the quest can't be deleted.",
+    ar: "هذا مطلوب لتذكار نشط أو متوقف، فلا يمكن حذفه.",
+    en: "An active or stopped souvenir requires this, so it can't be deleted.",
   },
   categoryQuest: {
-    ar: "لا يمكن حذف مهام هذه الفئة: بعضها مطلوب لتذكار نشط أو متوقف. اختر نقلها إلى فئة أخرى.",
-    en: "This category's quests can't be deleted: some are required by an active or stopped souvenir. Choose to move them to another category.",
+    ar: "لا يمكن حذف ما بداخل هذا: بعضه مطلوب لتذكار نشط أو متوقف. اختر نقله بدلًا من حذفه.",
+    en: "What's inside this one can't be deleted: an active or stopped souvenir requires some of it. Choose to move it instead.",
   },
 } as const;
 /**
@@ -1173,8 +1190,8 @@ export const resultsNotEnded = make(
 export const recapNotEnded = make(
   409,
   "not_ended",
-  "يظهر ملخّصك بعد نهاية الفعالية.",
-  "Your recap appears once the event ends.",
+  "تُفتح قصتك بعد الفعالية.",
+  "Your story opens after the event.",
 );
 export const resultsChanged = make(
   409,
@@ -1221,20 +1238,20 @@ export const prizeRemoved = make(
 export const joinDeclined = make(
   403,
   "join_declined",
-  "رفض المنظّم طلب انضمامك إلى هذه الفعالية.",
+  "رفض المنظِّم طلب انضمامك إلى هذه الفعالية.",
   "The organizer declined your request to join this event.",
 );
 export const requestEventOver = make(
   409,
   "event_over",
   "الفعالية ليست مجدولة ولا جارية، فلا يمكن البتّ في الطلبات.",
-  "The event is not scheduled or live, so requests cannot be decided.",
+  "The event isn't scheduled or live, so requests can't be decided.",
 );
 export const notARequest = make(
   409,
   "not_a_request",
-  "لا يوجد طلب انضمام لهذا اللاعب.",
-  "This player has no join request.",
+  "لا يوجد طلب انضمام هنا.",
+  "There's no join request here.",
 );
 export const deletionExpired = make(
   410,
@@ -1257,62 +1274,62 @@ export const guidelinesRequired = make(
 export const notSubmissionQuest = make(
   422,
   "not_submission_quest",
-  "هذه المهمة لا تستقبل مشاركات.",
-  "This quest does not take submissions.",
+  "لا تُرسل هنا إجابات.",
+  "You can't send an answer here.",
 );
 export const submissionText = make(
   422,
   "submission_text",
-  "اكتب نصًا من 1 إلى 1000 حرف بلا رموز خفية.",
-  "Write 1 to 1000 characters, with no hidden characters.",
+  "اكتب نصًا من 1 إلى 1,000 حرف بلا رموز خفية.",
+  "Write 1 to 1,000 characters, with no hidden characters.",
 );
 export const submissionPending = make(
   409,
   "submission_pending",
-  "مشاركتك السابقة في هذه المهمة بانتظار المراجعة.",
-  "Your earlier submission for this quest is still waiting for review.",
+  "إجابتك السابقة بانتظار المراجعة.",
+  "Your earlier answer is still waiting for review.",
 );
 export const submissionClosed = make(
   409,
   "submission_closed",
-  "رُفضت مشاركتك، ولا تقبل هذه المهمة مشاركة أخرى.",
-  "Your submission was rejected and this quest does not take another one.",
+  "رُفضت إجابتك، ولا يمكن إرسال إجابة أخرى.",
+  "Your answer was rejected and you can't send another one.",
 );
 export const submissionKindUnavailable = make(
   422,
   "submission_kind_unavailable",
   "إرسال الصور أو الفيديو غير متاح بعد. المتاح الآن هو النص.",
-  "Photo and video submissions are not available yet. Text is available now.",
+  "Photo and video submissions aren't available yet. Text is available now.",
 );
 export const alreadyReviewed = make(
   409,
   "already_reviewed",
-  "راجع أحد أعضاء الفريق هذه المشاركة من قبل.",
+  "راجع أحد أعضاء الفريق هذه الإجابة من قبل.",
   "Someone on the team already reviewed this submission.",
 );
 export const notApprovable = make(
   409,
   "not_approvable",
-  "لا يمكن قبول هذه المشاركة الآن: اللاعب غادر الفعالية أو أُغلقت الفعالية.",
-  "This submission can't be approved now: the player left or the event is closed.",
+  "لا يمكن قبول هذه الإجابة الآن: غادر صاحبها الفعالية أو أُغلقت.",
+  "This submission can't be approved now: its sender left or the event is closed.",
 );
 export const selfReview = make(
   403,
   "self_review",
-  "لا يمكنك مراجعة مشاركتك.",
-  "You cannot review your own submission.",
+  "لا يمكنك مراجعة إجابتك.",
+  "You can't review your own submission.",
 );
 export const notApproved = make(
   409,
   "not_approved",
-  "يمكن إزالة المشاركات المقبولة فقط.",
+  "لا تُزال إلا الإجابات المقبولة.",
   "Only an approved submission can be removed.",
 );
 export const questLocked = make(
   409,
   "quest_locked",
-  "بدأ اللاعبون هذه المهمة، فيمكن تعديل النصوص فقط، لا الخيارات ولا الإجابات ولا المؤقت.",
-  "Players have started this quest, so only its text can change, not its options, answers or timer.",
+  "بدأ اللعب، فلا يتغيّر إلا النص، لا الخيارات ولا الإجابات ولا المؤقت.",
+  "This was already started, so only its text can change, not its options, answers or timer.",
 );
 export const pollLocked = make(
   409,
@@ -1323,32 +1340,32 @@ export const pollLocked = make(
 export const notLivePoll = make(
   422,
   "not_live_poll",
-  "هذه المهمة ليست تصويتًا مباشرًا.",
-  "This quest is not a live poll.",
+  "هذا ليس تصويتًا مباشرًا.",
+  "This isn't a live poll.",
 );
 /** A live poll whose quest or category a community goal still locks is not sent (T-306c, CTO 7). */
 export const pollCommunityLocked = make(
   409,
   "community_locked",
-  "يفتح هدفٌ جماعي هذا التصويت أو فئته، فلا يُرسل قبل تحقيقه.",
-  "A community goal unlocks this poll or its category, so it can't be sent until the goal is reached.",
+  "يفتح هدفٌ جماعي هذا التصويت، فلا يُرسل قبل تحقيقه.",
+  "A community goal unlocks this poll, so it can't be sent until the goal is reached.",
 );
 export const pollAlreadySent = make(
   409,
   "already_sent",
   "أُرسل هذا التصويت وأُغلق، فلا يمكن إرساله مرة أخرى.",
-  "This poll was sent and has closed, so it cannot be sent again.",
+  "This poll was sent and has closed, so it can't be sent again.",
 );
 export const pollNotSent = make(
   409,
   "not_sent",
   "لم يُرسَل هذا التصويت بعد.",
-  "This poll has not been sent yet.",
+  "This poll hasn't been sent yet.",
 );
 export const pollEventNotLive = make(
   409,
   "event_not_live",
-  "أرسل التصويت عندما تكون الفعالية مباشرة أو أثناء التجربة.",
+  "أرسل التصويت والفعالية جارية، أو أثناء البروفة.",
   "Send the poll while the event is live, or during a rehearsal.",
 );
 export const tooManyChoices = make(
@@ -1360,38 +1377,38 @@ export const tooManyChoices = make(
 export const notVoteQuest = make(
   422,
   "not_vote_quest",
-  "هذه المهمة ليست تصويتًا.",
-  "This quest is not a vote.",
+  "لا يوجد تصويت هنا.",
+  "There's no vote here.",
 );
 export const notQuizQuest = make(
   422,
   "not_quiz_quest",
-  "هذه المهمة ليست اختبارًا.",
-  "This quest is not a quiz.",
+  "لا توجد أسئلة هنا.",
+  "There's no quiz here.",
 );
 export const notSurveyQuest = make(
   422,
   "not_survey_quest",
-  "هذه المهمة ليست استبيانًا.",
-  "This quest is not a survey.",
+  "لا يوجد استبيان هنا.",
+  "There's no survey here.",
 );
 export const notShareQuest = make(
   422,
   "not_share_quest",
-  "هذه المهمة ليست مهمة مشاركة.",
-  "This quest is not a share quest.",
+  "لا يوجد ما تشاركه هنا.",
+  "There's nothing to share here.",
 );
 export const notPassportQuest = make(
   422,
   "not_passport_quest",
-  "هذه المهمة ليست جوازًا.",
-  "This quest is not a passport.",
+  "لا توجد بطاقة أختام هنا.",
+  "There's no stamp card here.",
 );
 export const notMeetQuest = make(
   422,
   "not_meet_quest",
-  "هذه المهمة ليست مهمة تعارف.",
-  "This quest is not a meet quest.",
+  "لا يوجد تعارف هنا.",
+  "There's no one to meet here.",
 );
 /**
  * A meeting refused (T-303c): `reason` says why, with `name` for already_met and `cap` for daily_cap. One code, three
@@ -1412,7 +1429,7 @@ export const meetRefused409 = make(
 export const meetRefused403 = make(
   403,
   "meet_refused",
-  "تعذّر التعارف في هذه المهمة.",
+  "هذا التعارف غير متاح الآن.",
   "This meeting isn't open.",
 );
 /** A survey answer its question does not take; `question` names it (never the answer itself). */
@@ -1425,7 +1442,7 @@ export const badAnswer = make(
 export const featureOff = make(
   403,
   "feature_off",
-  "أوقف المنظّم هذه الميزة في الفعالية.",
+  "أوقف المنظِّم هذه الميزة في الفعالية.",
   "The organizer turned this off for the event.",
 );
 /** A platform-wide switch is off (location quests until the store privacy answers are updated, ADR-208). */
@@ -1433,7 +1450,7 @@ export const platformFeatureOff = make(
   403,
   "feature_off",
   "هذه الميزة غير متاحة حاليًا.",
-  "This is not available yet.",
+  "This isn't available yet.",
 );
 /**
  * An owner tried to switch on a feature that the platform (or Questify, for this organizer) has off, or an add-on Questify has
@@ -1472,14 +1489,14 @@ export const locationRefused = make(
 export const unknownOption = make(
   422,
   "unknown_option",
-  "هذا الخيار غير موجود في المهمة.",
-  "That choice is not in this quest.",
+  "هذا الخيار غير متاح هنا.",
+  "That choice isn't available here.",
 );
 export const alreadyVoted = make(409, "already_voted", "صوّتَّ من قبل.", "You have already voted.");
 export const quizNotStarted = make(
   404,
   "quiz_not_started",
-  "ابدأ الاختبار أولًا.",
+  "ابدأ الأسئلة أولًا.",
   "Start the quiz first.",
 );
 export const alreadyAnswered = make(
@@ -1498,30 +1515,25 @@ export const questionNotServed = make(
   409,
   "question_not_served",
   "هذا السؤال لم يُفتح بعد.",
-  "This question is not open yet.",
+  "This question isn't open yet.",
 );
 /**
  * A secret code posted for a category that is not hidden (T-304c): only ever answered to a holder of its code. Also the
  * team's hint on a category that is not hidden (T-501g).
  */
-export const categoryNotHidden = make(
-  422,
-  "not_hidden",
-  "هذه الفئة ليست مخفية.",
-  "This category is not hidden.",
-);
+export const categoryNotHidden = make(422, "not_hidden", "هذا ليس مخفيًا.", "This isn't hidden.");
 /** A hint sent when no player can play: the event is not live and has no open rehearsal (T-501g). */
 export const hintEventNotLive = make(
   409,
   "event_not_live",
-  "أرسل التلميح عندما تكون الفعالية مباشرة أو أثناء التجربة.",
+  "أرسل التلميح والفعالية جارية، أو أثناء البروفة.",
   "Send the hint while the event is live, or during a rehearsal.",
 );
 /** A second hint of a category while the first is still being delivered (T-501g). */
 export const hintInProgress = make(
   409,
   "hint_in_progress",
-  "ما زال التلميح السابق في الطريق. جرّب بعد دقيقة.",
+  "ما زال التلميح السابق في الطريق. حاول بعد دقيقة.",
   "The last hint is still on its way. Try again in a minute.",
 );
 /** A hint pressed when no one is left to tell: everyone it reaches already got one, or no one has joined (T-501g). */
@@ -1529,41 +1541,41 @@ export const hintNobody = make(
   409,
   "hint_nobody",
   "لا أحد لإبلاغه الآن. من وصله تلميح من قبل لا يصله مرة أخرى.",
-  "No one is left to tell. Anyone who already got a hint is not told again.",
+  "No one is left to tell. Anyone who already got a hint isn't told again.",
 );
 /** The push store could not take the hint's notice (T-501g): nothing was sent, so the press may be tried again. */
 export const hintNotSent = make(
   503,
   "hint_unavailable",
-  "تعذّر إرسال التلميح. جرّب مرة أخرى بعد قليل.",
-  "The hint could not be sent. Try again in a moment.",
+  "تعذّر إرسال التلميح. حاول مرة أخرى بعد قليل.",
+  "The hint couldn't be sent. Try again in a moment.",
 );
 /** A secret code that does not open this category (T-304c): one answer whatever the problem; the log tells them apart. */
 export const revealCodeInvalid = make(
   422,
   "invalid_code",
-  "هذا الرمز لا يكشف هذه الفئة.",
-  "This code does not open this category.",
+  "هذا الرمز لا يعمل هنا. تحقق منه وحاول مرة أخرى.",
+  "This code doesn't work here. Check it and try again.",
 );
 /** A quest or category naming a quest item that is removed or another event's (T-304d). */
 export const invalidItem = make(
   422,
   "invalid_item",
   "اختر هديةً من هدايا هذه الفعالية.",
-  "Choose an item from this event's quest items.",
+  "Choose one of this event's items.",
 );
 /** A quest item a quest or category still gives (T-304d): unlink it first. */
 export const itemInUse = make(
   409,
   "item_in_use",
-  "هذه الهدية مرتبطة بمهام أو فئات. ألغِ ربطها أولًا.",
-  "Quests or categories still give this item. Unlink it first.",
+  "ما زالت هذه الهدية مرتبطة. ألغِ ربطها أولًا.",
+  "This item is still given somewhere. Unlink it first.",
 );
 export const notGameQuest = make(
   422,
   "not_game_quest",
-  "هذه المهمة ليست لعبة مصغّرة.",
-  "This quest is not a mini-game.",
+  "لا توجد لعبة هنا.",
+  "There's no game here.",
 );
 /** The app's engine for this game is older than the server's (T-305, ADR-212): checked before an attempt is used. */
 export const updateRequired = make(
@@ -1593,50 +1605,50 @@ export const gameRefused422 = make(
 export const invalidGoal = make(
   422,
   "invalid_goal",
-  "راجع بيانات المهمة الجماعية.",
-  "Check the community quest's details.",
+  "راجع بيانات الهدف الجماعي.",
+  "Check the community goal's details.",
 );
 /** Another community goal of the event runs at that time (T-306b): one runs at a time. */
 export const goalOverlap = make(
   409,
   "goal_overlap",
-  "تتداخل هذه المدة مع مهمة جماعية أخرى في الفعالية.",
-  "Another community quest runs at that time.",
+  "تتداخل هذه المدة مع هدف جماعي آخر في الفعالية.",
+  "Another community goal runs at that time.",
 );
 /** A started community goal keeps everything but its texts (T-306b): `field` names what would change. */
 export const goalLocked = make(
   409,
   "goal_locked",
-  "بدأت المهمة الجماعية، فلا يتغيّر فيها إلا النصوص.",
-  "This community quest has started: only its texts can change.",
+  "بدأ الهدف الجماعي، فلا يتغيّر فيه إلا النصوص.",
+  "This community goal has started: only its texts can change.",
 );
 /** A started community goal stays (T-306b). */
 export const goalStarted = make(
   409,
   "goal_started",
-  "بدأت المهمة الجماعية، فلا يمكن حذفها.",
-  "This community quest has started, so it can't be deleted.",
+  "بدأ الهدف الجماعي، فلا يمكن حذفه.",
+  "This community goal has started, so it can't be deleted.",
 );
 /** No new community goal once the event ended or its results exist (T-306b). */
 export const goalEventEnded = make(
   409,
   "event_ended",
-  "انتهت الفعالية، فلا تُضاف إليها مهام جماعية.",
-  "The event has ended, so no community quest can be added.",
+  "انتهت الفعالية، فلا تُضاف إليها أهداف جماعية.",
+  "The event has ended, so no community goal can be added.",
 );
 /** A quest or category a community goal counts (T-306b) or unlocks (T-306c) cannot be deleted. */
 export const goalInUse = make(
   409,
   "goal_in_use",
-  "تحتسب مهمة جماعية هذا العنصر أو تفتحه. عدّلها أو احذفها أولًا.",
-  "A community quest counts or unlocks this. Change or delete it first.",
+  "يحتسب هدف جماعي هذا العنصر أو يفتحه. عدّل الهدف أو احذفه أولًا.",
+  "A community goal counts or unlocks this. Change or delete it first.",
 );
 /** A community goal already unlocks this quest, category or shop reward (T-306c): each is unlocked once. */
 export const unlockTaken = make(
   409,
   "unlock_taken",
-  "تفتح مهمة جماعية أخرى هذا العنصر. اختر غيره.",
-  "Another community quest already unlocks this. Pick something else.",
+  "يفتح هدف جماعي آخر هذا العنصر. اختر غيره.",
+  "Another community goal already unlocks this. Pick something else.",
 );
 /** A transaction from a goal's window is still open (T-306b): settle again after `Retry-After`. */
 export const communitySettling = make(
@@ -1649,22 +1661,22 @@ export const communitySettling = make(
 export const communityPaying = make(
   409,
   "community_paying",
-  "ما زالت المكافآت الجماعية قيد الصرف.",
-  "Community rewards are still being paid.",
+  "ما زالت مكافآت الأهداف الجماعية قيد الصرف. حاول بعد لحظات.",
+  "Community goal bonuses are still being paid. Try again in a moment.",
 );
 /** A boost's body broke a rule (T-307): `issues` names the fields (category, startsAt, minutes, outside_event). */
 export const invalidBoost = make(
   422,
   "invalid_boost",
-  "راجع بيانات مضاعفة النقاط: الفئة أو وقت البدء أو المدة.",
-  "Check the boost's details: its category, start or length.",
+  "راجع بيانات المضاعفة: ما تشمله، أو وقت البدء، أو المدة.",
+  "Check the boost's details: what it covers, its start or its length.",
 );
 /** Another boost runs on the same category at that time (T-307): one at a time. */
 export const boostOverlap = make(
   409,
   "boost_overlap",
-  "تعمل مضاعفة أخرى على هذه الفئة في الوقت نفسه.",
-  "Another boost runs on this category at that time.",
+  "تعمل مضاعفة أخرى هنا في الوقت نفسه.",
+  "Another boost runs here at that time.",
 );
 /** A boost less than a minute before its start, or one that paid, can only be stopped (T-307, ADR-232). */
 export const boostStarted = make(
@@ -1691,29 +1703,29 @@ export const boostEventEnded = make(
 export const boostInUse = make(
   409,
   "boost_in_use",
-  "لهذه الفئة مضاعفة نقاط، فلا يمكن حذفها.",
-  "This category has a boost, so it can't be deleted.",
+  "توجد مضاعفة هنا، فلا يمكن الحذف.",
+  "A boost runs here, so this can't be deleted.",
 );
 /** New points in a live event with real completions: future completions only, or also past (T-604, FR-411). */
 export const applyRequired = make(
   409,
   "apply_required",
-  "أنجز اللاعبون هذه المهمة: اختر هل تُطبَّق النقاط الجديدة على الإنجازات القادمة فقط أم على السابقة أيضًا.",
-  "Players have completed this quest: choose whether the new points apply to future completions only or to past ones too.",
+  "أُنجز هذا من قبل: اختر هل تُطبَّق النقاط الجديدة على الإنجازات القادمة فقط أم على السابقة أيضًا.",
+  "This was already completed: choose whether the new points apply to future completions only or to past ones too.",
 );
 /** A played quest's delete: keep or remove its points (T-604, FR-412). */
 export const pointsChoiceRequired = make(
   409,
   "points_choice_required",
-  "أنجز اللاعبون هذه المهمة: اختر هل تبقى نقاطها أم تُسحب.",
-  "Players have completed this quest: choose whether its points stay or are removed.",
+  "أُنجز هذا من قبل: اختر هل تبقى نقاطه أم تُسحب.",
+  "This was already completed: choose whether its points stay or are removed.",
 );
 /** "Also past" goes with an Idempotency-Key (T-604). */
 export const pastKeyRequired = make(
   400,
   "idempotency_key_required",
-  "يلزم مفتاح منع التكرار لهذا الطلب.",
-  "This request needs an Idempotency-Key.",
+  "تعذّر إكمال الطلب. حدّث الصفحة وحاول مرة أخرى.",
+  "That didn't go through. Refresh the page and try again.",
 );
 /** Past points change only while the event is live (T-604). */
 export const pastNotLive = make(
@@ -1726,36 +1738,31 @@ export const pastNotLive = make(
 export const notInOrder = make(
   422,
   "not_in_order",
-  "يمكن تخطي خطوة في فئة مرتبة فقط.",
-  "Only a step in an in-order category can be skipped.",
+  "لا يمكن التخطي إلا في ترتيب محدد.",
+  "Only a step in a fixed order can be skipped.",
 );
 /** Launch or End now on a quest that is not a flash quest (T-307). */
-export const notFlashQuest = make(
-  422,
-  "not_flash",
-  "هذه المهمة ليست مهمة خاطفة.",
-  "This quest is not a flash quest.",
-);
+export const notFlashQuest = make(422, "not_flash", "هذا ليس بوقت محدود.", "This one isn't flash.");
 /** A flash quest runs once (T-307, ADR-231): launched and ended, it can't be launched again. */
 export const flashAlreadyLaunched = make(
   409,
   "already_launched",
-  "انطلقت هذه المهمة الخاطفة وانتهت، فلا يمكن إطلاقها مرة أخرى.",
-  "This flash quest ran and has ended, so it can't be launched again.",
+  "أُطلق هذا من قبل وانتهى، فلا يمكن إطلاقه مرة أخرى.",
+  "This one ran and has ended, so it can't be launched again.",
 );
 /** A scheduled flash quest runs at its own times (T-307): hide it to launch it by hand. */
 export const flashScheduled = make(
   409,
   "flash_scheduled",
-  "لهذه المهمة الخاطفة موعد محدد. أخفها أولًا لتطلقها يدويًا.",
-  "This flash quest has its own times. Hide it first to launch it by hand.",
+  "لهذا موعد محدد. أخفِه أولًا لتطلقه يدويًا.",
+  "This one has its own times. Hide it first to launch it by hand.",
 );
 /** A flash quest a community goal still locks is not launched (T-307, as Send, ADR-228). */
 export const flashCommunityLocked = make(
   409,
   "community_locked",
-  "يفتح هدفٌ جماعي هذه المهمة أو فئتها، فلا تنطلق قبل تحقيقه.",
-  "A community goal unlocks this quest or its category, so it can't be launched until the goal is reached.",
+  "يفتح هدفٌ جماعي هذا، فلا ينطلق قبل تحقيقه.",
+  "A community goal unlocks this, so it can't be launched until the goal is reached.",
 );
 /** Less than a minute is left before the event's end (T-307). */
 export const flashTooLate = make(
@@ -1768,22 +1775,22 @@ export const flashTooLate = make(
 export const flashNotStarted = make(
   409,
   "not_started",
-  "لم تبدأ هذه المهمة الخاطفة بعد. عدّلها أو أخفها بدلًا من ذلك.",
-  "This flash quest hasn't started yet. Edit or hide it instead.",
+  "لم يبدأ هذا بعد. عدّله أو أخفِه بدلًا من ذلك.",
+  "This one hasn't started yet. Edit or hide it instead.",
 );
 /** Launch outside a live event or a rehearsal (T-307). */
 export const flashEventNotLive = make(
   409,
   "event_not_live",
-  "أطلق المهمة الخاطفة عندما تكون الفعالية مباشرة أو أثناء التجربة.",
-  "Launch the flash quest while the event is live, or during a rehearsal.",
+  "أطلقه والفعالية جارية، أو أثناء البروفة.",
+  "Launch it while the event is live, or during a rehearsal.",
 );
 /** A tap on a tag that is not registered, was revoked or is not of an event the player is in (T-308). */
 export const unknownTag = make(
   404,
   "unknown_tag",
-  "لم نتعرّف على هذه البطاقة. امسح رمز QR الخاص بالمهمة.",
-  "We don't recognize this tag. Scan the quest's QR code instead.",
+  "لم نتعرّف على هذه البطاقة. امسح رمز QR بدلًا منها.",
+  "We don't recognize this tag. Scan the QR code instead.",
 );
 /** A tag's address that is not a Questify tag, or not signed by Questify (T-308); logged apart. */
 export const invalidProof = make(
@@ -1796,8 +1803,8 @@ export const invalidProof = make(
 export const questNotNfc = make(
   409,
   "not_nfc",
-  "هذه المهمة لا تستخدم بطاقة NFC.",
-  "This quest doesn't use an NFC tag.",
+  "لا تُستخدم بطاقات NFC هنا.",
+  "NFC tags aren't used here.",
 );
 /** A second confirm of one prepared tag (T-308, CTO C): prepare a new one. */
 export const tagAlreadyRegistered = make(
@@ -1817,8 +1824,8 @@ export const invalidTag = make(
 export const tagsInUse = make(
   409,
   "tags_in_use",
-  "لهذه المهمة بطاقات NFC، فألغِها أولًا.",
-  "This quest has NFC tags. Revoke them first.",
+  "توجد بطاقات NFC مرتبطة هنا. ألغِها أولًا.",
+  "NFC tags are linked here. Revoke them first.",
 );
 /** No tag is written once the event ended (T-308). */
 export const tagEventClosed = make(
@@ -1831,8 +1838,8 @@ export const tagEventClosed = make(
 export const outsideOperatorQuests = make(
   403,
   "outside_quests",
-  "هذه المهمة ليست من مهامك.",
-  "This quest isn't one of yours.",
+  "هذا ليس ضمن ما أُسند إليك.",
+  "This isn't assigned to you.",
 );
 
 // ---------------------------------------------------------------- devices (T-309)
@@ -1868,16 +1875,11 @@ export const deviceEventClosed = make(
 export const notScreenQr = make(
   409,
   "not_screen_qr",
-  "هذه المهمة لا تستخدم رمز QR على شاشة.",
-  "This quest doesn't use a QR on a screen.",
+  "لا يُستخدم رمز QR على شاشة هنا.",
+  "A QR code on a screen isn't used here.",
 );
 /** A kiosk for a quest without the kiosk method (T-309b). */
-export const notKiosk = make(
-  409,
-  "not_kiosk",
-  "هذه المهمة لا تستخدم كشكًا ذاتيًا.",
-  "This quest doesn't use a kiosk.",
-);
+export const notKiosk = make(409, "not_kiosk", "لا يُستخدم كشك هنا.", "A kiosk isn't used here.");
 /** The page shows another kind of device than the one chosen. */
 export const wrongDeviceKind = make(
   409,
@@ -1903,8 +1905,8 @@ export const pairingBusy = make(
 export const screenCodeExpired = make(
   422,
   "code_expired",
-  "تغيّر هذا الرمز. امسح الشاشة مجددًا.",
-  "This code has changed. Scan the screen again.",
+  "تغيّر هذا الرمز. امسح الرمز الظاهر على الشاشة الآن.",
+  "This code has changed. Scan the one on the screen now.",
 );
 
 // ---------------------------------------------------------------- the big screen's scenes (T-504)
@@ -1958,15 +1960,15 @@ export const ticketSendingClosed = make(
 export const ticketUnknownQuest = make(
   404,
   "unknown_quest",
-  "لم نجد هذه المهمة في الفعالية.",
-  "We couldn't find this quest in the event.",
+  "لم نجد ذلك في هذه الفعالية.",
+  "We couldn't find that in this event.",
 );
 /** The text or the reply is empty, too long, or holds hidden characters: `problem` says which. */
 export const ticketText = make(
   422,
   "invalid_text",
-  "اكتب نصًا من 1 إلى 1000 حرف بلا رموز خفية.",
-  "Write 1 to 1000 characters, with no hidden characters.",
+  "اكتب نصًا من 1 إلى 1,000 حرف بلا رموز خفية.",
+  "Write 1 to 1,000 characters, with no hidden characters.",
 );
 /** Three requests already wait for an answer in this event. */
 export const tooManyOpenTickets = make(
@@ -2009,8 +2011,8 @@ export const selfAnswer = make(
 export const ticketUnknownPlayer = make(
   404,
   "unknown_player",
-  "لا يوجد لاعب بهذا الاسم في هذه الفعالية.",
-  "No player with this username in this event.",
+  "لا أحد بهذا الاسم في هذه الفعالية.",
+  "No one in this event has this username.",
 );
 /** A player cannot report themselves. */
 export const ticketSelfReport = make(
@@ -2023,15 +2025,15 @@ export const ticketSelfReport = make(
 export const ticketAlreadyReported = make(
   409,
   "already_reported",
-  "سبق أن أبلغت عن هذا اللاعب، وسيراجع فريق الفعالية البلاغ.",
-  "You already reported this player. The event team will look at it.",
+  "سبق أن أرسلت هذا البلاغ، وسيراجعه فريق الفعالية.",
+  "You already sent this report. The event team will look at it.",
 );
 /** A report names the player's username. */
 export const ticketUsernameRequired = make(
   422,
   "username_required",
-  "اكتب اسم مستخدم اللاعب.",
-  "Write the player's username.",
+  "اكتب اسم المستخدم.",
+  "Write the username.",
 );
 /** Ten usernames not found in this event within the hour: try again after `Retry-After`. */
 export const tooManyLookups = make(
@@ -2060,22 +2062,22 @@ export const ticketNotEscalated = make(
 export const firstBonusPaid = make(
   409,
   "first_bonus_paid",
-  "حصل لاعبون على هذه المكافأة، فلا يمكن تغيير نقاطها ولا إلغاؤها.",
-  "Players already got this bonus, so its points can't change and it can't be removed.",
+  "مُنحت هذه المكافأة من قبل، فلا يمكن تغيير نقاطها ولا إلغاؤها.",
+  "This bonus was already given, so its points can't change and it can't be removed.",
 );
 /** Fewer first-N bonuses than players who already got one (T-313); `given` is that number. */
 export const belowGiven = make(
   409,
   "below_given",
-  "لا يقل العدد عن اللاعبين الذين حصلوا على المكافأة.",
-  "The number can't be below the players who already got this bonus.",
+  "لا يقل العدد عمّن حصلوا على المكافأة.",
+  "The number can't go below how many already got this bonus.",
 );
 /** The first-N bonus's points or players are out of range (T-313); `field` names which. */
 export const invalidFirstBonus = make(
   422,
   "invalid_first_bonus",
-  "نقاط المكافأة من 1 إلى 100,000، وعدد اللاعبين من 1 إلى 1,000.",
-  "Bonus points are 1 to 100,000, and players 1 to 1,000.",
+  "نقاط المكافأة من 1 إلى 100,000، وعدد من يحصلون عليها من 1 إلى 1,000.",
+  "Bonus points are 1 to 100,000, and the number who get it 1 to 1,000.",
 );
 /**
  * The event streak's settings can't change now (T-405): `reason` is single_day, day_started (with the first started
@@ -2139,8 +2141,8 @@ export const dailyContentConflict = make(
 export const invalidDaily = make(
   422,
   "invalid_daily",
-  "راجع بيانات المحتوى اليومي: الحقل المحدد غير صالح.",
-  "Check the daily content: the named field isn't valid.",
+  "راجع بيانات المحتوى اليومي: إحدى القيم غير صالحة.",
+  "Check the daily content: one value isn't valid.",
 );
 /**
  * The event cannot take a Questify invitation now (T-409): `reason` is not_public, not_running, ends_soon, link_off,
@@ -2163,15 +2165,15 @@ export const approvalNotEligible = make(
 export const invitationAlreadyOpen = make(
   409,
   "invitation_open",
-  "لهذه الفعالية حملة دعوات مفتوحة. ألغِها أو انتظر انتهاءها.",
-  "This event already has an open invitation campaign. Cancel it or wait for it to end.",
+  "لهذه الفعالية طلب دعوات مفتوح. ألغِه أو انتظر انتهاءه.",
+  "This event already has an open invitation request. Cancel it or wait for it to end.",
 );
 /** The campaign's state does not allow this step (T-409); the page refreshes. */
 export const invitationWrongState = make(
   409,
   "wrong_state",
-  "لا يمكن تنفيذ هذا في حالة الحملة الحالية. حدّث الصفحة.",
-  "This can't be done in the campaign's current state. Refresh the page.",
+  "تغيّرت حالة الطلب. حدّث الصفحة وحاول مرة أخرى.",
+  "The request's state has changed. Refresh the page and try again.",
 );
 /** The event was renamed after the console read it (T-409, Finding 1 (a)): the admin approves the new text again. */
 export const invitationEventRenamed = make(
@@ -2184,22 +2186,22 @@ export const invitationEventRenamed = make(
 export const invitationKeyMismatch = make(
   409,
   "idempotency_mismatch",
-  "استُخدم مفتاح الطلب هذا لطلب مختلف. أرسل الطلب من جديد.",
-  "This request key was used for a different request. Send the request again.",
+  "تعذّر إكمال الطلب. حدّث الصفحة وحاول مرة أخرى.",
+  "That didn't go through. Refresh the page and try again.",
 );
 /** An invitation request the database refused (T-409); `field` names which. */
 export const invalidInvitation = make(
   422,
   "invalid_invitation",
-  "راجع طلب الدعوات: الحقل المحدد غير صالح.",
-  "Check the invitation request: the named field isn't valid.",
+  "راجع طلب الدعوات: إحدى القيم غير صالحة.",
+  "Check the invitation request: one value isn't valid.",
 );
 /** An approval the database refused (T-409); `field` names which. */
 export const invalidApproval = make(
   422,
   "invalid_approval",
-  "راجع الموافقة: الحقل المحدد غير صالح.",
-  "Check the approval: the named field isn't valid.",
+  "راجع بيانات الاعتماد: إحدى القيم غير صالحة.",
+  "Check the approval: one value isn't valid.",
 );
 /** No promotional sender is set up for this channel on this server (T-409, ADR-331 (1)); `channel` names it. */
 export const channelUnavailable = make(
@@ -2246,7 +2248,7 @@ export const cheersFinaleStarted = make(
   409,
   "finale_started",
   "بدأ الختام، فلا تبدأ لحظة تشجيع الآن.",
-  "The finale has started, so a cheers moment cannot start now.",
+  "The finale has started, so a cheers moment can't start now.",
 );
 /** A cheer arrived with no live moment, or just after it ended. */
 export const cheersNotLive = make(
@@ -2268,36 +2270,36 @@ export const invalidCheer = make(
 export const changeSetFinished = make(
   409,
   "change_set_finished",
-  "انتهت مجموعة التغييرات هذه، فلا يمكن تطبيقها أو إغلاقها مرة أخرى.",
-  "This change set is finished: it cannot be applied or closed again.",
+  "انتهى العمل على هذه التغييرات، فلا يمكن تطبيقها أو إغلاقها مرة أخرى.",
+  "These changes are finished: they can't be applied or closed again.",
 );
 /** Another apply of the same set is running. */
 export const changeSetBusy = make(
   409,
   "change_set_busy",
-  "يجري تطبيق هذه المجموعة الآن، وقد يستغرق ذلك حتى 5 دقائق. حدّث الصفحة بعد بضع دقائق.",
-  "This change set is being applied right now, which can take up to 5 minutes. Refresh the page in a few minutes.",
+  "يجري تطبيق هذه التغييرات الآن، وقد يستغرق ذلك حتى 5 دقائق. حدّث الصفحة بعد بضع دقائق.",
+  "These changes are being applied right now, which can take up to 5 minutes. Refresh the page in a few minutes.",
 );
 /** `field` names what is wrong: items (the list), or itemIds (an id that is not a pending item of the set). */
 export const invalidChangeSet = make(
   422,
   "invalid_change_set",
-  "راجع مجموعة التغييرات: الحقل المحدد غير صالح.",
-  "Check the change set: the named field is not valid.",
+  "راجع التغييرات: إحدى القيم غير صالحة.",
+  "Check the changes: one value isn't valid.",
 );
 
 // ---------------------------------------------------------------- console foundation (T-701)
 export const eventSuspended = make(
   423,
   "event_suspended",
-  "أوقفت Questify هذه الفعالية مؤقتًا. لا يمكن تعديلها الآن.",
-  "Questify has paused this event. It cannot be changed right now.",
+  "أوقف فريق Questify هذه الفعالية، فلا يمكن تعديلها. تواصل مع دعم Questify.",
+  "The Questify team suspended this event, so it can't be changed. Contact Questify support.",
 );
 export const organizerSuspended = make(
   423,
   "organizer_suspended",
-  "أوقفت Questify هذه الجهة المنظِّمة مؤقتًا. لا يمكن تعديلها الآن.",
-  "Questify has paused this organizer. Nothing can be changed right now.",
+  "أوقف فريق Questify هذه الجهة المنظِّمة، فلا يمكن تعديل شيء. تواصل مع دعم Questify.",
+  "The Questify team suspended this organizer, so nothing can be changed. Contact Questify support.",
 );
 export const eventUnavailable = make(
   404,
@@ -2314,8 +2316,8 @@ export const invalidReason = make(
 export const alreadyInThatState = make(
   409,
   "suspension_unchanged",
-  "الحالة مطبقة مسبقًا.",
-  "It is already in that state.",
+  "لم يتغيّر شيء: هذه هي الحالة الآن.",
+  "Nothing changed: it is already in that state.",
 );
 export const endOwnSession = make(
   409,
@@ -2345,7 +2347,7 @@ export const groupPushEventClosed = make(
   409,
   "group_push_event_closed",
   "لا يمكن إرسال إشعار إلى هذه الفعالية: هي مسودة أو مؤرشفة أو موقوفة.",
-  "A push cannot go to this event: it is a draft, archived or suspended.",
+  "A push can't go to this event: it is a draft, archived or suspended.",
 );
 export const groupPushNobody = make(
   409,
@@ -2362,8 +2364,8 @@ export const tooManyGroupPushes = make(
 export const invalidCatalog = make(
   422,
   "invalid_catalog",
-  "لا يمكن حفظ هذا التغيير: راجع الحقول المحددة.",
-  "This change can't be saved: check the named fields.",
+  "تعذّر حفظ التغيير: إحدى القيم غير صالحة. راجعها.",
+  "This change can't be saved: one value isn't valid. Check it.",
 );
 export const nothingToRevert = make(
   409,
@@ -2382,7 +2384,7 @@ export const confirmationRequired = make(
   409,
   "confirmation_required",
   "هذا التغيير يمنح جوائز لا يمكن استردادها. أكّده للمتابعة.",
-  "This change pays rewards that cannot be taken back. Confirm it to go on.",
+  "This change pays rewards that can't be taken back. Confirm it to go on.",
 );
 /**
  * The refusals of the XP table and item editors (T-709d, migration 0124). `details.level` names the level where one has
@@ -2431,19 +2433,19 @@ export const tierNotEarned = make(
   409,
   "tier_not_earned",
   "لم يحصل اللاعب على إحدى هذه الدرجات.",
-  "The player has not earned one of these tiers.",
+  "The player hasn't earned one of these tiers.",
 );
 export const tierAlreadyRevoked = make(
   409,
   "tier_already_revoked",
-  "إحدى هذه الدرجات مسحوبة مسبقًا. حدّث الصفحة.",
+  "إحدى هذه الدرجات مسحوبة بالفعل. حدّث الصفحة.",
   "One of these tiers is already revoked. Refresh the page.",
 );
 export const tierNotRevoked = make(
   409,
   "tier_not_revoked",
   "إحدى هذه الدرجات غير مسحوبة. حدّث الصفحة.",
-  "One of these tiers is not revoked. Refresh the page.",
+  "One of these tiers isn't revoked. Refresh the page.",
 );
 export const legalVersionNotNewer = make(
   409,
@@ -2484,20 +2486,20 @@ export const usernameUnchanged = make(
 export const alreadyBanned = make(
   409,
   "already_banned",
-  "هذا الحساب محظور مسبقًا.",
+  "هذا الحساب محظور بالفعل.",
   "This account is already banned.",
 );
 export const notBanned = make(
   409,
   "not_banned",
   "هذا الحساب غير محظور.",
-  "This account is not banned.",
+  "This account isn't banned.",
 );
 export const playerInactive = make(
   423,
   "player_inactive",
-  "لا يمكن لهذا اللاعب أن يحصل على نقاط الآن.",
-  "This player can't receive points right now.",
+  "لا يمكن لهذا الحساب أن يحصل على نقاط الآن.",
+  "This account can't receive points right now.",
 );
 export const invalidWord = make(
   400,
@@ -2520,8 +2522,8 @@ export const invalidAllowWord = make(
 export const allowWordListed = make(
   422,
   "allow_word_listed",
-  "الكلمة في قوائم الكلمات، أو هي كلمة منها بلاحقة أو بحرف مكرر، فلا يمكن السماح بها هنا. يُضاف الاسم الحقيقي من هذا النوع بترحيل لقاعدة البيانات.",
-  "That word is on the word lists, or is a list word with an ending or a repeated letter, so it can't be allowed here. A real name like that is added by a database migration.",
+  "هذه الكلمة في قائمة الكلمات المحظورة أو قريبة من إحداها، فلا يمكن السماح بها هنا. تواصل مع الفريق التقني لإضافة اسم حقيقي.",
+  "That word is on the blocked list or too close to one, so it can't be allowed here. Ask the technical team to add a real name.",
 );
 export const allowWordUnsafe = make(
   422,
@@ -2532,8 +2534,8 @@ export const allowWordUnsafe = make(
 export const blockLimit = make(
   409,
   "block_limit",
-  "وصلت إلى حد 500 لاعب محظور. ألغِ حظر أحدهم أولًا.",
-  "You've blocked 500 players, the most allowed. Unblock someone first.",
+  "بلغت حد الحظر، وهو 500 شخص. ألغِ حظر أحدهم أولًا.",
+  "You've blocked 500 people, the most allowed. Unblock someone first.",
 );
 /** A report that names no kind, reason or target the lists know, or a note that is too long (T-705b). */
 export const invalidReport = make(
@@ -2574,8 +2576,8 @@ export const outcomeNotTaken = make(
 export const contentHeld = make(
   423,
   "content_held",
-  "ألغت Questify نشر هذا المحتوى. عدّله ثم تواصل مع Questify لإعادة نشره.",
-  "Questify unpublished this. Edit it, then contact Questify to publish it again.",
+  "ألغى فريق Questify نشر هذا المحتوى. عدّله، ثم تواصل معهم لإعادة نشره.",
+  "The Questify team unpublished this. Edit it, then contact them to publish it again.",
 );
 /** An admin erase whose typed username does not match the account (T-708, DR409): nothing changed. */
 export const eraseConfirmationRequired = make(
@@ -2613,13 +2615,13 @@ export const ownerIsAdmin = make(
   403,
   "owner_is_admin",
   "لا يتغير بريد حساب مشرف من هنا.",
-  "An admin account's email cannot be changed here.",
+  "An admin account's email can't be changed here.",
 );
 export const ownAccount = make(
   403,
   "own_account",
   "لا يمكنك تغيير بريد حسابك من هنا.",
-  "You cannot change your own account's email here.",
+  "You can't change your own account's email here.",
 );
 export const invalidEmailChange = make(
   422,
@@ -2643,7 +2645,7 @@ export const codeNotSent = make(
   503,
   "code_not_sent",
   "تعذّر إرسال الرمز. تحقق من البريد.",
-  "We could not send the code. Check the address.",
+  "We couldn't send the code. Check the address.",
 );
 export const emailChangeLinkInvalid = make(
   404,
@@ -2655,7 +2657,57 @@ export const wrongCodeOrPassword = make(
   422,
   "wrong_code_or_password",
   "الرمز أو كلمة المرور غير صحيحة.",
-  "The code or the password is not correct.",
+  "The code or the password isn't correct.",
+);
+/** Support gives an earlier phone number or email back (ADR-859): why it got no link. Only the console shows these. */
+export const contactPresent = make(
+  409,
+  "contact_present",
+  "هذا الرقم أو البريد على الحساب الآن.",
+  "This number or email is on the account now.",
+);
+export const contactNotKnown = make(
+  409,
+  "contact_not_known",
+  "لم يكن هذا الرقم أو البريد على هذا الحساب.",
+  "This number or email was never on this account.",
+);
+export const contactChangeTooOld = make(
+  409,
+  "contact_change_too_old",
+  "مضى على آخر تغيير أكثر من 90 يومًا.",
+  "The last change is more than 90 days old.",
+);
+export const contactUsedElsewhere = make(
+  409,
+  "contact_used_elsewhere",
+  "هذا الرقم أو البريد على حساب آخر أو محظور.",
+  "This number or email is on another account, or it is banned.",
+);
+export const accountIsBanned = make(
+  409,
+  "account_is_banned",
+  "هذا الحساب محظور. ارفع الحظر أولًا.",
+  "This account is banned. Lift the ban first.",
+);
+export const tooManyContactReturns = make(
+  429,
+  "too_many_contact_returns",
+  "بلغت المحاولات 5 لهذا الحساب خلال 24 ساعة. حاول غدًا.",
+  "Five tries were made for this account in 24 hours. Try tomorrow.",
+);
+export const linkNotSent = make(
+  503,
+  "link_not_sent",
+  "تعذّر إرسال الرابط. تحقق من الرقم أو البريد وحاول مرة أخرى.",
+  "We couldn't send the link. Check the number or email and try again.",
+);
+/** The person's link after support opened the way back: unknown, over, replaced or closed. */
+export const accountLinkInvalid = make(
+  410,
+  "account_link_invalid",
+  "لم يعد هذا الرابط صالحًا. تواصل معنا إن احتجت إلى رابط جديد.",
+  "This link no longer works. Contact us if you need a new one.",
 );
 /** The review demo's meet code (T-710b): every fictional player has met the reviewer on this quest, or is at its cap. */
 export const reviewNoneLeft = make(
@@ -2675,7 +2727,7 @@ export const emailChangeNoticeFailed = make(
   503,
   "email_change_notice_failed",
   "تعذّر إرسال الإشعار إلى بريدك القديم، فأُغلق التغيير. اطلب من دعم Questify البدء من جديد.",
-  "We could not notify your old address, so the change was closed. Ask Questify support to start again.",
+  "We couldn't notify your old address, so the change was closed. Ask Questify support to start again.",
 );
 /** The moderation addresses card (T-701b, MA422). */
 export const invalidModerationAddress = make(
@@ -2755,8 +2807,8 @@ export const photoUnreadable = make(
 export const photoTooLarge = make(
   413,
   "photo_too_large",
-  "حجم الصورة أكبر من 8 ميغابايت.",
-  "The photo is larger than 8 MB.",
+  "حجم الصورة أكبر من 8 ميغابايت. اختر صورة أصغر.",
+  "That photo is larger than 8 MB. Choose a smaller one.",
 );
 /** Five photos sent in 30 minutes are still waiting to be used: try again after `Retry-After`. */
 export const tooManyPhotos = make(
@@ -2798,22 +2850,22 @@ export const photoUnusable = make(
 export const photoRequired = make(
   422,
   "photo_required",
-  "هذه المهمة تحتاج إلى صورة. حدّث التطبيق إن لم تجد خيار الصورة.",
-  "This quest needs a photo. Update the app if you don't see a photo option.",
+  "تلزم صورة هنا. حدّث التطبيق إن لم تجد خيار الصورة.",
+  "A photo is needed here. Update the app if you don't see a photo option.",
 );
 /** A photo was sent for a quest that takes text only. */
 export const photoNotAccepted = make(
   422,
   "photo_not_accepted",
-  "هذه المهمة لا تقبل الصور.",
-  "This quest doesn't take photos.",
+  "لا تُقبل الصور هنا.",
+  "Photos aren't accepted here.",
 );
 /** What a submission quest accepts cannot change once it has a submission (migration 0193). */
 export const acceptsLocked = make(
   409,
   "accepts_locked",
-  "لا يمكن تغيير نوع المشاركة بعد وصول مشاركات.",
-  "What this quest accepts can't change once submissions arrive.",
+  "لا يمكن تغيير نوع الإجابة بعد وصول إجابات.",
+  "The answer type can't change once submissions arrive.",
 );
 /** A photo wall pick of more than 20, a repeat, or a photo that cannot go on screen now (migration 0195, PW422). */
 export const invalidPhotoWall = make(

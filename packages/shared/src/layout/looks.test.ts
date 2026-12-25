@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CELEBRATIONS,
   DEFAULT_LOOKS,
   checkLooks,
   readLooks,
@@ -12,6 +13,7 @@ const podiumGrid: EventLooks = {
   ranking: { layout: "podium", scores: "rank_only" },
   quests: "grid",
   shop: "grid",
+  celebration: "festive",
 };
 
 describe("readLooks", () => {
@@ -33,11 +35,13 @@ describe("readLooks", () => {
       ranking: { layout: "carousel", scores: "rank_only" },
       quests: "masonry",
       shop: "grid",
+      celebration: "fireworks",
     });
     expect(read).toEqual({
       ranking: { layout: "list", scores: "rank_only" },
       quests: "list",
       shop: "grid",
+      celebration: "classic",
     });
   });
 
@@ -53,7 +57,8 @@ describe("readLooks", () => {
       expect(readLooks({ ranking, quests: "grid" })).toEqual({
         ranking: { layout: "list", scores: "rank_only" },
         quests: "grid",
-        shop: "list",
+        shop: "grid",
+        celebration: "classic",
       });
     }
     expect(readLooks({ quests: "grid" }).ranking).toEqual(DEFAULT_LOOKS.ranking);
@@ -69,11 +74,23 @@ describe("checkLooks", () => {
     for (const layout of ["list", "podium"] as const) {
       for (const scores of ["shown", "rank_only"] as const) {
         for (const quests of ["list", "grid"] as const) {
-          const looks: EventLooks = { ranking: { layout, scores }, quests, shop: "grid" };
-          expect(checkLooks(looks)).toEqual({ ok: true, value: looks });
+          for (const celebration of CELEBRATIONS) {
+            const looks: EventLooks = {
+              ranking: { layout, scores },
+              quests,
+              shop: "grid",
+              celebration,
+            };
+            expect(checkLooks(looks)).toEqual({ ok: true, value: looks });
+          }
         }
       }
     }
+  });
+
+  it("takes a request without a celebration, as an older page sends it, for the classic one", () => {
+    const { celebration: _left, ...older } = podiumGrid;
+    expect(checkLooks(older)).toEqual({ ok: true, value: { ...older, celebration: "classic" } });
   });
 
   it.each([
@@ -92,6 +109,7 @@ describe("checkLooks", () => {
       { ...DEFAULT_LOOKS, ranking: { layout: "list", scores: "hidden" } },
       "looks.ranking.scores",
     ],
+    ["an unknown celebration", { ...DEFAULT_LOOKS, celebration: "loud" }, "looks.celebration"],
   ])("refuses %s and names the field", (_name, input, path) => {
     const checked = checkLooks(input);
     expect(checked.ok).toBe(false);
@@ -113,7 +131,8 @@ describe("sameLooks and scoresHidden", () => {
       { ...DEFAULT_LOOKS, ranking: { ...DEFAULT_LOOKS.ranking, layout: "podium" } },
       { ...DEFAULT_LOOKS, ranking: { ...DEFAULT_LOOKS.ranking, scores: "rank_only" } },
       { ...DEFAULT_LOOKS, quests: "grid" },
-      { ...DEFAULT_LOOKS, shop: "grid" },
+      { ...DEFAULT_LOOKS, shop: "list" },
+      { ...DEFAULT_LOOKS, celebration: "calm" },
     ];
     for (const changed of changes) {
       expect(sameLooks(DEFAULT_LOOKS, changed)).toBe(false);

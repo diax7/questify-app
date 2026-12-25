@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { configKeyOf } from "#src/config/remote.ts";
 import { countdown, nextBoundary, spanText } from "#src/event/countdown.ts";
-import { goalMessage } from "#src/event/goal.ts";
 import { homeAnswer, rankingAnswer, readHome, readWin } from "#src/event/home-api.ts";
 import {
   RECENT_KEY,
@@ -240,11 +239,19 @@ const HOME = {
     questsDone: 1,
     questsTotal: 3,
   },
-  upNext: { questId: "q1", title: { ar: null, en: "Big one" }, points: 40, type: "enter_code" },
+  upNext: {
+    questId: "q1",
+    title: { ar: null, en: "Big one" },
+    points: 40,
+    type: "enter_code",
+    placeName: { ar: "البوابة", en: "Gate" },
+    minutes: 5,
+  },
   shopWindow: null,
   goal: {
     rewardId: "r1",
     name: { ar: "قهوة", en: "Coffee" },
+    image: "3df25156-b2b4-4811-b8d7-1ee31976202f",
     price: 50,
     left: 30,
     pinned: false,
@@ -272,6 +279,20 @@ const error = (status: number, code: string) => ({
 });
 
 describe("homeAnswer", () => {
+  it("shows a quiz's full value on Up next while supporting older responses", () => {
+    const next = { ...HOME.upNext, type: "quiz", points: 20 };
+    expect(readHome({ ...HOME, upNext: { ...next, quizMaxPoints: 40 } })?.upNext?.points).toBe(40);
+    expect(readHome({ ...HOME, upNext: next })?.upNext?.points).toBe(20);
+  });
+
+  it("reads the next quest without a place or a length from an older API, and a goal without a picture", () => {
+    const { placeName: _place, minutes: _minutes, ...next } = HOME.upNext;
+    const { image: _image, ...goal } = HOME.goal;
+    const home = readHome({ ...HOME, upNext: next, goal });
+    expect(home?.upNext).toEqual({ ...next, placeName: null, minutes: null });
+    expect(home?.goal).toEqual({ ...goal, image: null });
+  });
+
   it("reads an active member's Home, a pending or waitlisted member's, and a declined one's", () => {
     expect(homeAnswer(ok(HOME))).toEqual({ kind: "home", home: HOME });
     const pending = { ...HOME, standing: { status: "pending", waitlisted: false }, upNext: null };
@@ -348,16 +369,6 @@ describe("homeAnswer", () => {
     expect(readHome({ ...HOME, goal: { ...HOME.goal, name: "Coffee" } })?.goal).toBeNull();
     expect(readHome({ ...HOME, goal: { ...HOME.goal, rewardId: 7 } })?.goal).toBeNull();
     expect(readHome({ ...HOME, goal: { ...HOME.goal, price: null } })?.goal).toBeNull();
-  });
-
-  it("names the goal's line: sold out, enough, or what is left, and nothing left to count once ended", () => {
-    expect(goalMessage(HOME.goal, false)).toBe("goal.left");
-    expect(goalMessage(HOME.goal, true)).toBeNull();
-    expect(goalMessage({ ...HOME.goal, left: 0 }, false)).toBe("goal.ready");
-    expect(goalMessage({ ...HOME.goal, left: 0 }, true)).toBe("goal.ready");
-    expect(goalMessage({ ...HOME.goal, left: -5 }, false)).toBe("goal.ready");
-    expect(goalMessage({ ...HOME.goal, left: 0, soldOut: true }, false)).toBe("goal.soldOut");
-    expect(goalMessage({ ...HOME.goal, soldOut: true }, true)).toBe("goal.soldOut");
   });
 
   it("reads the shop window, and none for an older API or one it cannot read (T-410b)", () => {

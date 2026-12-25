@@ -57,14 +57,14 @@ export type RetiredName = z.infer<typeof retiredNameSchema>;
 export const retiredPageSchema = z.array(retiredNameSchema).max(WORDS_PAGE);
 
 /** A blocked player as the blocker's list shows it: the current username and avatar, and when. */
-export const blockedPlayerSchema = z.strictObject({
+export const blockedPlayerSchema = z.object({
   username: z.string(),
   avatar: z.string(),
   blockedAt: instant,
 });
 export type BlockedPlayer = z.infer<typeof blockedPlayerSchema>;
 /** What `GET /v1/me/blocks` answers. */
-export const blocksAnswerSchema = z.strictObject({ blocks: z.array(blockedPlayerSchema).max(500) });
+export const blocksAnswerSchema = z.object({ blocks: z.array(blockedPlayerSchema).max(500) });
 export type BlocksAnswer = z.infer<typeof blocksAnswerSchema>;
 /** At most this many blocks per player (FR-1415). */
 export const BLOCKS_MAX = 500;

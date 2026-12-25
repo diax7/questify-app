@@ -1,3 +1,4 @@
+import { MESSAGES } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import type { ApiRequest, ApiResult, Client } from "#src/api/client.ts";
 import {
@@ -8,6 +9,7 @@ import {
   verifyCode,
   westernDigits,
 } from "#src/auth/sign-in-api.ts";
+import { consentStepDue } from "#src/marketing/marketing-flow.ts";
 
 const headers = new Headers();
 const ok = (body: unknown, status = 200): ApiResult => ({ kind: "ok", status, body, headers });
@@ -58,7 +60,15 @@ const VERSIONS = { terms: "0.1", privacy: "0.1" };
 describe("requestCode", () => {
   it("sends the contact with the accepted versions and reads the times", async () => {
     const { deps, calls } = setup(
-      ok({ challengeToken: "t", resendAfterSeconds: 60, emailFallbackAfterSeconds: 30 }, 202),
+      ok(
+        {
+          challengeToken: "t",
+          expiresInSeconds: 240,
+          resendAfterSeconds: 60,
+          emailFallbackAfterSeconds: 30,
+        },
+        202,
+      ),
     );
     expect(
       await requestCode(deps, {
@@ -72,6 +82,7 @@ describe("requestCode", () => {
       contact: "0551234567",
       challengeToken: "t",
       now: 5_000,
+      expiresInSeconds: 240,
       resendAfterSeconds: 60,
       emailFallbackAfterSeconds: 30,
     });
@@ -117,7 +128,7 @@ describe("requestCode", () => {
       }),
     ).toMatchObject({
       type: "refused",
-      problem: { en: expect.stringContaining("could not be reached") },
+      problem: { en: expect.stringContaining("couldn't be reached") },
       offerEmail: false,
     });
     expect(
@@ -132,15 +143,16 @@ describe("requestCode", () => {
 });
 
 describe("resendCode", () => {
-  it("restarts the wait, ends on an expired challenge, refuses otherwise", async () => {
+  it("restarts the wait, ends on a challenge that is over, refuses otherwise", async () => {
     expect(
-      await resendCode(setup(ok({ resendAfterSeconds: 90 }, 202)).deps, {
+      await resendCode(setup(ok({ expiresInSeconds: 240, resendAfterSeconds: 90 }, 202)).deps, {
         challengeToken: "t",
         lang: "ar",
       }),
     ).toEqual({
       type: "resent",
       now: 5_000,
+      expiresInSeconds: 240,
       resendAfterSeconds: 90,
     });
     expect(
@@ -152,6 +164,10 @@ describe("resendCode", () => {
       type: "expired",
       problem: MESSAGE,
     });
+    // Sent as often as it may be: the way on is a new request, not a button that never works again.
+    expect(
+      await resendCode(setup(fail(429, "resend_limit")).deps, { challengeToken: "t", lang: "ar" }),
+    ).toEqual({ type: "expired", problem: MESSAGE });
     expect(
       await resendCode(setup(fail(429, "resend_too_soon")).deps, {
         challengeToken: "t",
@@ -161,6 +177,28 @@ describe("resendCode", () => {
       type: "refused",
       problem: MESSAGE,
     });
+  });
+});
+
+const busy = (seconds: unknown) =>
+  setup(fail(429, "rate_limited", { retryAfterSeconds: seconds })).deps;
+
+describe("a moment to wait", () => {
+  const input = { channel: "phone", value: "0551234567", lang: "ar", versions: VERSIONS } as const;
+
+  it("becomes the time from which the person can ask again, for a code and for the next one", async () => {
+    const wait = { type: "asked_to_wait", until: 33_000 };
+    expect(await requestCode(busy(28), input)).toEqual(wait);
+    expect(await resendCode(busy(28), { challengeToken: "t", lang: "ar" })).toEqual(wait);
+  });
+
+  it("stays a refusal in the API's words when the answer names no time", async () => {
+    for (const seconds of [undefined, 0, "28"]) {
+      expect(await requestCode(busy(seconds), input)).toMatchObject({
+        type: "refused",
+        problem: MESSAGE,
+      });
+    }
   });
 });
 
@@ -205,6 +243,16 @@ describe("verifyCode", () => {
     expect(started).toEqual([]);
   });
 
+  it("ends a code with its last try, in words that say what to do", async () => {
+    for (const details of [{ attemptsLeft: 0 }, {}])
+      expect(
+        await verifyCode(setup(fail(401, "invalid_code", details)).deps, {
+          challengeToken: "t",
+          code: "1",
+        }),
+      ).toEqual({ type: "expired", problem: MESSAGES["me.codeOver"] });
+  });
+
   it("counts a wrong code, ends an expired one, refuses a banned account", async () => {
     expect(
       await verifyCode(setup(fail(401, "invalid_code", { attemptsLeft: 1 })).deps, {
@@ -212,11 +260,6 @@ describe("verifyCode", () => {
         code: "1",
       }),
     ).toEqual({ type: "wrong_code", attemptsLeft: 1, problem: MESSAGE });
-    expect(
-      await verifyCode(setup(fail(401, "invalid_code")).deps, { challengeToken: "t", code: "1" }),
-    ).toMatchObject({
-      attemptsLeft: 0,
-    });
     expect(
       await verifyCode(setup(fail(410, "challenge_expired")).deps, {
         challengeToken: "t",
@@ -239,6 +282,10 @@ describe("verifyCode", () => {
   });
 });
 
+/** Whether a player who never answered would be asked about offers now. */
+const offersDue = (id: string): boolean =>
+  consentStepDue({ id, marketing: { asked: false, canOptIn: true } });
+
 describe("signUp", () => {
   it("signs a new player in, or says why not", async () => {
     const { deps, started, calls } = setup(ok(TOKENS, 201));
@@ -258,10 +305,36 @@ describe("signUp", () => {
       problem: MESSAGE,
     });
   });
+
+  it("says when only the name is taken, so another one can be tried", async () => {
+    const input = { signupToken: "s", username: "sara", birthYear: 1995, avatar: "fox" };
+    expect(await signUp(setup(fail(409, "username_taken")).deps, input)).toEqual({
+      type: "refused",
+      problem: MESSAGE,
+      nameTaken: true,
+    });
+  });
+
+  it("leaves the question about offers for the next launch, on a phone and in the browser", async () => {
+    const input = { signupToken: "s", username: "sara", birthYear: 1995, avatar: "fox" };
+    await signUp(setup(ok({ ...TOKENS, player: { id: "made-1" } }, 201)).deps, input);
+    expect(offersDue("made-1")).toBe(false);
+    const web = { signedIn: true, expiresInSeconds: 3600, player: { id: "made-2" } };
+    await signUp(setup(ok(web, 201)).deps, input);
+    expect(offersDue("made-2")).toBe(false);
+  });
+
+  it("still lets a player who comes back be asked", async () => {
+    const back = setup(ok({ ...TOKENS, player: { id: "back-1" } }));
+    expect(await verifyCode(back.deps, { challengeToken: "t", code: "1" })).toEqual({
+      type: "signed_in",
+    });
+    expect(offersDue("back-1")).toBe(true);
+  });
 });
 
 describe("the terms changing under the person", () => {
-  it("asks for the consent again with the versions the API names", async () => {
+  it("asks to accept them again with the versions the API names", async () => {
     const answer = fail(422, "acceptance_required", {
       documents: [
         { id: "terms_of_use", version: "0.2" },

@@ -1,16 +1,18 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
-import { CONTROL_PORT } from "#e2e/paths.ts";
+import { openMore } from "#e2e/nav.ts";
+import { CONTROL_PORT, WEB_ORIGIN } from "#e2e/paths.ts";
 
-const WEB = "http://localhost:3100";
+const WEB = WEB_ORIGIN;
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 
 /**
  * The feature layers (T-711, FR-1826, FR-1827), desktop and phone, English and Arabic: the platform switches a feature
  * off and the owner no longer sees its switch; Questify sets it On for one organizer in the console and the switch comes
- * back; an override Off takes it away and the server refuses the owner's switch-on; an add-on Questify has not allowed is a
- * locked card whose Ask Questify records a request that the console's home lists and Allow unlocks (T-711b). The platform
- * settings are shared by every spec, so each test puts back what it changed.
+ * back; an override Off takes it away and the server refuses the owner's switch-on; the owner's own switch is saved at once
+ * and can be taken back; a feature with more to set names the page where that is done; an add-on Questify has not opened says so in its row, whose Ask Questify records a request that
+ * the console lists and Allow unlocks (T-711b). The platform settings are shared by every spec, so each test puts
+ * back what it changed.
  */
 async function asAdmin(
   page: Page,
@@ -51,36 +53,50 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** One feature's row on an organizer's page in the console. */
+const overrideRow = (page: Page, choice: string) =>
+  page.getByRole("listitem").filter({ has: page.getByRole("combobox", { name: choice }) });
+
+/** What the page says when something is done. */
+const said = (page: Page, words: RegExp) => page.getByRole("status").filter({ hasText: words });
+
 test("in English the console's override brings a platform-off feature back for one organizer, and Off takes one away", async ({
   page,
 }, info) => {
   test.setTimeout(150_000);
   const { organizerId, eventId } = await asAdmin(page, info.project.name);
-  const eventPage = `/en/organizers/${organizerId}/events/${eventId}`;
-  const consolePage = `/en/console/organizers/${organizerId}`;
+  const features = `/en/organizers/${organizerId}/events/${eventId}/features`;
+  const consolePage = `/en/console/organizers/${organizerId}?tab=features`;
   const maps = page.getByRole("checkbox", { name: "Show maps in the event" });
   const shop = page.getByRole("checkbox", { name: "Show the shop in the event" });
 
   await platformOff(page, "maps");
-  await page.goto(eventPage);
+  await page.goto(features);
   await expect(shop).toBeVisible();
   await expect(maps).toHaveCount(0);
 
   await page.goto(consolePage);
-  const mapsCard = page.locator('[data-testid="override-card"][data-feature="maps"]');
-  await expect(mapsCard.getByText("Off for everyone")).toBeVisible();
-  await mapsCard.getByLabel("Maps for this organizer").selectOption("on");
-  await expect(page.getByText("Change saved.")).toBeVisible();
-  await expect(mapsCard.getByText("Override: on")).toBeVisible();
+  const mapsRow = overrideRow(page, "Maps for this organizer");
+  await expect(mapsRow).toContainText("Off for everyone");
+  await mapsRow.getByLabel("Maps for this organizer").selectOption("on");
+  await expect(said(page, /Maps.?: .?On for this organizer/)).toBeVisible();
+  await expect(mapsRow).toContainText("Override: on");
 
-  await page.goto(eventPage);
+  await page.goto(features);
   await expect(maps).toBeVisible();
 
   await page.goto(consolePage);
-  const shopCard = page.locator('[data-testid="override-card"][data-feature="shop"]');
-  await shopCard.getByLabel("Shop for this organizer").selectOption("off");
-  await expect(shopCard.getByText("Override: off")).toBeVisible();
-  await page.goto(eventPage);
+  // Taking a feature from this organizer's players asks once, and Cancel leaves it as it was.
+  const shopRow = overrideRow(page, "Shop for this organizer");
+  const shopChoice = shopRow.getByLabel("Shop for this organizer");
+  const asked = page.getByRole("alertdialog", { name: /^Switch off Shop for .+\?$/ });
+  await shopChoice.selectOption("off");
+  await asked.getByRole("button", { name: "Cancel" }).click();
+  await expect(shopChoice).toHaveValue("platform");
+  await shopChoice.selectOption("off");
+  await asked.getByRole("button", { name: "Switch off", exact: true }).click();
+  await expect(shopRow).toContainText("Override: off");
+  await page.goto(features);
   await expect(maps).toBeVisible();
   await expect(shop).toHaveCount(0);
 
@@ -92,48 +108,42 @@ test("in English the console's override brings a platform-off feature back for o
   expect(((await refused.json()) as { code: string }).code).toBe("feature_not_allowed");
 
   await page.goto(consolePage);
-  await shopCard.getByLabel("Shop for this organizer").selectOption("platform");
-  await expect(shopCard.getByText("Override: off")).toHaveCount(0);
-  await mapsCard.getByLabel("Maps for this organizer").selectOption("platform");
-  await expect(mapsCard.getByText("Override: on")).toHaveCount(0);
+  await shopChoice.selectOption("platform");
+  await expect(shopRow).not.toContainText("Override: off");
+  await mapsRow.getByLabel("Maps for this organizer").selectOption("platform");
+  await expect(mapsRow).not.toContainText("Override: on");
   await resetPlatform(page);
 });
 
-test("a chosen override stays shown, and the selects stay disabled, until the list is read again", async ({
+test("a chosen override stays shown until the list is read again, and its select keeps the focus", async ({
   page,
 }, info) => {
   test.setTimeout(150_000);
   const { organizerId } = await asAdmin(page, info.project.name);
-  await page.goto(`/en/console/organizers/${organizerId}`);
-  const mapsCard = page.locator('[data-testid="override-card"][data-feature="maps"]');
-  const mapsSelect = mapsCard.getByLabel("Maps for this organizer");
-  const shopSelect = page
-    .locator('[data-testid="override-card"][data-feature="shop"]')
-    .getByLabel("Shop for this organizer");
-  await expect(mapsSelect).toHaveValue("platform");
+  await page.goto(`/en/console/organizers/${organizerId}?tab=features`);
+  const row = overrideRow(page, "Maps for this organizer");
+  const maps = row.getByLabel("Maps for this organizer");
+  await expect(maps).toHaveValue("platform");
 
   // The read that follows the save is held until the test lets it through.
   const held: Route[] = [];
   await page.route(`**/v1/admin/organizers/${organizerId}/features`, (route) => {
     held.push(route);
   });
-  await mapsSelect.selectOption("on");
+  await maps.focus();
+  await maps.selectOption("on");
   await expect.poll(() => held.length).toBe(1);
-  await expect(mapsSelect).toHaveValue("on");
-  await expect(mapsSelect).toBeDisabled();
-  await expect(shopSelect).toBeDisabled();
-  await expect(mapsCard).toHaveAttribute("aria-busy", "true");
+  await expect(maps).toHaveValue("on");
+  await expect(row).not.toContainText("Override: on");
   await held[0]?.continue();
-  await expect(mapsCard.getByText("Override: on")).toBeVisible();
-  await expect(mapsSelect).toHaveValue("on");
-  await expect(mapsSelect).toBeEnabled();
-  await expect(shopSelect).toBeEnabled();
-  await expect(mapsCard).toHaveAttribute("aria-busy", "false");
-  await expect(mapsSelect).toBeFocused();
+  await expect(row).toContainText("Override: on");
+  await expect(maps).toHaveValue("on");
+  await expect(maps).toBeEnabled();
+  await expect(maps).toBeFocused();
 
   await page.unroute(`**/v1/admin/organizers/${organizerId}/features`);
-  await mapsSelect.selectOption("platform");
-  await expect(mapsCard.getByText("Override: on")).toHaveCount(0);
+  await maps.selectOption("platform");
+  await expect(row).not.toContainText("Override: on");
   await resetPlatform(page);
 });
 
@@ -142,22 +152,75 @@ test("a failed save puts the select back, says so, and returns focus to the sele
 }, info) => {
   test.setTimeout(150_000);
   const { organizerId } = await asAdmin(page, info.project.name);
-  await page.goto(`/en/console/organizers/${organizerId}`);
-  const mapsCard = page.locator('[data-testid="override-card"][data-feature="maps"]');
-  const mapsSelect = mapsCard.getByLabel("Maps for this organizer");
-  await expect(mapsSelect).toHaveValue("platform");
+  await page.goto(`/en/console/organizers/${organizerId}?tab=features`);
+  const maps = page.getByRole("combobox", { name: "Maps for this organizer" });
+  await expect(maps).toHaveValue("platform");
 
   await page.route(`**/v1/admin/organizers/${organizerId}/features/maps`, (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: "{}" }),
   );
-  await mapsSelect.selectOption("on");
-  await expect(page.getByRole("alert").filter({ hasText: "Could not connect" })).toBeVisible();
-  await expect(mapsCard).toHaveAttribute("aria-busy", "false");
-  await expect(mapsSelect).toHaveValue("platform");
-  await expect(mapsSelect).toBeEnabled();
-  await expect(mapsSelect).toBeFocused();
-  await expect(page.getByText("Change saved.")).toHaveCount(0);
+  await maps.focus();
+  await maps.selectOption("on");
+  await expect(page.getByRole("alert").filter({ hasText: "No answer came." })).toBeVisible();
+  await expect(maps).toHaveValue("platform");
+  await expect(maps).toBeEnabled();
+  await expect(maps).toBeFocused();
+  await expect(said(page, /On for this organizer/)).toHaveCount(0);
   await page.unroute(`**/v1/admin/organizers/${organizerId}/features/maps`);
+});
+
+test("the owner's switch is saved as it is pressed, and its message can take it back", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const { organizerId, eventId } = await asAdmin(page, info.project.name);
+  await page.goto(`/en/organizers/${organizerId}/events/${eventId}/features`);
+  const shop = page.getByRole("checkbox", { name: "Show the shop in the event" });
+  await expect(shop).toBeChecked();
+  await shop.uncheck();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(shop).toBeChecked();
+  await expect(shop).toHaveAttribute("aria-busy", "false");
+
+  await shop.uncheck();
+  await expect(shop).toHaveAttribute("aria-busy", "false");
+  await page.reload();
+  await expect(shop).not.toBeChecked();
+  await shop.check();
+  await expect(shop).toHaveAttribute("aria-busy", "false");
+});
+
+test("in English a feature with more to set names its place, also while it is off where it can be prepared", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const { organizerId, eventId } = await asAdmin(page, info.project.name);
+  const event = `/en/organizers/${organizerId}/events/${eventId}`;
+  await page.goto(`${event}/features`);
+  const placed = (name: string) => page.getByRole("main").getByRole("link", { name, exact: true });
+  for (const [name, path] of [
+    ["Schedule", "boosts"],
+    ["Goals", "community"],
+    ["Rewards", "rewards"],
+    ["Quests", "quests"],
+    ["Pins", "maps"],
+    ["Sessions", "sessions"],
+  ] as const) {
+    await expect(placed(name)).toHaveAttribute("href", `${event}/${path}`);
+  }
+
+  // Off, the agenda can still be filled; double points take nothing until they are on again.
+  const agenda = page.getByRole("checkbox", { name: "Show the agenda in the event" });
+  const double = page.getByRole("checkbox", { name: "Run double points in the event" });
+  for (const feature of [agenda, double]) {
+    await feature.uncheck();
+    await expect(feature).toHaveAttribute("aria-busy", "false");
+  }
+  await expect(placed("Schedule")).toHaveCount(0);
+  await placed("Sessions").click();
+  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(page.getByRole("heading", { name: "Agenda", level: 1 })).toBeVisible();
 });
 
 test("in English the owner asks Questify for a locked add-on, the console allows it, and the add-on works", async ({
@@ -165,14 +228,17 @@ test("in English the owner asks Questify for a locked add-on, the console allows
 }, info) => {
   test.setTimeout(120_000);
   const { organizerId, eventId } = await asAdmin(page, info.project.name);
-  await page.goto(`/en/organizers/${organizerId}/events/${eventId}`);
-  const features = page.getByRole("region", { name: "Features" });
-  await expect(features.getByText("Available with an add-on.")).toBeVisible();
-  await expect(features.getByRole("checkbox", { name: "Big screen" })).toBeDisabled();
-  await expect(features.getByRole("link", { name: "Or contact us" })).toHaveAttribute(
+  await page.goto(`/en/organizers/${organizerId}/events/${eventId}/features`);
+  const screen = page.getByRole("listitem").filter({ hasText: "Big screen" });
+  const ask = page.getByRole("button", { name: "Ask Questify: Big screen" });
+  await expect(screen).toContainText("Not included yet");
+  await expect(page.getByRole("checkbox", { name: "Big screen" })).toHaveCount(0);
+  const more = await openMore(page, "Big screen");
+  await expect(more.getByRole("menuitem", { name: "Contact us" })).toHaveAttribute(
     "href",
     "/en/contact",
   );
+  await page.keyboard.press("Escape");
 
   const switchOn = await page.request.put(
     `/v1/organizers/${organizerId}/events/${eventId}/features/bigScreen`,
@@ -180,45 +246,53 @@ test("in English the owner asks Questify for a locked add-on, the console allows
   );
   expect(switchOn.status()).toBe(404);
 
-  await features.getByRole("button", { name: "Ask Questify" }).click();
-  await expect(features.getByText("Requested")).toBeVisible();
-  await expect(features.getByRole("button", { name: "Ask Questify" })).toHaveCount(0);
+  await ask.click();
+  await expect(page.getByText("Request sent", { exact: true })).toBeVisible();
+  await expect(screen).toContainText("Waiting for Questify");
+  await expect(ask).toHaveCount(0);
 
-  await page.goto("/en/console");
-  const requests = page.getByRole("region", { name: "Add-on requests" });
-  const asked = requests
+  await page.goto("/en/console/activation?view=addons");
+  const asked = page
     .getByRole("listitem")
     .filter({ has: page.locator(`a[href$="/console/events/${eventId}"]`) });
   await expect(asked).toHaveCount(1);
-  await asked.getByRole("button", { name: "Allow" }).click();
+  await expect(asked).toContainText("Big screen");
+  await asked.getByRole("button", { name: /^Allow: / }).click();
+  await expect(page.getByText(/^Add-on allowed for /)).toBeVisible();
   await expect(asked).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 
-  await page.goto(`/en/organizers/${organizerId}/events/${eventId}`);
-  await expect(features.getByText("Unlocked for your event")).toBeVisible();
-  await expect(features.getByText("Requested")).toHaveCount(0);
+  // Open now, its row names what stands on its page.
+  await page.goto(`/en/organizers/${organizerId}/events/${eventId}/features`);
+  await expect(screen.getByRole("link", { name: "Scenes", exact: true })).toHaveAttribute(
+    "href",
+    /\/big-screen$/,
+  );
+  await expect(screen).not.toContainText("Waiting for Questify");
 });
 
-test("in Arabic the overrides and the locked card mirror, name every feature, and do not scroll sideways", async ({
+test("in Arabic the overrides and the locked add-on mirror, name every feature, and do not scroll sideways", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
   const { organizerId, eventId } = await asAdmin(page, info.project.name);
-  await page.goto(`/ar/console/organizers/${organizerId}`);
+  await page.goto(`/ar/console/organizers/${organizerId}?tab=features`);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  const mapsCard = page.locator('[data-testid="override-card"][data-feature="maps"]');
-  await expect(mapsCard.getByText("تعمل للجميع")).toBeVisible();
-  await expect(mapsCard.getByLabel("الخرائط لهذه الجهة")).toHaveValue("platform");
-  await expect(page.getByTestId("override-card")).toHaveCount(16);
+  const mapsRow = overrideRow(page, "الخرائط لهذه الجهة");
+  await expect(mapsRow).toContainText("تعمل للجميع");
+  await expect(mapsRow.getByLabel("الخرائط لهذه الجهة")).toHaveValue("platform");
+  await expect(page.getByRole("combobox", { name: /لهذه الجهة$/ })).toHaveCount(16);
   await expectNoSidewaysScroll(page);
 
-  await page.goto(`/ar/organizers/${organizerId}/events/${eventId}`);
-  const features = page.getByRole("region", { name: "الميزات" });
-  await expect(features.getByText("متاحة مع إضافة.")).toBeVisible();
-  await expect(features.getByRole("button", { name: "اسأل Questify" })).toBeVisible();
-  await expect(features.getByRole("link", { name: "أو تواصل معنا" })).toHaveAttribute(
-    "href",
-    "/ar/contact",
+  await page.goto(`/ar/organizers/${organizerId}/events/${eventId}/features`);
+  for (const group of ["المهام", "المنافسة", "صفحات التطبيق", "الإضافات"]) {
+    await expect(page.getByRole("region", { name: group, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("listitem").filter({ hasText: "الشاشة الكبيرة" })).toContainText(
+    "غير متاحة لك بعد",
   );
+  await expect(
+    page.getByRole("button", { name: "طلبها من Questify: الشاشة الكبيرة" }),
+  ).toBeVisible();
   await expectNoSidewaysScroll(page);
 });

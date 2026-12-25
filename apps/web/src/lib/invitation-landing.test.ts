@@ -51,11 +51,21 @@ describe("landingOf", () => {
   it.each([
     [404, "ended"],
     [400, "missing"],
-    [429, "throttled"],
     [500, "unavailable"],
     [0, "unavailable"],
   ])("reads the status %d as %s", (status, kind) => {
     expect(landingOf({ ok: false, status, body: undefined })).toEqual({ kind });
+  });
+});
+
+describe("too many tries", () => {
+  it("carries the time the server asks to wait, when it names one", () => {
+    const body = { details: { retryAfterSeconds: 41 } };
+    expect(landingOf({ ok: false, status: 429, body })).toEqual({ kind: "throttled", wait: 41 });
+    expect(landingOf({ ok: false, status: 429, body: undefined })).toEqual({
+      kind: "throttled",
+      wait: null,
+    });
   });
 });
 

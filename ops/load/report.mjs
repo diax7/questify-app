@@ -61,21 +61,48 @@ export function cpuPercentOfOneCore(beforeMs, afterMs, windowMs) {
   return Math.round(((afterMs - beforeMs) / windowMs) * 100);
 }
 
+/** @typedef {{ fromIntended: number[]; statuses: Record<string, number>; byStatus?: Record<string, number[]> }} Calls */
+
+/** One kind of call's answers and latency, overall and per answer. */
+const callsReport = (/** @type {Calls} */ calls) => ({
+  statuses: calls.statuses,
+  latency: summarize(calls.fromIntended),
+  latencyByStatus: Object.fromEntries(
+    Object.entries(calls.byStatus ?? {}).map(([status, values]) => [status, summarize(values)]),
+  ),
+});
+
 /**
  * Each rush step's rate, answers and latency, overall and per answer (T-804b: the p95 of the requests answered after
  * the budget was spent is the p95 of the 503s).
  *
- * @param {ReadonlyArray<{ ratePerSecond: number; fromIntended: number[]; statuses: Record<string, number>; byStatus?: Record<string, number[]> }>} steps
+ * @param {ReadonlyArray<Calls & { ratePerSecond: number }>} steps
  */
 export function rushReport(steps) {
-  return steps.map((step) => ({
+  return steps.map((step) => ({ ratePerSecond: step.ratePerSecond, ...callsReport(step) }));
+}
+
+/** The calls that were not answered 200: refused, failed, timed out or lost. */
+const notAnswered = (/** @type {Calls} */ calls) =>
+  Object.entries(calls.statuses).reduce((sum, [status, n]) => sum + (status === "200" ? 0 : n), 0);
+
+/**
+ * Each step of the join burst (ADR-851) and whether the door held: `turnedAway` counts the guests who had the right
+ * code and saw no card or did not get in, for whatever reason, and it passes only when that is nobody. Wrong codes are
+ * listed apart: a 404 is their right answer.
+ *
+ * @param {ReadonlyArray<{ ratePerSecond: number; guests: number; unsent: number; card: Calls; join: Calls; wrong: Calls }>} steps
+ */
+export function joinReport(steps) {
+  const each = steps.map((step) => ({
     ratePerSecond: step.ratePerSecond,
-    statuses: step.statuses,
-    latency: summarize(step.fromIntended),
-    latencyByStatus: Object.fromEntries(
-      Object.entries(step.byStatus ?? {}).map(([status, values]) => [status, summarize(values)]),
-    ),
+    guests: step.guests,
+    turnedAway: step.unsent + notAnswered(step.card) + notAnswered(step.join),
+    card: callsReport(step.card),
+    join: callsReport(step.join),
+    wrongCode: callsReport(step.wrong),
   }));
+  return { pass: each.every((step) => step.turnedAway === 0), steps: each };
 }
 
 /**

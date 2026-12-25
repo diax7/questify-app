@@ -184,14 +184,22 @@ describe("wordParams", () => {
       questMany: "quests",
       questOneCap: "Quest",
       questCap: "Quests",
+      questHeading: "Quests",
       categoryOne: "category",
       categoryMany: "categories",
       categoryOneCap: "Category",
       categoryCap: "Categories",
+      categoryHeading: "Categories",
       playerOne: "player",
       playerMany: "players",
       playerOneCap: "Player",
       playerCap: "Players",
+      playerHeading: "Players",
+      operatorOne: "operator",
+      operatorMany: "operators",
+      operatorOneCap: "Operator",
+      operatorCap: "Operators",
+      operatorHeading: "Operators",
     });
   });
 
@@ -202,6 +210,28 @@ describe("wordParams", () => {
     expect(params["questOneCap"]).toBe("مغامرة");
     expect(params["questCap"]).toBe("مغامرات");
     expect(params["categoryMany"]).toBe("فئات");
+  });
+
+  it("gives Questify's Arabic words their article where they stand alone as a name", () => {
+    const params = wordParams(DEFAULT_TERMS, "ar");
+    const names = ["quest", "category", "player", "operator"].map(
+      (word) => params[`${word}Heading`],
+    );
+    expect(names).toEqual(["المهام", "الفئات", "اللاعبون", "المشغّلون"]);
+  });
+
+  it.each([
+    ["one word gets the article", "مستكشفون", "المستكشفون"],
+    ["a word that has it already keeps it", "المستكشفون", "المستكشفون"],
+    ["a phrase stays as it was typed", "رواد الفضاء", "رواد الفضاء"],
+    ["two words joined without a space stay too", "لاعبون/لاعبات", "لاعبون/لاعبات"],
+    ["«our guests» takes none", "ضيوفنا", "ضيوفنا"],
+    ["a word with tanween takes none", "نوادٍ", "نوادٍ"],
+    ["a word in Latin letters takes none", "VIP", "VIP"],
+  ])("names a page with a renamed Arabic word: %s", (_rule, many, name) => {
+    const player = { ...STUDENTS, ar: { one: "واحد", many } };
+    expect(wordParams({ ...DEFAULT_TERMS, player }, "ar")["playerHeading"]).toBe(name);
+    expect(wordParams({ ...DEFAULT_TERMS, player }, "ar")["playerMany"]).toBe(many);
   });
 
   it("follows the event's words and keeps the rest of the typed English", () => {

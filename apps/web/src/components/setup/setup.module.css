@@ -1,0 +1,42 @@
+/* "All steps" in the small line under a step's name: words that open the list. */
+.all {
+  position: relative;
+  padding: 0;
+  font: inherit;
+  font-weight: var(--weight-medium);
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* A finger's room, 44 px high, without a higher line. */
+.all::after {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+}
+
+/* The ways on stand at a phone's bottom edge like a page's main action, so Continue is in reach from the step's first line.
+   While something on the step is not saved, that place is the save bar's and they stand at the step's end. */
+@media (max-width: 40rem) {
+  .moves[data-primary-action] {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: var(--live-bar, 0px);
+    z-index: 15;
+    padding: var(--space-sm) var(--gutter);
+    padding-block-end: max(var(--space-sm), var(--edge, env(safe-area-inset-bottom)));
+    background: var(--color-background);
+    border-block-start: var(--line);
+  }
+}
+
+/* Three of them share one line of the smallest phone. */
+@media (max-width: 22rem) {
+  .moves button {
+    padding-inline: var(--space-sm);
+  }
+}

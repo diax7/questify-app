@@ -10,6 +10,8 @@ import {
 } from "#src/auth/email/templates";
 
 const message = { to: "sara@najd.sa", subject: "s", text: "t 123456" };
+const CHROME =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
 const okSender = (name: string): EmailSender & { sent: unknown[] } => {
   const sent: unknown[] = [];
@@ -51,6 +53,19 @@ describe("createResendSender", () => {
       text: "t 123456",
     });
     expect(call?.init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("posts the HTML copy beside the text when the message has one", async () => {
+    const bodies: unknown[] = [];
+    const fakeFetch = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    const sender = createResendSender({ ...options, fetch: fakeFetch });
+    await sender.send({ ...message, html: "<p>t 123456</p>" });
+    expect(bodies).toEqual([
+      expect.objectContaining({ text: "t 123456", html: "<p>t 123456</p>" }),
+    ]);
   });
 
   it("fails on a non-success answer, naming only the status", async () => {
@@ -131,50 +146,67 @@ describe("signInCodeEmail", () => {
 });
 
 describe("newSignInAlertEmail", () => {
-  it("states the time in Riyadh with Western digits and the device", () => {
-    const { text } = newSignInAlertEmail({
+  it("states the time in Riyadh with Western digits, and the browser and system in each language's words", () => {
+    const { text, html } = newSignInAlertEmail({
       at: new Date("2026-10-19T09:30:00Z"),
-      userAgent: "Chrome on Windows",
+      userAgent: CHROME,
     });
-    expect(text).toContain("12:30");
-    expect(text).toContain("(Riyadh)");
-    expect(text).toContain("Chrome on Windows");
+    expect(text).toContain("في 19 أكتوبر 2026، 12:30 بتوقيت الرياض.");
+    expect(text).toContain("at 19 Oct 2026, 12:30, Riyadh time.");
+    // In the HTML too as one run of words: apart in a <bdi>, a name that starts in Latin letters turns «على» around.
+    for (const copy of [text, html]) {
+      expect(copy).toContain("الجهاز: Chrome على Windows");
+      expect(copy).toContain("Device: Chrome on Windows");
+    }
+    expect(`${text}${html}`).not.toMatch(/Mozilla|AppleWebKit|130\.0/);
     expect(text).not.toMatch(/[٠-٩]/);
   });
 
-  it("says unknown when there is no user agent", () => {
-    expect(newSignInAlertEmail({ at: new Date(), userAgent: null }).text).toContain("unknown");
+  it("says that the device is unknown when the browser says nothing we know", () => {
+    for (const userAgent of [null, "", "<b>curl</b>/8.4.0"]) {
+      const { text, html } = newSignInAlertEmail({ at: new Date(), userAgent });
+      expect(text).toContain("الجهاز: جهاز غير معروف");
+      expect(text).toContain("Device: Unknown device");
+      expect(`${text}${html}`).not.toContain("curl");
+    }
   });
 });
 
 describe("exact email text", () => {
   it("writes the sign-in code email word for word, Arabic first", () => {
-    expect(signInCodeEmail({ code: "042917", expiresInMinutes: 10 })).toEqual({
+    expect(signInCodeEmail({ code: "042917", expiresInMinutes: 10 })).toMatchObject({
       subject: "رمز Questify لتسجيل الدخول | Your Questify sign-in code",
       text: [
         "رمز دخولك: 042917",
-        "الرمز صالح لمدة 10 دقائق. إذا لم تحاول تسجيل الدخول، تجاهل هذه الرسالة ولا تشارك الرمز مع أحد.",
+        "الرمز صالح لمدة 10 دقائق.",
+        "إذا لم تحاول تسجيل الدخول، تجاهل هذه الرسالة ولا تشارك الرمز مع أحد.",
         "",
         "Your sign-in code: 042917",
-        "It is valid for 10 minutes. If you did not try to sign in, ignore this email and never share the code.",
+        "It is valid for 10 minutes.",
+        "If you didn't try to sign in, ignore this email and never share the code.",
       ].join("\n"),
     });
   });
 
+  it("puts English first for a reader whose request asked for it", () => {
+    const { subject, text } = signInCodeEmail({ code: "042917", expiresInMinutes: 5, lang: "en" });
+    expect(subject).toBe("Your Questify sign-in code | رمز Questify لتسجيل الدخول");
+    expect(text).toMatch(/^Your sign-in code: 042917\n/);
+  });
+
   it("writes the new sign-in alert word for word, Arabic first", () => {
-    const when = "19 Oct 2026, 12:30 (Riyadh)";
     expect(
-      newSignInAlertEmail({ at: new Date("2026-10-19T09:30:00Z"), userAgent: "Chrome on Windows" }),
-    ).toEqual({
+      newSignInAlertEmail({ at: new Date("2026-10-19T09:30:00Z"), userAgent: CHROME }),
+    ).toMatchObject({
       subject: "تسجيل دخول جديد إلى حسابك | New sign-in to your Questify account",
       text: [
-        `سجّلنا دخولًا جديدًا إلى حسابك في ${when}.`,
-        "الجهاز: Chrome on Windows",
+        "سجّلنا دخولًا جديدًا إلى حسابك في 19 أكتوبر 2026، 12:30 بتوقيت الرياض.",
+        "الجهاز: Chrome على Windows",
         "إذا لم تكن أنت، تواصل مع فريق Questify فورًا.",
         "",
-        `A new sign-in to your account happened at ${when}.`,
+        "A new sign-in to your account happened at 19 Oct 2026, 12:30, Riyadh time.",
         "Device: Chrome on Windows",
-        "If this was not you, contact the Questify team immediately.",
+        "If this wasn't you, contact the Questify team immediately.",
       ].join("\n"),
     });
   });
@@ -296,22 +328,25 @@ describe("email sender details", () => {
   });
 });
 
+const resetPage = (language: string): string =>
+  `https://app.questify.sa/${language}/reset-password#token=abc`;
 const resetText = (minutes: number): string =>
-  passwordResetEmail({ link: "x", expiresInMinutes: minutes }).text;
+  passwordResetEmail({ linkFor: resetPage, expiresInMinutes: minutes }).text;
 
 describe("password emails (T-020)", () => {
-  it("writes the reset link email word for word, Arabic first, the link in both parts", () => {
-    const link = "https://app.questify.sa/ar/reset-password#token=abc";
-    expect(passwordResetEmail({ link, expiresInMinutes: 30 })).toEqual({
+  it("writes the reset link email word for word, Arabic first, each half with its own language's page", () => {
+    expect(passwordResetEmail({ linkFor: resetPage, expiresInMinutes: 30 })).toMatchObject({
       subject: "إعادة تعيين كلمة المرور | Reset your Questify password",
       text: [
         "وصلنا طلب لإعادة تعيين كلمة مرور حسابك في Questify.",
-        `افتح هذا الرابط لاختيار كلمة مرور جديدة: ${link}`,
-        "يعمل الرابط مرة واحدة لمدة 30 دقيقة. إذا لم تطلب ذلك، تجاهل هذه الرسالة، فكلمة مرورك لم تتغير.",
+        "اختيار كلمة مرور جديدة: https://app.questify.sa/ar/reset-password#token=abc",
+        "يعمل الرابط مرة واحدة لمدة 30 دقيقة.",
+        "إذا لم تطلب ذلك، تجاهل هذه الرسالة، فكلمة مرورك لم تتغير.",
         "",
         "We received a request to reset the password of your Questify account.",
-        `Open this link to choose a new password: ${link}`,
-        "The link works once, for 30 minutes. If you did not ask for this, ignore this email; your password has not changed.",
+        "Choose a new password: https://app.questify.sa/en/reset-password#token=abc",
+        "The link works once, for 30 minutes.",
+        "If you didn't ask for this, ignore this email. Your password hasn't changed.",
       ].join("\n"),
     });
   });
@@ -330,7 +365,8 @@ describe("password emails (T-020)", () => {
       dashboardOrigin: "https://app.questify.sa",
     });
     expect(content.subject).toBe("تغيّرت كلمة المرور | Your Questify password was changed");
-    expect(content.text).toContain("12:30 (Riyadh)");
+    expect(content.text).toContain("في 19 أكتوبر 2026، 12:30 بتوقيت الرياض.");
+    expect(content.text).toContain("at 19 Oct 2026, 12:30, Riyadh time.");
     expect(content.text).toContain("https://app.questify.sa/ar/forgot-password");
     expect(content.text).toContain("https://app.questify.sa/en/forgot-password");
     expect(content.text).not.toMatch(/token|[٠-٩]/);

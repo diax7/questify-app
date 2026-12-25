@@ -1,34 +1,40 @@
 import {
+  EXPEDITION as c,
   MISMATCH_MS,
   formatNumber,
   memoryMatchV1,
   type MemoryParams,
   type MessageKey,
-  type Theme,
 } from "@questify/shared";
 import * as Haptics from "#src/platform/haptics.ts";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Image, Pressable, View, useWindowDimensions } from "react-native";
-import { useReduceMotion } from "#src/components/motion.tsx";
+import { Animated, Pressable, StyleSheet } from "react-native";
+import { Art } from "#src/art/Art.tsx";
+import type { ArtName } from "#src/art/registry.ts";
+import { useReduceMotion } from "#src/motion/settings.ts";
 import { GamePicture, useGameArt } from "#src/games/art.tsx";
 import { GameStatus, useTimeLeft } from "#src/games/GameStatus.tsx";
+import type { Room } from "#src/games/room.tsx";
 import { faceUp, useRound, type Finished } from "#src/games/round.ts";
+import { Directed } from "#src/i18n/Directed.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
 
-/** The default card pictures (ADR-215), one per pair; organizer images are T-305b. */
+/** The default card pictures (ADR-215), one per pair. Each is a whole card, frame and all. */
 const CARDS = [
-  { art: require("#assets/games/cards/coffee.webp"), name: "games.picture.coffee" },
-  { art: require("#assets/games/cards/cap.webp"), name: "games.picture.cap" },
-  { art: require("#assets/games/cards/gift.webp"), name: "games.picture.gift" },
-  { art: require("#assets/games/cards/tote.webp"), name: "games.picture.tote" },
-  { art: require("#assets/games/cards/gem.webp"), name: "games.picture.gem" },
-  { art: require("#assets/games/cards/compass.webp"), name: "games.picture.compass" },
-  { art: require("#assets/games/cards/crown.webp"), name: "games.picture.crown" },
-  { art: require("#assets/games/cards/key.webp"), name: "games.picture.key" },
-  { art: require("#assets/games/cards/chest.webp"), name: "games.picture.chest" },
-  { art: require("#assets/games/cards/hourglass.webp"), name: "games.picture.hourglass" },
-] as const satisfies readonly { art: number; name: MessageKey }[];
+  { art: "card-coffee", name: "games.picture.coffee" },
+  { art: "card-cap", name: "games.picture.cap" },
+  { art: "card-gift", name: "games.picture.gift" },
+  { art: "card-tote", name: "games.picture.tote" },
+  { art: "card-gem", name: "games.picture.gem" },
+  { art: "card-compass", name: "games.picture.compass" },
+  { art: "card-crown", name: "games.picture.crown" },
+  { art: "card-key", name: "games.picture.key" },
+  { art: "card-chest", name: "games.picture.chest" },
+  { art: "card-hourglass", name: "games.picture.hourglass" },
+] as const satisfies readonly { art: ArtName; name: MessageKey }[];
+
+const GAP = 8;
+const WIDEST = 520;
 
 const haptic = (run: () => Promise<void>) => void run().catch(() => undefined);
 
@@ -37,6 +43,7 @@ function Card({
   index,
   picture,
   up,
+  found,
   columns,
   size,
   onFlip,
@@ -44,12 +51,13 @@ function Card({
   index: number;
   picture: number;
   up: boolean;
+  /** Its pair has been found: it stays open, with a light around it. */
+  found: boolean;
   columns: number;
   size: number;
   onFlip: (card: number) => void;
 }>) {
   const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
   const reduce = useReduceMotion();
   const turn = useRef(new Animated.Value(up ? 1 : 0)).current;
   const [face, setFace] = useState(up);
@@ -63,7 +71,10 @@ function Card({
     const swap = setTimeout(() => setFace(up), 110);
     return () => clearTimeout(swap);
   }, [up, reduce, turn]);
-  const scaleX = turn.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 1] });
+  const rotation = turn.interpolate({
+    inputRange: [0, 0.5, 0.501, 1],
+    outputRange: ["0deg", "90deg", "-90deg", "0deg"],
+  });
   const card = CARDS[picture % CARDS.length] ?? CARDS[0];
   // The organizer's face for this picture (T-305b), named "Picture N"; the default card for the rest.
   const own = useGameArt().images.faces?.[picture];
@@ -74,25 +85,27 @@ function Card({
     column: (index % columns) + 1,
     state: up ? t("play.game.faceUp", { picture: pictureName }) : t("play.game.faceDown"),
   });
-  const art = { width: size * 0.8, height: size * 0.8 };
+  const box = { width: size, height: size };
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => onFlip(index)}>
       <Animated.View
         style={[
-          styles.card,
-          { width: size, height: size },
-          face ? styles.face : styles.back,
-          { transform: [{ scaleX }] },
+          s.card,
+          box,
+          found && s.found,
+          { transform: [{ perspective: 420 }, { rotateY: rotation }] },
         ]}
       >
         {face ? (
           <GamePicture
             imageId={own}
             label={pictureName}
-            style={art}
-            fallback={<Image source={card.art} style={art} />}
+            style={[box, s.own]}
+            fallback={<Art name={card.art} size={size} />}
           />
-        ) : null}
+        ) : (
+          <Art name="card-back" size={size} />
+        )}
       </Animated.View>
     </Pressable>
   );
@@ -106,10 +119,15 @@ function Card({
 export function MemoryGame({
   seed,
   params,
+  room,
   onFinish,
-}: Readonly<{ seed: number; params: MemoryParams; onFinish: (finished: Finished) => void }>) {
-  const { language } = useI18n();
-  const { width } = useWindowDimensions();
+}: Readonly<{
+  seed: number;
+  params: MemoryParams;
+  room: Room;
+  onFinish: (finished: Finished) => void;
+}>) {
+  const { t, language } = useI18n();
   const round = useRound(memoryMatchV1, seed, params);
   const [mismatch, setMismatch] = useState<readonly number[] | null>(null);
   const ended = useRef(false);
@@ -127,7 +145,7 @@ export function MemoryGame({
 
   const flip = (card: number) => {
     const before = round.current.current;
-    if (ended.current || !round.tap((t) => ({ t, card }))) {
+    if (ended.current || !round.tap((at) => ({ t: at, card }))) {
       return;
     }
     const after = round.current.current;
@@ -145,43 +163,42 @@ export function MemoryGame({
     }
   };
 
-  const size = Math.floor(Math.min(width - 48, 520) / params.columns) - 8;
+  const rows = Math.ceil((params.pairs * 2) / params.columns);
+  const size =
+    Math.floor(Math.min(Math.min(room.width, WIDEST) / params.columns, room.height / rows)) - GAP;
   return (
     <>
-      <GameStatus secondsLeft={left} moves={formatNumber(round.state.moves, language)} />
-      <View
-        style={{
-          direction: "ltr",
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: 8,
-          justifyContent: "center",
-        }}
-      >
+      <GameStatus
+        secondsLeft={left}
+        reached={t("play.game.moves", { moves: formatNumber(round.state.moves, language) })}
+      />
+      <Directed direction="ltr" style={[s.board, { width: (size + GAP) * params.columns }]}>
         {round.state.deck.map((picture, index) => (
           <Card
             key={index}
             index={index}
             picture={picture}
             up={faceUp(round.state, index, mismatch)}
+            found={round.state.matched[index] === true}
             columns={params.columns}
             size={size}
             onFlip={flip}
           />
         ))}
-      </View>
+      </Directed>
     </>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  card: {
-    borderRadius: theme.radius.md,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    borderWidth: 2,
-    borderColor: theme.colors.navigationBar,
+const s = StyleSheet.create({
+  board: {
+    alignSelf: "center",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: GAP,
   },
-  back: { backgroundColor: theme.colors.navigationBar },
-  face: { backgroundColor: theme.colors.surface },
+  card: { borderRadius: 14, boxShadow: "0 4px 9px #6B451426" },
+  found: { boxShadow: "0 0 0 2px #E8BC70, 0 0 14px #E8BC7099" },
+  own: { borderRadius: 14, borderWidth: 3, borderColor: c.gold, backgroundColor: c.ivory },
 });

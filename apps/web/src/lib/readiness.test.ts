@@ -22,8 +22,9 @@ describe("the checklist's links", () => {
     const base = "/en/organizers/o1/events/e1";
     expect(readinessHref(base, "quests")).toBe(`${base}/quests`);
     expect(readinessHref(base, "rehearsal")).toBe(`${base}#rehearsal-title`);
-    expect(readinessHref(base, "dates")).toBe(base);
-    expect(readinessHref(base, "rules")).toBe(`${base}/prizes`);
+    expect(readinessHref(base, "dates")).toBe(`${base}/details`);
+    expect(readinessHref(base, "branding")).toBe(`${base}/design`);
+    expect(readinessHref(base, "rules")).toBe(`${base}/prizes?edit=rules`);
   });
 });
 
@@ -41,10 +42,10 @@ describe("the checklist's words", () => {
     }
   });
 
-  it("reads a rehearsal that was not run as missing", () => {
+  it("says a rehearsal that was not run has not been played yet", () => {
     const missing = item("rehearsal", "rehearsal.missing", "warning");
     expect(itemTitle(translatorFor("en"), missing)).toBe("Rehearsal run");
-    expect(itemLine(translatorFor("en"), missing, "en")).toBe("Missing");
+    expect(itemLine(translatorFor("en"), missing, "en")).toBe("Not played yet");
   });
 
   it("shows a number with Western digits in both languages and fills the event's own word for a quest", () => {

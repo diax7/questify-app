@@ -1,11 +1,18 @@
-import { isQuestType, type LocalizedText, type StreakBonus } from "@questify/shared";
-import { noteCompletion } from "#src/questify/completion-signal.ts";
+import {
+  isQuestType,
+  questFactsSchema,
+  questValue,
+  type LocalizedText,
+  type QuestFacts,
+  type StreakBonus,
+} from "@questify/shared";
 import { levelUpOf, type LevelUp } from "#src/questify/level.ts";
 import { streakBonusPaidOf } from "#src/streaks/event-streak.ts";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
 import type { Position } from "#src/event/location.ts";
-import { lockNoteOf, sameLock, type CommunityLock } from "#src/event/unlock.ts";
+import { inTurn } from "#src/event/quest-list.ts";
+import { lockNoteOf, type CommunityLock } from "#src/event/unlock.ts";
 import {
   firstBonusPaidOf,
   questFirstBonusOf,
@@ -44,47 +51,56 @@ const LOCKS: readonly string[] = [
   "order_locked",
 ];
 
-/** A quest as `GET /v1/events/{id}/quests` gives it (T-113, T-114). */
-export type Quest = Readonly<{
-  id: string;
-  title: Bilingual;
-  description: Bilingual;
-  /** A type this app version may not know (F-282): shown without an action. */
-  type: string;
-  points: number;
-  repeatCap: number;
-  opensAt: string | null;
-  closesAt: string | null;
-  /** How many times this player completed it, in its category's current day or week when it refreshes (T-304c). */
-  done: number;
-  /** The points this player earned from it, from the ledger. */
-  earned: number;
-  /** How it is verified (FR-301): `quest_qr` the printed code, `my_qr` staff scanning My QR. */
-  verification: readonly string[];
-  state: QuestState;
-  /** Why its category keeps it shut, when its state is `locked`; null otherwise or from an older API. */
-  lock: QuestLock | null;
-  /** A passport's progress (T-304b): steps stamped of those it needs; null for other types or an older API. */
-  steps: Readonly<{ done: number; needed: number }> | null;
-  /** The item its first completion still gives while stock is left (T-304d); null for none or an older API. */
-  item: Bilingual | null;
-  /** A location quest's spot (T-303b); null for other types, a malformed one or an older API. */
-  place: Readonly<{ lat: number; lng: number; radiusM: number }> | null;
-  /** A meet quest's daily cap and this player's meetings today (T-303c); null for other types or an older API. */
-  meet: Readonly<{ dailyCap: number; today: number }> | null;
-  /** A game quest's attempts left (null when unlimited) and whether it passed (T-305); null for other types. */
-  game: Readonly<{ attemptsLeft: number | null; passed: boolean }> | null;
-  /** A submission quest's kinds (T-301b): text, photo or both; null for other types or an older API (text). */
-  submission: Readonly<{ accepts: readonly string[] }> | null;
-  /** The community goal holding it shut, its category's included (T-306c); null when free or from an older API. */
-  communityLock: CommunityLock | null;
-  /** A flash quest's end (T-307): it is listed only inside its window; null for any other quest or an older API. */
-  flash: Readonly<{ closesAt: string }> | null;
-  /** The boost doubling its category now (T-307); null when none or from an older API. */
-  boost: RunningBoost | null;
-  /** Its first-N bonus (T-313): the ribbon's `left` follows `/live`; null when none or from an older API. */
-  firstBonus: QuestFirstBonus | null;
-}>;
+/** A quest as `GET /v1/events/{id}/quests` gives it (T-113, T-114), with the organizer's optional facts (R29, FR-221). */
+export type Quest = QuestFacts &
+  Readonly<{
+    id: string;
+    title: Bilingual;
+    description: Bilingual;
+    /** A type this app version may not know (F-282): shown without an action. */
+    type: string;
+    /** Base value of one attempt, including every question for a quiz. */
+    points: number;
+    quizMaxPoints?: number;
+    repeatCap: number;
+    opensAt: string | null;
+    closesAt: string | null;
+    /** How many times this player completed it, in its category's current day or week when it refreshes (T-304c). */
+    done: number;
+    /** The points this player earned from it, from the ledger. */
+    earned: number;
+    /** How it is verified (FR-301): `quest_qr` the printed code, `my_qr` staff scanning My QR. */
+    verification: readonly string[];
+    state: QuestState;
+    /** This player's answers to it that wait for the event's team (ADR-845); 0 from an older API. */
+    waiting: number;
+    /** What those pay once they are approved, with the boost that ran as they were sent; null while none waits. */
+    waitingPoints: number | null;
+    /** A vote the organizer opens live, on the big screen too (ADR-220). */
+    livePoll: boolean;
+    /** Why its category keeps it shut, when its state is `locked`; null otherwise or from an older API. */
+    lock: QuestLock | null;
+    /** A passport's progress (T-304b): steps stamped of those it needs; null for other types or an older API. */
+    steps: Readonly<{ done: number; needed: number }> | null;
+    /** The item its first completion still gives while stock is left (T-304d); null for none or an older API. */
+    item: Bilingual | null;
+    /** A location quest's spot (T-303b); null for other types, a malformed one or an older API. */
+    place: Readonly<{ lat: number; lng: number; radiusM: number }> | null;
+    /** A meet quest's daily cap and this player's meetings today (T-303c); null for other types or an older API. */
+    meet: Readonly<{ dailyCap: number; today: number }> | null;
+    /** A game quest's attempts left (null when unlimited) and whether it passed (T-305); null for other types. */
+    game: Readonly<{ attemptsLeft: number | null; passed: boolean }> | null;
+    /** A submission quest's kinds (T-301b): text, photo or both; null for other types or an older API (text). */
+    submission: Readonly<{ accepts: readonly string[] }> | null;
+    /** The community goal holding it shut, its category's included (T-306c); null when free or from an older API. */
+    communityLock: CommunityLock | null;
+    /** A flash quest's end (T-307): it is listed only inside its window; null for any other quest or an older API. */
+    flash: Readonly<{ closesAt: string }> | null;
+    /** The boost doubling its category now (T-307); null when none or from an older API. */
+    boost: RunningBoost | null;
+    /** Its first-N bonus (T-313): the ribbon's `left` follows `/live`; null when none or from an older API. */
+    firstBonus: QuestFirstBonus | null;
+  }>;
 
 /** A boost in force (T-307): the quest pays its points times `multiplier` until `endsAt`. */
 export type RunningBoost = Readonly<{ multiplier: number; endsAt: string }>;
@@ -178,6 +194,11 @@ export function bonusOf(value: unknown): Bonus | null {
 
 export type QuestsView = Readonly<{
   event: Readonly<{ statusNow: string; timezone: string }>;
+  /**
+   * The next quest by the server's rule, the one Home names (ADR-845); null when nothing is open for this player now. An
+   * older API leaves it out: `nextStop` then finds one.
+   */
+  upNextId?: string | null;
   categories: readonly Category[];
 }>;
 
@@ -198,6 +219,9 @@ const isText = (value: unknown): value is Bilingual =>
   (value["en"] === null || typeof value["en"] === "string");
 
 const isTime = (value: unknown) => value === null || typeof value === "string";
+
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0;
 
 const NUMBERS = ["points", "repeatCap", "done", "earned"] as const;
 
@@ -230,12 +254,17 @@ const isCategory = (value: unknown): value is Category =>
 /** An API from before T-205 sends no verification: a scan quest then has its printed code only. */
 const withVerification = (quest: Quest): Quest => ({
   ...quest,
+  points: questValue(quest),
   verification:
     (quest.verification as readonly string[] | undefined) === undefined
       ? quest.type === "scan_qr"
         ? ["quest_qr"]
         : []
       : quest.verification,
+  ...questFactsSchema.parse(quest),
+  waiting: isCount(quest.waiting) ? quest.waiting : 0,
+  waitingPoints: isCount(quest.waitingPoints) ? quest.waitingPoints : null,
+  livePoll: quest.livePoll === true,
   lock: LOCKS.includes(String(quest.lock)) ? quest.lock : null,
   steps: progressOf(quest.steps),
   item: isText(quest.item) ? quest.item : null,
@@ -319,6 +348,7 @@ function categoryBonusOf(value: unknown): CategoryRules["bonus"] {
 }
 
 const stringOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);
+const numberOrNull = (value: unknown): number | null => (typeof value === "number" ? value : null);
 
 /** A category's rules as sent, or none for anything missing or not well formed (an older API). */
 function rulesOf(category: Record<string, unknown>): CategoryRules {
@@ -337,8 +367,11 @@ function rulesOf(category: Record<string, unknown>): CategoryRules {
   };
 }
 
-/** Checks the answer's shape, so a changed API shows "can't load" instead of a broken screen. */
+/** The next quest as the server names it, or nothing at all from an API that does not. */
+const nextOf = (value: unknown): Pick<QuestsView, "upNextId"> =>
+  value === null || typeof value === "string" ? { upNextId: value } : {};
 
+/** Checks the answer's shape, so a changed API shows "can't load" instead of a broken screen. */
 export function readQuests(body: unknown): QuestsView | undefined {
   if (!isRecord(body) || !isRecord(body["event"]) || !Array.isArray(body["categories"])) {
     return undefined;
@@ -349,6 +382,7 @@ export function readQuests(body: unknown): QuestsView | undefined {
     body["categories"].every(isCategory)
     ? {
         event: { statusNow: event["statusNow"], timezone: event["timezone"] },
+        ...nextOf(body["upNextId"]),
         categories: (body["categories"] as Category[]).map((category) => ({
           ...category,
           ...rulesOf(category),
@@ -376,16 +410,21 @@ export function questsAnswer(answer: AuthedResult): QuestsAnswer {
   return view === undefined ? { kind: "network" } : { kind: "quests", view };
 }
 
+/** Reads the event's quests, and notes them for every screen that draws from the last list (`quest-list.ts`). */
 export async function fetchQuests(
   session: Pick<Session, "request">,
   eventId: string,
 ): Promise<QuestsAnswer> {
-  return questsAnswer(
+  const note = inTurn(eventId);
+  const answer = questsAnswer(
     await session.request({
       method: "GET",
       path: `/v1/events/${encodeURIComponent(eventId)}/quests`,
     }),
   );
+  if (answer.kind === "quests") note(answer.view);
+  if (answer.kind === "gone") note(null);
+  return answer;
 }
 
 export type CategorySummary = Readonly<{
@@ -411,31 +450,29 @@ export function categorySummary(category: Pick<Category, "quests">): CategorySum
   );
 }
 
-/** What a category's header says of its rules (T-304), in this order. */
+/** What a category's header says of its rules in words (T-304), in this order. */
 export type CategoryNote =
   | Readonly<{ kind: "community"; note: CommunityLock }>
   | Readonly<{ kind: "opens"; at: string }>
   | Readonly<{ kind: "unlockAfter"; name: Bilingual }>
-  | Readonly<{ kind: "inOrder" }>
-  | Readonly<{ kind: "bonus"; points: number }>
-  | Readonly<{ kind: "bonusEarned"; points: number }>
   | Readonly<{ kind: "bonusItem"; name: Bilingual }>
   | Readonly<{ kind: "resets"; refresh: "daily" | "weekly"; at: string }>;
 
 /**
  * A category header's notes: the community goal locking it as a whole (T-306c), first; when it opens and which
- * category unlocks it, while that keeps its quests shut; that it is played in order; when it resets (T-304c); and its
- * completion bonus, or the bonus earned; nothing for a bonus settled with nothing kept.
+ * category unlocks it, while that keeps its quests shut; when it resets (T-304c); and the item that finishing it still
+ * gives. That it is played in order, and the points of its bonus, are drawn and not told.
  */
 export function categoryNotes(category: Category): CategoryNote[] {
   const notes = openingNotes(category);
-  if (category.orderMode === "in_order") {
-    notes.push({ kind: "inOrder" });
-  }
   if (category.refresh !== "none" && category.resetsAt !== null) {
     notes.push({ kind: "resets", refresh: category.refresh, at: category.resetsAt });
   }
-  return [...notes, ...bonusNotes(category.bonus)];
+  const { item, settled } = category.bonus;
+  if (item !== null && !settled) {
+    notes.push({ kind: "bonusItem", name: item });
+  }
+  return notes;
 }
 
 function openingNotes(category: Category): CategoryNote[] {
@@ -449,49 +486,6 @@ function openingNotes(category: Category): CategoryNote[] {
     notes.push({ kind: "unlockAfter", name: category.unlockAfter.name });
   }
   return notes;
-}
-
-function bonusNotes(bonus: Category["bonus"]): CategoryNote[] {
-  const notes: CategoryNote[] = [];
-  if (bonus.earned > 0) {
-    notes.push({ kind: "bonusEarned", points: bonus.earned });
-  } else if (bonus.points > 0 && !bonus.settled) {
-    notes.push({ kind: "bonus", points: bonus.points });
-  }
-  if (bonus.item !== null && !bonus.settled) {
-    notes.push({ kind: "bonusItem", name: bonus.item });
-  }
-  return notes;
-}
-
-/**
- * The categories open when the tab shows: the one holding the quest Home's Go named, else all of a one-category
- * event, else none.
- */
-export function initiallyOpen(
-  categories: readonly Category[],
-  questId: string | undefined,
-): string[] {
-  const holder = categories.find((category) =>
-    category.quests.some((quest) => quest.id === questId),
-  );
-  if (holder !== undefined) {
-    return [holder.id];
-  }
-  return categories.length === 1 && categories[0] !== undefined ? [categories[0].id] : [];
-}
-
-/**
- * The community lock a quest's own line names: its own, not its category's (that one is the category's note, said
- * once); null otherwise.
- */
-export function ownCommunityLock(
-  quest: Pick<Quest, "communityLock">,
-  category: Pick<Category, "communityLock">,
-): CommunityLock | null {
-  return quest.communityLock === null || sameLock(quest.communityLock, category.communityLock)
-    ? null
-    : quest.communityLock;
 }
 
 /** A quest by id in the latest data, so an open sheet shows the newest state, or nothing once it is gone. */
@@ -519,29 +513,58 @@ const NOT_OPEN: readonly string[] = [
   ...LOCKS,
 ];
 
+/** A player's two numbers in the event after an answer that paid: what they can spend, and their place in the ranking. */
+export type PlayerNumbers = Readonly<{
+  /** Null from an answer that does not say it. */
+  balance: number | null;
+  /** Null for a player who is not ranked, and while the ranking cannot be read. */
+  rank: number | null;
+}>;
+
+const playerNumbersOf = (body: Record<string, unknown>): PlayerNumbers => ({
+  balance: numberOrNull(body["balance"]),
+  rank: numberOrNull(body["rank"]),
+});
+
+/** Everything a paying answer says beside its points. Every route that pays says it in the same words. */
+export type PaidExtras = PlayerNumbers &
+  Readonly<{
+    /** The event that paid, which for a scanned code can be another of the player's; null from an answer that does not say. */
+    eventId: string | null;
+    /** The server answered a stored key again: the first answer never arrived here, or its points were taken back. */
+    replayed: boolean;
+    /** The Questify level this completion reached first (T-401), or null. */
+    levelUp: LevelUp | null;
+    /** The category bonus this completion paid (T-304), or null. */
+    bonus: Bonus | null;
+    /** The quest item this completion gave or missed (T-304d), or null. */
+    item: ItemGiven | null;
+    /** The boost that doubled it (T-307), or null. */
+    boost: Boosted | null;
+    /** The first-N bonus it earned, or missed when `place` is null (T-313); null when none. */
+    firstBonus: FirstBonusPaid | null;
+    /** The event streak bonus it paid with its streak day (T-405b); null when none or from an older API. */
+    streakBonus: StreakBonus | null;
+  }>;
+
+export const paidExtrasOf = (body: Record<string, unknown>): PaidExtras => ({
+  ...playerNumbersOf(body),
+  eventId: stringOrNull(body["eventId"]),
+  replayed: body["replayed"] === true,
+  levelUp: levelUpOf(body["levelUp"]),
+  bonus: bonusOf(body["bonus"]),
+  item: itemGivenOf(body["item"]),
+  boost: boostedOf(body["boost"]),
+  firstBonus: firstBonusPaidOf(body["firstBonus"]),
+  streakBonus: streakBonusPaidOf(body["streakBonus"]),
+});
+
 /**
  * What the sheet does with a completion's answer. Never `gone`: a 403 or 404 here is about the quest or the
  * enrollment, and the tab's own read decides whether the event is still the player's.
  */
 export type CompletionAnswer =
-  | Readonly<{
-      kind: "completed";
-      points: number;
-      score: number;
-      replayed: boolean;
-      /** The Questify level this completion reached first (T-401), or null. */
-      levelUp: LevelUp | null;
-      /** The category bonus this completion paid (T-304), or null. */
-      bonus: Bonus | null;
-      /** The quest item this completion gave or missed (T-304d), or null. */
-      item: ItemGiven | null;
-      /** The boost that doubled it (T-307), or null. */
-      boost: Boosted | null;
-      /** The first-N bonus it earned, or missed when `place` is null (T-313); null when none. */
-      firstBonus: FirstBonusPaid | null;
-      /** The event streak bonus it paid with its streak day (T-405b); null when none or from an older API. */
-      streakBonus: StreakBonus | null;
-    }>
+  | (PaidExtras & Readonly<{ kind: "completed"; points: number; score: number }>)
   /** A check-in refused for its position (T-303b); `distanceM` is the player's own rounded distance for not_here. */
   | Readonly<{
       kind: "location_refused";
@@ -568,8 +591,10 @@ export type CompletionAnswer =
   /** The quest or the membership changed meanwhile: close the sheet and read the tab again. */
   | Readonly<{ kind: "reload" }>
   | Readonly<{ kind: "wait"; seconds: number | null }>
-  /** Any other answer from the server: try again, keeping the code. */
-  | Readonly<{ kind: "failed" }>
+  /** Questify paused play for a while (CW-03): the admin's own sentence, and nothing the player did wrong. */
+  | Readonly<{ kind: "paused"; problem: LocalizedText | null }>
+  /** Any other answer from the server, with what it said: try again, keeping the code. */
+  | Readonly<{ kind: "failed"; problem?: LocalizedText }>
   | Readonly<{ kind: "network" }>
   | Readonly<{ kind: "signed_out" }>;
 
@@ -616,7 +641,7 @@ const LOCATION_REASONS: readonly string[] = [
 ];
 
 type ErrorAnswer = Extract<AuthedResult, { kind: "error" }>;
-type Refusal = Exclude<CompletionAnswer, { kind: "completed" | "network" | "signed_out" }>;
+type Refusal = Exclude<CompletionAnswer, { kind: "completed" | "signed_out" }>;
 
 function locationRefusal(answer: ErrorAnswer): Refusal {
   const reason = String(answer.details["reason"]);
@@ -672,12 +697,33 @@ const REFUSALS: ReadonlyMap<string, (answer: ErrorAnswer) => Refusal> = new Map(
   ["too_many_attempts", waitRefusal],
 ]);
 
+/**
+ * A server error without a word of its own comes from somewhere on the way, not from Questify: it may have been paid, so
+ * it is a lost answer, and the same key is sent again.
+ */
+export const isLost = ({ status, message }: Pick<ErrorAnswer, "status" | "message">): boolean =>
+  status >= 500 && message === null;
+
+/** What a door makes of a refusal it has no words of its own for: a pause, a lost answer, or what the server said. */
+export function otherRefusal(
+  answer: ErrorAnswer,
+): Extract<CompletionAnswer, { kind: "paused" | "network" | "failed" }> {
+  const { code, message } = answer;
+  if (code === "maintenance") {
+    return { kind: "paused", problem: message };
+  }
+  if (isLost(answer)) {
+    return { kind: "network" };
+  }
+  return message === null ? { kind: "failed" } : { kind: "failed", problem: message };
+}
+
 function refusal(answer: ErrorAnswer): Refusal {
   const known = REFUSALS.get(answer.code);
   if (known !== undefined) {
     return known(answer);
   }
-  return answer.status === 404 ? { kind: "reload" } : { kind: "failed" };
+  return answer.status === 404 ? { kind: "reload" } : otherRefusal(answer);
 }
 
 export function completionAnswer(answer: AuthedResult): CompletionAnswer {
@@ -691,33 +737,12 @@ export function completionAnswer(answer: AuthedResult): CompletionAnswer {
   if (typeof body["points"] !== "number" || typeof body["score"] !== "number") {
     return { kind: "failed" };
   }
-  const replayed = body["replayed"] === true;
-  // Every completion flow (scan, typed code, games, meeting, passport, NFC) ends here: the sync debounce starts once.
-  if (!replayed) noteCompletion();
   return {
     kind: "completed",
     points: body["points"],
     score: body["score"],
-    replayed,
-    levelUp: levelUpOf(body["levelUp"]),
-    bonus: bonusOf(body["bonus"]),
-    item: itemGivenOf(body["item"]),
-    boost: boostedOf(body["boost"]),
-    firstBonus: firstBonusPaidOf(body["firstBonus"]),
-    streakBonus: streakBonusPaidOf(body["streakBonus"]),
+    ...paidExtrasOf(body),
   };
-}
-
-/** The last submission's key, its code, and whether only the network failed (the one case a key is reused). */
-export type Attempt = Readonly<{ key: string; code: string; retryable: boolean }>;
-
-/**
- * The Idempotency-Key for a submission: the last one again only to retry the same code after a network failure, so a
- * dropped answer never pays twice; any answer from the server, or another code, takes a new key (the API replays a
- * key's answer for 24 hours).
- */
-export function keyFor(last: Attempt | undefined, code: string, makeKey: () => string): string {
-  return last !== undefined && last.retryable && last.code === code ? last.key : makeKey();
 }
 
 /**
@@ -733,7 +758,7 @@ export type Proof =
 
 /**
  * Completes a quest with its proof; the server normalizes a typed code (`normalizeEntryCode`) and verifies a token.
- * The key is the caller's, from `keyFor`.
+ * The key is the caller's (`createSender`).
  */
 export async function completeQuest(
   session: Pick<Session, "request">,

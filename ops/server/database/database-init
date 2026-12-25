@@ -1,0 +1,11 @@
+#!/bin/sh
+# Makes the empty PostgreSQL of a new installation. The questify command runs it once, on a volume it has just made; the
+# container never does it by itself, so a lost volume cannot turn into a new, empty Questify that looks healthy.
+# Nobody can sign in as the superuser over the network: only a program on this machine's private socket is `postgres`.
+set -eu
+if [ -s "$PGDATA/PG_VERSION" ]; then
+  echo "database-init: this volume already holds a database; nothing changed" >&2
+  exit 0
+fi
+exec initdb --pgdata="$PGDATA" --username=postgres --encoding=UTF8 --data-checksums \
+  --auth-local=peer --auth-host=scram-sha-256

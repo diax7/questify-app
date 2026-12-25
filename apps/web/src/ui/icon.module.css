@@ -5,6 +5,12 @@
   flex: none;
 }
 
+/* What needs another look (`LookAgain`). The lighter brass cannot be seen on paper. */
+.look {
+  display: contents;
+  color: var(--brass-ink);
+}
+
 /* A picture with a direction turns around in a right-to-left page. */
 :global([dir="rtl"]) .mirror {
   transform: scaleX(-1);
@@ -27,14 +33,27 @@
   cursor: pointer;
 }
 
+.control:hover:not(:disabled, [aria-disabled="true"]) {
+  color: var(--pine);
+  background-color: var(--mist);
+}
+
+@media (pointer: coarse) {
+  .control {
+    min-block-size: var(--control-height);
+    inline-size: var(--control-height);
+  }
+}
+
 .control[aria-disabled="true"],
 .control:disabled {
   cursor: default;
   opacity: 0.6;
 }
 
+/* Drawn only while it shows: a hidden name still fetches its letters, and "العربية" is the whole Arabic font. */
 .control::after {
-  content: attr(data-tooltip);
+  content: none;
   position: absolute;
   inset-block-start: calc(100% + var(--space-xs));
   inset-inline-end: 0;
@@ -43,29 +62,40 @@
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
-  white-space: nowrap;
+  white-space: normal;
+  inline-size: max-content;
+  max-inline-size: min(20rem, 76vw);
   color: var(--color-surface);
   background: var(--color-text);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-md);
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease-out 250ms;
+  animation: tooltip 120ms ease-out 250ms backwards;
+}
+
+@keyframes tooltip {
+  from {
+    opacity: 0;
+  }
 }
 
 .control:hover::after,
 .control:focus-visible::after {
-  opacity: 1;
+  content: attr(data-tooltip);
+}
+
+/* What the control opened says it better, and lies over the tooltip. */
+.control[aria-expanded="true"]::after {
+  content: none;
 }
 
 /* Escape hides a shown tooltip until the pointer or focus leaves the control (WCAG 1.4.13). */
 .control[data-tooltip-dismissed]::after {
-  opacity: 0;
-  transition: none;
+  content: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .control::after {
-    transition: none;
+    animation: none;
   }
 }

@@ -7,6 +7,7 @@ import {
   type TicketKind,
 } from "@questify/shared";
 import type { AuthedResult, Session } from "#src/api/session.ts";
+import type { Home } from "#src/event/home-api.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
 
 type Requester = Pick<Session, "request">;
@@ -155,6 +156,17 @@ export function sendingOffFor(
     : "sending_closed";
 }
 
+/**
+ * The same from Home's answer, as fresh or as old as the phone has it: null when it says nothing against sending. Without
+ * one only the switch is known; the server checks every send again, and its refusal says why.
+ */
+export function sendingOffBy(home: Home | null, helpOn: boolean, now: number): SendingOff | null {
+  if (home === null) return helpOn ? null : "feature_off";
+  const { standing, event } = home;
+  const { statusNow, endsAt } = event;
+  return sendingOffFor({ helpOn, standing: standing.status, statusNow, endsAt }, now);
+}
+
 /** The answer to a send, in the words the screen needs. */
 export type SendAnswer =
   | Readonly<{ kind: "sent" }>
@@ -220,6 +232,27 @@ export async function fetchMyTickets(
   });
   return answer.kind === "ok" ? ticketsOf(answer.body) : undefined;
 }
+
+/**
+ * The requests whose answer was new at some time on this visit. Showing an answer is reading it, so from the next read on
+ * the server calls it read: it keeps its place all the same. The same set when nothing was added.
+ */
+export function newAnswers(
+  before: ReadonlySet<string>,
+  tickets: readonly MyTicket[],
+): ReadonlySet<string> {
+  const more = tickets.filter(({ id, unread }) => unread && !before.has(id));
+  return more.length === 0 ? before : new Set([...before, ...more.map(({ id }) => id)]);
+}
+
+/** Those first, and the rest after them, both in the order they came in. */
+export const answeredFirst = (
+  tickets: readonly MyTicket[],
+  answers: ReadonlySet<string>,
+): readonly MyTicket[] => [
+  ...tickets.filter(({ id }) => answers.has(id)),
+  ...tickets.filter(({ id }) => !answers.has(id)),
+];
 
 /** Sends a request with the key kept for retries (rule 5): the same key after a dropped connection. */
 export async function sendTicket(

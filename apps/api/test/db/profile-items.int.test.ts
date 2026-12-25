@@ -129,6 +129,27 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("profile ownership boundary", (
     }
   });
 
+  it("gives a sand cat, an oryx and a horse at levels 9, 15 and 21, and their old titles to nobody new", async () => {
+    const { player } = await seed(99999);
+    const { rows } = await db.owner.query(
+      `SELECT o.source_level AS level, o.item_id AS id, i.kind, i.visual_key AS picture FROM player_item o
+       JOIN item i ON i.id = o.item_id WHERE o.player_id = $1 AND (i.kind = 'character' OR i.id IN ('level-9', 'level-15', 'level-21'))
+       ORDER BY o.source_level`,
+      [player],
+    );
+    expect(rows).toEqual([
+      { level: 4, id: "level-4", kind: "character", picture: "chest" },
+      { level: 9, id: "character-sand-cat", kind: "character", picture: "sand-cat" },
+      { level: 15, id: "character-oryx", kind: "character", picture: "oryx" },
+      { level: 21, id: "character-horse", kind: "character", picture: "horse" },
+    ]);
+    await equip(player, { characterId: "character-oryx" });
+    expect(
+      (await as(ids.playerB, "SELECT public_player_profile($1) AS p", [`locker_${serial}`])).rows[0]
+        .p.character,
+    ).toMatchObject({ id: "character-oryx", visualKey: "oryx" });
+  });
+
   it.each(["equip-first", "erase-first", "seen-first", "erase-before-seen"])(
     "orders erasure and private mutations: %s",
     async (order) => {

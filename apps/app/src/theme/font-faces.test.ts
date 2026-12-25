@@ -4,13 +4,13 @@ import { fontFor } from "#src/theme/font-faces.ts";
 
 describe("fontFor", () => {
   it("names the exact face when the family ships that weight", () => {
-    expect(fontFor("Rubik", 600)).toBe("Rubik_600SemiBold");
-    expect(fontFor("Baloo Bhaijaan 2", 800)).toBe("BalooBhaijaan2_800ExtraBold");
+    expect(fontFor("DM Sans", 700)).toBe("JournalLabel");
+    expect(fontFor("Fraunces", 600)).toBe("JournalHeading");
   });
 
   it("falls back to the closest weight the family ships", () => {
-    expect(fontFor("Rubik", 800)).toBe("Rubik_700Bold");
-    expect(fontFor("Baloo Bhaijaan 2", 400)).toBe("BalooBhaijaan2_500Medium");
+    expect(fontFor("DM Sans", 800)).toBe("JournalLabel");
+    expect(fontFor("Fraunces", 400)).toBe("JournalHeading");
   });
 
   it("refuses a family with no font files, naming it", () => {

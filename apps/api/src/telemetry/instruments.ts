@@ -41,6 +41,12 @@ export const METRICS = {
     kind: "counter",
     description: "Media route reads, by outcome (ok, not_modified, refused, busy, unavailable).",
   },
+  mediaDbBytes: {
+    name: "questify.media.db.bytes",
+    unit: "By",
+    kind: "gauge",
+    description: "Last successful measurement of the media database size in bytes.",
+  },
   tickRuns: {
     name: "questify.tick.runs",
     unit: "{run}",
@@ -76,6 +82,7 @@ const RUN_BUCKETS = [0.01, 0.05, 0.1, 0.5, 1, 2.5, 5, 10, 30];
 export const gaugeSources = {
   lastRuns: new Map<Tick, number>(),
   pools: new Map<PoolName, Pool>(),
+  mediaDb: undefined as { bytes?: number } | undefined,
 };
 
 export type Instruments = Readonly<{
@@ -99,6 +106,14 @@ function histogramOf(meter: Meter, metric: Metric, boundaries: number[]): Histog
 }
 
 function observeGauges(meter: Meter): void {
+  const mediaDb = meter.createObservableGauge(METRICS.mediaDbBytes.name, {
+    unit: METRICS.mediaDbBytes.unit,
+    description: METRICS.mediaDbBytes.description,
+  });
+  mediaDb.addCallback((result) => {
+    const bytes = gaugeSources.mediaDb?.bytes;
+    if (bytes !== undefined) result.observe(bytes);
+  });
   const lastRun = meter.createObservableGauge(METRICS.tickLastRun.name, {
     unit: METRICS.tickLastRun.unit,
     description: METRICS.tickLastRun.description,

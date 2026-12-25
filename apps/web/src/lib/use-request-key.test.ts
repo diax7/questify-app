@@ -5,10 +5,12 @@ import {
   createRequestKeys,
   isFinalAnswer,
   keyedRequest,
+  lastingKey,
 } from "#src/lib/use-request-key.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const json = (status: number, body: object) => new Response(JSON.stringify(body), { status });
@@ -128,5 +130,43 @@ describe("createRequestKeys", () => {
     const keys = createRequestKeys(["apply", "close"]);
     expect(keys.apply).not.toBe(keys.close);
     expect(keys.apply.keyFor("x")).not.toBe(keys.close.keyFor("x"));
+  });
+});
+
+const gift = (to: string, points: number) =>
+  keyedRequest(lastingKey(`/v1/players/${to}/awards`), JSON.stringify([to, points]), {
+    method: "POST",
+    path: `/v1/players/${to}/awards`,
+    payload: { points },
+  });
+
+describe("lastingKey", () => {
+  it("sends the same gift under the same key from a form opened anew, until it has an answer", async () => {
+    const sent = answers(new Error("dropped"), json(200, {}), json(200, {}));
+    await gift("a", 50);
+    await gift("a", 50);
+    await gift("a", 50);
+    expect(sent[1]).toBe(sent[0]);
+    expect(sent[2]).not.toBe(sent[0]);
+  });
+
+  it("takes another gift, and one to somebody else, for a new request", async () => {
+    const sent = answers(new Error("dropped"), new Error("dropped"), new Error("dropped"));
+    await gift("b", 50);
+    await gift("c", 50);
+    await gift("b", 60);
+    expect(new Set(sent).size).toBe(3);
+  });
+
+  it("is a new request ten minutes later", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const sent = answers(new Error("dropped"), new Error("dropped"), new Error("dropped"));
+    await gift("d", 50);
+    vi.setSystemTime(Date.now() + 9 * 60_000);
+    await gift("d", 50);
+    vi.setSystemTime(Date.now() + 2 * 60_000);
+    await gift("d", 50);
+    expect(sent[1]).toBe(sent[0]);
+    expect(sent[2]).not.toBe(sent[0]);
   });
 });

@@ -107,8 +107,10 @@ describe("the player app and sponsors (FR-1304)", () => {
   it("sends nothing about the player to a sponsor and offers no link out", () => {
     const files = readdirSync(join(__dirname))
       .filter((name) => /^(sponsors|Sponsor|PresentedBy|useSponsors)/.test(name))
-      .filter((name) => !name.endsWith(".test.ts"));
-    expect(files.length).toBeGreaterThanOrEqual(5);
+      .filter((name) => !name.endsWith(".test.ts"))
+      // A sponsor's own page.
+      .concat("../places/SponsorPage.tsx", "../places/use-sponsor.ts");
+    expect(files.length).toBeGreaterThanOrEqual(6);
     for (const name of files) {
       expect(readFileSync(join(__dirname, name), "utf8"), name).not.toMatch(
         /Linking|openURL|WebBrowser|mailto:|tel:|https?:\/\/|analytics|track/i,

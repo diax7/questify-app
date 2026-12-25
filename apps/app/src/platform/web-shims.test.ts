@@ -4,18 +4,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dataModulesPresent, loadDataModules } from "#src/account/data-export-native.web.ts";
-import { canShareRecap, recapShareDeps } from "#src/event/recap-share-native.web.ts";
 import {
-  DIRECTION_KEY,
   applyDirectionForNextLaunch,
   layoutIsRtl,
   restartApp,
   setDocumentDirection,
 } from "#src/i18n/native.web.ts";
+import { DIRECTION_KEY } from "#src/i18n/preference.ts";
 import { nfcModule, readTag, stopReading, writeTag } from "#src/nfc/native.web.ts";
 import { ZXING_WASM_PATH } from "#src/platform/camera-decoder.web.ts";
 import { impactAsync, notificationAsync } from "#src/platform/haptics.web.ts";
 import { myQrStore } from "#src/platform/my-qr-store.web.ts";
+import { onNetwork } from "#src/platform/network.web.ts";
 import { pushEvents, pushNative } from "#src/push/push-native.web.ts";
 
 // `expo-localization` loads React Native, which only a bundler can read.
@@ -36,6 +36,28 @@ const page = () => {
   });
   return { html, store };
 };
+
+describe("the browser's network", () => {
+  it("is told when it goes and when there may be one again, until the listener leaves", () => {
+    const tab = new EventTarget();
+    vi.stubGlobal("addEventListener", tab.addEventListener.bind(tab));
+    vi.stubGlobal("removeEventListener", tab.removeEventListener.bind(tab));
+    const heard: boolean[] = [];
+    const stop = onNetwork((there) => heard.push(there));
+    tab.dispatchEvent(new Event("offline"));
+    tab.dispatchEvent(new Event("online"));
+    expect(heard).toEqual([false, true]);
+    stop();
+    tab.dispatchEvent(new Event("offline"));
+    expect(heard).toHaveLength(2);
+  });
+
+  it("stays quiet in a browser that does not say", () => {
+    vi.stubGlobal("addEventListener", undefined);
+    vi.stubGlobal("removeEventListener", undefined);
+    expect(() => onNetwork(() => undefined)()).not.toThrow();
+  });
+});
 
 describe("the web build's no-ops", () => {
   it("haptics do nothing and settle", async () => {
@@ -64,48 +86,6 @@ describe("the web build's no-ops", () => {
     expect(await myQrStore.read()).toBeNull();
     await myQrStore.write("token-1");
     expect(await myQrStore.read()).toBe("token-1");
-  });
-});
-
-describe("the recap share on the web", () => {
-  it("never loads the image modules, and hides Share where the browser cannot share", () => {
-    expect(recapShareDeps.modulesPresent()).toBe(false);
-    expect(() => recapShareDeps.loadModules()).toThrow("not part of the web build");
-    vi.stubGlobal("navigator", {});
-    expect(canShareRecap()).toBe(false);
-    vi.stubGlobal("navigator", { share: async () => undefined });
-    expect(canShareRecap()).toBe(true);
-  });
-
-  it("shares the fixed text line with navigator.share", async () => {
-    const share = vi.fn(async () => undefined);
-    vi.stubGlobal("navigator", { share });
-    await recapShareDeps.shareText("My recap");
-    expect(share).toHaveBeenCalledExactlyOnceWith({ text: "My recap" });
-  });
-
-  it("calls share on the navigator itself, as a browser demands", async () => {
-    const nav = {
-      calls: 0,
-      share(this: unknown) {
-        if (this !== nav) throw new TypeError("Illegal invocation");
-        nav.calls += 1;
-        return Promise.resolve();
-      },
-    };
-    vi.stubGlobal("navigator", nav);
-    await recapShareDeps.shareText("My recap");
-    expect(nav.calls).toBe(1);
-  });
-
-  it("treats a dismissed share sheet (AbortError) as a quiet success, and any other error as a failure", async () => {
-    const abort = Object.assign(new Error("Share canceled"), { name: "AbortError" });
-    vi.stubGlobal("navigator", { share: () => Promise.reject(abort) });
-    await expect(recapShareDeps.shareText("My recap")).resolves.toBeUndefined();
-    vi.stubGlobal("navigator", { share: () => Promise.reject(new Error("boom")) });
-    await expect(recapShareDeps.shareText("My recap")).rejects.toThrow("boom");
-    vi.stubGlobal("navigator", {});
-    await expect(recapShareDeps.shareText("My recap")).rejects.toThrow("not available");
   });
 });
 
@@ -184,7 +164,7 @@ describe("the page's direction on the web", () => {
 describe("the camera decoder's wasm", () => {
   it("is served from our own origin, the file apps/web already hosts for the kiosk", () => {
     const web = join(import.meta.dirname, "..", "..", "..", "web");
-    expect(ZXING_WASM_PATH).toBe("/zxing/zxing_reader-3.1.6.wasm");
+    expect(ZXING_WASM_PATH).toBe("/zxing/zxing_reader-3.1.9.wasm");
     expect(readFileSync(join(web, "src", "lib", "kiosk.ts"), "utf8")).toContain(
       `ZXING_WASM_PATH = "${ZXING_WASM_PATH}"`,
     );
@@ -206,6 +186,6 @@ describe("the camera decoder's wasm", () => {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
       dependencies: Record<string, string>;
     };
-    expect(manifest.dependencies["zxing-wasm"]).toBe("3.1.6");
+    expect(manifest.dependencies["zxing-wasm"]).toBe("3.1.9");
   });
 });

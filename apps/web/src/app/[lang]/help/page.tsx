@@ -1,54 +1,59 @@
-import { shownHelp } from "@questify/shared";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Questions } from "#src/components/public/Questions.tsx";
 import { webConfig } from "#src/lib/config.ts";
-import { directionOf, isLanguage, translatorFor } from "#src/lib/language.ts";
+import { isLanguage, translatorFor } from "#src/lib/language.ts";
 import { fetchHelp } from "#src/lib/legal-api.ts";
-import { Badge, EmptyState, Notice } from "#src/ui/Feedback.tsx";
+import { openPage } from "#src/lib/page-metadata.ts";
+import { ButtonLink } from "#src/ui/Button.tsx";
+import { FailedPage } from "#src/ui/FailedPage.tsx";
+import { Icon } from "#src/ui/Icon.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
-import { Card, Stack, SubHeading } from "#src/ui/Section.tsx";
 import { AppShell } from "#src/ui/Shell.tsx";
+import { StateView } from "#src/ui/StateView.tsx";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 
-/**
- * The help and common questions (FR-1782), the published articles in the reader's language. An article that exists in
- * one language only is shown in that language, marked so, to a reader of the other.
- */
+export const generateMetadata = async ({ params }: Props): Promise<Metadata> =>
+  openPage((await params).lang, {
+    path: "/help",
+    title: "faq.title",
+    says: "visit.meta.questions",
+  });
+
+/** The common questions (FR-1782), the published articles in the reader's language. */
 export default async function HelpPage({ params }: Props) {
   const { lang } = await params;
   if (!isLanguage(lang)) {
     notFound();
   }
   const t = translatorFor(lang);
-  const help = await fetchHelp({ apiOrigin: webConfig().apiOrigin });
+  const articles = (await fetchHelp({ apiOrigin: webConfig().apiOrigin }))?.articles;
   return (
-    <AppShell area="public" language={lang} path="/help" signedIn={false} narrow>
-      <Stack>
-        <PageHeader title={t("faq.title")} />
-        {help === undefined ? (
-          <Notice tone="danger" role="alert">
-            {t("faq.loadFailed")}
-          </Notice>
-        ) : null}
-        {help?.articles.length === 0 ? <EmptyState>{t("faq.empty")}</EmptyState> : null}
-        {help?.articles.map((article) => {
-          const shown = shownHelp(article, lang);
-          return (
-            <Card
-              as="article"
-              key={article.id}
-              lang={shown.language}
-              dir={directionOf(shown.language)}
-            >
-              <SubHeading as="h2">{shown.question}</SubHeading>
-              <p>{shown.answer}</p>
-              {shown.language === lang ? null : (
-                <Badge>{t(shown.language === "ar" ? "faq.onlyIn.ar" : "faq.onlyIn.en")}</Badge>
-              )}
-            </Card>
-          );
-        })}
-      </Stack>
+    <AppShell area="public" language={lang} path="/help" narrow>
+      {articles === undefined ? (
+        <FailedPage language={lang} />
+      ) : articles.length === 0 ? (
+        <StateView
+          size="page"
+          art="help-question"
+          title={t("visit.noQuestions")}
+          action={
+            <ButtonLink variant="primary" href={`/${lang}/contact`}>
+              {t("contact.title")}
+            </ButtonLink>
+          }
+        />
+      ) : (
+        <>
+          <PageHeader title={t("faq.title")} />
+          <Questions language={lang} articles={articles} />
+          <ButtonLink href={`/${lang}/contact`}>
+            <Icon name="chat" />
+            {t("contact.title")}
+          </ButtonLink>
+        </>
+      )}
     </AppShell>
   );
 }

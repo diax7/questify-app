@@ -7,6 +7,7 @@ import {
   organizerFeaturesPath,
   readOrganizerFeatures,
   shownChoice,
+  switchesOff,
 } from "#src/lib/console-organizer-features.ts";
 
 describe("paths", () => {
@@ -37,11 +38,22 @@ describe("readOrganizerFeatures", () => {
   });
 });
 
+/** The choices that take a feature from an organizer's players. */
+const taken = (platformEnabled: boolean, effective: boolean) =>
+  OVERRIDE_CHOICES.filter((choice) => switchesOff({ platformEnabled, effective }, choice));
+
 describe("the select's choices", () => {
   it("map an override to a choice and a choice to the request", () => {
-    expect(OVERRIDE_CHOICES).toEqual(["platform", "off", "on"]);
-    expect([null, false, true].map(choiceOf)).toEqual(["platform", "off", "on"]);
-    expect(OVERRIDE_CHOICES.map(bodyOf)).toEqual([null, { enabled: false }, { enabled: true }]);
+    expect(OVERRIDE_CHOICES).toEqual(["platform", "on", "off"]);
+    expect([null, true, false].map(choiceOf)).toEqual(["platform", "on", "off"]);
+    expect(OVERRIDE_CHOICES.map(bodyOf)).toEqual([null, { enabled: true }, { enabled: false }]);
+  });
+
+  it("know which of them takes a feature away that players have now", () => {
+    expect(taken(true, true)).toEqual(["off"]);
+    expect(taken(false, true)).toEqual(["platform", "off"]);
+    expect(taken(true, false)).toEqual([]);
+    expect(taken(false, false)).toEqual([]);
   });
 });
 

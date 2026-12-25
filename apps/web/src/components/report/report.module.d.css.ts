@@ -1,0 +1,34 @@
+/** The class names in report.module.css, so a misspelt class fails the type check. Keep in step with the file. */
+declare const styles: {
+  readonly bar: string;
+  readonly brand: string;
+  readonly cover: string;
+  readonly day: string;
+  readonly dayBar: string;
+  readonly dayCount: string;
+  readonly days: string;
+  readonly desk: string;
+  readonly evening: string;
+  readonly foot: string;
+  readonly line: string;
+  readonly lists: string;
+  readonly logo: string;
+  readonly name: string;
+  readonly numbers: string;
+  readonly organizer: string;
+  readonly pair: string;
+  readonly peak: string;
+  readonly plot: string;
+  readonly ranks: string;
+  readonly rehearsal: string;
+  readonly row: string;
+  readonly rowName: string;
+  readonly sheet: string;
+  readonly surveys: string;
+  readonly table: string;
+  readonly thanks: string;
+  readonly tick: string;
+  readonly title: string;
+  readonly when: string;
+};
+export default styles;

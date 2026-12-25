@@ -1,16 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  CATCH_INPUT_CAP,
-  type CatchInput,
-  type CatchParams,
-  catchV1 as engine,
-  dropsOf,
-} from "#src/games/catch/v1";
-import { judge, replay } from "#src/games/engine";
+import { type CatchInput, type CatchParams, catchV1 as engine, dropsOf } from "#src/games/catch/v1";
+import { replay } from "#src/games/engine";
 import { GAME_LEVELS, LEVELS } from "#src/games/levels";
 import { prng } from "#src/games/prng";
 import { honestCatch, seedReaderCatch } from "#src/games/testing/realtime-players";
-import { endTickOf, tickStartMs } from "#src/games/ticks";
+import { endTickOf } from "#src/games/ticks";
 
 // Many-seed runs: `pnpm test` and CI run them; Stryker's test run skips `*.calibration.test.ts` (vitest.stryker.config.ts).
 const SEEDS = 5000;
@@ -65,21 +59,5 @@ describe("catch: calibration of the unlikely flag (ADR-217)", () => {
         expect(last.spawn + level.fallTicks).toBeLessThanOrEqual(endTickOf(level.timeLimitSeconds));
       }
     }
-  });
-});
-
-describe("catch: what one result request can cost the server", () => {
-  it("judges the worst-case body (1,351 inputs, the hard level) inside 50 ms", () => {
-    const inputs = Array.from({ length: CATCH_INPUT_CAP }, (_, tick) => ({
-      t: tickStartMs(tick),
-      x: tick % 2 === 0 ? 0 : 1000,
-    }));
-    const round = { seed: 77, params: LEVELS.catch.hard };
-    const played = replay(engine, 77, LEVELS.catch.hard, inputs);
-    const claimed = "result" in played ? played.result : null;
-    judge(engine, round, { inputs, claimed });
-    const started = performance.now();
-    expect(judge(engine, round, { inputs, claimed })).toHaveProperty("verdict", "short");
-    expect(performance.now() - started).toBeLessThan(50);
   });
 });

@@ -1,86 +1,176 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { openMore } from "#e2e/nav.ts";
+import { eventOf, makeCategory, makeQuest } from "#e2e/new-event.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
+import {
+  MORE_OPTIONS,
+  addCategory,
+  addQuest,
+  categoryRow,
+  newCategory,
+  newQuest,
+  openFold,
+  openForm,
+  pressAdd,
+  questRow,
+  save,
+} from "#e2e/quest-form.ts";
 
-async function addQuest(page: Page, category: string, title: string): Promise<void> {
-  await page
-    .getByRole("region", { name: category })
-    .getByRole("button", { name: "إضافة مهمة" })
-    .click();
-  await page.getByLabel("العنوان بالعربية", { exact: true }).fill(title);
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  await expect(page.getByText(title, { exact: true })).toBeVisible();
+/**
+ * The Quests page (OD-30, OD-31), in Arabic: quests and categories built in their drawers on one trail, their order, what
+ * is hidden and what is pinned, the questions before something goes away or changes for players, and a category's rules.
+ */
+
+/** Quests this check only needs, there when the page opens again. */
+async function withQuests(page: Page, ...titles: readonly string[]): Promise<void> {
+  for (const ar of titles) {
+    // oxlint-disable-next-line no-await-in-loop -- they stand on the trail in the order they are made.
+    await makeQuest(page, eventOf(page), { ar });
+  }
+  await page.reload();
+  await expect(questRow(page, titles.at(-1) ?? "")).toBeVisible();
 }
 
-test("builds categories and quests in Arabic, reorders, hides, and deletes a category by moving its quests", async ({
+/** Presses a line of the menu of a quest or a category. */
+async function chooseFor(page: Page, name: string, line: string): Promise<void> {
+  await (await openMore(page, name)).getByRole("menuitem", { name: line, exact: true }).click();
+}
+
+test("builds quests and categories in Arabic, reorders, hides, and deletes a category by moving its quests", async ({
   page,
 }, info) => {
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(page.getByRole("region", { name: "عام" })).toBeVisible();
+  // A new event shows the way to its first quest, and under it the category it begins with: its name can be changed at once.
+  await expect(page.getByText("لا مهام بعد")).toBeVisible();
+  const first = await openForm(page, "عام");
+  await first.getByRole("textbox", { name: "الاسم بالعربية" }).fill("البداية");
+  await save(first);
+  await expect(categoryRow(page, "البداية")).toBeVisible();
 
-  await page.getByLabel("اسم فئة بالعربية", { exact: true }).fill("المسرح");
-  await page.getByRole("button", { name: "إضافة فئة" }).click();
-  await expect(page.getByRole("region", { name: "المسرح" })).toBeVisible();
+  await addQuest(await newQuest(page, "scan_qr", "ابحث عن المسرح"));
+  await addQuest(await newQuest(page, "scan_qr", "التقِ بالمتحدث"));
+  await addCategory(await newCategory(page, "القاعة الكبرى"));
+  const trail = page.getByRole("main").getByRole("listitem");
+  await expect(trail.nth(0)).toContainText("البداية");
+  await expect(trail.nth(1)).toContainText("ابحث عن المسرح");
+  await expect(trail.nth(3)).toContainText("القاعة الكبرى");
 
-  await addQuest(page, "عام", "ابحث عن المسرح");
-  await addQuest(page, "عام", "التقِ بالمتحدث");
-  const general = page.getByRole("region", { name: "عام" });
-  await general.getByRole("button", { name: "نقل لأعلى: «التقِ بالمتحدث»" }).click();
-  await expect(general.getByRole("listitem").first()).toContainText("التقِ بالمتحدث");
-
-  await general.getByRole("listitem").first().getByRole("button", { name: "إخفاء" }).click();
-  await expect(general.getByRole("listitem").first()).toContainText("مخفية");
-
-  await general.getByRole("button", { name: "حذف فئة" }).click();
-  await expect(page.getByText("مهام في «عام»: 2. ماذا تريد أن يحدث عند الحذف؟")).toBeVisible();
-  const dialog = page.getByRole("alertdialog");
-  // Nothing is chosen for the person: the button waits for a choice.
-  await expect(dialog.getByRole("button", { name: "حذف فئة" })).toBeDisabled();
-  await dialog.getByLabel("نقلها إلى المسرح").check();
-  await dialog.getByRole("button", { name: "حذف فئة" }).click();
-  await expect(page.getByRole("heading", { name: "مهام", level: 1 })).toBeFocused();
-  await expect(page.getByRole("region", { name: "عام" })).toHaveCount(0);
-  const stage = page.getByRole("region", { name: "المسرح" });
-  await expect(stage.getByRole("listitem")).toHaveCount(2);
-});
-
-test("an entry-code quest refuses a short code before sending anything", async ({ page }, info) => {
-  test.setTimeout(90_000);
-  await openBuilder(page, info.project.name);
-  await page.getByRole("button", { name: "إضافة مهمة" }).click();
-  await page.getByRole("combobox", { name: /^نوع مهمة/ }).selectOption("enter_code");
-  await page.getByLabel("العنوان بالعربية", { exact: true }).fill("الرمز السري");
-  await page.getByLabel("الرمز", { exact: true }).fill("ab");
-  // The browser's own check refuses first; the shared rules catch what it misses.
+  // The list of the categories says how many quests each has, and leads to it.
   await page
-    .getByLabel("الرمز", { exact: true })
-    .evaluate((input) => input.removeAttribute("pattern"));
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  await expect(page.getByText("راجع حقول هذا النوع، مثل الرمز.")).toBeVisible();
-  await page.getByLabel("الرمز", { exact: true }).fill("najd2030");
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  await expect(page.getByText("الرمز السري", { exact: true })).toBeVisible();
+    .getByRole("main")
+    .getByRole("button", { name: /^الفئات/ })
+    .click();
+  const categories = page.getByRole("menu", { name: "الفئات" });
+  await expect(categories.getByRole("menuitem", { name: /البداية/ })).toHaveText(/2$/);
+  await categories.getByRole("menuitem", { name: /القاعة الكبرى/ }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "القاعة الكبرى" })).toBeFocused();
+
+  await chooseFor(page, "التقِ بالمتحدث", "نقل لأعلى");
+  await expect(trail.nth(1)).toContainText("التقِ بالمتحدث");
+  await expect(trail.nth(2)).toContainText("ابحث عن المسرح");
+
+  await chooseFor(page, "التقِ بالمتحدث", "إخفاء");
+  const moved = questRow(page, "التقِ بالمتحدث");
+  await expect(moved.getByText("الظهور متوقف", { exact: true })).toBeVisible();
+
+  await chooseFor(page, "البداية", "حذف فئة");
+  const asks = page.getByRole("alertdialog", { name: "حذف فئة؟" });
+  await expect(asks.getByText("مهام في «البداية»: 2. ماذا تريد أن يحدث عند الحذف؟")).toBeVisible();
+  // Nothing is chosen for the person: the button waits for a choice.
+  const remove = asks.getByRole("button", { name: "حذف فئة" });
+  await expect(remove).toBeDisabled();
+  await asks.getByRole("radio", { name: "نقلها إلى" }).check();
+  const other = asks.getByRole("combobox", { name: "نقلها إلى" });
+  await expect(other.locator("option:checked")).toHaveText("القاعة الكبرى");
+  await remove.click();
+  await expect(page.getByRole("heading", { name: "المهام", level: 1 })).toBeFocused();
+  await expect(categoryRow(page, "البداية")).toHaveCount(0);
+  await expect(trail.nth(0)).toContainText("القاعة الكبرى");
+  await expect(trail.nth(1)).toContainText("التقِ بالمتحدث");
+  await expect(trail.nth(2)).toContainText("ابحث عن المسرح");
 });
 
-test("a dialog opened far down the page comes into view and takes the focus", async ({
+test("an entry-code quest refuses a short code before sending anything, and its copy asks for a code of its own", async ({
   page,
 }, info) => {
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
-  for (const name of ["الأولى", "الثانية", "الثالثة", "الرابعة"]) {
-    await page.getByLabel("اسم فئة بالعربية", { exact: true }).fill(name);
-    await page.getByRole("button", { name: "إضافة فئة" }).click();
-    await expect(page.getByRole("region", { name })).toBeVisible();
+  let sent = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/quests")) {
+      sent += 1;
+    }
+  });
+  const form = await newQuest(page, "enter_code", "الرمز السري");
+  const code = form.getByRole("textbox", { name: "الرمز", exact: true });
+  await code.fill("ab");
+  await pressAdd(form);
+  await expect(form.getByText("من 4 إلى 32 حرفًا إنجليزيًا أو رقمًا.")).toBeVisible();
+  await expect(code).toBeFocused();
+  expect(sent).toBe(0);
+  await code.fill("najd2030");
+  await addQuest(form);
+  await expect(questRow(page, "الرمز السري")).toBeVisible();
+  expect(sent).toBe(1);
+
+  await chooseFor(page, "الرمز السري", "إنشاء نسخة");
+  await expect(form.getByRole("textbox", { name: "العنوان بالعربية" })).toHaveValue("الرمز السري");
+  await expect(code).toHaveValue("");
+  await pressAdd(form);
+  await expect(code).toBeFocused();
+  expect(sent).toBe(1);
+});
+
+test("a question opened far down the page comes into view, on Cancel, and gives the focus back", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await openBuilder(page, info.project.name);
+  for (const ar of ["الأولى", "الثانية", "الثالثة", "الرابعة"]) {
+    // oxlint-disable-next-line no-await-in-loop -- they stand on the trail in the order they are made.
+    await makeCategory(page, eventOf(page), { ar });
   }
-  const last = page.getByRole("region", { name: "الرابعة" });
-  await last.getByRole("button", { name: "حذف فئة" }).click();
-  const heading = page.getByRole("heading", { name: "حذف فئة؟" });
-  await expect(heading).toBeFocused();
-  await expect(heading).toBeInViewport();
-  await page.getByRole("alertdialog").getByRole("button", { name: "إلغاء" }).click();
-  await expect(last.getByRole("button", { name: "حذف فئة" })).toBeFocused();
+  await page.reload();
+  await chooseFor(page, "الرابعة", "حذف فئة");
+  const asks = page.getByRole("alertdialog", { name: "حذف فئة؟" });
+  await expect(asks.getByRole("heading")).toBeInViewport();
+  // What cannot be taken back starts on Cancel, so a hurried Enter changes nothing.
+  const cancel = asks.getByRole("button", { name: "إلغاء" });
+  await expect(cancel).toBeFocused();
+  await cancel.press("Enter");
+  await expect(asks).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "إجراءات أخرى: الرابعة" })).toBeFocused();
+});
+
+const titleIn = (form: Locator) => form.getByRole("textbox", { name: "العنوان بالعربية" });
+
+test("a quest that is deleted from its own drawer asks nothing about what was typed there, and the next form still does", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await openBuilder(page, info.project.name);
+  const [GONE, OTHER] = ["المسرح الكبير", "زر جناح الرعاة"];
+  await withQuests(page, GONE, OTHER);
+  const asks = page.getByRole("alertdialog");
+  const gone = await openForm(page, GONE);
+  await titleIn(gone).fill("لم يُحفظ");
+  await gone.getByRole("button", { name: /^إجراءات أخرى/ }).click();
+  await page.getByRole("menuitem", { name: "حذف مهمة", exact: true }).click();
+  await asks.getByRole("button", { name: "حذف مهمة", exact: true }).click();
+  await expect(page.getByText("حُذفت", { exact: true })).toBeVisible();
+  await expect(gone).toHaveCount(0);
+  await expect(asks).toHaveCount(0);
+  await expect(questRow(page, GONE)).toHaveCount(0);
+
+  const other = await openForm(page, OTHER);
+  await titleIn(other).fill("لم يُحفظ");
+  await page.goBack();
+  await expect(asks.getByRole("heading", { name: "تجاهل التغييرات غير المحفوظة؟" })).toBeVisible();
+  await asks.getByRole("button", { name: "إلغاء" }).click();
+  await expect(titleIn(other)).toHaveValue("لم يُحفظ");
 });
 
 test("in a live event, a change waits for the confirmation and then goes through", async ({
@@ -89,91 +179,94 @@ test("in a live event, a change waits for the confirmation and then goes through
 }, info) => {
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
-  await addQuest(page, "عام", "ابحث عن المسرح");
-  const eventId = /\/events\/([0-9a-f-]{36})\/quests/.exec(page.url())?.[1];
   const moved = await request.post(`http://127.0.0.1:${CONTROL_PORT}/event-status`, {
-    data: { eventId, status: "live" },
+    data: { eventId: eventOf(page).eventId, status: "live" },
   });
   expect(moved.status()).toBe(204);
-  await page.reload();
-  await expect(page.getByText("الفعالية جارية: يظهر كل تغيير في التطبيق فورًا.")).toBeVisible();
-  await page.getByRole("button", { name: "إخفاء" }).click();
-  await expect(page.getByRole("heading", { name: "الفعالية جارية" })).toBeFocused();
-  await page.getByRole("alertdialog").getByRole("button", { name: "متابعة" }).click();
-  await expect(page.getByRole("region", { name: "عام" }).getByRole("listitem")).toContainText(
-    "مخفية",
-  );
+  await withQuests(page, "ابحث عن المسرح");
+
+  await chooseFor(page, "ابحث عن المسرح", "إخفاء");
+  const asks = page.getByRole("alertdialog");
+  await expect(asks.getByRole("heading", { name: "الفعالية جارية" })).toBeFocused();
+  const hidden = questRow(page, "ابحث عن المسرح").getByText("الظهور متوقف", { exact: true });
+  await expect(hidden).toHaveCount(0);
+  await asks.getByRole("button", { name: "حفظ ونشر" }).click();
+  await expect(hidden).toBeVisible();
 });
 
-test("pins one quest as Up next, moves the pin, warns while it is hidden, and clears it", async ({
+test("pins one quest as Up next, moves the pin, keeps it while the quest is hidden, and clears it", async ({
   page,
 }, info) => {
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
-  await addQuest(page, "عام", "زر جناح الرعاة");
-  await addQuest(page, "عام", "التقط صورة");
-  const general = page.getByRole("region", { name: "عام" });
-  const first = general.getByRole("listitem").filter({ hasText: "زر جناح الرعاة" });
-  const second = general.getByRole("listitem").filter({ hasText: "التقط صورة" });
-  const pinOf = (row: typeof first) => row.getByRole("button", { name: "تثبيت في «التالي»" });
+  await withQuests(page, "زر جناح الرعاة", "التقط صورة");
+  const pinOn = (title: string) =>
+    questRow(page, title).getByText("مثبّت في «التالي»", { exact: true });
 
-  await pinOf(first).click();
-  await expect(pinOf(first)).toHaveAttribute("aria-pressed", "true");
-  await expect(first).toContainText("مثبّت في «التالي»");
-  await expect(pinOf(second)).toHaveAttribute("aria-pressed", "false");
+  await chooseFor(page, "زر جناح الرعاة", "تثبيت في «التالي»");
+  await expect(pinOn("زر جناح الرعاة")).toBeVisible();
+  await expect(pinOn("التقط صورة")).toHaveCount(0);
 
   // One pin per event: pinning another moves it.
-  await pinOf(second).click();
-  await expect(pinOf(second)).toHaveAttribute("aria-pressed", "true");
-  await expect(pinOf(first)).toHaveAttribute("aria-pressed", "false");
-  await expect(first).not.toContainText("مثبّت في «التالي»");
+  await chooseFor(page, "التقط صورة", "تثبيت في «التالي»");
+  await expect(pinOn("التقط صورة")).toBeVisible();
+  await expect(pinOn("زر جناح الرعاة")).toHaveCount(0);
 
-  await second.getByRole("button", { name: "إخفاء" }).click();
-  await expect(second).toContainText("المحتوى مخفي، فلن يظهر في «التالي» حتى تُظهره.");
+  // Both stand on the row, so nobody wonders why players do not see it.
+  await chooseFor(page, "التقط صورة", "إخفاء");
+  const second = questRow(page, "التقط صورة");
+  await expect(second.getByText("الظهور متوقف", { exact: true })).toBeVisible();
+  await expect(pinOn("التقط صورة")).toBeVisible();
 
-  await pinOf(second).click();
-  await expect(pinOf(second)).toHaveAttribute("aria-pressed", "false");
-  await expect(general).not.toContainText("مثبّت في «التالي»");
+  await chooseFor(page, "التقط صورة", "إزالة التثبيت");
+  await expect(pinOn("التقط صورة")).toHaveCount(0);
 });
 
-test("sets a category's order, opening time, unlock and bonus, and shows them on its card (T-304)", async ({
+test("sets a category's order, opening time, unlock and bonus, and shows them on the trail (T-304)", async ({
   page,
 }, info) => {
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
-  await page.getByLabel("اسم فئة بالعربية", { exact: true }).fill("الفصل الثاني");
-  await page.getByRole("button", { name: "إضافة فئة" }).click();
-  const second = page.getByRole("region", { name: "الفصل الثاني" });
-  await second.getByRole("button", { name: "تعديل فئة" }).click();
-  await second.getByLabel("ترتيب مهام").selectOption("in_order");
-  await second.getByLabel("موعد فتح فئة").fill("2030-11-01T16:00");
-  await second.getByLabel("تُفتح بعد إكمال").selectOption({ label: "عام" });
-  await second.getByLabel("مكافأة إكمال فئة", { exact: true }).fill("250");
-  await second.getByRole("button", { name: "حفظ فئة" }).click();
-  await expect(second.getByText(/بالترتيب · تُفتح .* · بعد «عام» · مكافأة/)).toBeVisible();
-  await expect(second.getByText(/250/)).toBeVisible();
-  await page.getByRole("region", { name: "عام" }).getByRole("button", { name: "حذف فئة" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "حذف فئة" }).click();
-  await expect(
-    page.getByText("تُفتح فئات أخرى بعد إكمال هذه الفئة", { exact: false }),
-  ).toBeVisible();
+  await withQuests(page, "ابحث عن المسرح");
+  const form = await newCategory(page, "الفصل الثاني");
+  await openFold(form, MORE_OPTIONS);
+  await form.getByRole("radio", { name: "بالترتيب" }).check();
+  await form.getByLabel("موعد الفتح", { exact: true }).fill("2030-11-01T16:00");
+  await form.getByRole("combobox", { name: "الفتح بعد إكمال" }).selectOption({ label: "عام" });
+  await form.getByRole("textbox", { name: "مكافأة الإكمال" }).fill("250");
+  await addCategory(form);
+  const second = categoryRow(page, "الفصل الثاني");
+  await expect(second.getByText("بالترتيب", { exact: true })).toBeVisible();
+  await expect(second.getByText(/^موعد الفتح: .*16:00/)).toBeVisible();
+  await expect(second.getByText("بعد «عام»", { exact: true })).toBeVisible();
+  await expect(second.getByText(/^مكافأة .*250/)).toBeVisible();
+
+  // What another category waits for stays, and the page says why.
+  await chooseFor(page, "عام", "حذف فئة");
+  const asks = page.getByRole("alertdialog", { name: "حذف فئة؟" });
+  await asks.getByRole("radio", { name: "نقلها إلى" }).check();
+  await asks.getByRole("button", { name: "حذف فئة" }).click();
+  await expect(page.getByText("يُفتح محتوى آخر بعد إكمال هذا", { exact: false })).toBeVisible();
+  await expect(categoryRow(page, "عام")).toBeVisible();
 });
 
-test("sets a category's refresh, hides it, and prints its secret code (T-304c)", async ({
+test("sets a category's refresh, hides it, and leads to its secret code (T-304c)", async ({
   page,
 }, info) => {
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
-  await page.getByLabel("اسم فئة بالعربية", { exact: true }).fill("كنز يومي");
-  await page.getByRole("button", { name: "إضافة فئة" }).click();
-  const daily = page.getByRole("region", { name: "كنز يومي" });
-  await daily.getByRole("button", { name: "تعديل فئة" }).click();
-  await daily.getByLabel("التجديد", { exact: true }).selectOption("daily");
-  await daily.getByLabel("مخفية حتى تُكتشف", { exact: true }).check();
-  await daily.getByRole("button", { name: "حفظ فئة" }).click();
-  await expect(daily.getByText(/تتجدد يوميًا · مخفية حتى تُكتشف/)).toBeVisible();
+  await withQuests(page, "ابحث عن المسرح");
+  const form = await newCategory(page, "كنز يومي");
+  await openFold(form, MORE_OPTIONS);
+  await form.getByRole("combobox", { name: "التجديد" }).selectOption("daily");
+  await form.getByRole("checkbox", { name: "الإخفاء حتى الاكتشاف" }).check();
+  await addCategory(form);
+  const daily = categoryRow(page, "كنز يومي");
+  await expect(daily.getByText("تجدد يومي", { exact: true })).toBeVisible();
+  await expect(daily.getByText("إخفاء حتى الاكتشاف", { exact: true })).toBeVisible();
 
-  await page.goto(page.url().replace(/\/quests$/, "/codes"));
-  await expect(page.getByRole("img", { name: "رمز QR السري، فئة: «كنز يومي»" })).toBeVisible();
-  await expect(page.getByText("الرمز السري لفئة")).toBeVisible();
+  await chooseFor(page, "كنز يومي", "الرمز السري");
+  const code = page.getByRole("img", { name: "رمز QR السري، فئة: «كنز يومي»" });
+  await expect(code).toBeInViewport();
+  await expect(page.getByRole("main").getByText(/^الرمز السري/)).toBeVisible();
 });

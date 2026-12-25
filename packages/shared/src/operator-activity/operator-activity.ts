@@ -5,9 +5,9 @@ import { textIssue, type InvitationNameIssue } from "#src/invitation-campaigns/n
 /**
  * Operator activity and the staff briefing (T-617, FR-1844, ADR-402). The activity is what the Operators page reads
  * (`GET …/operators/activity`): per operator the numbers of the event's day and the last thing they did, and the latest
- * actions of all of them. Usernames and counts only: never a player an operator served. The briefing is a short push to
- * the event's operators; its text is cleaned and run through the name rule like an announcement, and is short enough
- * that the push and the center carry it whole.
+ * actions of all of them, each with the username of the player it was for. Usernames and counts only, never a full name.
+ * The briefing is a short push to the event's operators; its text is cleaned and run through the name rule like an
+ * announcement, and is short enough that the push and the center carry it whole.
  */
 
 /** A briefing's title and text, counted in code points; the text is the whole push, never cut. */
@@ -87,7 +87,7 @@ const count = z.number().int().min(0);
 const title = z.string().nullable();
 
 /** One station an operator scanned today. */
-export const operatorStationSchema = z.strictObject({
+export const operatorStationSchema = z.object({
   questId: z.uuid(),
   titleAr: title,
   titleEn: title,
@@ -96,7 +96,7 @@ export const operatorStationSchema = z.strictObject({
 });
 
 /** One operator: the numbers of the event's day, the last thing they did and their busiest stations. */
-export const operatorActivityRowSchema = z.strictObject({
+export const operatorActivityRowSchema = z.object({
   /** The staff assignment's id, the same as the operators list. */
   id: z.uuid(),
   username: z.string(),
@@ -112,7 +112,7 @@ export const operatorActivityRowSchema = z.strictObject({
 });
 export type OperatorActivityRow = z.infer<typeof operatorActivityRowSchema>;
 
-export const operatorRecentSchema = z.strictObject({
+export const operatorRecentSchema = z.object({
   at: z.string(),
   action: z.enum(OPERATOR_ACTIONS),
   operatorId: z.uuid(),
@@ -120,10 +120,15 @@ export const operatorRecentSchema = z.strictObject({
   questId: z.uuid().nullable(),
   titleAr: title,
   titleEn: title,
+  /** Whom it was for: their username, null once the account is deleted. */
+  player: z.string().nullable().optional(),
+  /** The prize that was handed over or cancelled; null for every other action. */
+  rewardAr: title.optional(),
+  rewardEn: title.optional(),
 });
 export type OperatorRecent = z.infer<typeof operatorRecentSchema>;
 
-export const staffBriefingViewSchema = z.strictObject({
+export const staffBriefingViewSchema = z.object({
   id: z.uuid(),
   titleAr: z.string(),
   titleEn: z.string(),
@@ -135,7 +140,7 @@ export const staffBriefingViewSchema = z.strictObject({
 export type StaffBriefingView = z.infer<typeof staffBriefingViewSchema>;
 
 /** `GET …/operators/activity`. */
-export const operatorActivitySchema = z.strictObject({
+export const operatorActivitySchema = z.object({
   asOf: z.string(),
   /** How many of the event's operators a briefing would reach now: those with an active account. */
   reachable: count,
@@ -146,7 +151,7 @@ export const operatorActivitySchema = z.strictObject({
 export type OperatorActivity = z.infer<typeof operatorActivitySchema>;
 
 /** `POST …/operators/briefing`. */
-export const staffBriefingSentSchema = z.strictObject({
+export const staffBriefingSentSchema = z.object({
   id: z.uuid(),
   recipients: count,
   replayed: z.boolean(),

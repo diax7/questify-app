@@ -1,74 +1,54 @@
-import type { Theme } from "@questify/shared";
+import type { MemberSponsor } from "@questify/shared";
 import { router } from "expo-router";
-import { Pressable, ScrollView, View } from "react-native";
-import { AppText } from "#src/components/AppText.tsx";
+import { View } from "react-native";
+import { Section } from "#src/components/Card.tsx";
+import { Row, Rows } from "#src/components/Row.tsx";
 import { SponsorMark } from "#src/event/PresentedBy.tsx";
-import { useSponsors } from "#src/event/useSponsors.ts";
+import { Tile, Tiles } from "#src/event/Tiles.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
-import { useThemedStyles } from "#src/theme/theme.tsx";
 
-/**
- * Event Home's row of sponsors, in tier order (FR-1307): each opens the Quests tab narrowed to that sponsor's quests.
- * No row at all for an event with no sponsors.
- */
-export function SponsorStrip({ eventId }: Readonly<{ eventId: string }>) {
+const open = (eventId: string, sponsor: string) => () =>
+  router.navigate({ pathname: "/event/[eventId]/sponsor", params: { eventId, sponsor } });
+
+/** The event's sponsors, in the order of their tiers (FR-1307); each opens its own page. */
+export function SponsorStrip({
+  eventId,
+  sponsors,
+}: Readonly<{ eventId: string; sponsors: readonly MemberSponsor[] }>) {
   const { t, language } = useI18n();
-  const { sponsors } = useSponsors();
-  const styles = useThemedStyles(makeStyles);
-  if (sponsors.length === 0) return null;
+  const [only] = sponsors;
+  if (only === undefined) return null;
   return (
-    <View style={styles.card}>
-      <AppText variant="title">{t("sponsors.strip.title")}</AppText>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chips}
-      >
-        {sponsors.map((sponsor) => {
-          const name = textIn(sponsor.name, language);
-          return (
-            <Pressable
-              key={sponsor.id}
-              accessibilityRole="button"
-              accessibilityLabel={t("sponsors.strip.open", { name })}
-              onPress={() =>
-                router.navigate({
-                  pathname: "/event/[eventId]/sponsor",
-                  params: { eventId, sponsor: sponsor.id },
-                })
-              }
-              style={styles.chip}
-            >
-              <SponsorMark sponsor={sponsor} />
-              <AppText variant="label">{name}</AppText>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </View>
+    <Section title={t("sponsors.strip.title")}>
+      {sponsors.length === 1 ? (
+        <Rows>
+          <Row
+            lead={
+              <View style={{ width: 88 }}>
+                <SponsorMark sponsor={only} plate />
+              </View>
+            }
+            title={textIn(only.name, language)}
+            onPress={open(eventId, only.id)}
+          />
+        </Rows>
+      ) : (
+        <Tiles>
+          {sponsors.map((sponsor) => {
+            const name = textIn(sponsor.name, language);
+            return (
+              <Tile
+                key={sponsor.id}
+                lead={<SponsorMark sponsor={sponsor} plate />}
+                label={name}
+                said={t("sponsors.strip.open", { name })}
+                onPress={open(eventId, sponsor.id)}
+              />
+            );
+          })}
+        </Tiles>
+      )}
+    </Section>
   );
 }
-
-const makeStyles = (theme: Theme) => ({
-  card: {
-    gap: theme.spacing.sm,
-    padding: theme.spacing.lg,
-    borderRadius: theme.radius.lg,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-  },
-  chips: { gap: theme.spacing.sm },
-  chip: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: theme.spacing.sm,
-    paddingVertical: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radius.lg,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.background,
-  },
-});

@@ -77,6 +77,19 @@ test("the layout check reports lines of text on top of each other and text under
       <p>Some <strong>bold</strong> words <a href="#x">in a link</a> and more text after them.</p>
     </body>`);
   expect((await readLayout(page)).textOverlaps).toEqual([]);
+
+  // A date field wears its date in our words. Only its own: another text over it is still a fault.
+  await page.setContent(`
+    <meta name="viewport" content="width=device-width" />
+    <style>input { box-sizing: border-box; inline-size: 100%; block-size: 44px; }</style>
+    <body style="margin:0;font-size:16px;line-height:24px">
+      <div style="position:relative">
+        <input type="datetime-local" aria-label="Starts" />
+        <span data-face style="position:absolute;inset:10px 2px">Fri, 25 Dec 2026</span>
+      </div>
+      <span style="position:absolute;inset-block-start:10px;inset-inline-end:10px">Caption</span>
+    </body>`);
+  expect((await readLayout(page)).textOverlaps).toEqual(['"Caption" under <input> "Starts"']);
 });
 
 test("the layout check reports a box inside a box and text crammed into a narrow column", async ({
@@ -149,6 +162,88 @@ test("the layout check leaves out what an inert region or an open modal dialog c
   expect((await readLayout(page)).overlaps).toHaveLength(1);
   await page.evaluate(() => document.querySelector("dialog")?.showModal());
   expect((await readLayout(page)).overlaps).toEqual([]);
+});
+
+test("the layout check leaves out what a closed fold holds, and reads a chip or a number in a control as one line", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.setContent(`
+    <meta name="viewport" content="width=device-width" />
+    <style>button { font: inherit; }</style>
+    <body style="margin:0;font-size:16px">
+      <details><summary>Ready</summary><p><a href="#a">Details and times</a></p><p><button>Change it</button></p></details>
+      <p style="margin:0"><button>Copy the code</button></p>
+      <p><a href="#b" style="display:inline-flex"><span style="padding:4px 8px;border:1px solid">Not yet</span></a></p>
+      <button style="display:inline-flex;align-items:center">Menu <span style="padding:6px;font-size:14px">1</span></button>
+    </body>`);
+  const clean = await readLayout(page);
+  expect(clean.overlaps).toEqual([]);
+  expect(clean.textOverlaps).toEqual([]);
+  expect(clean.cramped).toEqual([]);
+
+  await page.getByText("Ready").click();
+  await page.addStyleTag({ content: "details p { position: absolute; inset-block-start: 20px }" });
+  expect((await readLayout(page)).overlaps).not.toEqual([]);
+});
+
+/** A bar across the page with one wide button in it. */
+const wideBar = (place: string) =>
+  `<div style="${place};background:white"><button style="display:block;inline-size:100%;block-size:48px">Announce</button></div>`;
+
+test("the layout check reads what a bar at the bottom of the screen covers at the page's end", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const rows = Array.from(
+    { length: 40 },
+    (_, index) => `<a href="#p${index}" style="display:block;block-size:40px">Page ${index}</a>`,
+  ).join("");
+  const atTheBottom = wideBar("position:fixed;inset-inline:0;inset-block-end:0");
+  const show = (content: string) =>
+    page.setContent(`<meta name="viewport" content="width=device-width" />
+      <body style="margin:0;font-size:16px;line-height:20px">${content}</body>`);
+
+  // As the page opens the bar lies over two rows, and one scroll brings them out.
+  await show(`${rows}<div style="block-size:60px"></div>${atTheBottom}`);
+  const clear = await readLayout(page);
+  expect(clear.overlaps).toEqual([]);
+  expect(clear.textOverlaps).toEqual([]);
+  expect(await page.evaluate(() => window.scrollY), "reading puts the scroll back").toBe(0);
+
+  // With no room left under it, the last row never comes out.
+  await show(rows + atTheBottom);
+  const covered = await readLayout(page);
+  expect(covered.overlaps.join(" ")).toContain("Page 39");
+  expect(covered.overlaps.join(" ")).not.toContain("Page 18");
+
+  // A bar that goes back to its own place after the rows covers none of them there.
+  await show(rows + wideBar("position:sticky;inset-block-end:0"));
+  expect((await readLayout(page)).overlaps).toEqual([]);
+
+  // On a page that does not scroll nothing comes out.
+  await show(
+    `<a href="#a" style="position:absolute;inset-block-start:740px">Last</a>${atTheBottom}`,
+  );
+  expect((await readLayout(page)).overlaps).toHaveLength(1);
+});
+
+test("the layout check leaves out the part of a text that is cut off", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const quote = "A quote that is far too long for the one line that it has beside the button";
+  const row = (style: string) => `<meta name="viewport" content="width=device-width" />
+    <style>button { font: inherit; }</style>
+    <body style="margin:0;font-size:16px;line-height:20px">
+      <div style="display:flex"><p style="flex:1;margin:0;min-inline-size:0;white-space:nowrap;${style}">${quote}</p>
+        <button>Answer</button></div>
+      <p style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;margin:0;inline-size:200px">${quote}</p>
+      <p style="margin:0">Under it</p>
+    </body>`;
+  await page.setContent(row("overflow:hidden;text-overflow:ellipsis"));
+  expect((await readLayout(page)).textOverlaps).toEqual([]);
+
+  await page.setContent(row("overflow:visible"));
+  expect((await readLayout(page)).textOverlaps.join(" ")).toContain("under <button>");
 });
 
 test("the layout check fails on text it cannot measure: over an image, or in a colour it cannot read", async ({

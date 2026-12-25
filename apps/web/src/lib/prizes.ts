@@ -1,5 +1,5 @@
 import type { Language, MessageKey } from "@questify/shared";
-import { handleOf } from "#src/lib/players.ts";
+import { handleIn } from "#src/lib/players.ts";
 
 export type Bilingual = Readonly<{ ar: string | null; en: string | null }>;
 
@@ -25,8 +25,11 @@ export type ResultsState = "not_ended" | "open" | "confirmed" | "revealed";
 export type Place = Readonly<{
   rank: number;
   enrollmentId: string;
-  /** `username` is null for a deleted account: the place keeps its rank and score (FR-1739). */
-  player: Readonly<{ username: string | null; avatar: string }>;
+  /**
+   * `username` is null for a deleted account: the place keeps its rank and score (FR-1739). `avatar` is the character
+   * they wear, `frame` the frame around it (null when none is worn, left out by an API from before 0256).
+   */
+  player: Readonly<{ username: string | null; avatar: string; frame?: string | null }>;
   score: number;
   openFlags: number;
   flagKinds: readonly string[];
@@ -103,18 +106,7 @@ export function prizeStatusKey(status: string): MessageKey | null {
 export const flaggedNames = (places: readonly Place[], language: Language): string[] =>
   places
     .filter((place) => place.openFlags > 0)
-    .map((place) => handleOf(place.player.username, language));
-
-/** What the page offers next: confirm (the owner, once ended), reveal (the owner, once confirmed), or nothing. */
-export function nextStep(results: Results, owner: boolean): "confirm" | "reveal" | null {
-  if (!owner) {
-    return null;
-  }
-  if (results.state === "open") {
-    return "confirm";
-  }
-  return results.state === "confirmed" ? "reveal" : null;
-}
+    .map((place) => handleIn(place.player.username, language));
 
 /** The first rank after the last prize, offered for a new one (at most 100). */
 export const nextRank = (prizes: readonly Pick<Prize, "rankTo">[]): number =>

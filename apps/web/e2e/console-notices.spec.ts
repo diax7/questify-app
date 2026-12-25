@@ -1,13 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
-import { CONTROL_PORT } from "#e2e/paths.ts";
+import { openMore } from "#e2e/nav.ts";
+import { CONTROL_PORT, WEB_ORIGIN } from "#e2e/paths.ts";
 
-const WEB = "http://localhost:3100";
+const WEB = WEB_ORIGIN;
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 const HEADERS = { origin: WEB };
 
 /**
- * The console's Maintenance and banner tab (T-703b, FR-1771, FR-1772), desktop and phone, English and Arabic. The platform
+ * The console's Maintenance tab, with the banner of the home page in it (T-703b, FR-1771, FR-1772), desktop and phone, English and Arabic. The platform
  * settings are shared by every spec, so these tests pause only the event they create (never the whole platform, which
  * would hold every other spec's players) and take the banner down before they end.
  */
@@ -50,29 +51,47 @@ const noticesOf = async (page: Page): Promise<Notices> =>
 test("in English an event is paused with a message, then resumed", async ({ page }, info) => {
   test.setTimeout(120_000);
   const { eventId, joinCode } = await asAdmin(page, info.project.name);
-  await page.goto("/en/console/switches");
-  await page.getByRole("button", { name: "Maintenance and banner", exact: true }).click();
-  await expect(page.getByTestId("paused-event")).toHaveCount(0);
-  await expect(page.getByText("No event is paused.")).toBeVisible();
+  await page.goto("/en/console/switches?tab=notices");
+  const row = page.getByRole("listitem").filter({ hasText: joinCode });
+  await page.getByRole("button", { name: "Pause an event" }).click();
+  // Which event comes first, by its code: a wrong one is said under the field.
+  const which = page.getByRole("dialog", { name: "Pause an event" });
+  await expect(row).toHaveCount(0);
+  const code = which.getByLabel("Event join code");
+  await expect(code).toBeFocused();
+  await which.getByRole("button", { name: "Continue" }).click();
+  await expect(which.getByText("Enter the join code: 4 to 12 letters or numbers.")).toBeVisible();
+  await expect(code).toBeFocused();
+  await code.fill("NOBODY99");
+  await which.getByRole("button", { name: "Continue" }).click();
+  await expect(which.getByText("No event has this code.")).toBeVisible();
+  await expect(code).toBeFocused();
+  await code.fill(joinCode);
+  await which.getByRole("button", { name: "Continue" }).click();
+  await expect(which).toBeHidden();
 
-  const card = page.getByTestId("maintenance-events");
-  await card.getByLabel("Event join code").fill(joinCode);
-  await card.getByLabel("Message for players · English").fill("Back at noon.");
-  await expect(card.getByRole("button", { name: "Pause event" })).toBeDisabled();
-  await expect(card.getByText("Check the marked fields before saving.")).toBeVisible();
-  await card.getByLabel("Message for players · Arabic").fill("نعود عند الظهر.");
-  await card.getByRole("button", { name: "Pause event" }).click();
-  await expect(page.getByText("Change saved.")).toBeVisible();
-  await expect(page.getByTestId("paused-event")).toHaveCount(1);
-  await expect(page.getByTestId("paused-event")).toContainText("Back at noon.");
-  expect((await noticesOf(page)).maintenance.events.map((row) => row.eventId)).toEqual([eventId]);
+  // Then the question, which names the event and holds the words its players read.
+  const asked = page.getByRole("alertdialog", { name: /^Pause play in .+\?$/ });
+  await asked.getByLabel("Message in English").fill("Back at noon.");
+  await asked.getByRole("button", { name: "Pause play", exact: true }).click();
+  await expect(asked.getByText("Write the text.")).toHaveCount(1);
+  await expect(asked.getByLabel("Message in Arabic")).toBeFocused();
+  await asked.getByLabel("Message in Arabic").fill("نعود عند الظهر.");
+  await asked.getByRole("button", { name: "Pause play", exact: true }).click();
+  await expect(asked).toBeHidden();
+  await expect(page.getByText(/^Play is paused in /)).toBeVisible();
+  await expect(row).toContainText("Paused");
+  await expect(row).toContainText("Back at noon.");
+  expect((await noticesOf(page)).maintenance.events.map((event) => event.eventId)).toContain(
+    eventId,
+  );
 
-  await page
-    .getByTestId("paused-event")
-    .getByRole("button", { name: /^Resume / })
-    .click();
-  await expect(page.getByTestId("paused-event")).toHaveCount(0);
-  expect((await noticesOf(page)).maintenance.events).toEqual([]);
+  await row.getByRole("button", { name: /^Resume play: / }).click();
+  await expect(page.getByText("Play is on again")).toBeVisible();
+  await expect(row).toHaveCount(0);
+  expect((await noticesOf(page)).maintenance.events.map((event) => event.eventId)).not.toContain(
+    eventId,
+  );
 });
 
 test("in English pausing the whole platform asks first, and Cancel leaves play running", async ({
@@ -80,14 +99,13 @@ test("in English pausing the whole platform asks first, and Cancel leaves play r
 }, info) => {
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
-  await page.goto("/en/console/switches");
-  await page.getByRole("button", { name: "Maintenance and banner", exact: true }).click();
-  const card = page.getByTestId("maintenance-global");
-  await card.getByLabel("Message for players · English").fill("Back at noon.");
-  await card.getByLabel("Message for players · Arabic").fill("نعود عند الظهر.");
-  await card.getByRole("button", { name: "Pause play", exact: true }).click();
+  await page.goto("/en/console/switches?tab=notices");
+  await (await openMore(page, "Every event")).getByRole("menuitem", { name: "Pause play" }).click();
   const asked = page.getByRole("alertdialog", { name: "Pause play in every event?" });
   await expect(asked).toBeVisible();
+  // Players always read why: without the words nothing is sent.
+  await asked.getByRole("button", { name: "Pause play", exact: true }).click();
+  await expect(asked.getByText("Write the text.")).toHaveCount(2);
   expect((await noticesOf(page)).maintenance.global).toBeNull();
   await asked.getByRole("button", { name: "Cancel" }).click();
   await expect(asked).toBeHidden();
@@ -99,28 +117,38 @@ test("in English the banner is scheduled with a window the apps read, then remov
 }, info) => {
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
-  await page.goto("/en/console/switches");
-  await page.getByRole("button", { name: "Maintenance and banner", exact: true }).click();
-  const card = page.getByTestId("banner");
-  await card.getByLabel("Message for players · English").fill("Opening night is here.");
-  await card.getByLabel("Message for players · Arabic").fill("ليلة الافتتاح وصلت.");
-  await card.getByLabel("Starts at").fill("2030-11-01T10:00");
-  await card.getByLabel("Ends at").fill("2030-11-01T09:00");
-  await expect(card.getByRole("button", { name: "Schedule banner" })).toBeDisabled();
-  await card.getByLabel("Ends at").fill("2030-11-01T20:00");
-  await card.getByRole("button", { name: "Schedule banner" }).click();
-  await expect(page.getByText("Change saved.")).toBeVisible();
+  await page.goto("/en/console/switches?tab=notices");
+  await page.getByRole("button", { name: "New banner" }).click();
+  const drawer = page.getByRole("dialog", { name: "New banner" });
+  await drawer.getByLabel("Message in English").fill("Opening night is here.");
+  await drawer.getByLabel("Message in Arabic").fill("ليلة الافتتاح وصلت.");
+  await drawer.getByLabel("Starts (Riyadh time)").fill("2030-11-01T10:00");
+  await drawer.getByLabel("Ends (Riyadh time)").fill("2030-11-01T09:00");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer.getByLabel("Ends (Riyadh time)")).toBeFocused();
+  await drawer.getByLabel("Ends (Riyadh time)").fill("2030-11-01T20:00");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  const row = page.getByRole("listitem").filter({ hasText: "Opening night is here." });
+  await expect(row).toContainText("Scheduled");
 
-  await expect
-    .poll(async () => ((await noticesOf(page)).banner ?? { message: { en: "" } }).message.en)
-    .toBe("Opening night is here.");
-  const config = (await (await page.request.get("/v1/config")).json()) as Notices;
-  expect(config.banner?.message.en).toBe("Opening night is here.");
-  expect(Date.parse(config.banner?.endsAt ?? "") - Date.parse(config.banner?.startsAt ?? "")).toBe(
-    10 * 3_600_000,
-  );
+  const read = (await (await page.request.get("/v1/config")).json()) as Notices;
+  expect(read.banner).toMatchObject({
+    message: { en: "Opening night is here." },
+    startsAt: "2030-11-01T07:00:00.000Z",
+    endsAt: "2030-11-01T17:00:00.000Z",
+  });
 
-  await card.getByRole("button", { name: "Remove banner" }).click();
+  // Removing it asks nothing, because it can be undone.
+  const remove = async () =>
+    (await openMore(page, "Opening night is here."))
+      .getByRole("menuitem", { name: "Remove banner" })
+      .click();
+  await remove();
+  await expect(page.getByText("No banner")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row).toBeVisible();
+  await remove();
   await expect.poll(async () => (await noticesOf(page)).banner).toBeNull();
   const cleared = (await (await page.request.get("/v1/config")).json()) as Notices;
   expect(cleared.banner).toBeNull();
@@ -132,10 +160,11 @@ test("in Arabic the tab mirrors, names its parts, and does not scroll sideways",
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
   await page.goto("/ar/console/switches");
-  await page.getByRole("button", { name: "الصيانة واللافتة", exact: true }).click();
+  await page.getByRole("button", { name: "الصيانة", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(page.getByText("إيقاف اللعب في كل الفعاليات")).toBeVisible();
-  await expect(page.getByText("فعاليات موقوفة")).toBeVisible();
-  await expect(page.getByText("لافتة الصفحة الرئيسية")).toBeVisible();
+  await expect(page.getByRole("region", { name: "اللعب في الفعاليات" })).toContainText(
+    "كل الفعاليات",
+  );
+  await expect(page.getByRole("heading", { name: "لافتة الصفحة الرئيسية" })).toBeVisible();
   await expectNoSidewaysScroll(page);
 });

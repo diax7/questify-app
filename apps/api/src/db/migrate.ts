@@ -13,6 +13,16 @@ const FILE_NAMES = {
 } as const;
 export type MigrationSeries = keyof typeof FILE_NAMES;
 
+/**
+ * Files restated after they were deployed, with the checksum of the deployed text: PostgreSQL 17.12 refuses it on a new
+ * database (ADR-861). A database that ran it is left alone, and migration 0209 makes both alike. No other applied file
+ * may change.
+ */
+const RESTATED: ReadonlyMap<string, string> = new Map([
+  ["0030_manual_awards.sql", "0a0f5f235dd762f61a258dee8e06ab2b357df9dcaf527773923903ad39fa69a5"],
+  ["0035_today_ranking.sql", "46218058ef659c13b2b257758f8a1e5713ad5b924a2f08fdb9ee65cd50894d6d"],
+]);
+
 /** SQLSTATE of the two clashes with live traffic that PostgreSQL ends by aborting one side (ADR-291). */
 const LOCK_CLASH_CODES: ReadonlyMap<string, string> = new Map([
   ["40P01", "deadlock"],
@@ -192,7 +202,7 @@ export async function migrate(
       if (previous === undefined) {
         await applyFile(client, { name, sql, checksum }, options);
         applied.push(name);
-      } else if (previous === checksum) {
+      } else if (previous === checksum || previous === RESTATED.get(name)) {
         alreadyApplied.push(name);
       } else {
         throw new Error(

@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  answersFor,
-  firstMissing,
-  forgetAnswers,
-  heldAnswers,
-  holdAnswers,
-} from "#src/join/answers.ts";
+import { answersFor, firstMissing } from "#src/join/answers.ts";
 import type { JoinField } from "#src/join/join-api.ts";
 
 const FIELDS: JoinField[] = [
@@ -28,13 +22,5 @@ describe("the card's answers", () => {
       b: "Acme",
       c: "Women",
     });
-  });
-
-  it("holds answers through sign-in by code in any case, until forgotten", () => {
-    holdAnswers("abc234", { b: "Acme" });
-    expect(heldAnswers("ABC234")).toEqual({ b: "Acme" });
-    expect(heldAnswers("abc234")).toEqual({ b: "Acme" });
-    forgetAnswers("Abc234");
-    expect(heldAnswers("ABC234")).toBeUndefined();
   });
 });

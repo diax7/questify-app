@@ -11,11 +11,16 @@ const REQUEST_HEADERS = [
   "origin",
   "idempotency-key",
   "if-none-match",
+  // An image door gives an app or a page that asks for JSON the signed link itself, and an `<img>` a redirect to it.
+  "accept",
   "accept-language",
   "user-agent",
   // Who started the request, by the browser's own account: once the console has its own host, the API refuses a staff
   // request from the other host on it before any session lookup (T-810d).
   "sec-fetch-site",
+  // A page's own timer made the request: the API answers it but does not renew the session (CP12). It can only make a
+  // session end sooner, so the browser may say it.
+  "x-questify-background",
   // Passed through unchanged: behind CranL's edge its last entry is the real client, and the API trusts one hop.
   "x-forwarded-for",
 ];
@@ -24,6 +29,8 @@ const REQUEST_HEADERS = [
 const RESPONSE_HEADERS = [
   "content-type",
   "cache-control",
+  // Keeps the two answers of an image door apart in the browser's cache.
+  "vary",
   "etag",
   "retry-after",
   "x-request-id",
@@ -68,20 +75,32 @@ export async function readCapped(
 
 /** The forwarder's own refusals, in the API's envelope and words. */
 const REFUSALS = {
-  not_found: [404, { ar: "غير موجود.", en: "Not found." }],
+  not_found: [404, { ar: "لم نجد ما تبحث عنه.", en: "We couldn't find that." }],
   invalid_request: [
     400,
-    { ar: "تعذّرت قراءة الطلب. حاول مرة أخرى.", en: "The request could not be read. Try again." },
+    { ar: "تعذّرت قراءة الطلب. حاول مرة أخرى.", en: "We couldn't read the request. Try again." },
   ],
-  payload_too_large: [413, { ar: "الطلب أكبر من المسموح.", en: "The request is too large." }],
+  payload_too_large: [
+    413,
+    {
+      ar: "الملف أكبر من المسموح. اختر ملفًا أصغر.",
+      en: "That file is too large. Choose a smaller one.",
+    },
+  ],
   api_unavailable: [
     502,
     {
       ar: "الخدمة غير متاحة الآن. حاول مرة أخرى بعد قليل.",
-      en: "The service is not available right now. Try again shortly.",
+      en: "The service isn't available right now. Try again shortly.",
     },
   ],
-  csrf_rejected: [403, { ar: "الطلب مرفوض.", en: "This request was rejected." }],
+  csrf_rejected: [
+    403,
+    {
+      ar: "انتهت صلاحية الصفحة. حدّثها وحاول مرة أخرى.",
+      en: "This page has expired. Refresh it and try again.",
+    },
+  ],
   unauthenticated: [401, { ar: "يلزم تسجيل الدخول.", en: "Sign in to continue." }],
   session_expired: [
     401,

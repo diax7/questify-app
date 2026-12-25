@@ -1,4 +1,11 @@
-export type EmailMessage = Readonly<{ to: string; subject: string; text: string }>;
+export type EmailMessage = Readonly<{
+  to: string;
+  subject: string;
+  /** The whole message as plain text; every email has it. */
+  text: string;
+  /** The same message in the frame of `auth/email/shell.ts`, for mail apps that show HTML. */
+  html?: string;
+}>;
 
 export type EmailSender = Readonly<{
   /** Short name for logs, such as "smtp" or "resend". Never an address. */

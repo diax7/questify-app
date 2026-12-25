@@ -1,14 +1,23 @@
-import { MESSAGES, type Language, type LocalizedText } from "@questify/shared";
-import type { AuthedResult, Session } from "#src/api/session.ts";
+import type { Language } from "@questify/shared";
+import type { KeptKey } from "#src/api/kept-key.ts";
+import { problemOf } from "#src/api/problem.ts";
+import type { Session } from "#src/api/session.ts";
+import { CODE_OVER, codeRefusalOf } from "#src/account/attempts-left.ts";
 import type { Device, DevicesEvent, Target } from "#src/account/devices-flow.ts";
 import type { Channel } from "#src/auth/sign-in-flow.ts";
 
 export type DevicesDeps = Readonly<{
   session: Pick<Session, "request">;
   now: () => number;
-  /** A new Idempotency-Key for each tap (API.md: the first answer replays for its key). */
+  /** A code whose answer was lost goes out again with its key: that it was right is then said, not refused. */
+  keys: KeptKey;
+  /**
+   * For signing out, another key for each press: it is safe to repeat, and an older answer must never stand for a device
+   * that signed in since.
+   */
   newKey: () => string;
 }>;
+type Ends = Pick<DevicesDeps, "session" | "newKey">;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -27,15 +36,8 @@ const isDevice = (value: unknown): value is Device =>
   isPlatform(value["platform"]) &&
   isModel(value["model"]);
 
-/** What a refused answer says: the API's own words, or why there were none. */
-function problemOf(answer: AuthedResult): LocalizedText | null {
-  if (answer.kind === "network") return MESSAGES["signIn.offline"];
-  if (answer.kind === "signed_out") return MESSAGES["signIn.sessionEnded"];
-  return answer.kind === "error" ? answer.message : null;
-}
-
 /** `GET /v1/me/devices`: this phone first, then by last use. */
-export async function loadDevices(deps: DevicesDeps): Promise<DevicesEvent> {
+export async function loadDevices(deps: Pick<DevicesDeps, "session">): Promise<DevicesEvent> {
   const answer = await deps.session.request({ method: "GET", path: "/v1/me/devices" });
   if (answer.kind === "ok" && isRecord(answer.body) && Array.isArray(answer.body["devices"])) {
     return { type: "loaded", devices: answer.body["devices"].filter(isDevice) };
@@ -44,22 +46,19 @@ export async function loadDevices(deps: DevicesDeps): Promise<DevicesEvent> {
 }
 
 /** The other devices of the list, for the offer after a contact change. */
-export async function otherDeviceCount(deps: DevicesDeps): Promise<number> {
+export async function otherDeviceCount(deps: Pick<DevicesDeps, "session">): Promise<number> {
   const loaded = await loadDevices(deps);
   return loaded.type === "loaded" ? loaded.devices.filter((d) => !d.current).length : 0;
 }
 
 /** Signs one other device, or all of them, out. 403 `reauth_required` asks for a code first. */
-export async function endDevices(deps: DevicesDeps, target: Target): Promise<DevicesEvent> {
-  const answer = await deps.session.request({
-    method: "POST",
-    path:
-      target.kind === "one"
-        ? `/v1/me/devices/${encodeURIComponent(target.id)}/end`
-        : "/v1/me/devices/end-others",
-    headers: { "idempotency-key": deps.newKey() },
-    body: {},
-  });
+export async function endDevices(deps: Ends, target: Target): Promise<DevicesEvent> {
+  const path =
+    target.kind === "one"
+      ? `/v1/me/devices/${encodeURIComponent(target.id)}/end`
+      : "/v1/me/devices/end-others";
+  const headers = { "idempotency-key": deps.newKey() };
+  const answer = await deps.session.request({ method: "POST", path, headers, body: {} });
   if (answer.kind === "ok") return { type: "ended", target };
   if (answer.kind === "error" && answer.code === "reauth_required")
     return { type: "reauth_required" };
@@ -101,20 +100,16 @@ export async function verifyReauthCode(
   const answer = await deps.session.request({
     method: "POST",
     path: "/v1/me/reauth/verify",
-    headers: { "idempotency-key": deps.newKey() },
+    headers: { "idempotency-key": deps.keys.of(JSON.stringify(input)) },
     body: input,
   });
-  if (answer.kind === "ok") return { type: "confirmed" };
-  if (answer.kind === "error" && answer.code === "invalid_code") {
-    const left = answer.details["attemptsLeft"];
-    return {
-      type: "wrong_code",
-      attemptsLeft: typeof left === "number" && Number.isFinite(left) ? left : 0,
-      problem: answer.message,
-    };
+  if (answer.kind === "ok") {
+    deps.keys.done();
+    return { type: "confirmed" };
   }
-  if (answer.kind === "error" && answer.status === 410) {
-    return { type: "code_expired", problem: answer.message };
-  }
-  return { type: "refused", problem: problemOf(answer) };
+  const refusal = codeRefusalOf(answer);
+  if (refusal === null) return { type: "refused", problem: problemOf(answer) };
+  return refusal === "over"
+    ? { type: "code_expired", problem: CODE_OVER }
+    : { type: "wrong_code", ...refusal };
 }

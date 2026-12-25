@@ -2,7 +2,7 @@
 
 Read by every reviewer the coordinator starts (CLAUDE.md, "How work runs"). You review ONE task or change that you did not
 write. Do not edit repo files and do not run the full suite or Stryker; single test files are fine
-(`TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres`, `TEST_REDIS_URL=redis://127.0.0.1:56379`).
+(the database and Redis addresses are in the coordinator's prompt).
 
 The coordinator's prompt names the task, the diff range and the tier. Orient on `CLAUDE.md`, `docs/rules.md`, the task's
 entry in `docs/TASKS.md`, its plan in `docs/plans/` and its ADRs; read only what the diff touches.
@@ -23,6 +23,17 @@ entry in `docs/TASKS.md`, its plan in `docs/plans/` and its ADRs; read only what
 3. Arabic and English (RTL, Western digits, `ux-araby` voice), accessibility.
 4. Tests that fail when the behaviour breaks; a `lint:limits` change that is not a pure shrink; relative imports;
    built-ins missing from release Hermes in shared and app code.
+
+## Design review (a separate reviewer, for every change people can see; ADR-844)
+Look at the running screens, not only the code: 390 and 320 wide, web pages also at 1440, Arabic beside English, reduced motion, long names,
+empty, loading, error and offline states.
+1. Does each screen have one clear action and one moment that comes alive, as `docs/design/LANTERN_TRAIL.md` asks?
+2. Alignment and rhythm: one header, one padding, one row height, optical centring, nothing cropped or overlapping, no text cut in either language.
+3. Arabic mirrors English: same heights, weights and positions; only maps, codes and logos keep their direction.
+4. One picture, one meaning: no picture stands for two things, none from the older art sets.
+5. No explaining text (ADR-370), no error before the person has typed, no dead end.
+6. Contrast, 48-point targets, focus order, spoken labels. Motion tells the truth and never blocks the next tap.
+Compare with the best apps in the class, and say what still looks ordinary.
 
 ## Reply (20 lines or fewer)
 A 0-100 score, then findings tagged **BLOCKER** (do not push), **MAJOR** (fix now), **MINOR/NIT** (go to

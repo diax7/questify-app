@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuthedResult } from "#src/api/session.ts";
-import { createImageUrls } from "#src/event/organizer-images.ts";
+import { createImageUrls, PASSPORT_LOGO } from "#src/event/organizer-images.ts";
 
 const EVENT = "11111111-2222-4333-8444-555555555555";
 const IMAGE = "66666666-7777-4888-8999-aaaaaaaaaaaa";
@@ -8,6 +8,14 @@ const AT = Date.parse("2026-11-12T10:00:00Z");
 
 const ok = (body: unknown): AuthedResult =>
   ({ kind: "ok", status: 200, body, headers: new Headers() }) as AuthedResult;
+
+const readOne = (url: string) =>
+  createImageUrls(
+    async () => ok({ url, expiresAt: new Date(AT + 300_000).toISOString() }),
+    () => AT,
+  ).read(EVENT, IMAGE);
+
+afterEach(() => void vi.unstubAllGlobals());
 
 /** The app's organizer images (ADR-829): one read per image while its URL lasts, and Questify's art on any refusal. */
 describe("the signed image URLs", () => {
@@ -33,6 +41,34 @@ describe("the signed image URLs", () => {
     expect(await urls.read(EVENT, IMAGE)).toMatchObject({ url: "https://bucket.example/2" });
   });
 
+  it("asks the player's own passport for the logo of an event they have a stamp of", async () => {
+    const asked: string[] = [];
+    const urls = createImageUrls(
+      async ({ path }) => {
+        asked.push(path);
+        return ok({
+          url: "https://bucket.example/logo",
+          expiresAt: new Date(AT + 300_000).toISOString(),
+        });
+      },
+      () => AT,
+    );
+    await urls.read(EVENT, PASSPORT_LOGO);
+    expect(asked).toEqual([`/v1/me/passport/${EVENT}/logo`]);
+  });
+
+  it("remembers which pictures were on the screen, so they need no bones the next time", () => {
+    const urls = createImageUrls(
+      async () => ok(undefined),
+      () => AT,
+    );
+    expect(urls.wasDrawn("https://bucket.example/1")).toBe(false);
+    urls.drew("https://bucket.example/1");
+    expect(urls.wasDrawn("https://bucket.example/1")).toBe(true);
+    for (let at = 0; at < 500; at += 1) urls.drew(`https://bucket.example/many/${at}`);
+    expect(urls.wasDrawn("https://bucket.example/1")).toBe(false);
+  });
+
   it("shares one read between screens that ask at once", async () => {
     let calls = 0;
     const urls = createImageUrls(
@@ -47,6 +83,16 @@ describe("the signed image URLs", () => {
     );
     await Promise.all([urls.read(EVENT, IMAGE), urls.read(EVENT, IMAGE)]);
     expect(calls).toBe(1);
+  });
+
+  it("takes a link without https only from the site the app itself runs on", async () => {
+    const own = "http://localhost:3301/v1/media/a";
+    expect(await readOne(own)).toBeNull();
+    vi.stubGlobal("location", { origin: "http://localhost:3301" });
+    expect(await readOne(own)).toMatchObject({ url: own });
+    expect(await readOne("http://localhost:33010/v1/media/a")).toBeNull();
+    expect(await readOne("http://elsewhere.test/v1/media/a")).toBeNull();
+    expect(await readOne("https://bucket.example/a")).not.toBeNull();
   });
 
   it("gives no URL for a refusal, no network, a sign-out, a broken answer or a URL that is not https", async () => {

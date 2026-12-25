@@ -1,4 +1,5 @@
 import { createPrivateKey, type KeyObject } from "node:crypto";
+import { storeLink, type StoreLinks } from "@questify/shared";
 import {
   parseServiceAccountKey,
   readServiceAccount,
@@ -29,7 +30,7 @@ export type AuthConfig = Readonly<{
   gmail: Readonly<{ key: ServiceAccountKey; from: string; actAs: string | undefined }>;
   /** The backup email provider. Present only when both its key and its verified From address are set. */
   resend: Readonly<{ apiKey: string; from: string }> | undefined;
-  /** An extra mailbox, besides the admin's own, that is told about every new admin sign-in. */
+  /** A second mailbox, besides the admin's own, that is told about every new admin sign-in. Production always has one. */
   securityAlertEmail: string | undefined;
 }>;
 
@@ -39,6 +40,8 @@ export type AppConfig = Readonly<{
   port: number;
   /** Lowest app version the server supports; older apps get 426. */
   minAppVersion: string;
+  /** The app's own store pages (`APP_STORE_URL`, `PLAY_STORE_URL`), which that 426 names. */
+  stores?: StoreLinks;
   /** Git commit of the running build, shown by /healthz. */
   releaseSha: string;
   /** Connection string for the API's own database role (not the owner). */
@@ -149,6 +152,8 @@ export function whole(env: Env, name: string, fallback: string, min: number, max
   return value;
 }
 
+const inProduction = (env: Env): boolean => env["NODE_ENV"] === "production";
+
 /** Production must say how many proxies stand in front, because a wrong guess makes everyone share one address. */
 function proxyHops(env: Env, nodeEnv: string): number {
   if (nodeEnv === "production" && optional(env, "TRUST_PROXY_HOPS") === undefined) {
@@ -159,16 +164,20 @@ function proxyHops(env: Env, nodeEnv: string): number {
   return whole(env, "TRUST_PROXY_HOPS", "1", 0, 10);
 }
 
+/** An address people open: an origin only, over https (plain http only outside production, as `MEDIA_ORIGIN`). */
 function origin(env: Env, name: string): string {
   const text = required(env, name);
   let url: URL;
   try {
     url = new URL(text);
   } catch {
-    throw new Error(`${name} must be an origin like https://app.example.com; got "${text}".`);
+    throw new Error(`${name} must be an origin like https://app.example.com.`);
   }
   if (url.origin !== text) {
-    throw new Error(`${name} must be an origin only (no path or trailing slash); got "${text}".`);
+    throw new Error(`${name} must be an origin only (no path or trailing slash).`);
+  }
+  if (url.protocol !== "https:" && (inProduction(env) || url.protocol !== "http:")) {
+    throw new Error(`${name} must start with https:// (http:// only outside production).`);
   }
   return text;
 }
@@ -178,10 +187,13 @@ const EMAIL_ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i;
 function emailAddress(env: Env, name: string): string {
   const text = required(env, name);
   if (!EMAIL_ADDRESS.test(text)) {
-    throw new Error(`${name} must be one email address like questify@nafes.com; got "${text}".`);
+    throw new Error(`${name} must be one email address like questify@nafes.com.`);
   }
   return text;
 }
+
+const optionalEmailAddress = (env: Env, name: string): string | undefined =>
+  optional(env, name) === undefined ? undefined : emailAddress(env, name);
 
 /** Google's token endpoint: the only address a service account's signed request (Gmail or FCM) is ever sent to. */
 const GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token";
@@ -274,16 +286,51 @@ export function authConfig(env: Env): AuthConfig {
     gmail: {
       key: gmailKey(env),
       from: emailAddress(env, "MAIL_FROM"),
-      actAs:
-        optional(env, "GMAIL_ACT_AS") === undefined ? undefined : emailAddress(env, "GMAIL_ACT_AS"),
+      actAs: optionalEmailAddress(env, "GMAIL_ACT_AS"),
     },
     resend:
       resendKey !== undefined && resendFrom !== undefined
         ? { apiKey: resendKey, from: resendFrom }
         : undefined,
-    securityAlertEmail: optional(env, "SECURITY_ALERT_EMAIL"),
+    securityAlertEmail: inProduction(env)
+      ? emailAddress(env, "SECURITY_ALERT_EMAIL")
+      : optionalEmailAddress(env, "SECURITY_ALERT_EMAIL"),
   };
 }
+
+const OWN_SECRETS = [
+  "AUTH_SECRET",
+  "QR_SECRET",
+  "REWARD_CODE_SECRET",
+  "MEDIA_URL_SECRET",
+  "AUTH_PREVIOUS_SECRET",
+  "REWARD_CODE_PREVIOUS_SECRET",
+] as const;
+
+/**
+ * Each of our own secrets opens one thing, so in production no two may be the same.
+ *
+ * @throws Error naming the two settings, never a value.
+ */
+function secretsDiffer(env: Env): void {
+  const names = new Map<string, string>();
+  for (const name of OWN_SECRETS) {
+    const secret = optional(env, name)?.trim();
+    if (secret === undefined) {
+      continue;
+    }
+    const other = names.get(secret);
+    if (other !== undefined) {
+      throw new Error(`${name} must differ from ${other}: each secret has its own value.`);
+    }
+    names.set(secret, name);
+  }
+}
+
+const storeLinks = (env: Env): StoreLinks => ({
+  ios: storeLink(env, "APP_STORE_URL") ?? null,
+  android: storeLink(env, "PLAY_STORE_URL") ?? null,
+});
 
 /**
  * Reads and checks the settings from environment variables (12-factor).
@@ -300,12 +347,16 @@ export function loadConfig(env: Env): AppConfig {
   if (!/^[0-9]+(\.[0-9]+){1,2}$/.test(minAppVersion)) {
     throw new Error(`MIN_APP_VERSION must look like 1.2.3; got "${minAppVersion}".`);
   }
+  if (nodeEnv === "production") {
+    secretsDiffer(env);
+  }
 
   return {
     nodeEnv: nodeEnv as AppConfig["nodeEnv"],
     host: env["HOST"] ?? "0.0.0.0",
     port: whole(env, "PORT", "3000", 1, 65_535),
     minAppVersion,
+    stores: storeLinks(env),
     releaseSha: env["RELEASE_SHA"] ?? "dev",
     databaseUrl: required(env, "DATABASE_URL"),
     databasePoolSize: whole(env, "DATABASE_POOL_SIZE", "10", 1, 200),

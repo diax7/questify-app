@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from "pg";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 import type { OrganizerContext } from "#src/organizers/store";
+import { frameOf } from "#src/players/look";
 import type { Bilingual } from "#src/quests/store";
 import { teamSeat } from "#src/organizers/store";
 
@@ -15,7 +16,10 @@ export type FeedRow = Readonly<{
   title: Bilingual;
   method: string;
   username: string;
+  /** What the player wears: the key of an earned character, or one of the free pictures. */
   avatar: string;
+  /** The frame around it, null when none is worn. */
+  frame: string | null;
 }>;
 
 /** The control room's counters (FR-1028). */
@@ -35,6 +39,8 @@ export type ControlCounts = Readonly<{
 /** Everything one poll of the control room answers. */
 export type ControlView = Readonly<{
   counts: ControlCounts;
+  /** The most players the event takes, or null without a limit. */
+  limit: number | null;
   feed: readonly FeedRow[];
   /** Players who completed each quest at least once, by quest id; a quest nobody completed has no key. */
   done: Readonly<Record<string, number>>;
@@ -67,6 +73,7 @@ const feedRowOf = (row: Readonly<Record<string, unknown>>): FeedRow => ({
   method: String(row["method"]),
   username: String(row["username"]),
   avatar: String(row["avatar"]),
+  frame: frameOf(row),
 });
 
 export type ControlReader = Readonly<{
@@ -94,6 +101,19 @@ async function readDone(client: PoolClient, eventId: string): Promise<PerQuest> 
         .map((row) => [String(row["quest_id"]), whole(row["behind"])]),
     ),
   };
+}
+
+/**
+ * The event's player limit as it stands now, read under the member's seat. The organizer is named here because the row
+ * rules also open another organizer's public event to a read; the doors before it have already refused such an event.
+ */
+async function limitOf(client: PoolClient, eventId: string): Promise<number | null> {
+  const { rows } = await client.query(
+    "SELECT player_limit FROM event WHERE id = $1 AND organizer_id = app_organizer_id()",
+    [eventId],
+  );
+  const limit: unknown = rows[0]?.player_limit;
+  return typeof limit === "number" ? limit : null;
 }
 
 /**
@@ -146,6 +166,7 @@ export function createControlReader(
                 inbox: whole(count["inbox"]),
                 flags: whole(count["flags"]),
               },
+              limit: await limitOf(client, eventId),
               feed: feed.map(feedRowOf),
               ...(await doneOf(client, eventId)),
             };

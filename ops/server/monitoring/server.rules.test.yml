@@ -1,0 +1,169 @@
+# Unit tests of server.rules.yml:  promtool test rules ops/server/monitoring/server.rules.test.yml
+# Time starts at 0 here, so "last success" is written as seconds since then.
+rule_files:
+  - server.rules.yml
+
+evaluation_interval: 15s
+
+tests:
+  # Changes that leave every minute never alert; when they stop, somebody is told within six minutes, about that place only.
+  - interval: 1m
+    input_series:
+      - series: 'questify_backup_last_success_seconds{place="local",kind="changes"}'
+        values: "0+60x40"
+      - series: 'questify_backup_last_success_seconds{place="second",kind="changes"}'
+        values: "0+60x20 1200x20"
+      - series: "questify_keeper_last_round_seconds"
+        values: "0+60x40"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: QuestifyServerChangesNotKept
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: QuestifyServerChangesNotKept
+        exp_alerts: []
+      - eval_time: 26m
+        alertname: QuestifyServerChangesNotKept
+        exp_alerts:
+          - exp_labels: { severity: page, place: second, kind: changes }
+            exp_annotations:
+              summary: "The second place has had no new changes from the database for 6m 0s"
+              runbook: docs/SERVER.md#questifyserverchangesnotkept
+      - eval_time: 26m
+        alertname: QuestifyServerKeeperSilent
+        exp_alerts: []
+
+  # A daily copy that is a little late is no news; one missed day is.
+  - interval: 1m
+    input_series:
+      - series: 'questify_backup_last_success_seconds{place="second",kind="copy"}'
+        values: "0x1700"
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: QuestifyServerCopyTooOld
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: QuestifyServerCopyTooOld
+        exp_alerts:
+          - exp_labels: { severity: page, place: second, kind: copy }
+            exp_annotations:
+              summary: "The newest whole copy in the second place is 1d 3h 0m 0s old"
+              runbook: docs/SERVER.md#questifyservercopytooold
+
+  # No numbers at all: the keeper is down or was never there.
+  - interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: QuestifyServerKeeperSilent
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: QuestifyServerKeeperSilent
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "The keeper, which looks after the copies of the database, is silent"
+              runbook: docs/SERVER.md#questifyserverkeepersilent
+
+  # Before the first test there is nothing to say; a pass is told once; a failure is told and stays.
+  - interval: 1m
+    input_series:
+      - series: "questify_restore_test_ok"
+        values: "0x9 1x60 0x60"
+      - series: "questify_restore_test_last_seconds"
+        values: "0x9 600x60 4200x60"
+      - series: "questify_restore_test_last_good_seconds"
+        values: "0x9 600x120"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: QuestifyServerRestoreTestFailed
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: QuestifyServerRestoreTestPassed
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: QuestifyServerRestoreTestPassed
+        exp_alerts:
+          - exp_labels: { severity: info }
+            exp_annotations:
+              summary: "The weekly restore test passed: every table came back with the right number of rows"
+              runbook: docs/SERVER.md#questifyserverrestoretestpassed
+      - eval_time: 50m
+        alertname: QuestifyServerRestoreTestPassed
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: QuestifyServerRestoreTestFailed
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "The weekly test could not bring the copies back, or rows were missing"
+              runbook: docs/SERVER.md#questifyserverrestoretestfailed
+
+  # Half an hour after the start the last good test is eight days old; and where none has ever passed, the keeper's first start is.
+  - name: since the last good one
+    interval: 1m
+    start_timestamp: 1800000000
+    input_series:
+      - series: "questify_restore_test_last_good_seconds"
+        values: "1799310600x120"
+      - series: "questify_keeper_since_seconds"
+        values: "1790000000x120"
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: QuestifyServerRestoreTestOverdue
+        exp_alerts: []
+      - eval_time: 100m
+        alertname: QuestifyServerRestoreTestOverdue
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "No restore test has passed for 8d 1h 10m 0s"
+              runbook: docs/SERVER.md#questifyserverrestoretestoverdue
+
+  - name: never
+    interval: 1m
+    start_timestamp: 1800000000
+    input_series:
+      - series: "questify_restore_test_last_good_seconds"
+        values: "0x120"
+      - series: "questify_keeper_since_seconds"
+        values: "1799310600x120"
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: QuestifyServerRestoreTestOverdue
+        exp_alerts: []
+      - eval_time: 100m
+        alertname: QuestifyServerRestoreTestOverdue
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "No restore test has passed for 8d 1h 10m 0s"
+              runbook: docs/SERVER.md#questifyserverrestoretestoverdue
+
+  - interval: 1m
+    input_series:
+      - series: 'questify_disk_size_bytes{disk="database"}'
+        values: "100x60"
+      - series: 'questify_disk_free_bytes{disk="database"}'
+        values: "50x10 15x20 5x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: QuestifyServerDiskFilling
+        exp_alerts: []
+      - eval_time: 28m
+        alertname: QuestifyServerDiskFilling
+        exp_alerts:
+          - exp_labels: { severity: warning, disk: database }
+            exp_annotations:
+              summary: "Only 15% of the disk that holds the database is free"
+              runbook: docs/SERVER.md#questifyserverdiskfilling
+      - eval_time: 28m
+        alertname: QuestifyServerDiskAlmostFull
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: QuestifyServerDiskAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: page, disk: database }
+            exp_annotations:
+              summary: "Only 5% of the disk that holds the database is free: the database stops when it is full"
+              runbook: docs/SERVER.md#questifyserverdiskalmostfull

@@ -49,7 +49,7 @@ function fakeSession() {
   const holds = new Set<() => void>();
   const control = {
     signedIn: (): Promise<boolean> => Promise.resolve(true),
-    logout: (): Promise<void> => Promise.resolve(),
+    logout: (): Promise<boolean> => Promise.resolve(true),
     logouts: 0,
     checks: 0,
   };
@@ -71,13 +71,19 @@ function fakeSession() {
     onLegalHold: subscribe(holds),
   };
   const states: PlayerState[] = [];
+  const claims: string[] = [];
   let clears = 0;
   let releases = 0;
   const loader = createPlayerLoader(
     session,
     (state) => states.push(state),
-    async () => {
-      clears += 1;
+    {
+      clear: async () => {
+        clears += 1;
+      },
+      claim: async (playerId) => {
+        claims.push(playerId);
+      },
     },
     async () => {
       releases += 1;
@@ -88,6 +94,7 @@ function fakeSession() {
     states,
     requests,
     control,
+    claims,
     clears: () => clears,
     releases: () => releases,
     end: () => [...ended].forEach((listener) => listener()),
@@ -96,17 +103,35 @@ function fakeSession() {
   };
 }
 
-const signedInAs = (state: PlayerState | undefined) =>
-  state?.status === "signed_in" ? state.me?.id : state?.status;
+/** A player signed in with this profile on screen (none: it is still on its way), and a logout that fails. */
+async function withFailingLogout(shown?: AuthedResult) {
+  const f = fakeSession();
+  f.loader.watch();
+  f.control.logout = async () => false;
+  const loading = f.loader.reload();
+  await flush();
+  if (shown !== undefined) {
+    f.answer(0, shown);
+    await loading;
+  }
+  return f;
+}
+
+/** One word per state: whose profile it is, `waiting` for the first one, `no profile` when it could not be read. */
+const signedInAs = (state: PlayerState | undefined) => {
+  if (state?.status !== "signed_in") return state?.status;
+  return state.waiting === true ? "waiting" : (state.me?.id ?? "no profile");
+};
 
 describe("the profile loader's answers", () => {
-  it("is signed out, not ended, when nobody is signed in, and asks the API nothing", async () => {
+  it("is signed out, not ended, when nobody is signed in: asks the API nothing and keeps nobody's things", async () => {
     const f = fakeSession();
     f.loader.watch();
     f.control.signedIn = async () => false;
     await f.loader.reload();
     expect(f.states).toEqual([{ status: "signed_out", ended: false }]);
     expect(f.requests).toEqual([]);
+    expect(f.clears()).toBe(1);
   });
 
   it("reads the profile with a GET of /v1/me", async () => {
@@ -117,7 +142,35 @@ describe("the profile loader's answers", () => {
     expect(f.requests.map((entry) => entry.request)).toEqual([{ method: "GET", path: "/v1/me" }]);
     f.answer(0, ok(profile("A")));
     await loading;
-    expect(f.states.map(signedInAs)).toEqual(["A"]);
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "A"]);
+    expect(f.claims).toEqual(["A"]);
+  });
+
+  it("opens the screens before the profile is there, and says when it could not be read", async () => {
+    const f = fakeSession();
+    f.loader.watch();
+    const loading = f.loader.reload();
+    await flush();
+    expect(f.states).toEqual([{ status: "signed_in", me: undefined, waiting: true }]);
+    f.answer(0, { kind: "network" });
+    await loading;
+    expect(f.states.at(-1)).toEqual({ status: "signed_in", me: undefined });
+    expect(f.claims).toEqual([]);
+  });
+
+  it("keeps the profile on screen while it is read again, and when that read fails", async () => {
+    const f = fakeSession();
+    f.loader.watch();
+    const loading = f.loader.reload();
+    await flush();
+    f.answer(0, ok(profile("A")));
+    await loading;
+    const again = f.loader.reload();
+    await flush();
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "A"]);
+    f.answer(1, { kind: "network" });
+    await again;
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "A", "A"]);
   });
 
   it("shows the session ended when the profile request finds the player signed out", async () => {
@@ -127,7 +180,9 @@ describe("the profile loader's answers", () => {
     await flush();
     f.answer(0, { kind: "signed_out" });
     await loading;
-    expect(f.states).toEqual([{ status: "signed_out", ended: true }]);
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "signed_out"]);
+    expect(f.states.at(-1)).toEqual({ status: "signed_out", ended: true });
+    expect(f.clears()).toBe(1);
   });
 
   it("publishes nothing for a signed-in check that answers after the provider unmounted", async () => {
@@ -156,7 +211,7 @@ describe("an earlier account's late profile (generation guards)", () => {
     await second;
     f.answer(0, ok(profile("A")));
     await first;
-    expect(f.states.map(signedInAs)).toEqual(["loading", "signed_out", "B"]);
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "loading", "signed_out", "waiting", "B"]);
   });
 
   it("stays stale after a forced session end and the next reload", async () => {
@@ -171,7 +226,7 @@ describe("an earlier account's late profile (generation guards)", () => {
     await second;
     f.answer(0, ok(profile("A")));
     await first;
-    expect(f.states.map(signedInAs)).toEqual(["signed_out", "B"]);
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "signed_out", "waiting", "B"]);
     expect(f.clears()).toBe(1);
   });
 
@@ -188,18 +243,37 @@ describe("an earlier account's late profile (generation guards)", () => {
     await second;
     f.answer(0, ok(profile("A")));
     await first;
-    expect(f.states.map(signedInAs)).toEqual(["B"]);
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "waiting", "B"]);
+  });
+
+  it("is gone once another person signs in without a sign-out in between, even when their own cannot be read", async () => {
+    const f = fakeSession();
+    f.loader.watch();
+    const first = f.loader.reload();
+    await flush();
+    f.answer(0, ok(profile("A")));
+    await first;
+    const old = f.loader.reload();
+    await flush();
+    const arriving = f.loader.arrive();
+    f.answer(1, ok(profile("A")));
+    await old;
+    await flush();
+    expect(f.clears()).toBe(1);
+    f.answer(2, { kind: "network" });
+    await arriving;
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "A", "waiting", "no profile"]);
   });
 
   it("keeps a forced end on screen when the sign-out under way finishes after it", async () => {
     const f = fakeSession();
     f.loader.watch();
-    const logout = deferred<void>();
+    const logout = deferred<boolean>();
     f.control.logout = () => logout.promise;
     const signingOut = f.loader.signOut();
     await flush();
     f.end();
-    logout.resolve();
+    logout.resolve(true);
     await signingOut;
     expect(f.states).toEqual([{ status: "loading" }, { status: "signed_out", ended: true }]);
   });
@@ -229,20 +303,61 @@ describe("the loader's listeners and sign-out", () => {
     const f = fakeSession();
     const stop = f.loader.watch();
     stop();
-    await f.loader.signOut();
+    expect(await f.loader.signOut()).toBe(false);
     expect([f.states, f.releases(), f.control.logouts, f.clears()]).toEqual([[], 0, 0, 0]);
   });
 
   it("runs one sign-out for a second tap while the first is under way", async () => {
     const f = fakeSession();
     f.loader.watch();
-    const logout = deferred<void>();
+    const logout = deferred<boolean>();
     f.control.logout = () => logout.promise;
-    const first = f.loader.signOut();
-    await f.loader.signOut();
-    logout.resolve();
-    await first;
+    const both = Promise.all([f.loader.signOut(), f.loader.signOut()]);
+    logout.resolve(true);
+    expect(await both).toEqual([true, true]);
     expect([f.releases(), f.control.logouts, f.clears()]).toEqual([1, 1, 1]);
+  });
+
+  it("keeps the player signed in when a sign-out did not go through, and reads the profile again", async () => {
+    const f = await withFailingLogout(ok(profile("A")));
+    expect(await f.loader.signOut()).toBe(false);
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "A", "loading", "A"]);
+    expect(f.clears()).toBe(0);
+    await flush();
+    f.answer(1, { kind: "network" });
+    await flush();
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "A", "loading", "A", "A"]);
+    f.control.logout = async () => true;
+    expect(await f.loader.signOut()).toBe(true);
+    expect(f.states.at(-1)).toEqual({ status: "signed_out", ended: false });
+    expect(f.clears()).toBe(1);
+  });
+
+  it("does not wait for ever for a first profile that a failed sign-out cut off", async () => {
+    const f = await withFailingLogout();
+    expect(await f.loader.signOut()).toBe(false);
+    await flush();
+    f.answer(1, ok(profile("A")));
+    await flush();
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "loading", "waiting", "A"]);
+  });
+
+  it("keeps nothing of an account that was deleted, whatever the logout answered", async () => {
+    const f = await withFailingLogout(ok(profile("A")));
+    expect(await f.loader.signOut(true)).toBe(true);
+    expect(f.states.at(-1)).toEqual({ status: "signed_out", ended: false });
+    expect(f.clears()).toBe(1);
+  });
+
+  it("answers a secure store that fails during a sign-out like one that did not go through", async () => {
+    const f = await withFailingLogout(ok(profile("A")));
+    f.control.logout = () => Promise.reject(new Error("the store cannot delete"));
+    expect(await f.loader.signOut()).toBe(false);
+    expect(f.states.map(signedInAs)).toEqual(["waiting", "A", "loading", "A"]);
+    expect(f.clears()).toBe(0);
+    expect(await f.loader.signOut(true)).toBe(true);
+    expect(f.states.at(-1)).toEqual({ status: "signed_out", ended: false });
+    expect(f.clears()).toBe(1);
   });
 
   it("loads the next account's profile once a sign-out is over", async () => {
@@ -253,6 +368,6 @@ describe("the loader's listeners and sign-out", () => {
     await flush();
     f.answer(0, ok(profile("B")));
     await loading;
-    expect(f.states.map(signedInAs)).toEqual(["loading", "signed_out", "B"]);
+    expect(f.states.map(signedInAs)).toEqual(["loading", "signed_out", "waiting", "B"]);
   });
 });

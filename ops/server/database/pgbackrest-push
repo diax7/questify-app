@@ -1,0 +1,6 @@
+#!/bin/sh
+# PostgreSQL hands every finished change file over here: pgbackrest-push <path>. It goes to each place, and is done when all have it. So a
+# place that is away would hold up the other one too. When the second place stays silent the keeper leaves a note (`away.2`), and
+# until that is gone the local place gets the changes alone; a new copy then mends what the second one missed.
+[ ! -e /backups/kept/keeper/away.2 ] || export PGBACKREST_CONFIG=/etc/questify/pgbackrest-local.conf
+exec pgbackrest --stanza=questify archive-push "$1"

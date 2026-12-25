@@ -1,0 +1,108 @@
+/* The page of Questify quests: its rows, the end of a campaign that is still written, and what its drawers show. */
+
+/* What a quest takes, then how many finished it, or that it is still a draft. The dot between them stands as the shared
+   `Facts` has it: at the start of a line it lies outside, cut off. */
+.takes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-inline-start: -1.2em;
+}
+
+.goal,
+.finished {
+  position: relative;
+  padding-inline-start: 1.2em;
+}
+
+.finished::before {
+  content: "·";
+  content: "·" / "";
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: 1.2em;
+  text-align: center;
+}
+
+/* The badge adds nothing to the height of its line, so the XP at the other end stands on the same one. */
+.goal + :not(.finished) {
+  margin-inline-start: var(--space-sm);
+  margin-block: calc(-1 * var(--space-xs));
+}
+
+/* In the rows of a wide list these are columns, as wide in every one, so the lists of all campaigns line up. */
+@container (min-width: 60rem) {
+  .takes {
+    display: inline-grid;
+    grid-template-columns: 10rem 7rem;
+    justify-items: start;
+    margin-inline-start: 0;
+  }
+
+  .goal,
+  .finished {
+    padding-inline-start: 0;
+  }
+
+  .finished::before {
+    content: none;
+  }
+
+  .goal + :not(.finished) {
+    margin-inline-start: 0;
+  }
+
+  .pays {
+    display: inline-block;
+    min-inline-size: 5rem;
+  }
+}
+
+/* What publishing brings, then its button. */
+.publish {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md) var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+}
+
+.goes {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.publish > .goes {
+  flex: 1 1 18rem;
+}
+
+.goes > p {
+  margin: 0;
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+/* The head of a drawer: the place of what is changed, and where that stands. */
+.where {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* A campaign's heading in both languages, as it stands over its quests. */
+.season {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+}

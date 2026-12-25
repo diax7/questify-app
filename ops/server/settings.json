@@ -1,0 +1,891 @@
+{
+  "about": "Every setting of Questify on our own server, once. `questify check` reads it, writes /etc/questify/settings.env from it and says what is missing or off; the hosting files in ops/cranl are held to the same list (ops/server/settings.test.ts). `from`: person (typed into settings.env), key file (a file in /etc/questify/keys), made here (into /etc/questify/secrets.env), rotation (added to secrets.env by hand while a secret is replaced), worked out, fixed. `need`: always, optional, or the feature that is off without it. `secret`: it is one, or an address with one in it, and must never stand in a file of this repository. `to`: the containers that get it, with its name there when that differs.",
+  "features": [
+    {
+      "key": "second-place",
+      "title": "Copies of the data in a second place",
+      "off": "Every copy stays on this machine: if the machine is lost, all data is lost with it.",
+      "warn": true
+    },
+    {
+      "key": "monitoring",
+      "title": "Dashboard and alerts",
+      "off": "Nothing watches the server from inside: nobody is told when the game or the copies of the data break.",
+      "warn": true
+    },
+    {
+      "key": "alert-email",
+      "title": "Alerts by email",
+      "off": "No alert is sent by email."
+    },
+    {
+      "key": "alert-webhook",
+      "title": "Alerts to a webhook (phone, chat)",
+      "off": "No alert is sent to a phone or chat."
+    },
+    {
+      "key": "email-backup",
+      "title": "A second email sender (Resend)",
+      "off": "When Gmail fails, sign-in codes and links wait until it works again."
+    },
+    {
+      "key": "sms-invitations",
+      "title": "Invitations by SMS",
+      "off": "Organizers cannot invite people by SMS; email and links still work."
+    },
+    {
+      "key": "push-iphone",
+      "title": "Messages on iPhones",
+      "off": "iPhones get no messages while the app is closed; they wait inside the app."
+    },
+    {
+      "key": "push-android",
+      "title": "Messages on Android phones",
+      "off": "Android phones get no messages while the app is closed; they wait inside the app."
+    },
+    {
+      "key": "check-iphone",
+      "title": "Genuine-app check on iPhones",
+      "off": "The server cannot tell a real iPhone app from a copy; nothing is flagged."
+    },
+    {
+      "key": "check-android",
+      "title": "Genuine-app check on Android phones",
+      "off": "The server cannot tell a real Android app from a copy; nothing is flagged."
+    },
+    {
+      "key": "open-iphone",
+      "title": "Invitations open the iPhone app",
+      "warn": true,
+      "off": "Links open the website, also on a phone with the app. A phone asks once, when the app is installed: fill this in before the first store build goes out."
+    },
+    {
+      "key": "open-android",
+      "title": "Invitations open the Android app",
+      "warn": true,
+      "off": "Links open the website, also on a phone with the app. A phone asks once, when the app is installed: fill this in before the first store build goes out."
+    },
+    {
+      "key": "link-iphone",
+      "title": "App Store button",
+      "off": "Event pages show no App Store button, and an app that is too old cannot say where the new one is."
+    },
+    {
+      "key": "link-android",
+      "title": "Google Play button",
+      "off": "Event pages show no Google Play button, and an app that is too old cannot say where the new one is."
+    },
+    {
+      "key": "certificate-email",
+      "title": "Mail about certificates",
+      "off": "The certificate company cannot write when it changes something. Certificates renew by themselves either way."
+    }
+  ],
+  "settings": [
+    {
+      "name": "WEB_HOST",
+      "from": "person",
+      "need": "always",
+      "shape": "host",
+      "about": "The address people type: event pages, the organizers' dashboard, playing in the browser",
+      "example": "questify.example.sa"
+    },
+    {
+      "name": "CONSOLE_HOST",
+      "from": "person",
+      "need": "always",
+      "shape": "host",
+      "about": "The address of the staff console",
+      "example": "console.questify.example.sa"
+    },
+    {
+      "name": "API_HOST",
+      "from": "person",
+      "need": "always",
+      "shape": "host",
+      "about": "The address the phone apps talk to; it is built into every app in the stores",
+      "example": "api.questify.example.sa"
+    },
+    {
+      "name": "MONITORING_HOST",
+      "from": "person",
+      "need": "monitoring",
+      "shape": "host",
+      "about": "The address of the dashboard with the numbers and alerts",
+      "example": "monitoring.questify.example.sa"
+    },
+    {
+      "name": "CERTIFICATE_EMAIL",
+      "from": "person",
+      "need": "certificate-email",
+      "shape": "email",
+      "about": "The mailbox the certificate company may write to",
+      "example": "it@example.sa"
+    },
+    {
+      "name": "MAIL_FROM",
+      "from": "person",
+      "need": "always",
+      "shape": "email",
+      "about": "The address sign-in codes and links come from",
+      "example": "questify@example.sa",
+      "to": ["api"]
+    },
+    {
+      "name": "GMAIL_ACT_AS",
+      "from": "person",
+      "need": "optional",
+      "shape": "email",
+      "about": "The Google Workspace mailbox that really sends, when MAIL_FROM is only another name for it",
+      "example": "system@example.sa",
+      "to": ["api"]
+    },
+    {
+      "name": "gmail.json",
+      "from": "key file",
+      "need": "always",
+      "shape": "google-key",
+      "about": "The Google service account that may send as that mailbox",
+      "secret": true,
+      "to": ["api:GMAIL_SERVICE_ACCOUNT_KEY"]
+    },
+    {
+      "name": "RESEND_API_KEY",
+      "from": "person",
+      "need": "email-backup",
+      "shape": "text",
+      "about": "The key of the Resend account",
+      "secret": true,
+      "to": ["api"]
+    },
+    {
+      "name": "RESEND_FROM",
+      "from": "person",
+      "need": "email-backup",
+      "shape": "text",
+      "about": "The address Resend sends from, on a domain it has checked",
+      "example": "Questify <questify@example.sa>",
+      "to": ["api"]
+    },
+    {
+      "name": "SECURITY_ALERT_EMAIL",
+      "from": "person",
+      "need": "always",
+      "shape": "email",
+      "about": "A second mailbox that hears of every new admin sign-in",
+      "example": "security@example.sa",
+      "to": ["api"]
+    },
+    {
+      "name": "MSEGAT_USERNAME",
+      "from": "person",
+      "need": "always",
+      "shape": "text",
+      "about": "The user name of the Msegat account (sign-in codes by SMS)",
+      "secret": true,
+      "to": ["api"]
+    },
+    {
+      "name": "MSEGAT_API_KEY",
+      "from": "person",
+      "need": "always",
+      "shape": "text",
+      "about": "The API key of the Msegat account",
+      "secret": true,
+      "to": ["api"]
+    },
+    {
+      "name": "MSEGAT_SENDER",
+      "from": "person",
+      "need": "always",
+      "shape": "text",
+      "about": "The sender name for sign-in codes, active at Msegat",
+      "example": "Nafes",
+      "to": ["api"]
+    },
+    {
+      "name": "MSEGAT_PROMO_SENDER",
+      "from": "person",
+      "need": "sms-invitations",
+      "shape": "text",
+      "about": "The registered \"-AD\" sender name for invitations; never the one above",
+      "example": "Nafes-AD",
+      "to": ["api"]
+    },
+    {
+      "name": "APNS_KEY_ID",
+      "from": "person",
+      "need": "push-iphone",
+      "shape": "apple-id",
+      "about": "The id of the push key, from the Apple Developer account",
+      "example": "AB12CD34EF",
+      "to": ["api"]
+    },
+    {
+      "name": "APNS_TEAM_ID",
+      "from": "person",
+      "need": "push-iphone",
+      "shape": "apple-id",
+      "about": "The id of the Apple Developer team",
+      "example": "AB12CD34EF",
+      "to": ["api"]
+    },
+    {
+      "name": "APNS_TOPIC",
+      "from": "person",
+      "need": "push-iphone",
+      "shape": "bundle-id",
+      "about": "The iPhone app's bundle id",
+      "example": "app.questify.mobile",
+      "to": ["api"]
+    },
+    {
+      "name": "apns.p8",
+      "from": "key file",
+      "need": "push-iphone",
+      "shape": "apple-key",
+      "about": "The push key itself, as Apple gives it",
+      "secret": true,
+      "to": ["api:APNS_PRIVATE_KEY"]
+    },
+    {
+      "name": "fcm.json",
+      "from": "key file",
+      "need": "push-android",
+      "shape": "firebase-key",
+      "about": "The service account of the Firebase project",
+      "secret": true,
+      "to": ["api:FCM_SERVICE_ACCOUNT"]
+    },
+    {
+      "name": "APP_ATTEST_TEAM_ID",
+      "from": "person",
+      "need": "check-iphone",
+      "shape": "apple-id",
+      "about": "The id of the Apple Developer team",
+      "example": "AB12CD34EF",
+      "to": ["api"]
+    },
+    {
+      "name": "APP_ATTEST_BUNDLE_ID",
+      "from": "person",
+      "need": "check-iphone",
+      "shape": "bundle-id",
+      "about": "The iPhone app's bundle id",
+      "example": "app.questify.mobile",
+      "to": ["api"]
+    },
+    {
+      "name": "PLAY_INTEGRITY_PACKAGE",
+      "from": "person",
+      "need": "check-android",
+      "shape": "package",
+      "about": "The Android app's package name",
+      "example": "app.questify.mobile",
+      "to": ["api"]
+    },
+    {
+      "name": "play-integrity.json",
+      "from": "key file",
+      "need": "check-android",
+      "shape": "google-key",
+      "about": "The Google service account that may read Play Integrity answers",
+      "secret": true,
+      "to": ["api:PLAY_INTEGRITY_SERVICE_ACCOUNT"]
+    },
+    {
+      "name": "APPLE_TEAM_ID",
+      "from": "person",
+      "need": "open-iphone",
+      "shape": "apple-id",
+      "about": "The id of the Apple Developer team, for links that open the app",
+      "example": "AB12CD34EF",
+      "to": ["web"]
+    },
+    {
+      "name": "ANDROID_CERT_SHA256",
+      "from": "person",
+      "need": "open-android",
+      "shape": "fingerprints",
+      "about": "The fingerprint of the key Google signs the app with (Play Console, App signing), not the upload key; more than one with commas",
+      "example": "AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB",
+      "to": ["web"]
+    },
+    {
+      "name": "APP_STORE_URL",
+      "from": "person",
+      "need": "link-iphone",
+      "shape": "app-store",
+      "about": "The app's page in the App Store",
+      "example": "https://apps.apple.com/app/id0000000000",
+      "to": ["api", "web"]
+    },
+    {
+      "name": "PLAY_STORE_URL",
+      "from": "person",
+      "need": "link-android",
+      "shape": "play-store",
+      "about": "The app's page in Google Play",
+      "example": "https://play.google.com/store/apps/details?id=app.questify.mobile",
+      "to": ["api", "web"]
+    },
+    {
+      "name": "MIN_APP_VERSION",
+      "from": "person",
+      "need": "optional",
+      "shape": "version",
+      "about": "The oldest app version that may still connect; older ones are asked to update",
+      "default": "1.0.1",
+      "to": ["api"]
+    },
+    {
+      "name": "PLAYER_WEB_SESSION",
+      "from": "person",
+      "need": "optional",
+      "shape": "on-off",
+      "about": "\"on\" lets people play in the browser too; the owner decides",
+      "default": "off",
+      "to": ["web"]
+    },
+    {
+      "name": "BACKUP_S3_ENDPOINT",
+      "from": "person",
+      "need": "second-place",
+      "shape": "host-port",
+      "about": "The second place: the address of an S3-compatible store in Saudi Arabia",
+      "example": "objectstore.example.sa"
+    },
+    {
+      "name": "BACKUP_S3_REGION",
+      "from": "person",
+      "need": "second-place",
+      "shape": "word",
+      "about": "Its region, as the provider names it",
+      "example": "me-riyadh-1"
+    },
+    {
+      "name": "BACKUP_S3_BUCKET",
+      "from": "person",
+      "need": "second-place",
+      "shape": "bucket",
+      "about": "The bucket, used for nothing else",
+      "example": "questify-backups"
+    },
+    {
+      "name": "BACKUP_S3_KEY_ID",
+      "from": "person",
+      "need": "second-place",
+      "shape": "text",
+      "about": "The access key's id",
+      "secret": true
+    },
+    {
+      "name": "BACKUP_S3_KEY_SECRET",
+      "from": "person",
+      "need": "second-place",
+      "shape": "text",
+      "about": "The access key's secret",
+      "secret": true
+    },
+    {
+      "name": "BACKUP_S3_STYLE",
+      "from": "person",
+      "need": "optional",
+      "shape": "path-host",
+      "about": "How the store writes a bucket's address: \"path\" (endpoint/bucket) or \"host\" (bucket.endpoint)",
+      "default": "path"
+    },
+    {
+      "name": "BACKUP_SECOND_PLACE",
+      "from": "person",
+      "need": "optional",
+      "shape": "on-off",
+      "about": "\"off\" allows running without a second place; only for a trial",
+      "default": "on"
+    },
+    {
+      "name": "BACKUP_HOUR",
+      "from": "person",
+      "need": "optional",
+      "shape": "hour",
+      "about": "The hour of the daily copy, Riyadh time",
+      "default": "4"
+    },
+    {
+      "name": "BACKUP_FULL_DAYS",
+      "from": "person",
+      "need": "optional",
+      "shape": "days",
+      "about": "Every how many days the daily copy is a whole one; raise it when photos make whole copies very big",
+      "default": "1"
+    },
+    {
+      "name": "BACKUP_LOCAL_DAYS",
+      "from": "person",
+      "need": "optional",
+      "shape": "days-kept",
+      "about": "How many days of copies this machine keeps (the second place always keeps 30)",
+      "default": "30"
+    },
+    {
+      "name": "backup-ca.crt",
+      "from": "key file",
+      "need": "optional",
+      "shape": "certificate",
+      "about": "The second place's own certificate authority, only when it does not use a public one",
+      "secret": true
+    },
+    {
+      "name": "ALERT_SMTP_HOST",
+      "from": "person",
+      "need": "alert-email",
+      "shape": "host-port-needed",
+      "about": "The mail server for alerts, with its port; another one than the game's own mail",
+      "example": "smtp.example.sa:587",
+      "to": ["monitoring"]
+    },
+    {
+      "name": "ALERT_SMTP_USER",
+      "from": "person",
+      "need": "alert-email",
+      "shape": "smtp-user",
+      "about": "Its user name",
+      "example": "alerts@example.sa",
+      "to": ["monitoring"]
+    },
+    {
+      "name": "ALERT_SMTP_PASSWORD",
+      "from": "person",
+      "need": "alert-email",
+      "shape": "text",
+      "about": "Its password",
+      "secret": true,
+      "to": ["monitoring"]
+    },
+    {
+      "name": "ALERT_MAIL_FROM",
+      "from": "person",
+      "need": "alert-email",
+      "shape": "email",
+      "about": "The address alerts come from",
+      "example": "alerts@example.sa",
+      "to": ["monitoring"]
+    },
+    {
+      "name": "ALERT_MAIL_TO",
+      "from": "person",
+      "need": "alert-email",
+      "shape": "email",
+      "about": "Who is told",
+      "example": "oncall@example.sa",
+      "to": ["monitoring"]
+    },
+    {
+      "name": "ALERT_WEBHOOK_URL",
+      "from": "person",
+      "need": "alert-webhook",
+      "shape": "https",
+      "about": "The https address every alert is posted to",
+      "example": "https://hooks.example.sa/questify",
+      "secret": true,
+      "to": ["monitoring"]
+    },
+    {
+      "name": "ALERT_WEBHOOK_TOKEN",
+      "from": "person",
+      "need": "optional",
+      "shape": "word",
+      "about": "A token the webhook asks for, when it does",
+      "secret": true,
+      "to": ["monitoring"]
+    },
+    {
+      "name": "RUNBOOK_BASE_URL",
+      "from": "person",
+      "need": "optional",
+      "shape": "https-folder",
+      "about": "Where the \"What to do\" link of an alert starts",
+      "example": "https://github.com/diax7/questify-app/blob/main/",
+      "to": ["monitoring"]
+    },
+    {
+      "name": "IMAGES",
+      "from": "person",
+      "need": "optional",
+      "shape": "build-pull",
+      "about": "\"build\" makes the programs on this machine; \"pull\" takes the signed ones from the registry",
+      "default": "build"
+    },
+    {
+      "name": "DATABASE_POOL_SIZE",
+      "from": "person",
+      "need": "optional",
+      "shape": "pool",
+      "about": "How many database connections the game may hold at once",
+      "default": "20",
+      "to": ["api"]
+    },
+    {
+      "name": "HTTP_PORT",
+      "from": "person",
+      "need": "optional",
+      "shape": "port",
+      "about": "The port for plain http, which only leads to https",
+      "default": "80"
+    },
+    {
+      "name": "HTTPS_PORT",
+      "from": "person",
+      "need": "optional",
+      "shape": "port",
+      "about": "The port for https",
+      "default": "443"
+    },
+    {
+      "name": "site.crt",
+      "from": "key file",
+      "need": "optional",
+      "shape": "certificate",
+      "about": "Your own certificate for all the names, with its chain, instead of an automatic one",
+      "secret": true
+    },
+    {
+      "name": "site.key",
+      "from": "key file",
+      "need": "optional",
+      "shape": "private-key",
+      "about": "The private key of that certificate",
+      "secret": true
+    },
+    {
+      "name": "AUTH_SECRET",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "Protects sign-in codes, links and sessions",
+      "secret": true,
+      "to": ["api"]
+    },
+    {
+      "name": "QR_SECRET",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "Signs the codes printed in quest QRs; a new one makes every printed code useless",
+      "secret": true,
+      "to": ["api"]
+    },
+    {
+      "name": "REWARD_CODE_SECRET",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "Locks the digital reward codes in the database; without it they cannot be read",
+      "secret": true,
+      "to": ["api"]
+    },
+    {
+      "name": "MEDIA_URL_SECRET",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "Signs the links to photos",
+      "secret": true,
+      "to": ["api"]
+    },
+    {
+      "name": "DATABASE_OWNER_PASSWORD",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "The role that changes the database's structure at an upgrade",
+      "secret": true
+    },
+    {
+      "name": "DATABASE_APP_PASSWORD",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "The role the game works with; it sees only what the rules allow",
+      "secret": true
+    },
+    {
+      "name": "MEDIA_APP_PASSWORD",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "The role that reads and writes photos",
+      "secret": true
+    },
+    {
+      "name": "REDIS_PASSWORD",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "The live rankings",
+      "secret": true
+    },
+    {
+      "name": "METRICS_PASSWORD",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "The game reports its numbers with it",
+      "secret": true,
+      "to": ["monitoring"]
+    },
+    {
+      "name": "METRICS_PASSWORD_HASH",
+      "from": "made here",
+      "need": "always",
+      "shape": "bcrypt",
+      "about": "The same, as the monitoring checks it",
+      "secret": true,
+      "to": ["monitoring"]
+    },
+    {
+      "name": "GF_SECURITY_ADMIN_PASSWORD",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "The dashboard's `admin` signs in with it",
+      "secret": true,
+      "to": ["monitoring"]
+    },
+    {
+      "name": "GF_SECURITY_SECRET_KEY",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "Protects what the dashboard stores",
+      "secret": true,
+      "to": ["monitoring"]
+    },
+    {
+      "name": "BACKUP_LOCAL_PASSPHRASE",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "Locks the copies on this machine",
+      "secret": true
+    },
+    {
+      "name": "BACKUP_SECOND_PASSPHRASE",
+      "from": "made here",
+      "need": "always",
+      "shape": "secret",
+      "about": "Locks the copies in the second place; without it they are lost",
+      "secret": true
+    },
+    {
+      "name": "AUTH_KEY_ID",
+      "from": "rotation",
+      "need": "optional",
+      "shape": "key-number",
+      "about": "The number of AUTH_SECRET, raised at a rotation",
+      "to": ["api"],
+      "default": "1"
+    },
+    {
+      "name": "AUTH_PREVIOUS_SECRET",
+      "from": "rotation",
+      "need": "optional",
+      "shape": "secret",
+      "about": "The AUTH_SECRET before, while a rotation lasts",
+      "to": ["api"],
+      "secret": true
+    },
+    {
+      "name": "AUTH_PREVIOUS_KEY_ID",
+      "from": "rotation",
+      "need": "optional",
+      "shape": "key-number",
+      "about": "Its number",
+      "to": ["api"]
+    },
+    {
+      "name": "REWARD_CODE_KEY_ID",
+      "from": "rotation",
+      "need": "optional",
+      "shape": "key-number",
+      "about": "The number of REWARD_CODE_SECRET, raised at a rotation",
+      "to": ["api"],
+      "default": "1"
+    },
+    {
+      "name": "REWARD_CODE_PREVIOUS_SECRET",
+      "from": "rotation",
+      "need": "optional",
+      "shape": "secret",
+      "about": "The REWARD_CODE_SECRET before, while a rotation lasts",
+      "to": ["api"],
+      "secret": true
+    },
+    {
+      "name": "REWARD_CODE_PREVIOUS_KEY_ID",
+      "from": "rotation",
+      "need": "optional",
+      "shape": "key-number",
+      "about": "Its number",
+      "to": ["api"]
+    },
+    {
+      "name": "DATABASE_URL",
+      "from": "worked out",
+      "need": "always",
+      "about": "The database, over an encrypted connection",
+      "secret": true,
+      "to": ["api"]
+    },
+    {
+      "name": "MEDIA_DATABASE_URL",
+      "from": "worked out",
+      "need": "always",
+      "about": "The photo database",
+      "secret": true,
+      "to": ["api"]
+    },
+    {
+      "name": "REDIS_URL",
+      "from": "worked out",
+      "need": "always",
+      "about": "The live rankings",
+      "secret": true,
+      "to": ["api"]
+    },
+    {
+      "name": "DASHBOARD_ORIGIN",
+      "from": "worked out",
+      "need": "always",
+      "about": "https:// and WEB_HOST",
+      "to": ["api", "web"]
+    },
+    {
+      "name": "CONSOLE_ORIGIN",
+      "from": "worked out",
+      "need": "always",
+      "about": "https:// and CONSOLE_HOST",
+      "to": ["api", "web"]
+    },
+    {
+      "name": "MEDIA_ORIGIN",
+      "from": "worked out",
+      "need": "always",
+      "about": "https:// and API_HOST",
+      "to": ["api"]
+    },
+    {
+      "name": "MEDIA_HOST",
+      "from": "worked out",
+      "need": "always",
+      "about": "API_HOST: where the pages load photos from",
+      "to": ["web"]
+    },
+    {
+      "name": "API_ORIGIN",
+      "from": "worked out",
+      "need": "always",
+      "about": "The API of the same pair, inside this machine",
+      "to": ["web"]
+    },
+    {
+      "name": "TELEMETRY_EXPORTER",
+      "from": "worked out",
+      "need": "always",
+      "about": "\"otlp\" with a dashboard, else \"off\"",
+      "to": ["api"]
+    },
+    {
+      "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+      "from": "worked out",
+      "need": "monitoring",
+      "about": "The dashboard's door for numbers, inside this machine",
+      "to": ["api"]
+    },
+    {
+      "name": "OTEL_EXPORTER_OTLP_HEADERS",
+      "from": "worked out",
+      "need": "monitoring",
+      "about": "The password for it",
+      "secret": true,
+      "to": ["api"]
+    },
+    {
+      "name": "GF_SERVER_ROOT_URL",
+      "from": "worked out",
+      "need": "monitoring",
+      "about": "https://, MONITORING_HOST and /grafana/",
+      "to": ["monitoring"]
+    },
+    {
+      "name": "NODE_ENV",
+      "from": "fixed",
+      "need": "always",
+      "value": "production",
+      "about": "",
+      "to": ["api", "web"]
+    },
+    {
+      "name": "PORT",
+      "from": "fixed",
+      "need": "always",
+      "value": {
+        "api": "3000",
+        "web": "3000",
+        "monitoring": "8080"
+      },
+      "about": "",
+      "to": ["api", "web", "monitoring"]
+    },
+    {
+      "name": "KEEP_ALIVE_TIMEOUT",
+      "from": "fixed",
+      "need": "always",
+      "value": "125000",
+      "about": "The website gives an idle connection back later than the door does, so none is ever closed under a request",
+      "to": ["web"]
+    },
+    {
+      "name": "TRUST_PROXY_HOPS",
+      "from": "fixed",
+      "need": "always",
+      "value": "1",
+      "about": "One proxy, our own door, writes the visitor's address",
+      "to": ["api"]
+    },
+    {
+      "name": "TELEMETRY_TRACE_RATIO",
+      "from": "fixed",
+      "need": "always",
+      "value": "0",
+      "about": "The dashboard keeps numbers, not traces",
+      "to": ["api"]
+    },
+    {
+      "name": "MONITORING_ENVIRONMENT",
+      "from": "fixed",
+      "need": "always",
+      "value": "production",
+      "about": "Named in every alert",
+      "to": ["monitoring"]
+    }
+  ],
+  "elsewhere": {
+    "RELEASE_SHA": "Part of the image: the commit it was built from (docs/RELEASE.md).",
+    "HOST": "The API's own default, every address of the container.",
+    "TELEMETRY_METRIC_INTERVAL_MS": "The API's own default, once a minute; the alerts are written for it.",
+    "EXPEDITION_LOCAL_LINKS": "Only for trying the website on a developer's own computer.",
+    "DATABASE_ADMIN_URL": "Only for the commands that change the tables; the kit hands it to that one container.",
+    "APP_ROLE_PASSWORD": "The kit gives the database's users their passwords itself (kit/database.py).",
+    "MEDIA_ROLE_PASSWORD": "See APP_ROLE_PASSWORD."
+  },
+  "never": {
+    "APP_ATTEST_DEVELOPMENT": "Lets test builds of the iPhone app pass as real ones; the API refuses it in production.",
+    "S3_ENDPOINT": "Photos live in the database since T-814; the API ignores the S3_* settings.",
+    "S3_BUCKET": "See S3_ENDPOINT.",
+    "S3_REGION": "See S3_ENDPOINT.",
+    "S3_ACCESS_KEY_ID": "See S3_ENDPOINT.",
+    "S3_SECRET_ACCESS_KEY": "See S3_ENDPOINT.",
+    "S3_URL_STYLE": "See S3_ENDPOINT."
+  }
+}

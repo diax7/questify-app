@@ -134,10 +134,6 @@ export function communityOf(value: unknown): CommunityCard | null {
   };
 }
 
-/** How full the bar is, from 0 to 1 (progress can pass the target). */
-export const fillOf = (card: Pick<CommunityCard, "progress" | "target">): number =>
-  card.target <= 0 ? 0 : Math.min(1, Math.max(0, card.progress / card.target));
-
 /** Where a step's marker sits on the bar, from 0 to 1. */
 export const markerOf = (step: Pick<CommunityStep, "threshold">, target: number): number =>
   target <= 0 ? 0 : Math.min(1, step.threshold / target);

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { mediaBusy, notFound } from "#src/auth/http-errors";
 import { etagMatches } from "#src/etag";
 import { StorageError, type ObjectStore, type StoredBlob } from "#src/storage/client";
+import { readPicture } from "#src/storage/small";
 import { instruments } from "#src/telemetry/instruments";
 import { safeAttributes } from "#src/telemetry/attributes";
 
@@ -52,7 +53,7 @@ const busy = mediaBusy;
 /** How a media read ended: the label of `questify.media.reads`. */
 type Outcome = "ok" | "not_modified" | "refused" | "busy" | "unavailable";
 
-const countRead = (outcome: Outcome): void =>
+export const countRead = (outcome: Outcome): void =>
   instruments().mediaReads.add(1, safeAttributes({ "questify.outcome": outcome }));
 
 /** The key a request names, only when its raw path is exactly `/v1/media/<key>` (no encoding, no extra segment). */
@@ -66,39 +67,39 @@ function keyOf(request: FastifyRequest): string | undefined {
 const queryValue = (request: FastifyRequest, name: string): unknown =>
   (request.query as Record<string, unknown> | undefined)?.[name];
 
-/** The bytes under the gate: a full gate or a media database that cannot answer is 503 with `Retry-After: 1`. */
-async function read(
-  deps: MediaRouteDeps & { gate: ReadGate },
-  storage: ObjectStore,
-  key: string,
+/** A read under a gate: a full gate or a media database that cannot answer is 503 with `Retry-After: 1`. */
+export async function gatedRead<T>(
+  gate: ReadGate,
   reply: FastifyReply,
-): Promise<StoredBlob | undefined> {
-  if (!(await deps.gate.enter())) {
+  work: () => Promise<T>,
+): Promise<T> {
+  if (!(await gate.enter())) {
     countRead("busy");
     reply.header("retry-after", "1");
     throw busy();
   }
   try {
-    return await storage.get(key);
+    return await work();
   } catch (error) {
     if (!(error instanceof StorageError)) throw error;
     countRead("unavailable");
     reply.header("retry-after", "1");
     throw busy();
   } finally {
-    deps.gate.leave();
+    gate.leave();
   }
 }
 
-function answer(
+/** Sends stored bytes as nothing but a picture (no script, no sniffing, no ranges), or 304 to their ETag. */
+export function sendBlob(
   reply: FastifyReply,
   request: FastifyRequest,
   blob: StoredBlob,
-  secondsLeft: number,
+  cacheControl: string,
 ): FastifyReply {
   const etag = `"${blob.sha256.toString("base64url")}"`;
   reply
-    .header("cache-control", `private, max-age=${secondsLeft}, immutable`)
+    .header("cache-control", cacheControl)
     .header("etag", etag)
     .header("referrer-policy", "no-referrer")
     .header("cross-origin-resource-policy", "cross-origin")
@@ -119,11 +120,12 @@ function answer(
 /**
  * The media route (ADR-840): `GET /v1/media/<key>?e=<expiry>&s=<signature>`, public because the link is the
  * authorization. Every refusal (a path that is not a key, a bad, old or too long link, no such bytes, no media store)
- * is the same 404, decided before any database read except the last. No address limit (plan review 86 MAJOR 2: a
- * venue's phones share one NAT). Fastify answers HEAD from the same handler.
+ * is the same 404, decided before any database read except the last. A link to a small copy that was never made gives its
+ * picture. No address limit (plan review 86 MAJOR 2: a venue's phones share one NAT). Fastify answers HEAD from the same
+ * handler.
  */
 export function registerMediaRoutes(app: FastifyInstance, deps: MediaRouteDeps): void {
-  const gated = { ...deps, gate: deps.gate ?? createReadGate() };
+  const gate = deps.gate ?? createReadGate();
   const now = deps.now ?? Date.now;
   app.get(`${PREFIX}*`, { config: { access: "public" } }, async (request, reply) => {
     reply.header("cache-control", "no-store");
@@ -138,12 +140,12 @@ export function registerMediaRoutes(app: FastifyInstance, deps: MediaRouteDeps):
       countRead("refused");
       throw notFound();
     }
-    const blob = await read(gated, storage, key, reply);
+    const blob = await gatedRead(gate, reply, () => readPicture(storage, key));
     if (blob === undefined) {
       countRead("refused");
       throw notFound();
     }
     const left = Math.max(1, Math.min(300, Number(expiry) - Math.floor(now() / 1000)));
-    return answer(reply, request, blob, left);
+    return sendBlob(reply, request, blob, `private, max-age=${left}, immutable`);
   });
 }

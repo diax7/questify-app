@@ -1,4 +1,4 @@
-import { readEventTerms } from "@questify/shared";
+import { MESSAGES, readEventTerms, type MessageKey } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
   directionOf,
@@ -170,6 +170,21 @@ describe("language helpers", () => {
     });
     expect(translatorFor("en", terms)("quests.addQuest")).toBe("Add mission");
     expect(translatorFor("en")("quests.addQuest")).toBe("Add quest");
+  });
+
+  it("names the event's points in every text that needs them, whether or not the caller does", () => {
+    const stars = { ar: { one: "نجمة", many: "نجوم" }, en: { one: "star", many: "stars" } };
+    const terms = readEventTerms({ currency: stars });
+    expect(translatorFor("en", terms)("rewards.price")).toBe("Price (Stars)");
+    expect(translatorFor("ar", terms)("rewards.price")).toBe("السعر (نجوم)");
+    const name = { currency: "Coins" };
+    expect(translatorFor("en", terms)("rewards.price", name)).toBe("Price (Coins)");
+    for (const language of ["ar", "en"] as const) {
+      const left = (Object.keys(MESSAGES) as MessageKey[]).filter((key) =>
+        translatorFor(language)(key).includes("{currency}"),
+      );
+      expect(left).toEqual([]);
+    }
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addCounts, percentile, shareWithin, summarize } from "./stats.mjs";
+import { addCall, addCounts, newCalls, percentile, shareWithin, summarize } from "./stats.mjs";
 
 describe("percentile (nearest rank)", () => {
   const hundred = Array.from({ length: 100 }, (_x, i) => i + 1);
@@ -78,6 +78,20 @@ describe("addCounts", () => {
       "200": 5,
       "503": 1,
       timeout: 4,
+    });
+  });
+});
+
+describe("addCall", () => {
+  it("keeps every latency, and the answers and latencies by status", () => {
+    const calls = newCalls();
+    addCall(calls, "200", 12.345);
+    addCall(calls, "429", 3);
+    addCall(calls, "200", 20);
+    expect(calls).toEqual({
+      fromIntended: [12.3, 3, 20],
+      statuses: { "200": 2, "429": 1 },
+      byStatus: { "200": [12.3, 20], "429": [3] },
     });
   });
 });

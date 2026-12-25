@@ -1,39 +1,4 @@
-import { formatEventTime, type Language, type MessageKey } from "@questify/shared";
-import type { Quest, RunningBoost } from "#src/event/quests-api.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
-
-type Translate = (key: MessageKey, params?: Readonly<Record<string, string | number>>) => string;
-
-/**
- * A flash quest's line on its card (T-307, FR-251): "Ends {time}" in the event's zone. Null for any other quest. The
- * server lists a flash quest only inside its window, so what shows is always running.
- */
-export function flashLine(
-  quest: Pick<Quest, "flash">,
-  t: Translate,
-  language: Language,
-  timeZone: string,
-): string | null {
-  return quest.flash === null
-    ? null
-    : t("quests.flash.endsAt", {
-        time: formatEventTime(new Date(quest.flash.closesAt), timeZone, language),
-      });
-}
-
-/** A boost's line (T-307, FR-252): "Double points until {time}" in the event's zone; null with no boost. */
-export function boostLine(
-  boost: RunningBoost | null,
-  t: Translate,
-  language: Language,
-  timeZone: string,
-): string | null {
-  return boost === null
-    ? null
-    : t("quests.boost.until", {
-        time: formatEventTime(new Date(boost.endsAt), timeZone, language),
-      });
-}
 
 /** A flash quest open now, as `/live` names it (T-307): a one-time card. */
 export type LiveFlash = Readonly<{ questId: string; title: Bilingual; closesAt: string }>;

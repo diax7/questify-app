@@ -1,18 +1,13 @@
-import { PrizesAndResults } from "#src/components/PrizesAndResults.tsx";
+import { ResultsPage } from "#src/components/results/ResultsPage.tsx";
 import { organizerPage } from "#src/lib/organizer-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string; organizerId: string; eventId: string }> }>;
 
-/** An event's rank prizes, official rules and final results (T-214). */
-export default async function PrizesPage({ params }: Props) {
+/** The winners of an event: its prizes and rules, and the results from confirming to handing over (T-214). */
+export default async function Page({ params }: Props) {
   const { lang, organizerId, eventId } = await params;
   const page = await organizerPage(lang, organizerId);
   return page.kind === "member" ? (
-    <PrizesAndResults
-      language={page.language}
-      organizerId={organizerId}
-      eventId={eventId}
-      myRole={page.membership.role}
-    />
+    <ResultsPage language={page.language} organizerId={organizerId} eventId={eventId} />
   ) : null;
 }

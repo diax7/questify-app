@@ -8,11 +8,11 @@ import { fakePool, type FakeAnswer } from "#test/support/fake-pool";
 const PLAYER = "11111111-1111-4111-8111-111111111111";
 const WINDOWS = "WITH ORDINALITY";
 
-/** The answer of the send or failure windows' one read: `count` attempts in each, the oldest `retryAfter` s from leaving. */
+/** The answer of the send or failure windows' one read: `count` attempts in each. */
 const windowsAt =
-  (count: number, retryAfter: number | null) =>
+  (count: number) =>
   (values: readonly unknown[]): FakeAnswer => ({
-    rows: (values[0] as string[]).map(() => ({ count, retry_after: retryAfter })),
+    rows: (values[0] as string[]).map(() => ({ count })),
   });
 
 const harness = (answer: (sql: string, values: readonly unknown[]) => FakeAnswer) => {
@@ -39,7 +39,10 @@ describe("changing a contact, seen from the database's answers", () => {
       if (sql.includes(WINDOWS)) {
         reads += 1;
         // The player's own window, then the lock-free look at the send windows: room. Under the lock: full.
-        return reads < 3 ? windowsAt(0, null)(values) : windowsAt(999, 77)(values);
+        return reads < 3 ? windowsAt(0)(values) : windowsAt(999)(values);
+      }
+      if (sql.includes("AS wait")) {
+        return { rows: [{ wait: 77 }] };
       }
       if (sql.includes("take_send_budget")) {
         return {
@@ -71,7 +74,7 @@ describe("changing a contact, seen from the database's answers", () => {
   it("fails naming confirm_contact_change when it answers no row", async () => {
     const { deps, asker } = harness((sql, values) => {
       if (sql.includes(WINDOWS)) {
-        return windowsAt(0, null)(values);
+        return windowsAt(0)(values);
       }
       if (sql.includes("confirm_contact_change")) {
         return { rows: [] };

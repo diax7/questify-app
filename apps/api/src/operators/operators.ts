@@ -48,7 +48,10 @@ export type Operator = Readonly<{
   id: string;
   playerId: string;
   username: string;
+  /** What the player wears: the key of an earned character, or one of the free pictures. */
   avatar: string;
+  /** The frame around it, null when none is worn. */
+  frame: string | null;
   abilities: readonly string[];
   canPlay: boolean;
   questIds: readonly string[];
@@ -186,6 +189,7 @@ export async function listOperators(
       quest_ids: string[];
       invite_id: string | null;
       created_at: Date;
+      frame: string | null;
     }>("SELECT * FROM event_operators($1)", [eventId]);
     return {
       operators: operators.rows.map((row) => ({
@@ -193,6 +197,7 @@ export async function listOperators(
         playerId: row.player_id,
         username: row.username,
         avatar: row.avatar,
+        frame: row.frame,
         abilities: row.abilities,
         canPlay: row.can_play,
         questIds: row.quest_ids,
@@ -236,7 +241,8 @@ async function createRows(
       [
         eventId,
         invite.kind,
-        invite.kind === "personal" ? invite.label : invite.email,
+        // An email invite is named by its masked address, which the database makes.
+        invite.kind === "personal" ? invite.label : null,
         invite.kind === "email" ? invite.email : null,
         PRESETS[invite.preset],
         invite.kind === "personal" ? invite.count : 1,
@@ -320,7 +326,11 @@ export async function createInvites(
   try {
     await deps.email.send({
       to: invite.email,
-      ...operatorInviteEmail({ link: inviteUrl(deps, inviteId, invite.lang), validForDays: 7 }),
+      ...operatorInviteEmail({
+        linkFor: (language) => inviteUrl(deps, inviteId, language),
+        validForDays: 7,
+        lang: invite.lang,
+      }),
     });
   } catch (error) {
     caller.log("operator.invite_not_sent", {
@@ -509,14 +519,20 @@ export type Station = Readonly<{
   doneTotal: number;
   /** `challenge` for a task staff confirm (ADR-197), `scan_qr` for a scan quest that takes My QR. */
   type: string;
+  /** A scan counts from the first moment on and before the second (ISO); null without such a time. */
+  opensAt: string | null;
+  closesAt: string | null;
 }>;
+
+/** The stations of one operator, and the database's clock: the one a scan is judged by. */
+export type Stations = Readonly<{ stations: readonly Station[]; serverNow: string }>;
 
 /** FR-921: the caller's stations and their counts; null when the caller is not an operator of the event. */
 export async function operatorStations(
   deps: Pick<OperatorsDeps, "pool">,
   playerId: string,
   eventId: string,
-): Promise<Station[] | null> {
+): Promise<Stations | null> {
   return asPlayer(deps, playerId, async (client) => {
     try {
       const { rows } = await client.query<{
@@ -528,8 +544,11 @@ export async function operatorStations(
         done_today: string;
         done_total: string;
         type: string;
+        opens_at: Date | null;
+        closes_at: Date | null;
       }>("SELECT * FROM operator_stations($1)", [eventId]);
-      return rows.map((row) => ({
+      const clock = await client.query<{ now: Date }>("SELECT now() AS now");
+      const stations = rows.map((row) => ({
         questId: row.quest_id,
         title: { ar: row.title_ar, en: row.title_en },
         points: row.points,
@@ -537,7 +556,10 @@ export async function operatorStations(
         doneToday: Number(row.done_today),
         doneTotal: Number(row.done_total),
         type: row.type,
+        opensAt: row.opens_at?.toISOString() ?? null,
+        closesAt: row.closes_at?.toISOString() ?? null,
       }));
+      return { stations, serverNow: onlyRow(clock.rows, "now").now.toISOString() };
     } catch (error) {
       if ((error as { code?: string }).code === "OP403") {
         return null;

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 import { AppLink, type AppLinkProps } from "#src/ui/AppLink.tsx";
 import { Icon, type IconName } from "#src/ui/Icon.tsx";
 import styles from "#src/ui/icon.module.css";
@@ -19,7 +19,9 @@ export function IconButton({
   type = "button",
   className,
   ...props
-}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & IconProps) {
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> &
+  IconProps &
+  Readonly<{ ref?: Ref<HTMLButtonElement> | undefined }>) {
   return (
     <button
       type={type}

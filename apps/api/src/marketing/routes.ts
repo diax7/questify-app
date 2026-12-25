@@ -8,6 +8,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { consentTextOutdated, invalidOptOut, unauthenticated } from "#src/auth/http-errors";
 import type { AuthKeys } from "#src/auth/keys";
+import { PERSONAL_LINKS_PER_ADDRESS } from "#src/auth/limits";
 import { addressBucket } from "#src/auth/normalize";
 import { parse } from "#src/auth/request";
 import { BUCKETS } from "#src/auth/throttle";
@@ -28,8 +29,8 @@ import { readOptOutToken, type OptOutSigner } from "#src/marketing/opt-out";
 
 /** At most 60 consent and preference writes an hour per player (a screen needs a handful). */
 const WRITE_LIMIT = { bucket: BUCKETS.marketingWrite, max: 60, windowSeconds: 3600 } as const;
-/** At most 30 opt-out attempts an hour per address: a mail client's link scanner opens many, a person few. */
-const OPT_OUT_LIMIT = { bucket: BUCKETS.marketingOptOut, max: 30, windowSeconds: 3600 } as const;
+/** Opt-out attempts per address: everyone a campaign reached may want out at once, through one carrier's address. */
+const OPT_OUT_LIMIT = { bucket: BUCKETS.marketingOptOut, ...PERSONAL_LINKS_PER_ADDRESS } as const;
 
 const own = (request: FastifyRequest) => {
   // Stryker disable next-line all: the player guard has already refused a request without a player

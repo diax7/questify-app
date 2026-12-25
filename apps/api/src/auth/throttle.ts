@@ -18,13 +18,16 @@ export const BUCKETS = {
   failEmail: "fail_email",
   failAddress: "fail_address",
   challengeUser: "challenge_user",
+  signInCodeWait: "sign_in_code_wait",
   resetEmail: "reset_email",
   resetAddress: "reset_address",
   signupEmail: "signup_email",
+  signupCodeWait: "signup_code_wait",
   signupAddress: "signup_address",
   signupResendAddress: "signup_resend_address",
   signInResendAddress: "signin_resend_address",
   organizerCreate: "organizer_create",
+  organizerRename: "organizer_rename",
   outboundMail: "outbound_mail",
   inviteOrganizer: "invite_organizer",
   inviteAddress: "invite_address",
@@ -34,8 +37,10 @@ export const BUCKETS = {
   codeDevice: "code_device",
   checkInPlayerQuest: "checkin_player_quest",
   playerCodeContact: "player_code_contact",
+  playerCodeWait: "player_code_wait",
   playerCodeDevice: "player_code_device",
   playerCodeAddress: "player_code_address",
+  playerEmailCodeAddress: "player_email_code_address",
   playerFailContact: "player_fail_contact",
   playerFailAddress: "player_fail_address",
   playerVerifiedContact: "player_verified_contact",
@@ -78,6 +83,8 @@ export const BUCKETS = {
   consoleFeatureUsage: "console_feature_usage",
   consoleReviewDemo: "console_review_demo",
   consoleReviewDemoWrite: "console_review_demo_write",
+  consoleOverview: "console_overview",
+  consoleActivity: "console_activity",
   consoleSessionEnd: "console_session_end",
   consoleCatalog: "console_catalog",
   consoleCatalogWrite: "console_catalog_write",
@@ -100,6 +107,7 @@ export const BUCKETS = {
   consoleOwnerEmailChange: "console_owner_email_change",
   supportView: "support_view",
   emailChangeAddress: "email_change_address",
+  accountBackAddress: "account_back_address",
   teamAlertMail: "team_alert_mail",
   stationToday: "station_today",
   deviceClaim: "device_claim",
@@ -164,28 +172,49 @@ export async function countRecent(
   return { count: row?.count ?? 0, retryAfterSeconds: Math.max(row?.retry_after ?? 0, 1) };
 }
 
+/** At most `max` attempts in `windowSeconds`. */
+export type Limit = Readonly<{ max: number; windowSeconds: number }>;
+
 /**
- * `countRecent` for several windows in one round trip (the sign-in rush, T-804b), answered in the order given. A key
- * may appear in more than one window (an hour and a day over the same rows).
+ * How many seconds until a key has room for one more attempt, or undefined when it has room now. That is when its
+ * `max`-th newest attempt leaves the window: with a few more than `max` recorded (attempts that ran at the same
+ * moment), waiting for the oldest alone would promise too early.
+ */
+export async function waitForRoom(
+  db: Db,
+  bucket: Bucket,
+  key: Buffer,
+  { max, windowSeconds }: Limit,
+): Promise<number | undefined> {
+  const { rows } = await db.query<{ wait: number }>(
+    `SELECT greatest(ceil(extract(epoch FROM at + make_interval(secs => $3) - now())), 1)::int AS wait
+     FROM auth_throttle
+     WHERE bucket = $1 AND key = $2 AND at > now() - make_interval(secs => $3)
+     ORDER BY at DESC
+     OFFSET $4 LIMIT 1`,
+    [bucket, key, windowSeconds, max - 1],
+  );
+  return rows[0]?.wait;
+}
+
+/**
+ * How many attempts each of several windows holds, in one round trip (the sign-in rush, T-804b), answered in the order
+ * given. A key may appear in more than one window (an hour and a day over the same rows).
  */
 export async function countWindows(
   db: Db,
   windows: ReadonlyArray<Readonly<{ bucket: Bucket; key: Buffer; windowSeconds: number }>>,
-): Promise<Window[]> {
-  const { rows } = await db.query<{ count: number; retry_after: number | null }>(
-    `SELECT count(t.at)::int AS count,
-            ceil(extract(epoch FROM min(t.at) + make_interval(secs => w.secs) - now()))::int AS retry_after
+): Promise<number[]> {
+  const { rows } = await db.query<{ count: number }>(
+    `SELECT count(t.at)::int AS count
      FROM unnest($1::text[], $2::bytea[], $3::int[]) WITH ORDINALITY AS w(bucket, key, secs, i)
      LEFT JOIN auth_throttle t
        ON t.bucket = w.bucket AND t.key = w.key AND t.at > now() - make_interval(secs => w.secs)
-     GROUP BY w.i, w.secs
+     GROUP BY w.i
      ORDER BY w.i`,
     [windows.map((w) => w.bucket), windows.map((w) => w.key), windows.map((w) => w.windowSeconds)],
   );
-  return rows.map((row) => ({
-    count: row.count,
-    retryAfterSeconds: Math.max(row.retry_after ?? 0, 1),
-  }));
+  return rows.map((row) => row.count);
 }
 
 /** Records one attempt for each bucket and key in one round trip. */
@@ -222,7 +251,15 @@ export async function clearKey(db: Db, bucket: Bucket, key: Buffer): Promise<voi
   await db.query("DELETE FROM auth_throttle WHERE bucket = $1 AND key = $2", [bucket, key]);
 }
 
-/** Deletes attempts older than a day. */
-export async function sweepThrottle(db: Db): Promise<void> {
-  await db.query("DELETE FROM auth_throttle WHERE at < now() - interval '1 day'");
+/**
+ * Deletes up to `most` attempts older than a day, the longest window there is, and answers how many went. In parts:
+ * one DELETE of everything a busy month left would run into the statement limit, each time again.
+ */
+export async function sweepThrottle(db: Db, most: number): Promise<number> {
+  const { rowCount } = await db.query(
+    `DELETE FROM auth_throttle WHERE ctid = ANY (ARRAY(
+       SELECT t.ctid FROM auth_throttle t WHERE t.at < now() - interval '1 day' LIMIT $1))`,
+    [most],
+  );
+  return rowCount ?? 0;
 }

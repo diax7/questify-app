@@ -24,7 +24,7 @@ export const useGameArt = (): Art => useContext(GameArtContext);
 
 /**
  * One picture of a game: the organizer's (`imageId`) when there is one, else the game's own art (`fallback`), which
- * also stands in while the organizer's loads or when it cannot be drawn. The board's rules never depend on which.
+ * also stands in when the organizer's cannot be drawn. The board's rules never depend on which.
  */
 export function GamePicture({
   imageId,

@@ -4,6 +4,7 @@ import {
   adminQuestifySchema,
   campaignBodySchema,
   formatLocalDate,
+  formatNumber,
   questBodySchema,
   questPatchSchema,
   toLocalInput,
@@ -17,7 +18,12 @@ import {
   type QuestPatch,
   type QuestifyMetric,
 } from "@questify/shared";
+import { TAB_ART } from "#src/lib/art-meaning.ts";
+import type { WebArtName } from "#src/lib/art-names.ts";
+import { translatorFor } from "#src/lib/language.ts";
 import { errorCodeOf } from "#src/lib/sign-in-errors.ts";
+
+export const QUESTIFY_API = "/v1/admin/questify";
 
 /** The console enters and shows every campaign time in Saudi time (Asia/Riyadh, no daylight saving; T-403 plan). */
 export const SAUDI_ZONE = "Asia/Riyadh";
@@ -42,8 +48,8 @@ export const BLANK_CAMPAIGN: CampaignDraft = { nameAr: "", nameEn: "", startsAt:
 export const campaignDraftOf = (campaign: AdminCampaign): CampaignDraft => ({
   nameAr: campaign.name.ar,
   nameEn: campaign.name.en,
-  startsAt: toLocalInput(new Date(campaign.startsAt), SAUDI_ZONE),
-  endsAt: toLocalInput(new Date(campaign.endsAt), SAUDI_ZONE),
+  startsAt: saudiLocal(campaign.startsAt),
+  endsAt: saudiLocal(campaign.endsAt),
 });
 
 /** A quest as the form holds it; the numbers stay as typed until they are checked. */
@@ -78,9 +84,10 @@ export const questDraftOf = (quest: AdminQuest): QuestDraft => ({
   status: quest.status === "active" ? "active" : "draft",
 });
 
-/** The API's field names, so a problem points at one thing. */
+/** The fields of the two forms; a name or a title has one for each language. */
 export type QuestifyField =
-  | "label"
+  | "ar"
+  | "en"
   | "startsAt"
   | "endsAt"
   | "metric"
@@ -90,23 +97,30 @@ export type QuestifyField =
 
 export type Checked<T> =
   | Readonly<{ ok: true; body: T }>
-  | Readonly<{ ok: false; field: QuestifyField | "other" }>;
+  /** Every field that is wrong, so all of them are marked at once. */
+  | Readonly<{ ok: false; fields: readonly QuestifyField[] }>;
 
-const FIELD_OF: Readonly<Record<string, QuestifyField>> = {
-  name: "label",
-  title: "label",
-  startsAt: "startsAt",
-  endsAt: "endsAt",
-  metric: "metric",
-  target: "target",
-  xp: "xp",
-  position: "position",
+/** What each wrong field says under itself. */
+const INVALID_KEYS: Readonly<Record<QuestifyField, MessageKey>> = {
+  ar: "console.questify.invalid.label",
+  en: "console.questify.invalid.label",
+  startsAt: "console.questify.invalid.startsAt",
+  endsAt: "console.questify.invalid.endsAt",
+  metric: "console.questify.invalid.metric",
+  target: "console.questify.invalid.target",
+  xp: "console.questify.invalid.xp",
+  position: "console.questify.invalid.position",
 };
+export const invalidKey = (field: QuestifyField): MessageKey => INVALID_KEYS[field];
 
-const fieldOf = (path: ReadonlyArray<PropertyKey>): QuestifyField | "other" => {
-  const first = path[0];
-  return typeof first === "string" ? (FIELD_OF[first] ?? "other") : "other";
-};
+const isField = (name: unknown): name is QuestifyField =>
+  typeof name === "string" && Object.hasOwn(INVALID_KEYS, name);
+
+/** The fields a check found wrong: `["title", "ar"]` is the Arabic one, `["target"]` the target. */
+function wrongFields(issues: readonly Readonly<{ path: readonly PropertyKey[] }>[]) {
+  const names = issues.map(({ path }) => path.findLast(isField));
+  return { ok: false, fields: [...new Set(names.filter(isField))] } as const;
+}
 
 /** A wall-clock time in Saudi time as the instant the API takes: seconds added, the +03:00 offset sent. */
 const instantOf = (local: string): string =>
@@ -120,26 +134,26 @@ export function campaignBodyOf(draft: CampaignDraft): Checked<CampaignBody> {
     endsAt: instantOf(draft.endsAt),
   });
   if (!parsed.success) {
-    return { ok: false, field: fieldOf(parsed.error.issues[0]?.path ?? []) };
+    return wrongFields(parsed.error.issues);
   }
   const { startsAt, endsAt } = parsed.data;
   return Date.parse(endsAt) <= Date.parse(startsAt)
-    ? { ok: false, field: "endsAt" }
+    ? { ok: false, fields: ["endsAt"] }
     : { ok: true, body: parsed.data };
 }
 
-const WHOLE = /^\d{1,5}$/;
+/** A whole number as it is typed; `NaN` for anything else. */
+export const wholeIn = (typed: string): number =>
+  /^\d{1,5}$/.test(typed.trim()) ? Number(typed) : Number.NaN;
 
-function questFields(draft: QuestDraft) {
-  return {
-    metric: draft.metric,
-    target: WHOLE.test(draft.target.trim()) ? Number(draft.target) : Number.NaN,
-    title: { ar: draft.titleAr, en: draft.titleEn },
-    xp: WHOLE.test(draft.xp.trim()) ? Number(draft.xp) : Number.NaN,
-    position: WHOLE.test(draft.position.trim()) ? Number(draft.position) : Number.NaN,
-    status: draft.status,
-  };
-}
+const questFields = (draft: QuestDraft) => ({
+  metric: draft.metric,
+  target: wholeIn(draft.target),
+  title: { ar: draft.titleAr, en: draft.titleEn },
+  xp: wholeIn(draft.xp),
+  position: wholeIn(draft.position),
+  status: draft.status,
+});
 
 /** What a quest may count: "set your interests" has no date to place in a window, so never in a campaign (ADR-320). */
 export const metricsFor = (campaignId: string | null): readonly QuestifyMetric[] =>
@@ -155,6 +169,30 @@ const METRIC_KEYS: Readonly<Record<QuestifyMetric, MessageKey>> = {
 };
 /** The words for what a quest counts. */
 export const metricKey = (metric: QuestifyMetric): MessageKey => METRIC_KEYS[metric];
+
+/** A quest's picture by what it counts: the place in the app where that is done. */
+export const METRIC_ART: Readonly<Record<QuestifyMetric, WebArtName>> = {
+  events: TAB_ART.event,
+  cities: TAB_ART.map,
+  quests: TAB_ART.quests,
+  interests_set: TAB_ART.explore,
+};
+
+const GOAL_KEYS: Readonly<Record<Exclude<QuestifyMetric, "interests_set">, MessageKey>> = {
+  events: "hq.questify.events",
+  cities: "hq.questify.cities",
+  quests: "hq.questify.quests",
+};
+/** What it takes to finish a quest, in a few words: "Events: 6". */
+export function goalOf(
+  { metric, target }: Pick<AdminQuest, "metric" | "target">,
+  language: Language,
+): string {
+  const t = translatorFor(language);
+  return metric === INTERESTS_METRIC
+    ? t(METRIC_KEYS[metric])
+    : t(GOAL_KEYS[metric], { count: formatNumber(target, language) });
+}
 
 /** Whether the target is fixed by the metric: "set your interests" is met or not, so its target is 1. */
 export const targetFixed = (draft: QuestDraft): boolean => draft.metric === INTERESTS_METRIC;
@@ -180,56 +218,214 @@ export const secondInterestsQuest = (
 /** Checks a new quest's form (its campaign, or none for an always-on quest, is chosen when it is created). */
 export function questBodyOf(draft: QuestDraft, campaignId: string | null): Checked<QuestBody> {
   const parsed = questBodySchema.safeParse({ ...questFields(draft), campaignId });
-  return parsed.success
-    ? { ok: true, body: parsed.data }
-    : { ok: false, field: fieldOf(parsed.error.issues[0]?.path ?? []) };
+  return parsed.success ? { ok: true, body: parsed.data } : wrongFields(parsed.error.issues);
 }
 
 /** Checks an edited quest's form: its campaign never moves, so it is not part of the body. */
 export function questPatchOf(draft: QuestDraft): Checked<QuestPatch> {
   const parsed = questPatchSchema.safeParse(questFields(draft));
-  return parsed.success
-    ? { ok: true, body: parsed.data }
-    : { ok: false, field: fieldOf(parsed.error.issues[0]?.path ?? []) };
+  return parsed.success ? { ok: true, body: parsed.data } : wrongFields(parsed.error.issues);
 }
 
-/** The message that says why a form was refused before it was sent. */
-export const invalidKey = (field: QuestifyField | "other"): MessageKey =>
-  `console.questify.invalid.${field}` as const;
+/** What a refusal says, and the field of the form it is about when it is about one. */
+type Refusal = Readonly<{ key: MessageKey; field?: QuestifyField }>;
 
-const CONFLICT_KEYS: Readonly<Record<string, MessageKey>> = {
-  retired: "console.questify.conflict.retired",
-  start_passed: "console.questify.conflict.startPassed",
-  started: "console.questify.conflict.started",
-  ends_earlier: "console.questify.conflict.endsEarlier",
-  ended: "console.questify.conflict.ended",
-  frozen: "console.questify.conflict.frozen",
-  too_many: "console.questify.conflict.tooMany",
-  campaign_closed: "console.questify.conflict.campaignClosed",
+const CONFLICTS: Readonly<Record<string, Refusal>> = {
+  retired: { key: "console.questify.conflict.retired" },
+  start_passed: { key: "console.questify.conflict.startPassed", field: "startsAt" },
+  started: { key: "console.questify.conflict.started" },
+  ends_earlier: { key: "console.questify.conflict.endsEarlier", field: "endsAt" },
+  ended: { key: "console.questify.conflict.ended" },
+  frozen: { key: "console.questify.conflict.frozen" },
+  too_many: { key: "console.questify.conflict.tooMany" },
+  campaign_closed: { key: "console.questify.conflict.campaignClosed" },
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
+/** The API's names for the fields that have two languages: which of them is wrong it does not say. */
+const BOTH_LANGUAGES: readonly unknown[] = ["name", "title"];
+
 /**
- * The words for the API's Questify refusals: a 409 `questify_conflict {reason}` and a 422 `invalid_questify {field}`.
- * Any other answer, or a reason this page does not know, is undefined so the caller can show the API's own message.
+ * The words for the API's Questify refusals: a 409 `questify_conflict {reason}` and a 422 `invalid_questify {field}`,
+ * with the field of the form it is about when there is one. Any other answer is undefined, so the caller can show the
+ * API's own message.
  */
-export function refusalKey(body: unknown): MessageKey | undefined {
+export function refusalOf(body: unknown): Refusal | undefined {
   const details = isRecord(body) && isRecord(body["details"]) ? body["details"] : {};
   const code = errorCodeOf(body);
   if (code === "questify_conflict") {
-    return CONFLICT_KEYS[String(details["reason"])] ?? "console.questify.conflict.other";
+    return CONFLICTS[String(details["reason"])] ?? { key: "console.questify.conflict.other" };
   }
-  if (code === "invalid_questify") {
-    const field = FIELD_OF[String(details["field"])];
-    return invalidKey(field ?? "other");
+  if (code !== "invalid_questify") {
+    return undefined;
   }
-  return undefined;
+  const field = details["field"];
+  if (isField(field)) {
+    return { key: invalidKey(field), field };
+  }
+  return {
+    key: BOTH_LANGUAGES.includes(field)
+      ? "console.questify.invalid.label"
+      : "console.questify.invalid.other",
+  };
 }
 
-/** A moment in Saudi time for people: "26 Oct 2026 09:00" (Western digits; the form labels say it is Saudi time). */
-export function saudiStamp(iso: string, language: Language): string {
-  const [date = "", time = ""] = toLocalInput(new Date(iso), SAUDI_ZONE).split("T");
+/**
+ * Where a campaign stands: a draft nobody sees, one that waits for its start, one players have now, or one that is over
+ * for them, because its time is up or because it was retired for good.
+ */
+export type CampaignPhase = "draft" | "upcoming" | "running" | "ended" | "retired";
+
+export function phaseOf(
+  { status, startsAt, endsAt }: Pick<AdminCampaign, "status" | "startsAt" | "endsAt">,
+  now: number,
+): CampaignPhase {
+  if (status !== "published") {
+    return status;
+  }
+  if (Date.parse(endsAt) <= now) {
+    return "ended";
+  }
+  return Date.parse(startsAt) > now ? "upcoming" : "running";
+}
+
+/** The campaigns players have now come first, then what starts next, then the drafts; each by its start. */
+const PHASES: readonly CampaignPhase[] = ["running", "upcoming", "draft"];
+
+export type Campaign = AdminQuestify["campaigns"][number];
+
+const isOver = (campaign: Campaign, now: number): boolean =>
+  !PHASES.includes(phaseOf(campaign, now));
+const isRetired = ({ status }: AdminQuest): boolean => status === "retired";
+
+/** What stands on the page's first tab: everything players have, will have, or that is still being written. */
+export function currentOf({ alwaysOn, campaigns }: AdminQuestify, now: number): AdminQuestify {
+  const place = (campaign: Campaign) => PHASES.indexOf(phaseOf(campaign, now));
+  return {
+    alwaysOn: alwaysOn.filter((quest) => !isRetired(quest)),
+    campaigns: campaigns
+      .filter((campaign) => !isOver(campaign, now))
+      .toSorted((a, b) => place(a) - place(b) || Date.parse(a.startsAt) - Date.parse(b.startsAt))
+      .map((campaign) => ({
+        ...campaign,
+        quests: campaign.quests.filter((quest) => !isRetired(quest)),
+      })),
+  };
+}
+
+/** A quest that was retired, and the campaign it belongs to when that still goes on. */
+export type Stopped = Readonly<{ quest: AdminQuest; campaign: Campaign | null }>;
+
+/** What is over: the campaigns whose time is up or that were retired, the latest first, and the other retired quests. */
+export function pastOf(
+  { alwaysOn, campaigns }: AdminQuestify,
+  now: number,
+): Readonly<{ campaigns: readonly Campaign[]; quests: readonly Stopped[] }> {
+  const still = campaigns.filter((campaign) => !isOver(campaign, now));
+  const quests = [
+    ...alwaysOn.map((quest) => ({ quest, campaign: null })),
+    ...still.flatMap((campaign) => campaign.quests.map((quest) => ({ quest, campaign }))),
+  ];
+  return {
+    campaigns: campaigns
+      .filter((campaign) => isOver(campaign, now))
+      .toSorted((a, b) => Date.parse(b.endsAt) - Date.parse(a.endsAt)),
+    quests: quests.filter(({ quest }) => isRetired(quest)),
+  };
+}
+
+/** A quest is added while nobody can have played for it yet: later it would pay for what was done before. */
+export const takesQuests = (campaign: Campaign | null, now: number): boolean =>
+  campaign === null ||
+  (Date.parse(campaign.endsAt) > now && ["draft", "upcoming"].includes(phaseOf(campaign, now)));
+
+/** Whether a quest can pay already, so what it counts and its target stay as they are. */
+export const isFixed = (quest: AdminQuest | null, campaign: Campaign | null): boolean =>
+  quest !== null &&
+  (campaign === null ? quest.status === "active" : campaign.status === "published");
+
+/** Whether saving this draft shows the quest to players from now on (or from its campaign's start), for good. */
+export const goesLive = (
+  draft: QuestDraft,
+  quest: AdminQuest | null,
+  campaign: Campaign | null,
+): boolean =>
+  draft.status === "active" &&
+  quest?.status !== "active" &&
+  (campaign === null || campaign.status === "published");
+
+/** A new quest: after the last one of its list, and in a campaign shown once that is published. */
+export function newQuestDraft(quests: readonly AdminQuest[], inCampaign: boolean): QuestDraft {
+  const last = Math.max(0, ...quests.map(({ position }) => position));
+  return {
+    ...BLANK_QUEST,
+    position: String(Math.min(1000, last + 1)),
+    status: inCampaign ? "active" : "draft",
+  };
+}
+
+/** What the address of the page's drawer says for a new quest: in this campaign, or among those that are always there. */
+export const newQuestIn = (campaignId: string | null): string =>
+  campaignId === null ? "new" : `new.${campaignId}`;
+
+/** What a drawer of the page is about; a quest that is `null` is a new one. */
+export type Opened =
+  | Readonly<{ kind: "campaign"; campaign: Campaign }>
+  | Readonly<{ kind: "quest"; quest: AdminQuest | null; campaign: Campaign | null }>;
+
+type Place = Readonly<{ campaign: Campaign | null; quests: readonly AdminQuest[] }>;
+
+function openedIn({ campaign, quests }: Place, address: string, now: number): Opened | null {
+  const quest = quests.find(({ id }) => id === address);
+  if (quest !== undefined) {
+    return { kind: "quest", quest, campaign };
+  }
+  if (campaign !== null && campaign.id === address) {
+    return { kind: "campaign", campaign };
+  }
+  const adds = address === newQuestIn(campaign?.id ?? null) && takesQuests(campaign, now);
+  return adds ? { kind: "quest", quest: null, campaign } : null;
+}
+
+/** What the address opens among what can still be changed; null for what is over, or not there (any more). */
+export function openedBy(view: AdminQuestify, address: string, now: number): Opened | null {
+  const { alwaysOn, campaigns } = currentOf(view, now);
+  const places: readonly Place[] = [
+    { campaign: null, quests: alwaysOn },
+    ...campaigns.map((campaign) => ({ campaign, quests: campaign.quests })),
+  ];
+  const opened = places.map((place) => openedIn(place, address, now));
+  return opened.find((one) => one !== null) ?? null;
+}
+
+/** An instant as the forms hold it: the wall clock in Saudi time; empty for what is none. */
+export const saudiLocal = (iso: string): string =>
+  Number.isNaN(Date.parse(iso)) ? "" : toLocalInput(new Date(iso), SAUDI_ZONE);
+
+const partsOf = (local: string): Readonly<{ date: string; time: string }> => {
+  const [date = "", time = ""] = local.split("T");
+  return { date, time };
+};
+
+/** A wall-clock time for people: "26 Oct 2026 09:00" (Western digits). The page says once that it is Saudi time. */
+export function stampOf(local: string, language: Language): string {
+  const { date, time } = partsOf(local);
   return `${formatLocalDate(date, language)} ${time}`;
 }
+
+/** The same without its year, where the page says that beside it: "26 Oct 09:00". */
+export function momentOf(local: string, language: Language): string {
+  const { date, time } = partsOf(local);
+  const day = new Intl.DateTimeFormat(language === "ar" ? "ar-u-ca-gregory-nu-latn" : "en-GB", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+  });
+  return `${day.format(new Date(`${date}T00:00:00Z`))} ${time}`;
+}
+
+/** A moment in Saudi time for people. */
+export const saudiStamp = (iso: string, language: Language): string =>
+  stampOf(saudiLocal(iso), language);

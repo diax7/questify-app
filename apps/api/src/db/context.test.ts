@@ -1,21 +1,30 @@
 import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
+import { withConnection } from "#src/db/connection";
 import { withRequestContext, withRolledBackContext } from "#src/db/context";
+import { withPreIdentityContext } from "#src/db/pre-identity";
 
 const PLAYER = "6f1c1e1a-6b0f-4c39-9d4e-0d5b8e1f2a3c";
 
-/** A pool of one connection that records every statement and how it was released. */
-function recordingPool(fail: Readonly<{ on?: string }> = {}) {
+/**
+ * A pool of one connection that records every statement and how it was released. Like the driver, the connection keeps
+ * the status the server last told it: `T` inside a transaction, `I` outside one.
+ */
+function recordingPool(fail: Readonly<{ on?: string; with?: Error }> = {}) {
   const sent: string[] = [];
   const released: unknown[] = [];
+  let status = "I";
   const client = {
     query: async (sql: string) => {
       sent.push(sql.startsWith("SELECT set_config(") ? "SET" : sql);
       if (fail.on !== undefined && sql === fail.on) {
-        throw new Error(`${sql} failed`);
+        throw fail.with ?? new Error(`${sql} failed`);
       }
+      if (sql.startsWith("BEGIN")) status = "T";
+      if (sql === "COMMIT" || sql === "ROLLBACK") status = "I";
       return { rows: [{ ok: 1 }], rowCount: 1 };
     },
+    getTransactionStatus: () => status,
     release: (error?: unknown) => {
       released.push(error);
     },
@@ -65,6 +74,16 @@ describe("withRolledBackContext (the practice scan's API wall, ADR-249)", () => 
     expect(released[0]).toBeInstanceOf(Error);
   });
 
+  it("keeps why the work failed when the rollback fails too, and destroys the connection", async () => {
+    const { pool, released } = recordingPool({ on: "ROLLBACK" });
+    const refused = new Error("refused");
+    await expect(withRolledBackContext(pool, {}, () => Promise.reject(refused))).rejects.toBe(
+      refused,
+    );
+    expect(released).toHaveLength(1);
+    expect(released[0]).toBeInstanceOf(Error);
+  });
+
   it("refuses an id that is not a UUID before borrowing a connection", async () => {
     const { pool, sent, released } = recordingPool();
     await expect(
@@ -72,6 +91,51 @@ describe("withRolledBackContext (the practice scan's API wall, ADR-249)", () => 
     ).rejects.toThrow(RangeError);
     expect(sent).toEqual([]);
     expect(released).toEqual([]);
+  });
+});
+
+describe("a connection in trouble (ADR-846)", () => {
+  const lost = new Error("Query read timeout");
+
+  it.each([
+    [
+      "withRequestContext",
+      (pool: Pool) =>
+        withConnection(pool, (client) =>
+          withRequestContext(client, { playerId: PLAYER }, () => client.query("SELECT slow")),
+        ),
+    ],
+    [
+      "withPreIdentityContext",
+      (pool: Pool) =>
+        withConnection(pool, (client) =>
+          withPreIdentityContext(client, { kind: "email", email: "someone@example.com" }, () =>
+            client.query("SELECT slow"),
+          ),
+        ),
+    ],
+    [
+      "withRolledBackContext",
+      (pool: Pool) =>
+        withRolledBackContext(pool, { playerId: PLAYER }, (client) => client.query("SELECT slow")),
+    ],
+  ])("%s sends it no ROLLBACK, keeps the error and has it destroyed", async (_name, run) => {
+    const { pool, sent, released } = recordingPool({ on: "SELECT slow", with: lost });
+    await expect(run(pool)).rejects.toBe(lost);
+    expect(sent).toEqual(["BEGIN", "SET", "SELECT slow"]);
+    expect(released).toEqual([lost]);
+  });
+
+  it("keeps why the work failed when the rollback fails, and has the connection destroyed", async () => {
+    const { pool, released } = recordingPool({ on: "ROLLBACK" });
+    const refused = new Error("refused");
+    await expect(
+      withConnection(pool, (client) =>
+        withRequestContext(client, { playerId: PLAYER }, () => Promise.reject(refused)),
+      ),
+    ).rejects.toBe(refused);
+    expect(released).toHaveLength(1);
+    expect(released[0]).toBeInstanceOf(Error);
   });
 });
 

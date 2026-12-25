@@ -77,6 +77,7 @@ export type Met = Paid &
   Readonly<{
     occurrence: number;
     questId: string;
+    eventId: string;
     met: Readonly<{ username: string; avatar: string }>;
   }>;
 
@@ -219,6 +220,7 @@ type MetRow = Readonly<{
   balance: string;
   replayed: boolean;
   quest_id: string;
+  event_id: string;
   other_completion: string;
   other_player: string;
   other_username: string;
@@ -260,12 +262,10 @@ export async function meetPlayer(
     token === undefined
       ? { kind: "meet_refused", reason: "bad_code", name: null, cap: null }
       : await asPlayer(deps, request.playerId, async (client) => {
-          const { rows } = await client.query<MetRow>("SELECT * FROM meet_player($1, $2, $3, $4)", [
-            hashOf(token),
-            request.idempotencyKey,
-            request.deviceId ?? null,
-            request.position,
-          ]);
+          const { rows } = await client.query<MetRow>(
+            "SELECT m.*, play_event_id('quest', m.quest_id::text) AS event_id FROM meet_player($1, $2, $3, $4) AS m",
+            [hashOf(token), request.idempotencyKey, request.deviceId ?? null, request.position],
+          );
           const row = rows[0] as MetRow;
           const paid = await paidOf(client, [row]);
           return {
@@ -273,6 +273,7 @@ export async function meetPlayer(
               ...paid,
               occurrence: row.occurrence,
               questId: row.quest_id,
+              eventId: row.event_id,
               met: { username: row.other_username, avatar: row.other_avatar },
             },
             other: { playerId: row.other_player, completionId: row.other_completion },

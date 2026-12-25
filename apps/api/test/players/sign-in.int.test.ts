@@ -3,6 +3,7 @@ import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loggerOptions } from "#src/app";
 import { PLAYER_SIGN_IN_LIMITS } from "#src/auth/limits";
+import { endCodeWaits } from "#test/support/attempts";
 import { freshIp, startApp, testConfig, type TestApp } from "#test/support/auth-app";
 import {
   TEST_DATABASE_URL,
@@ -96,6 +97,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("player sign-in", () => {
     const asked = await askCode(contact);
     expect(asked.statusCode).toBe(202);
     return { token: asked.json<Sent>().challengeToken, code: codeFor(contact) };
+  };
+
+  /** A minute after the contact's last code: it may have the next one. */
+  const minuteLater = async (contact: string): Promise<void> => {
+    await owner(
+      "UPDATE player_login_challenge SET last_sent_at = now() - interval '61 seconds' WHERE contact = $1",
+      [contact],
+    );
+    await endCodeWaits(db.owner);
   };
 
   /** Signs up a new player through the endpoints and returns the issued tokens. */
@@ -269,6 +279,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("player sign-in", () => {
       const phone = newPhone();
       for (let n = 0; n < L.codesPerContactHour.max; n += 1) {
         expect((await askCode(phone)).statusCode).toBe(202);
+        await minuteLater(phone);
       }
       const stopped = await askCode(phone);
       expect(stopped.statusCode).toBe(429);
@@ -285,18 +296,62 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("player sign-in", () => {
       let token = "";
       for (let n = 0; n < L.codesPerContactHour.max - 1; n += 1) {
         token = (await challenge(phone)).token;
+        await minuteLater(phone);
       }
-      const backdate = () =>
-        owner(
-          "UPDATE player_login_challenge SET last_sent_at = now() - interval '61 seconds' WHERE contact = $1",
-          [phone],
-        );
-      await backdate();
       expect((await post("resend", { challengeToken: token })).statusCode).toBe(202);
-      await backdate();
+      await minuteLater(phone);
       const stopped = await post("resend", { challengeToken: token });
       expect(stopped.statusCode).toBe(429);
       expect(stopped.json()).toMatchObject({ code: "too_many_attempts" });
+    });
+
+    it.each<[string, () => Promise<string> | string]>([
+      ["a new phone", newPhone],
+      ["a new email", newEmail],
+      ["a player's phone", async () => (await signUp()).contact],
+      ["a player's email", async () => (await signUp(newEmail())).contact],
+    ])(
+      "sends %s one code a minute: asking anew answers like a resend that is too early",
+      async (_who, make) => {
+        const contact = await make();
+        const { token, code } = await challenge(contact);
+        const sent = () =>
+          contact.includes("@")
+            ? test.mail.to(contact).length
+            : test.sms.sent.filter(({ to }) => to === contact).length;
+        const before = sent();
+        for (const early of [
+          await askCode(contact),
+          await post("resend", { challengeToken: token }),
+        ]) {
+          expect(early.statusCode).toBe(429);
+          const wait = Number(early.headers["retry-after"]);
+          expect(wait).toBeGreaterThan(30);
+          expect(wait).toBeLessThanOrEqual(60);
+          expect(early.json()).toMatchObject({
+            code: "resend_too_soon",
+            message: { en: "Wait a moment before asking for a new code." },
+            details: { retryAfterSeconds: wait },
+          });
+        }
+        expect(sent()).toBe(before);
+        // The code that went still works, and typing it ends the wait.
+        expect((await post("verify", { challengeToken: token, code })).statusCode).toBe(200);
+        expect((await askCode(contact)).statusCode).toBe(202);
+      },
+    );
+
+    it("leaves no wait behind when the code never went out", async () => {
+      const phone = newPhone();
+      test.sms.next = { kind: "refused", reason: "1060" };
+      expect((await askCode(phone)).statusCode).toBe(503);
+      test.sms.next = { kind: "sent" };
+      expect((await askCode(phone)).statusCode).toBe(202);
+      const email = newEmail();
+      test.mail.failing = true;
+      expect((await askCode(email)).statusCode).toBe(503);
+      test.mail.failing = false;
+      expect((await askCode(email)).statusCode).toBe(202);
     });
 
     it("allows 10 codes an hour per install, across contacts", async () => {
@@ -317,6 +372,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("player sign-in", () => {
           const wrong = await post("verify", { challengeToken: token, code: "000000" });
           expect(wrong.statusCode).toBe(401);
         }
+        await minuteLater(phone);
       }
       const { token, code } = await challenge(phone);
       const stopped = await post("verify", { challengeToken: token, code });
@@ -443,10 +499,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("player sign-in", () => {
         code: "resend_too_soon",
         details: { retryAfterSeconds: wait },
       });
-      await owner(
-        "UPDATE player_login_challenge SET last_sent_at = now() - interval '61 seconds' WHERE contact = $1",
-        [phone],
-      );
+      await minuteLater(phone);
       const resent = await post("resend", { challengeToken: token, lang: "en" });
       expect(resent.statusCode).toBe(202);
       expect(resent.json()).toEqual({ expiresInSeconds: 300, resendAfterSeconds: 60 });
@@ -461,16 +514,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("player sign-in", () => {
       const email = newEmail();
       const { token } = await challenge(email);
       for (let n = 0; n < L.maxResends; n += 1) {
-        await owner(
-          "UPDATE player_login_challenge SET last_sent_at = now() - interval '61 seconds' WHERE contact = $1",
-          [email],
-        );
+        await minuteLater(email);
         expect((await post("resend", { challengeToken: token })).statusCode).toBe(202);
       }
-      await owner(
-        "UPDATE player_login_challenge SET last_sent_at = now() - interval '61 seconds' WHERE contact = $1",
-        [email],
-      );
+      await minuteLater(email);
       const limit = await post("resend", { challengeToken: token });
       expect(limit.statusCode).toBe(429);
       expect(limit.json()).toMatchObject({ code: "resend_limit" });
@@ -480,10 +527,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("player sign-in", () => {
     it("ends the code when the resent SMS is refused", async () => {
       const phone = newPhone();
       const { token, code } = await challenge(phone);
-      await owner(
-        "UPDATE player_login_challenge SET last_sent_at = now() - interval '61 seconds' WHERE contact = $1",
-        [phone],
-      );
+      await minuteLater(phone);
       test.sms.next = { kind: "refused", reason: "M0037" };
       expect((await post("resend", { challengeToken: token })).statusCode).toBe(503);
       expect((await post("verify", { challengeToken: token, code })).statusCode).toBe(410);

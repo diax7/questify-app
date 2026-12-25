@@ -23,6 +23,10 @@ type QuestsAnswer = {
     quests: { id: string; title: unknown; done: number; step: boolean; skipped: boolean }[];
   }[];
 };
+type Activity = {
+  unit: string;
+  series: { at: string; completions: number; players: number }[];
+};
 type Economy = {
   earned: number;
   spent: number;
@@ -45,7 +49,7 @@ const refusal = (work: Promise<unknown>): Promise<string> =>
   );
 
 /**
- * The analytics doors in the database (T-607, migration 0102): the figures of FR-1201 to FR-1205 and FR-1625 for the
+ * The analytics doors in the database (T-607, migrations 0102 and 0222): the figures of FR-1201 to FR-1205 and FR-1625 for the
  * event's own team, counts only, with the population, the active-player rule and the economy's arithmetic pinned.
  */
 describe.skipIf(TEST_DATABASE_URL === undefined)("analytics (database)", () => {
@@ -62,6 +66,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("analytics (database)", () => {
   const participation = (event: string) => read<Participation>("analytics_participation", event);
   const quests = (event: string) => read<QuestsAnswer>("analytics_quests", event);
   const economy = (event: string) => read<Economy>("analytics_economy", event);
+  const activity = (event: string) => read<Activity>("analytics_activity", event);
 
   const complete = async (event: string, enrollment: string, quest: string, occurrence = 1) => {
     const [row] = await f.owner<{ id: string }>(
@@ -131,6 +136,21 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("analytics (database)", () => {
     await f.earn(event, enrollment, { points });
     return { player, enrollment };
   };
+
+  /** One new player's finish of `quest` at a time, or at a time before now. */
+  const finishedAt = async (event: string, quest: string, at: string) => {
+    const enrollment = await addPlayer(event);
+    const completion = await complete(event, enrollment, quest);
+    await f.owner("UPDATE quest_completion SET created_at = $2::timestamptz WHERE id = $1", [
+      completion,
+      at,
+    ]);
+    return { enrollment, completion };
+  };
+  const ago = async (span: string): Promise<string> =>
+    (
+      await f.owner<{ at: Date }>("SELECT now() - $1::interval AS at", [span])
+    )[0]?.at.toISOString() ?? "";
 
   describe("participation", () => {
     it("shows zeros and no activation for an event nobody joined", async () => {
@@ -502,11 +522,120 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("analytics (database)", () => {
     });
   });
 
+  describe("activity over time (0222)", () => {
+    it("is empty for an event where nobody finished a quest", async () => {
+      expect(await activity(await f.newEvent({ phase: "live" }))).toEqual({
+        unit: "hour",
+        series: [],
+      });
+    });
+
+    it("counts finishes and their players in each hour of the event's zone, the quiet hours as zeros", async () => {
+      const event = await f.newEvent({ phase: "live" });
+      await f.owner("UPDATE event SET timezone = 'Asia/Riyadh' WHERE id = $1", [event]);
+      const [stage, gate] = [await addQuest(event, "Stage"), await addQuest(event, "Gate")];
+      const first = await finishedAt(event, stage, "2026-10-01T20:05:00Z");
+      await f.owner(
+        "UPDATE quest_completion SET created_at = '2026-10-01T20:59:59Z' WHERE id = $1",
+        [await complete(event, first.enrollment, gate)],
+      );
+      await finishedAt(event, stage, "2026-10-01T20:30:00Z");
+      await finishedAt(event, stage, "2026-10-01T23:00:00Z");
+      expect(await activity(event)).toEqual({
+        unit: "hour",
+        series: [
+          { at: "2026-10-01T23:00", completions: 3, players: 2 },
+          { at: "2026-10-02T00:00", completions: 0, players: 0 },
+          { at: "2026-10-02T01:00", completions: 0, players: 0 },
+          { at: "2026-10-02T02:00", completions: 1, players: 1 },
+        ],
+      });
+    });
+
+    it("keeps hours for a week and goes to days beyond it", async () => {
+      const event = await f.newEvent({ phase: "live" });
+      const quest = await addQuest(event, "Stage");
+      await finishedAt(event, quest, "2026-10-01T09:00:00Z");
+      const second = await finishedAt(event, quest, "2026-10-08T09:00:00Z");
+      const week = await activity(event);
+      expect([week.unit, week.series.length]).toEqual(["hour", 7 * 24 + 1]);
+      await f.owner(
+        "UPDATE quest_completion SET created_at = '2026-10-08T09:00:01Z' WHERE id = $1",
+        [second.completion],
+      );
+      const days = await activity(event);
+      expect(days.unit).toBe("day");
+      expect(days.series).toHaveLength(8);
+      expect(days.series[0]).toEqual({ at: "2026-10-01T00:00", completions: 1, players: 1 });
+      expect(days.series[7]).toEqual({ at: "2026-10-08T00:00", completions: 1, players: 1 });
+    });
+
+    it("counts the first hour whole when clocks go back in it", async () => {
+      const event = await f.newEvent({ phase: "live" });
+      await f.owner("UPDATE event SET timezone = 'Africa/Cairo' WHERE id = $1", [event]);
+      const quest = await addQuest(event, "Stage");
+      // In Cairo 23:00 to midnight of that night happens twice: from 20:00 and from 21:00 UTC.
+      await finishedAt(event, quest, "2026-10-29T20:10:00Z");
+      await finishedAt(event, quest, "2026-10-29T21:40:00Z");
+      await finishedAt(event, quest, "2026-10-29T22:05:00Z");
+      expect((await activity(event)).series).toEqual([
+        { at: "2026-10-29T23:00", completions: 2, players: 2 },
+        { at: "2026-10-30T00:00", completions: 1, players: 1 },
+      ]);
+    });
+
+    it("gives no time of its own to what was finished right before the days it shows", async () => {
+      const event = await f.newEvent({ phase: "live" });
+      await f.owner("UPDATE event SET timezone = 'Asia/Riyadh' WHERE id = $1", [event]);
+      const quest = await addQuest(event, "Stage");
+      await finishedAt(event, quest, "2025-01-01T09:00:00Z");
+      // Half an hour before the first of the 400 days that end on 10 November 2026, then in its first hour.
+      await finishedAt(event, quest, "2025-10-06T20:30:00Z");
+      await finishedAt(event, quest, "2025-10-06T21:30:00Z");
+      await finishedAt(event, quest, "2026-11-10T09:00:00Z");
+      const { series } = await activity(event);
+      expect(series).toHaveLength(400);
+      expect(series[0]).toEqual({ at: "2025-10-07T00:00", completions: 1, players: 1 });
+      expect(series.reduce((sum, one) => sum + one.completions, 0)).toBe(2);
+    });
+
+    it("answers the newest 400 days of a very long event", async () => {
+      const event = await f.newEvent({ phase: "live" });
+      const quest = await addQuest(event, "Stage");
+      await finishedAt(event, quest, await ago("500 days"));
+      await finishedAt(event, quest, await ago("0 days"));
+      const { unit, series } = await activity(event);
+      expect([unit, series.length]).toEqual(["day", 400]);
+      expect(series.reduce((sum, one) => sum + one.completions, 0)).toBe(1);
+      expect(series.at(-1)?.completions).toBe(1);
+    });
+
+    it("leaves out a finish whose award the team removed", async () => {
+      const event = await f.newEvent({ phase: "live" });
+      const quest = await addQuest(event, "Stage");
+      const kept = await credited(event, await addPlayer(event), quest);
+      const removed = await credited(event, await addPlayer(event), quest);
+      expect(kept).not.toBe(removed);
+      await f.removeEntry(event, removed);
+      const { series } = await activity(event);
+      expect(series.map((one) => [one.completions, one.players])).toEqual([[1, 1]]);
+    });
+
+    it("keeps one event's finishes out of another's", async () => {
+      const event = await f.newEvent({ phase: "live" });
+      const other = await f.newEvent({ phase: "live" });
+      await complete(other, await addPlayer(other), await addQuest(other, "Elsewhere"));
+      expect((await activity(event)).series).toEqual([]);
+    });
+  });
+
   describe("who may read", () => {
     const doors = [
+      "SELECT analytics_authorize($1)",
       "SELECT analytics_participation($1)",
       "SELECT analytics_quests($1)",
       "SELECT analytics_economy($1)",
+      "SELECT analytics_activity($1)",
     ];
 
     it("refuses another organizer's team, a player and an anonymous caller", async () => {

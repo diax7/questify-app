@@ -286,6 +286,7 @@ function rewardRow(sql: string): FakeAnswer | undefined {
     ["own_level_items(", { items: [] }],
     ["FROM own_level(", { level_up: 3, up_title_ar: "مستكشف", up_title_en: "Explorer" }],
     ["own_bonus(", { category_id: "c1", points: "20", name_ar: null, name_en: "Food" }],
+    ["own_round_bonus(", { category_id: "c1", points: "25", name_ar: null, name_en: "Food" }],
     ["own_quest_item(", { name_ar: null, name_en: "Mug", outcome: "pending", until: null }],
     ["completion_boost(", { multiplier: 2 }],
     ["own_first_bonus(", { points: 10, place: 1, slots: 3 }],
@@ -325,6 +326,7 @@ const finishRow = (fields: Record<string, unknown>) => ({
   replayed: false,
   result: { pairs: 6 },
   reason: null,
+  closed: true,
   ...fields,
 });
 
@@ -342,6 +344,7 @@ describe("a round's result", () => {
       kind: "done",
       value: {
         completionId: "77",
+        closed: true,
         levelUp: { level: 3 },
         bonus: { categoryId: "c1", points: 20 },
         item: { outcome: "pending" },
@@ -353,11 +356,14 @@ describe("a round's result", () => {
   });
 
   it("answers no reward for a round that paid nothing", async () => {
-    const { answer } = await finishWith(finishRow({ verdict: "short", completion_id: null }));
+    const { answer } = await finishWith(
+      finishRow({ verdict: "short", completion_id: null, closed: false }),
+    );
     expect(answer).toMatchObject({
       kind: "done",
       value: {
         completionId: null,
+        closed: false,
         points: 50,
         levelUp: null,
         bonus: null,
@@ -368,31 +374,43 @@ describe("a round's result", () => {
       },
     });
   });
+
+  it("says that a last try closed the quest, with what the stage paid for it", async () => {
+    const short = { verdict: "short", completion_id: null };
+    const { answer } = await finishWith(finishRow({ ...short, attempts_left: 0 }));
+    expect(answer).toMatchObject({
+      kind: "done",
+      value: {
+        completionId: null,
+        closed: true,
+        levelUp: null,
+        bonus: { categoryId: "c1", points: 25 },
+        item: null,
+      },
+    });
+    // The last round is still open: no try is left, and yet the quest is not over.
+    const { answer: open } = await finishWith(
+      finishRow({ ...short, attempts_left: 0, closed: false }),
+    );
+    expect(open).toMatchObject({ kind: "done", value: { closed: false, bonus: null } });
+    const { answer: done } = await finishWith(
+      finishRow({ verdict: "done", completion_id: null, attempts_left: 0 }),
+    );
+    expect(done).toMatchObject({ kind: "done", value: { closed: true, bonus: null } });
+  });
 });
 
-/** The sweep over a database whose close_one_due_round answers `outcomes` in turn (an error is raised), then null. */
-function sweep(outcomes: ReadonlyArray<string | null | Error>) {
-  let next = 0;
-  const { pool } = fakePool((sql) => {
-    if (!sql.includes("close_one_due_round")) {
-      return nothingAsked(sql);
-    }
-    const outcome = outcomes[next] ?? null;
-    next += 1;
-    if (outcome instanceof Error) {
-      throw outcome;
-    }
-    return { rows: [{ outcome }] };
-  });
-  return closeDueRounds({ pool });
-}
-
-describe("the sweep of rounds left open", () => {
-  it("counts the rounds it closed until none is due", async () => {
-    expect(await sweep(["short", "passed", null])).toBe(2);
-  });
-
-  it("stops at the first round the database refuses to close", async () => {
-    expect(await sweep(["short", pgError({ code: "QC404" }), "short"])).toBe(1);
+describe("closeDueRounds", () => {
+  it("closes each round the database lists as due", async () => {
+    const { pool, queries } = fakePool((sql) => ({
+      rows: sql.includes("due_rounds") ? [{ id: "7" }, { id: "9" }] : [{ outcome: "expired" }],
+    }));
+    const run = { failed: () => undefined, stopping: () => false };
+    expect(await closeDueRounds(pool, run)).toBe(2);
+    expect(queries).toEqual([
+      "SELECT due_rounds($1) AS id",
+      "SELECT close_due_round($1) AS outcome",
+      "SELECT close_due_round($1) AS outcome",
+    ]);
   });
 });

@@ -430,7 +430,7 @@ Decisions:
 |---|---|---|---|---|
 | F-63 | Event maps: the organizer adds any number of maps (floors, an outdoor area, zones), each named; players switch between them | Must | deck / user | A map can be just an uploaded picture |
 | F-64 | Pins on a map, placed from the dashboard: named sections and booths, quests (showing done/open/locked and points), amenities (prayer rooms, toilets, food, info desk, first aid). Tap a pin for its details | Should | deck / user | Optional per map. A reference for where things are, not navigation |
-| F-170 | Quests tab toggles between list and map; "you are here" is the last station you scanned | Should | Claude | No indoor positioning |
+| F-170 | Quests tab switches between the trail and a list, the Map tab shows the quests as pins (ADR-858); "you are here" is the last station you scanned | Should | Claude | No indoor positioning |
 
 ### Questify home (outside events)
 
@@ -675,7 +675,7 @@ first column.
 | F-234 | 2 | Resubmission after rejection: allowed or not, set per quest | Should | user | ADR-085 |
 | F-236 | 3 | Regenerate a quest QR: the old code stops working at once | Must | Claude | ADR-085 |
 | F-237 | 3 | Bulk or compensation award: points to everyone in a session or a list, by the owner or an editor, logged, outside operator caps | Must | Claude | ADR-085 |
-| F-238 | 3 | Station pages, kiosks and big screens are paired from staff mode or the dashboard and can be revoked; big-screen links can be regenerated | Must | Claude | Security (NFR-018). Built (T-309): pairing of all three kinds and Revoke; "Revoke all big screens" stands for regenerating the link (ADR-241, pending Q-202); the kiosk's scanner is T-309b |
+| F-238 | 3 | Station pages, kiosks and big screens are paired from staff mode or the dashboard and can be revoked; big-screen links can be regenerated | Must | Claude | Security (NFR-018). Built (T-309): pairing of all three kinds and Revoke; "Revoke all big screens" stands for regenerating the link (ADR-241); the kiosk's scanner is T-309b |
 | F-240 | 4 | Event day start: an organizer setting, default 4:00 am in the event's time zone; used by today's ranking, daily categories and streaks | Should | Claude / user | ADR-083 |
 | F-241 | 5 | One prize desk per event, with location and opening hours shown on every reservation | Must | user | ADR-083 |
 | F-242 | 5 | After the desk's last opening hours, physical rewards can't be reserved; digital codes stay redeemable until the shop window closes | Must | Claude | ADR-083 |
@@ -699,7 +699,7 @@ first column.
 | F-263 | 14 | Minimum app version per feature: an event using a newer quest type tells older apps to update; a forced update when needed | Must | Claude | |
 | F-264 | 14 | The review demo event never ends or archives, needs no activation, and resets the reviewer's progress for each new build; the reviewer is an operator allowed to play | Must | Claude | ADR-009 |
 | F-265 | 1 | Unpaid or unactivated events stay private: their web page, invite links and joining work only after activation (rehearsal mode excepted) | Must | Claude | Stops free Questify-branded pages |
-| F-266 | 8 | Pin a quest as the event's current focus; Event Home's Up next shows it, otherwise the open quest with the best points for its estimated time | Should | user | ADR-089 |
+| F-266 | 8 | Pin a quest as the event's current focus; Event Home's Up next shows it, otherwise an open flash quest, otherwise the first open stop of the trail | Should | user | ADR-089, ADR-845 |
 | F-267 | 14 | Layout configuration: the Questify team (organizers choose among approved presets, F-276) reorders, hides, renames and re-icons the items of the player event bar, the Questify home bar, the operator bar, the Profile rows and the Home sections, without a release | Must | user | ADR-090 |
 | F-268 | 14 | Layout guardrails: the app refuses a configuration that hides the scanner / My QR, Settings and legal (account deletion), or Home, or that has more than five bar slots | Must | Claude | Store rules require account deletion to stay reachable (PD-16) |
 | F-269 | 10 | Guided setup wizard: a step-by-step interview when an organizer creates an event; each option is an explained card with what players will see and what it needs; every step and the whole wizard can be skipped; choices become real settings | Must | user | `ux/ONBOARDING_WIZARD.md`, ADR-090 |
@@ -712,7 +712,7 @@ first column.
 | F-276 | 10 | Layout presets: the Questify team defines approved layouts and the organizer picks one per event | Should | user | ADR-090 |
 | F-277 | 14 | Translation matrix: every text in the app (not only organizer content), listed as key, Arabic, English; the Questify team edits either or both at any time and the change is live without a release | Must | user | ADR-093. Defaults ship in the app as a fallback |
 | F-278 | 14 | Platform-wide off switch for any feature, with a message players see; a switched-off feature is hidden as if absent | Must | user | ADR-093. Compliance safety net |
-| F-279 | 14 | Tuning numbers editable in the console: flag thresholds, QR refresh time, login-code limits, default reservation time, push and SMS limits | Should | user | ADR-093; answers Q-074 at runtime |
+| F-279 | 14 | Tuning numbers editable in the console: flag thresholds, QR refresh time, login-code limits, default reservation time, push and SMS limits | Should | user | ADR-093; answers Q-074 at runtime. Built for six numbers: two flag thresholds, live poll, username change, readiness, rehearsal (`packages/shared/src/config/registry.ts`); the others are fixed in the code |
 | F-280 | 14 | Maintenance mode: a message to players and pause of play, global or per event | Should | user | ADR-093 |
 | F-281 | 14 | Banner to all players on Questify home, scheduled | Should | user | ADR-093 |
 | F-282 | 14 | The app keeps the last configuration that worked and uses it if a new one cannot be read | Must | Claude / user | ADR-094 |
@@ -743,7 +743,7 @@ first column.
 | F-307 | 14 | The intro's texts are in the translation matrix; its order and visibility use the layout controls | Should | user | F-277, F-267 |
 | F-308 | 2 | Mini-game rounds are issued by the server with a start time and a random seed; the phone sends its inputs and the server replays them, so a reported score is never trusted | Must | Claude | ADR-097. Built (T-305, ADR-212) |
 | F-309 | 2 | Attempts per mini-game quest: default 1, changeable by the organizer (one, a few, or unlimited with a cooldown) | Must | user | ADR-097. Built (T-305, ADR-213): 1 to 10, or unlimited with 1 to 1,440 minutes between rounds |
-| F-310 | 2 | Organizer images (their logo or a sponsor's) can appear on cards, puzzle pictures and falling items | Should | Claude | ADR-097. T-305b, blocked on Q-149; the default pictures show until then |
+| F-310 | 2 | Organizer images (their logo or a sponsor's) can appear on cards, puzzle pictures and falling items | Should | Claude | ADR-097. Built (T-305b, photo storage ADR-839); without one the default pictures show |
 | F-311 | 2 | A finished round whose result could not be sent is kept on the phone for a short time with a Retry button | Should | Claude | A result retry, not an offline queue (ADR-029). Built (T-305): in memory until the round's window ends |
 | F-312 | 7 | Daily word on Questify home: one hidden word a day for everyone, six guesses, feedback by letter position, in Arabic and English; counts for the daily streak and XP | Should | user | ADR-097 |
 | F-313 | 14 | Word bank in the console: valid and daily words in Arabic and English; a day with no word shows no game | Should | user | Like the daily questions (F-261) |

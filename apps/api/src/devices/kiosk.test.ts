@@ -10,7 +10,7 @@ const PLAYER = "22222222-2222-4222-8222-222222222222";
 const QUEST = "33333333-3333-4333-8333-333333333333";
 const liveKey = createLiveCodeKey("l".repeat(40));
 const myKey = createMyCodeKey("m".repeat(40));
-const SUBJECT = { username: "sara", avatar: "fox" };
+const SUBJECT = { username: "sara", avatar: "chest", frame: "frame-01" };
 
 type Refusal = Readonly<{ code: string; detail?: string }>;
 type Paid = Readonly<{

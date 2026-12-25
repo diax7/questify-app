@@ -1,0 +1,44 @@
+/* What a save is about to do, over its button: each thing as it is and as it will be, and whom that reaches. */
+.becomes {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.becomes > p {
+  margin: 0;
+}
+
+.line {
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.was {
+  color: var(--color-text-muted);
+}
+
+.will {
+  font-weight: var(--weight-strong);
+}
+
+.arrow {
+  display: inline-grid;
+  vertical-align: middle;
+  color: var(--color-text-muted);
+}
+
+.arrow > svg {
+  inline-size: 1.1em;
+  block-size: 1.1em;
+}
+
+.reach {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* What comes after whom the change before it reaches begins anew. */
+.reach + .line {
+  margin-block-start: var(--space-xs);
+}

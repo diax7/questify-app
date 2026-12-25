@@ -1,14 +1,7 @@
-import { Image } from "react-native";
+import { Art } from "#src/art/Art.tsx";
+import { IDEA_ART } from "#src/art/meaning.ts";
 
-/** The brand's flame (`icons/flame.webp`). Decorative: the lines beside it say the streak. */
+/** The flame of a day streak. Decorative: the lines beside it say the streak. */
 export function FlameIcon({ size }: Readonly<{ size: number }>) {
-  return (
-    <Image
-      accessibilityElementsHidden
-      importantForAccessibility="no"
-      source={require("#assets/icons/flame.webp")}
-      resizeMode="contain"
-      style={{ width: size, height: size }}
-    />
-  );
+  return <Art name={IDEA_ART.streak} size={size} />;
 }

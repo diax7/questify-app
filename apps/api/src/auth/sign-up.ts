@@ -11,8 +11,9 @@ import { checkPasswordPolicy } from "#src/auth/password";
 import { breachCheckAndHash, type NotSet, type PasswordDeps } from "#src/auth/password-reset";
 import {
   admitResend,
-  exceededWindow,
+  exceededEmailWindow,
   keysFor,
+  ONE_CODE,
   openSession,
   reasonOf,
   recordFailure,
@@ -20,6 +21,7 @@ import {
   type Caller,
   type ResendResult,
   type Throttled,
+  type TooSoon,
 } from "#src/auth/sign-in";
 import {
   bumpSignupAttempts,
@@ -33,7 +35,7 @@ import {
   type PendingSignup,
 } from "#src/auth/signup-store";
 import { findAccountByEmail, type PublicAccount } from "#src/auth/staff-store";
-import { BUCKETS, countRecent, record, tryLock } from "#src/auth/throttle";
+import { BUCKETS, clearKey, countRecent, record, tryLock, waitForRoom } from "#src/auth/throttle";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 import { withPreIdentityContext } from "#src/db/pre-identity";
@@ -62,6 +64,7 @@ export type StartResult =
   | AcceptanceMissing
   | NotSet
   | Throttled
+  | TooSoon
   | Readonly<{ kind: "email_unavailable" }>;
 
 export type SignUpCodeResult =
@@ -117,12 +120,15 @@ async function checkForm(
   return missing.length > 0 ? { kind: "acceptance_required", documents: missing } : checked.name;
 }
 
-/** Counts and records one sign-up per email and per address, before anything else, for every email. */
+/**
+ * Counts and records one sign-up per email and per address, a minute apart for one email, before anything else and for
+ * every email.
+ */
 async function admitSignup(
   deps: PasswordDeps,
   email: string,
   caller: Caller,
-): Promise<Throttled | undefined> {
+): Promise<Throttled | TooSoon | undefined> {
   const keys = keysFor(deps, email, caller);
   return withConnection(deps.pool, (client) =>
     withRequestContext(client, {}, async () => {
@@ -147,6 +153,11 @@ async function admitSignup(
       if (byAddress.count >= L.signupsPerAddress.max) {
         return { kind: "throttled", retryAfterSeconds: byAddress.retryAfterSeconds } as const;
       }
+      const wait = await waitForRoom(client, BUCKETS.signupCodeWait, keys.email, ONE_CODE);
+      if (wait !== undefined) {
+        return { kind: "resend_too_soon", retryAfterSeconds: wait } as const;
+      }
+      await record(client, BUCKETS.signupCodeWait, keys.email);
       await record(client, BUCKETS.signupEmail, keys.email);
       await record(client, BUCKETS.signupAddress, keys.address);
       return undefined;
@@ -176,8 +187,8 @@ async function deliver(
     await deps.email.send({
       to,
       ...(code === undefined
-        ? alreadyHaveAccountEmail({ dashboardOrigin: deps.dashboardOrigin })
-        : signUpCodeEmail({ code, expiresInMinutes: EXPIRES_IN_MINUTES })),
+        ? alreadyHaveAccountEmail({ dashboardOrigin: deps.dashboardOrigin, lang: caller.lang })
+        : signUpCodeEmail({ code, expiresInMinutes: EXPIRES_IN_MINUTES, lang: caller.lang })),
     });
     return true;
   } catch (error) {
@@ -259,37 +270,57 @@ async function issueSignup(deps: PasswordDeps, caller: Caller, issue: Issue): Pr
   };
 }
 
-/**
- * Step 1. Both branches (a new email, an email that already has an account) pass the same checks, pay for the same
- * password hash and answer the same way; only the email they send differs, and only its owner reads it.
- */
-async function start(deps: PasswordDeps, input: SignUpInput, caller: Caller): Promise<StartResult> {
-  const email = normalizeEmail(input.email);
-  const form = await checkSignUpForm(deps, input, email);
-  if (typeof form !== "string") {
-    return form;
-  }
-  const throttled = await admitSignup(deps, email, caller);
-  if (throttled !== undefined) {
-    say(deps, caller, "staff.throttled", { step: "sign_up" });
-    return throttled;
-  }
+/** What an admitted sign-up does: the password, whether the email has an account, the day's mail, then the email. */
+async function prepareAndIssue(
+  deps: PasswordDeps,
+  input: SignUpInput,
+  form: Readonly<{ email: string; organizerName: string }>,
+  caller: Caller,
+): Promise<StartResult> {
   const prepared = await breachCheckAndHash(deps, input.password, caller);
   if (prepared.kind !== "ready") {
     return prepared;
   }
-  const existing = await accountExists(deps, email);
+  const existing = await accountExists(deps, form.email);
   if (!(await takeOutboundMail(deps.pool))) {
     say(deps, caller, "staff.outbound_cap", { step: "sign_up" });
     return { kind: "email_unavailable" };
   }
   return issueSignup(deps, caller, {
-    email,
-    organizerName: form,
+    ...form,
     accepted: input.accept,
     passwordHash: prepared.hash,
     existing,
   });
+}
+
+/**
+ * Step 1. Both branches (a new email, an email that already has an account) pass the same checks, pay for the same
+ * password hash and answer the same way; only the email they send differs, and only its owner reads it. A try that sent
+ * no email (a password from the breach list) leaves no wait behind.
+ */
+async function start(deps: PasswordDeps, input: SignUpInput, caller: Caller): Promise<StartResult> {
+  const email = normalizeEmail(input.email);
+  const organizerName = await checkSignUpForm(deps, input, email);
+  if (typeof organizerName !== "string") {
+    return organizerName;
+  }
+  const refused = await admitSignup(deps, email, caller);
+  if (refused !== undefined) {
+    if (refused.kind === "throttled") {
+      say(deps, caller, "staff.throttled", { step: "sign_up" });
+    }
+    return refused;
+  }
+  const result = await prepareAndIssue(deps, input, { email, organizerName }, caller);
+  if (result.kind !== "code_sent") {
+    await withConnection(deps.pool, (client) =>
+      withRequestContext(client, {}, () =>
+        clearKey(client, BUCKETS.signupCodeWait, deps.keys.emailKey(email)),
+      ),
+    );
+  }
+  return result;
 }
 
 type Judged = SignUpCodeResult | Readonly<{ kind: "ok"; typed: Buffer }>;
@@ -306,7 +337,7 @@ async function judge(
   if (!(await tryLock(client, keys.email))) {
     return { kind: "throttled", retryAfterSeconds: 1 };
   }
-  const full = await exceededWindow(client, keys);
+  const full = await exceededEmailWindow(client, keys);
   if (full !== undefined) {
     return full;
   }
@@ -389,6 +420,17 @@ type Resending =
   | Readonly<{ kind: "mail_cap" }>
   | Readonly<{ kind: "resending"; to: string; code: string; existing: boolean }>;
 
+/** Seconds until this mailbox may have its next code: a minute after the last one of this sign-up or of another. */
+async function nextCodeIn(
+  deps: PasswordDeps,
+  client: PoolClient,
+  pending: PendingSignup,
+): Promise<number> {
+  const key = deps.keys.emailKey(pending.email);
+  const wait = await waitForRoom(client, BUCKETS.signupCodeWait, key, ONE_CODE);
+  return Math.max(Math.ceil(L.resendSpacingSeconds - pending.secondsSinceSent), wait ?? 0);
+}
+
 /**
  * The locked part of a resend. The day's mail budget is taken only once the pending sign-up passed every check, and in
  * the same transaction as the new code: a refused budget leaves the resend unspent, a refused resend leaves the budget
@@ -407,12 +449,9 @@ async function prepareResend(
   if (pending.resends >= L.maxResends) {
     return { kind: "resend_limit" };
   }
-  // Stryker disable next-line EqualityOperator: equivalent: fractional seconds from the database clock are never exactly 60
-  if (pending.secondsSinceSent < L.resendSpacingSeconds) {
-    return {
-      kind: "resend_too_soon",
-      retryAfterSeconds: Math.ceil(L.resendSpacingSeconds - pending.secondsSinceSent),
-    };
+  const wait = await nextCodeIn(deps, client, pending);
+  if (wait > 0) {
+    return { kind: "resend_too_soon", retryAfterSeconds: wait };
   }
   if (!(await takeOutboundMailIn(client))) {
     return { kind: "mail_cap" };
@@ -422,6 +461,7 @@ async function prepareResend(
   if (!(await replaceSignupCode(client, pending.id, deps.keys.codeHash(pending.id, code)))) {
     return { kind: "resend_limit" };
   }
+  await record(client, BUCKETS.signupCodeWait, deps.keys.emailKey(pending.email));
   return { kind: "resending", to: pending.email, code, existing: !pending.completable };
 }
 

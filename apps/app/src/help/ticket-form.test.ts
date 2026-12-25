@@ -1,13 +1,13 @@
-import { TICKET_TEXT_MAX, type EventTicketKind, type MessageKey } from "@questify/shared";
+import { TICKET_TEXT_MAX, type MessageKey } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import type { SendAnswer } from "#src/event/help.ts";
 import type { CenterCard } from "#src/help/center.ts";
 import type { DeviceFacts } from "#src/help/device.ts";
 import {
-  cardBodyOf,
+  askBodyOf,
   deviceNoteOf,
   isReady,
-  kindOf,
+  ticketChannel,
   placeholderKey,
   questLineOf,
   saidFor,
@@ -23,23 +23,6 @@ const FACTS: DeviceFacts = {
   osVersion: "14",
   model: "Pixel",
 };
-
-describe("the kind a card sends", () => {
-  it.each<[CenterCard, EventTicketKind | null, string | null]>([
-    ["report", null, "report_player"],
-    ["report", "question", "report_player"],
-    ["app", null, "app_problem"],
-    ["app", "prize", "app_problem"],
-    ["suggestion", null, "suggestion"],
-    ["suggestion", "problem", "suggestion"],
-    ["event", null, null],
-    ["event", "question", "question"],
-    ["event", "prize", "prize"],
-    ["event", "problem", "problem"],
-  ])("%s card, chosen %s sends %s", (card, chosen, expected) => {
-    expect(kindOf(card, chosen)).toBe(expected);
-  });
-});
 
 describe("the hint in the request's box", () => {
   it.each([
@@ -74,7 +57,7 @@ describe("when the send button may be pressed", () => {
     ["report_player", "hello", "abc", undefined, true],
     ["report_player", "", "abc", undefined, false],
     ["app_problem", "hello", "", null, false],
-    ["app_problem", "hello", "", undefined, true],
+    ["app_problem", "hello", "", undefined, false],
     ["app_problem", "hello", "", FACTS, true],
     ["app_problem", "", "", FACTS, false],
     ["suggestion", "hello", "", null, true],
@@ -156,28 +139,18 @@ const form = (fields: object) => ({
   eventId: null,
   questId: null,
   questTitle: null,
-  initialKind: null,
   ...fields,
 });
 
-describe("what a card shows below its title", () => {
+describe("what a way to ask shows once it is opened", () => {
   const initial: CenterInitial = {
     card: "event",
     kind: "prize",
     questId: "q1",
     questTitle: "Find the code",
   };
-  it.each<[CenterCard, CenterCard | null]>([
-    ["report", null],
-    ["report", "event"],
-    ["app", "suggestion"],
-    ["event", null],
-  ])("a card %s while %s is open stays closed", (card, open) => {
-    expect(cardBodyOf(card, open, sending(null), initial)).toEqual({ kind: "closed" });
-  });
-
   it.each<[CenterCard]>([["report"], ["event"]])("%s needs an event from the profile", (card) => {
-    expect(cardBodyOf(card, card, null, undefined)).toEqual({ kind: "picker" });
+    expect(askBodyOf(card, null, undefined)).toEqual({ kind: "picker" });
   });
 
   it.each<[CenterCard, CenterSending | null, object]>([
@@ -187,24 +160,27 @@ describe("what a card shows below its title", () => {
     ["event", sending("not_member"), { kind: "off", why: "not_member" }],
     ["event", sending("sending_closed"), { kind: "off", why: "sending_closed" }],
     ["report", sending(null), form({ eventId: "e1" })],
-    [
-      "event",
-      sending(null),
-      form({ eventId: "e1", questId: "q1", questTitle: "Find the code", initialKind: "prize" }),
-    ],
+    ["event", sending(null), form({ eventId: "e1", questId: "q1", questTitle: "Find the code" })],
     ["app", null, form({})],
     ["suggestion", null, form({})],
     ["app", sending(undefined), form({})],
     ["suggestion", sending("feature_off"), form({})],
     ["app", sending(null), form({})],
   ])("card %s with event %j", (card, event, expected) => {
-    expect(cardBodyOf(card, card, event, initial)).toEqual(expected);
+    expect(askBodyOf(card, event, initial)).toEqual(expected);
   });
 
   it("passes the opening quest only to the card it was meant for", () => {
     const forApp: CenterInitial = { card: "app", kind: null, questId: "q2", questTitle: null };
-    expect(cardBodyOf("app", "app", null, forApp)).toEqual(form({ questId: "q2" }));
-    expect(cardBodyOf("event", "event", sending(null), forApp)).toEqual(form({ eventId: "e1" }));
-    expect(cardBodyOf("report", "report", sending(null), initial)).toEqual(form({ eventId: "e1" }));
+    expect(askBodyOf("app", null, forApp)).toEqual(form({ questId: "q2" }));
+    expect(askBodyOf("event", sending(null), forApp)).toEqual(form({ eventId: "e1" }));
+    expect(askBodyOf("report", sending(null), initial)).toEqual(form({ eventId: "e1" }));
   });
+});
+
+it("offers feedback only when device details are known to be unavailable", () => {
+  expect(ticketChannel("app_problem", undefined)).toBe("app_problem");
+  expect(ticketChannel("app_problem", FACTS)).toBe("app_problem");
+  expect(ticketChannel("app_problem", null)).toBe("suggestion");
+  expect(ticketChannel("report_player", null)).toBe("report_player");
 });

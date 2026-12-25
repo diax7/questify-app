@@ -9,17 +9,22 @@ const ORGANIZER = "22222222-2222-4222-8222-222222222222";
 
 function requestOf(organizer: Partial<OrganizerPrincipal> = {}): FastifyRequest {
   return {
-    staff: { account: { id: STAFF, email: "owner@example.com" }, sessionId: "s-1", tokenHash: "" },
+    staff: {
+      account: { id: STAFF, email: "owner@example.com" },
+      sessionId: "s-1",
+      tokenHash: "ab12",
+    },
     organizer: { id: ORGANIZER, role: "owner", eventScope: null, ...organizer },
   } as unknown as FastifyRequest;
 }
 
 describe("actorOf (the team's caller)", () => {
-  it("names the caller, the organizer and the email", () => {
+  it("names the caller, the organizer, the email and the caller's own session", () => {
     expect(actorOf(requestOf())).toEqual({
       staffUserId: STAFF,
       organizerId: ORGANIZER,
       email: "owner@example.com",
+      tokenHash: "ab12",
     });
   });
 

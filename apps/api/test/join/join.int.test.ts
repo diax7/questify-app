@@ -1,6 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { freshIp, startApp, type TestApp } from "#test/support/auth-app";
+import { createAuthKeys } from "#src/auth/keys";
+import { addressBucket } from "#src/auth/normalize";
+import { JOIN_CODE_MISSES } from "#src/join/join";
+import { PUBLIC_LIST_LIMIT } from "#src/join/routes";
+import { freshIp, startApp, testConfig, type TestApp } from "#test/support/auth-app";
 import {
   TEST_DATABASE_URL,
   createTestDatabase,
@@ -79,8 +83,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("joining an event", () => {
     return { id, token };
   };
 
-  const get = (url: string, ip = freshIp()) =>
-    test.app.inject({ method: "GET", url, headers: { "x-forwarded-for": ip } });
+  const get = (url: string, ip = freshIp(), token?: string) =>
+    test.app.inject({
+      method: "GET",
+      url,
+      headers: {
+        "x-forwarded-for": ip,
+        ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+      },
+    });
   const join = (token: string, payload: object, ip = freshIp()) =>
     test.app.inject({
       method: "POST",
@@ -88,6 +99,27 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("joining an event", () => {
       headers: { authorization: `Bearer ${token}`, "x-forwarded-for": ip },
       payload: { via: "code", cardVersion: "0.2", ...payload },
     });
+
+  const keys = createAuthKeys(testConfig().auth.secret);
+  /** Puts `count` attempts of an address in a bucket, all of them `secondsAgo` old, without making the requests. */
+  const attemptsOf = (bucket: string, key: Buffer, count: number, secondsAgo = 0) =>
+    owner(
+      `INSERT INTO auth_throttle (bucket, key, at)
+       SELECT $1, $2, now() - make_interval(secs => $4) - n * interval '1 microsecond' FROM generate_series(1, $3) AS n`,
+      [bucket, key, count, secondsAgo],
+    );
+  const attemptsFrom = (bucket: string, ip: string, count: number, secondsAgo = 0) =>
+    attemptsOf(bucket, keys.addressKey(addressBucket(ip)), count, secondsAgo);
+  const wrongCodesFrom = (ip: string, count: number, secondsAgo = 0) =>
+    attemptsFrom("join_code_miss", ip, count, secondsAgo);
+  /** The wrong codes counted against an address now. */
+  const countedFrom = async (ip: string): Promise<number> =>
+    (
+      await owner<{ n: number }>(
+        "SELECT count(*)::int AS n FROM auth_throttle WHERE bucket = 'join_code_miss' AND key = $1",
+        [keys.addressKey(addressBucket(ip))],
+      )
+    )[0]?.n ?? 0;
 
   describe("the public list", () => {
     it("shows only public events that list themselves, page by page", async () => {
@@ -142,6 +174,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("joining an event", () => {
         startsAt: expect.any(String),
         endsAt: expect.any(String),
         statusNow: "live",
+        branding: { banner: null, logo: false },
       });
     });
 
@@ -174,9 +207,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("joining an event", () => {
 
     it("refuses an address past its budget of list reads, and no other address", async () => {
       const door = freshIp();
-      for (let i = 0; i < 240; i += 1) {
-        expect((await get("/v1/public/events?limit=1", door)).statusCode).toBe(200);
-      }
+      expect(PUBLIC_LIST_LIMIT).toMatchObject({ max: 1200, windowSeconds: 60 });
+      await attemptsFrom("public_list", door, PUBLIC_LIST_LIMIT.max - 1);
+      expect((await get("/v1/public/events?limit=1", door)).statusCode).toBe(200);
       const blocked = await get("/v1/public/events?limit=1", door);
       expect(blocked.statusCode).toBe(429);
       // A malformed read is refused for what it is and costs the address nothing.
@@ -205,7 +238,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("joining an event", () => {
         },
         card: {
           version: "0.2",
-          title: { ar: "سيرى منظّم الفعالية", en: "The event's organizer will see" },
+          title: { ar: "ما يراه منظِّم الفعالية", en: "What the event's organizer sees" },
           receives: [
             { en: "Your username and avatar" },
             { en: "Your points and the quests you complete in this event" },
@@ -269,27 +302,107 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("joining an event", () => {
   });
 
   describe("wrong codes", () => {
-    it("counts only misses per address, then refuses every lookup from it, right codes too", async () => {
-      const event = await newEvent();
+    const { perAddress, perPlayer, windowSeconds } = JOIN_CODE_MISSES;
+
+    it("lets 600 wrong codes through from one address, then refuses with the wait", async () => {
+      const event = await newEvent({ access: "unlisted" });
       const door = freshIp();
-      for (let i = 0; i < 30; i += 1) {
-        expect((await get(`/v1/public/events/${event.code}`, door)).statusCode).toBe(200);
+      expect(perAddress).toBe(600);
+      await wrongCodesFrom(door, perAddress - 1);
+      expect((await get("/v1/public/events/LASTONE", door)).statusCode).toBe(404);
+      for (const path of ["", "/rules", "/quests"]) {
+        const blocked = await get(`/v1/public/events/${event.code}${path}`, door);
+        const retryAfter = Number(blocked.headers["retry-after"]);
+        expect(blocked.statusCode, path).toBe(429);
+        expect(retryAfter).toBeGreaterThan(windowSeconds - 30);
+        expect(retryAfter).toBeLessThanOrEqual(windowSeconds);
+        expect(blocked.json()).toMatchObject({
+          code: "too_many_attempts",
+          details: { retryAfterSeconds: retryAfter },
+        });
       }
-      for (let i = 0; i < 60; i += 1) {
-        expect(
-          (await get(`/v1/public/events/MISS${String(i).padStart(2, "0")}`, door)).statusCode,
-        ).toBe(404);
-      }
-      const blocked = await get(`/v1/public/events/${event.code}/quests`, door);
-      expect(blocked.statusCode).toBe(429);
-      const retryAfter = Number(blocked.headers["retry-after"]);
-      expect(retryAfter).toBeGreaterThan(0);
-      expect(blocked.json()).toMatchObject({
-        code: "too_many_attempts",
-        details: { retryAfterSeconds: retryAfter },
-      });
-      expect((await get(`/v1/public/events/${event.code}`, door)).statusCode).toBe(429);
+      // The refused lookups cost nothing, and no other address pays.
+      expect(await countedFrom(door)).toBe(perAddress);
       expect((await get(`/v1/public/events/${event.code}`, freshIp())).statusCode).toBe(200);
+    });
+
+    it("answers a crowd with the right code at the same moment, and counts none of it", async () => {
+      const event = await newEvent({ access: "unlisted" });
+      const door = freshIp();
+      await wrongCodesFrom(door, perAddress - 1);
+      const crowd = await Promise.all(
+        Array.from({ length: 200 }, () => get(`/v1/public/events/${event.code}`, door)),
+      );
+      expect(crowd.filter((answer) => answer.statusCode !== 200)).toEqual([]);
+      expect(await countedFrom(door)).toBe(perAddress - 1);
+    });
+
+    it("keeps the door open for the signed-in when their network has used up its wrong codes", async () => {
+      const event = await newEvent({ access: "unlisted" });
+      const door = freshIp();
+      await wrongCodesFrom(door, perAddress);
+      const player = await newPlayer();
+      const answers: number[] = [];
+      for (const path of ["", "/quests", "/rules"]) {
+        const url = `/v1/public/events/${event.code}${path}`;
+        answers.push((await get(url, door, player.token)).statusCode);
+      }
+      // An event with no prizes has no rules: a right code all the same.
+      expect(answers).toEqual([200, 200, 404]);
+      const joined = await join(player.token, { joinCode: event.code }, door);
+      expect(joined.statusCode).toBe(200);
+      expect(joined.json()).toMatchObject({ eventId: event.id, alreadyMember: false });
+      // Their own wrong code is theirs: the address holds what it held.
+      expect((await get("/v1/public/events/OWNMISS", door, player.token)).statusCode).toBe(404);
+      expect(await countedFrom(door)).toBe(perAddress);
+    });
+
+    it("still opens an event the public list shows to anyone, and tells nothing about the others", async () => {
+      const listed = await newEvent({ methods: ["code", "link", "public_list"] });
+      const listedOnPaper = await newEvent({ access: "unlisted", methods: ["code", "link"] });
+      const publicNotListed = await newEvent({ methods: ["code", "link"] });
+      const over = await newEvent({
+        methods: ["public_list"],
+        startsIn: "-2 days",
+        endsIn: "-1 day",
+      });
+      const door = freshIp();
+      await wrongCodesFrom(door, perAddress);
+      expect((await get(`/v1/public/events/${listed.code}`, door)).statusCode).toBe(200);
+      expect((await get(`/v1/public/events/${listed.code}/quests`, door)).statusCode).toBe(200);
+      const refusals = await Promise.all(
+        [listedOnPaper.code, publicNotListed.code, over.code, "NOPE99"].map((code) =>
+          get(`/v1/public/events/${code}`, door),
+        ),
+      );
+      const [first] = refusals;
+      for (const refusal of refusals) {
+        expect(refusal.statusCode).toBe(429);
+        expect(refusal.json()).toEqual(first?.json());
+      }
+    });
+
+    it("says how long until there is room again, not how long the whole window is", async () => {
+      const event = await newEvent({ access: "unlisted" });
+      const door = freshIp();
+      // Three more than the budget (they were typed at the same moment): the wait ends with the fourth oldest.
+      await wrongCodesFrom(door, 3, windowSeconds - 10);
+      await wrongCodesFrom(door, 1, windowSeconds - 100);
+      await wrongCodesFrom(door, perAddress - 1);
+      const blocked = await get(`/v1/public/events/${event.code}`, door);
+      expect(blocked.statusCode).toBe(429);
+      const wait = Number(blocked.headers["retry-after"]);
+      expect(wait).toBeGreaterThan(80);
+      expect(wait).toBeLessThanOrEqual(100);
+    });
+
+    it("treats a session that is over as no session: the address answers for its wrong codes", async () => {
+      const door = freshIp();
+      const gone = randomBytes(32).toString("base64url");
+      for (const token of [gone, "not-a-token"]) {
+        expect((await get("/v1/public/events/GONE99", door, token)).statusCode).toBe(404);
+      }
+      expect(await countedFrom(door)).toBe(2);
     });
 
     it("never counts a malformed code, which can name no event", async () => {
@@ -307,9 +420,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("joining an event", () => {
       expect((await join(player.token, { joinCode: event.code }, door)).statusCode).toBe(200);
     });
 
-    it("lets no more misses through than the budget when they arrive all at once", async () => {
-      const event = await newEvent();
+    it("lets a burst of wrong codes pass the budget by no more than the lookups running at once", async () => {
       const door = freshIp();
+      await wrongCodesFrom(door, perAddress - 10);
       const answers = await Promise.all(
         Array.from({ length: 80 }, (_, i) =>
           get(`/v1/public/events/BURST${String(i).padStart(2, "0")}`, door),
@@ -317,26 +430,70 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("joining an event", () => {
       );
       const statuses = answers.map((answer) => answer.statusCode);
       const missed = statuses.filter((status) => status === 404).length;
-      // Reservations still in flight count too, so a burst may stop short of the budget: never past it.
-      expect(missed).toBeLessThanOrEqual(60);
+      expect(missed).toBeGreaterThanOrEqual(10);
+      // Each lookup holds one of the pool's connections (8 in tests) from the count to the record.
+      expect(missed).toBeLessThanOrEqual(10 + 8 - 1);
       expect(statuses.filter((status) => status !== 404 && status !== 429)).toEqual([]);
-      for (let i = missed; i < 60; i += 1) {
-        expect(
-          (await get(`/v1/public/events/LATE${String(i).padStart(2, "0")}`, door)).statusCode,
-        ).toBe(404);
-      }
-      expect((await get(`/v1/public/events/${event.code}`, door)).statusCode).toBe(429);
+      expect(await countedFrom(door)).toBe(perAddress - 10 + missed);
+      expect((await get("/v1/public/events/LATE99", door)).statusCode).toBe(429);
     });
 
-    it("holds a player's misses against them on joins from any address", async () => {
+    it("holds a player's own misses, on the card and on the join, against them from any address", async () => {
       const player = await newPlayer();
-      for (let i = 0; i < 20; i += 1) {
-        expect(
-          (await join(player.token, { joinCode: `PMIS${String(i).padStart(2, "0")}` })).statusCode,
-        ).toBe(404);
+      const doors: string[] = [];
+      for (let i = 0; i < perPlayer; i += 1) {
+        const code = `PMIS${String(i).padStart(2, "0")}`;
+        const door = freshIp();
+        doors.push(door);
+        const answer =
+          i % 2 === 0
+            ? await join(player.token, { joinCode: code }, door)
+            : await get(`/v1/public/events/${code}`, door, player.token);
+        expect(answer.statusCode).toBe(404);
       }
-      const event = await newEvent();
+      expect(perPlayer).toBe(20);
+      const event = await newEvent({ access: "unlisted" });
       expect((await join(player.token, { joinCode: event.code })).statusCode).toBe(429);
+      const card = await get(`/v1/public/events/${event.code}`, freshIp(), player.token);
+      expect(card.statusCode).toBe(429);
+      // Nobody else at those addresses pays, and the player still gets into an event the list shows.
+      for (const door of doors) {
+        expect(await countedFrom(door)).toBe(0);
+      }
+      const listed = await newEvent({ methods: ["public_list", "code"] });
+      expect((await join(player.token, { joinCode: listed.code })).statusCode).toBe(200);
+    });
+
+    it("stops an account that guesses slowly all day, so many accounts are no way around it", async () => {
+      const event = await newEvent({ access: "unlisted" });
+      const { perPlayerDay } = JOIN_CODE_MISSES;
+      expect(perPlayerDay).toBe(100);
+      const slow = await newPlayer();
+      const patient = await newPlayer();
+      // Never more than the ten minutes allow: the first of them twenty hours ago, so its room comes back in four.
+      const hours = [20, 16, 12, 8, 4];
+      for (const [index, hour] of hours.entries()) {
+        const key = keys.playerKey(slow.id);
+        await attemptsOf("join_code_miss", key, perPlayerDay / hours.length, hour * 3600);
+        const other = keys.playerKey(patient.id);
+        const count = perPlayerDay / hours.length - (index === 0 ? 1 : 0);
+        await attemptsOf("join_code_miss", other, count, hour * 3600);
+      }
+      const url = `/v1/public/events/${event.code}`;
+      const refused = [
+        await get(url, freshIp(), slow.token),
+        await join(slow.token, { joinCode: event.code }),
+      ];
+      for (const answer of refused) {
+        expect(answer.statusCode).toBe(429);
+        expect(Number(answer.headers["retry-after"])).toBeGreaterThan(4 * 3600 - 60);
+        expect(Number(answer.headers["retry-after"])).toBeLessThanOrEqual(4 * 3600);
+      }
+      expect((await get(url, freshIp(), patient.token)).statusCode).toBe(200);
+      expect((await get("/v1/public/events/HUNDRD", freshIp(), patient.token)).statusCode).toBe(
+        404,
+      );
+      expect((await get(url, freshIp(), patient.token)).statusCode).toBe(429);
     });
   });
 

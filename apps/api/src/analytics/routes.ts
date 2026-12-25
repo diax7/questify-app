@@ -1,7 +1,11 @@
 import { ANALYTICS_PANELS, EXPORT_KINDS, exportBodySchema, reportSchema } from "@questify/shared";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { readAnalytics, readSponsorTotals, type AnalyticsDeps } from "#src/analytics/analytics";
+import {
+  createAnalyticsReader,
+  readSponsorTotals,
+  type AnalyticsDeps,
+} from "#src/analytics/analytics";
 import { createExportGate, type ExportGate } from "#src/analytics/export-gate";
 import { exportStream, readReport, recordReportPrint, startExport } from "#src/analytics/exports";
 import { exportRunning, invalidRequest, notFound, tooManyExports } from "#src/auth/http-errors";
@@ -80,8 +84,8 @@ async function sendExport(
 }
 
 /**
- * The event's analytics for the team (T-607, T-608): `GET …/analytics/:panel` the participation, quest and category, or
- * reward and points figures, counts only (FR-1201 to FR-1205); `GET …/analytics/sponsors/:sponsorId` one sponsor's
+ * The event's analytics for the team (T-607, T-608): `GET …/analytics/:panel` the participation, quest and category,
+ * reward and points, or activity figures, counts only, shared for 30 seconds (FR-1201 to FR-1205); `GET …/analytics/sponsors/:sponsorId` one sponsor's
  * totals with the counts a sponsor may not see left out (FR-1306, FR-1626); `POST …/exports/:kind` a spreadsheet,
  * `GET …/report` the data of the one-page report, and `POST …/report` the audit entry of printing it (FR-1206 to
  * FR-1208). A spreadsheet runs one at a time per event, and starts are limited per staff member: 429, no audit entry.
@@ -90,10 +94,11 @@ async function sendExport(
  */
 export function registerAnalyticsTeamRoutes(scope: FastifyInstance, deps: AnalyticsDeps): void {
   const gate = createExportGate();
+  const panels = createAnalyticsReader(deps);
   scope.get("/events/:eventId/analytics/:panel", member, async (request, reply) => {
     reply.header("cache-control", "private, no-store");
     const { eventId, panel } = parse(panelParams, request.params);
-    const answer = await readAnalytics(deps, organizerContextOf(request), eventId, panel);
+    const answer = await panels.read(organizerContextOf(request), eventId, panel);
     if (answer === undefined) {
       throw notFound();
     }

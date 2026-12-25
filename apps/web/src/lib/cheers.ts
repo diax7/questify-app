@@ -3,6 +3,7 @@ import {
   CHEER_MOMENT_MINUTES,
   type CheerMomentMinutes,
 } from "@questify/shared";
+import { isRecord } from "#src/lib/is-record.ts";
 
 /** The Cheers section of the Big screen page as `GET …/cheers` answers it (T-509). */
 export type CheersReading = Readonly<{
@@ -15,9 +16,6 @@ export type CheersReading = Readonly<{
   /** The live moment's end (ISO), or null. */
   endsAt: string | null;
 }>;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 /** The reading in an answer, or undefined when it is not one. */
 export function cheersReadingOf(body: unknown): CheersReading | undefined {
@@ -33,9 +31,13 @@ export function cheersReadingOf(body: unknown): CheersReading | undefined {
   };
 }
 
-/** Whether the owner can start a moment now: the add-on and both switches on, and none live yet. */
-export const canStartCheers = (reading: CheersReading): boolean =>
-  reading.enabled && reading.switchOn && reading.platformOn && reading.endsAt === null;
+/** Until when a moment runs; null while none does, and once its end has passed on this device's clock. */
+export const runsUntil = ({ endsAt }: CheersReading, now: number | null): string | null =>
+  endsAt === null || (now !== null && Date.parse(endsAt) <= now) ? null : endsAt;
+
+/** Whether a moment can start at all: the add-on and both switches are on. */
+export const cheersReady = ({ enabled, switchOn, platformOn }: CheersReading): boolean =>
+  enabled && switchOn && platformOn;
 
 /** The lengths offered for a moment, and the one chosen first. */
 export const MOMENT_CHOICES: readonly CheerMomentMinutes[] = CHEER_MOMENT_MINUTES;

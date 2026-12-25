@@ -14,16 +14,17 @@ import {
   barScreenOrder,
   composedLayoutOf,
   homeBlocks,
+  isListed,
   readComposedLayout,
   readEventLayout,
   sameLayout,
 } from "#src/layout/layout";
 
 describe("the default layout", () => {
-  it("keeps the bar and Home in the order the app has always drawn", () => {
+  it("keeps the bar's order, and puts what everybody shares first and the sponsors near the end of Home", () => {
     expect(DEFAULT_LAYOUT.bar.order).toEqual(["index", "quests", "scan", "rewards", "profile"]);
     expect(HOME_KEYS.join()).toBe(
-      "banner,countdown,standing,streak,announcements,sponsors,prizes,live,goal,featured,ranking,podium,upNext,quickLinks,page,links",
+      "countdown,upNext,standing,prizes,live,goal,banner,announcements,quickLinks,page,streak,featured,ranking,podium,sponsors,links",
     );
     expect(DEFAULT_LAYOUT.bar.hidden).toEqual([]);
     expect(DEFAULT_LAYOUT.home.hidden).toEqual(["podium"]);
@@ -32,6 +33,16 @@ describe("the default layout", () => {
   it("protects Home, the scan button and Profile, and the blocks that hold a status, a prize or help", () => {
     expect([...BAR_PROTECTED].sort()).toEqual(["index", "profile", "scan"]);
     expect([...HOME_PROTECTED].sort()).toEqual(["links", "prizes", "standing"]);
+  });
+
+  it("keeps the countdown and the next quest on the town and what is the player's own under it: nothing moves them", () => {
+    const [town, first] = (["town", "first"] as const).map((place) =>
+      HOME_BLOCKS.filter((entry) => entry.place === place).map((entry) => entry.block),
+    );
+    expect(town).toEqual(["countdown", "upNext"]);
+    expect(first).toEqual(["standing", "prizes"]);
+    expect(HOME_KEYS.filter((key) => !isListed(key))).toEqual([...(town ?? []), ...(first ?? [])]);
+    expect(isListed("card:aaaaaa11")).toBe(true);
   });
 
   it("only names switches the app has", () => {
@@ -267,7 +278,7 @@ describe("blocks that start off and the organizer's cards", () => {
       },
     };
     const read = readEventLayout(old);
-    expect(read.home.order.slice(-4)).toEqual(["banner", "featured", "podium", "quickLinks"]);
+    expect(read.home.order.slice(-4)).toEqual(["banner", "quickLinks", "featured", "podium"]);
     expect(read.home.hidden.toSorted()).toEqual(["podium", "sponsors"]);
   });
 
@@ -320,6 +331,7 @@ describe("looks in the layout", () => {
     ranking: { layout: "podium", scores: "rank_only" },
     quests: "grid",
     shop: "grid",
+    celebration: "calm",
   } as const;
 
   it("reads an event stored before looks existed as the default looks", () => {

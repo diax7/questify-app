@@ -50,15 +50,29 @@ describe("questifyRankingSchema", () => {
     );
   });
 
-  it("refuses a row with an extra key (an id, a balance), more than 10 rows, or a row without XP", () => {
-    for (const extra of [{ playerId: "x" }, { balance: 5 }]) {
-      expect(accepts(questifyRankingSchema, { ...ranking, me: { ...shown, ...extra } })).toBe(
-        false,
-      );
-      expect(
-        accepts(questifyRankingSchema, { ...ranking, rows: [{ ...shown, isMe: false, ...extra }] }),
-      ).toBe(false);
-    }
+  it("drops what it does not know (an id, a balance), in every part of the answer", () => {
+    const hidden = {
+      rank: 2,
+      username: null,
+      avatar: null,
+      equipment: null,
+      xp: 90,
+      level: 1,
+      isMe: false,
+      hidden: true,
+    };
+    const answer = { ...ranking, rows: [{ ...shown, isMe: true }, hidden] };
+    const extra = { playerId: "x", balance: 5 };
+    const wider = {
+      ...answer,
+      ...extra,
+      me: { ...shown, ...extra },
+      rows: answer.rows.map((row) => ({ ...row, ...extra })),
+    };
+    expect(questifyRankingSchema.parse(wider)).toEqual(answer);
+  });
+
+  it("refuses more than 10 rows, or a row without XP", () => {
     const eleven = Array.from({ length: 11 }, (_, i) => ({ ...shown, rank: i + 1, isMe: false }));
     expect(accepts(questifyRankingSchema, { ...ranking, rows: eleven })).toBe(false);
     expect(accepts(questifyRankingSchema, { ...ranking, me: { ...shown, xp: 0 } })).toBe(false);

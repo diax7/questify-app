@@ -32,6 +32,17 @@ describe("classifyJoinScan", () => {
     });
   });
 
+  it("opens the rehearsal behind its QR code, and behind its code alone in any case", () => {
+    for (const text of [
+      "questify://rehearsal/K7PM-2QXA",
+      " questify://rehearsal/k7pm-2qxa ",
+      "K7PM-2QXA",
+      " k7pm-2qxa\n",
+    ]) {
+      expect(classifyJoinScan(text, null), text).toEqual({ kind: "join", code: "K7PM-2QXA" });
+    }
+  });
+
   it("says to open the event first for every code that works inside an event", () => {
     const origin = "https://questify.nafes.com";
     const inside = [
@@ -46,11 +57,15 @@ describe("classifyJoinScan", () => {
     }
   });
 
-  it("calls anything else not a join code, including bare words and rehearsal codes", () => {
+  it("calls anything else not a join code, including bare words and what only looks like a rehearsal", () => {
     for (const text of [
       "hello",
       "ABCD1234",
-      "WXYZ-2345",
+      "WXYZ-2340",
+      "WXYZ-23456",
+      "questify://rehearsal/WXYZ2345",
+      "questify://rehearsal/WXYZ-2345/more",
+      "https://questify.nafes.com/rehearsal/WXYZ-2345",
       "https://example.com/en/e/ABCD",
       "https://questify.sa/en/e/",
       "",

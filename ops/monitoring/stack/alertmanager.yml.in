@@ -1,16 +1,21 @@
 # Alertmanager of the Questify monitoring stack (T-018b, ADR-620 to ADR-625). Alertmanager does not read environment
 # variables, so `render-config.sh` fills the @NAME@ places from the app's environment when the container starts, after
-# checking each value's shape, and writes the SMTP password to a file. This file holds no secret.
+# checking each value's shape, and writes the SMTP password and the webhook's address and token to files. This file holds no
+# secret. The parts between `# mail:` and `# :mail`, and between `# webhook:` and `# :webhook`, are left out when that way of
+# telling people is off.
 #
-# Both severities go to the same mailbox for now (Q-561): `page` at once and again every 4 hours while it fires,
-# `warning` once a day. A phone SMS or push for `page` (ADR-079) is one more receiver here when there is an on-call team.
+# Both severities go to the same people for now (Q-561): `page` at once and again every 4 hours while it fires, `warning`
+# once a day. `info` is good news worth one message (our own server: the weekly restore test passed), never repeated and never
+# "resolved". A phone SMS or push for `page` (ADR-079) is whatever the webhook's receiver makes of it.
 
 global:
+  # mail:
   smtp_smarthost: "@ALERT_SMTP_HOST@"
   smtp_from: "@ALERT_MAIL_FROM@"
   smtp_auth_username: "@ALERT_SMTP_USER@"
   smtp_auth_password_file: /tmp/smtp-password
   smtp_require_tls: true
+  # :mail
   resolve_timeout: 5m
 
 templates:
@@ -24,14 +29,24 @@ route:
   group_interval: 10m
   repeat_interval: 24h
   routes:
+    # `questify test-alert` (our own server) waits for it: a message of its own, at once, also while other alerts ring.
+    - matchers: [alertname=~"QuestifyTestAlert.*"]
+      receiver: page
+      group_by: [alertname]
+      group_wait: 5s
     - matchers: [severity="page"]
       receiver: page
       group_wait: 15s
       group_interval: 5m
       repeat_interval: 4h
+    - matchers: [severity="info"]
+      receiver: info
+      group_by: [alertname]
+      group_wait: 15s
 
 receivers:
   - name: page
+    # mail:
     email_configs:
       - to: "@ALERT_MAIL_TO@"
         send_resolved: true
@@ -39,7 +54,22 @@ receivers:
           Subject: '{{ template "questify.email.subject" . }}'
         html: ""
         text: '{{ template "questify.email.text" . }}'
+    # :mail
+    # webhook:
+    webhook_configs:
+      - url_file: /tmp/webhook-url
+        send_resolved: true
+        max_alerts: 20
+        http_config:
+          follow_redirects: false
+          # token:
+          authorization:
+            type: Bearer
+            credentials_file: /tmp/webhook-token
+          # :token
+    # :webhook
   - name: warning
+    # mail:
     email_configs:
       - to: "@ALERT_MAIL_TO@"
         send_resolved: true
@@ -47,3 +77,40 @@ receivers:
           Subject: '{{ template "questify.email.subject" . }}'
         html: ""
         text: '{{ template "questify.email.text" . }}'
+    # :mail
+    # webhook:
+    webhook_configs:
+      - url_file: /tmp/webhook-url
+        send_resolved: true
+        max_alerts: 20
+        http_config:
+          follow_redirects: false
+          # token:
+          authorization:
+            type: Bearer
+            credentials_file: /tmp/webhook-token
+          # :token
+    # :webhook
+  - name: info
+    # mail:
+    email_configs:
+      - to: "@ALERT_MAIL_TO@"
+        send_resolved: false
+        headers:
+          Subject: '{{ template "questify.email.subject" . }}'
+        html: ""
+        text: '{{ template "questify.email.text" . }}'
+    # :mail
+    # webhook:
+    webhook_configs:
+      - url_file: /tmp/webhook-url
+        send_resolved: false
+        max_alerts: 20
+        http_config:
+          follow_redirects: false
+          # token:
+          authorization:
+            type: Bearer
+            credentials_file: /tmp/webhook-token
+          # :token
+    # :webhook

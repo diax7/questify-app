@@ -52,6 +52,7 @@ const eventRow = (overrides: Record<string, unknown> = {}) => ({
   rank: 3,
   rank_state: "final",
   is_public: true,
+  logo: true,
   sort_at: AT,
   ...overrides,
 });
@@ -161,6 +162,7 @@ describe("readEvents", () => {
           rank: 3,
           rankState: "final",
           isPublic: true,
+          logo: true,
         },
       ],
       nextCursor: null,

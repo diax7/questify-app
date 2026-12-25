@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuthedResult } from "#src/api/session.ts";
-import { joinEvent } from "#src/join/join-api.ts";
+import { joinByCode } from "#src/join/join-api.ts";
 
 const headers = new Headers();
 const MESSAGE = { ar: "م", en: "M" };
@@ -10,7 +10,8 @@ const CARD = {
   receives: [{ ar: "الاسم", en: "Name" }],
   nameNotice: null,
 };
-const JOIN = { code: "ABC234", via: "public_list", cardVersion: "0.1" } as const;
+const WAY = { code: "ABC234", via: "public_list" } as const;
+const CONSENT = { cardVersion: "0.1", nameNotice: undefined, answers: {}, waitlist: false };
 
 const fail = (
   status: number,
@@ -25,7 +26,7 @@ const fail = (
   headers,
 });
 const okWith = (body: unknown): AuthedResult => ({ kind: "ok", status: 200, body, headers });
-const outcome = (answer: AuthedResult) => joinEvent({ request: async () => answer }, JOIN);
+const outcome = (answer: AuthedResult) => joinByCode({ request: async () => answer }, WAY, CONSENT);
 
 describe("the join outcome, edge by edge", () => {
   it("reads a stale answer without a usable card as a plain refusal", async () => {

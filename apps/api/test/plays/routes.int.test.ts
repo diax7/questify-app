@@ -224,10 +224,63 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("votes and quizzes over HTTP", 
     ]);
   });
 
+  it("lists the whole quiz value and keeps the player's start rate when the organizer edits points", async () => {
+    const event = await newEvent();
+    const quest = await newQuest(event, "quiz", { ...QUIZ, timerSeconds: null });
+    const token = await newPlayer(event);
+    const base = `/v1/quests/${quest}/quiz`;
+    const list = () => app("GET", `/v1/events/${event}/quests`, token);
+    const home = () => app("GET", `/v1/events/${event}/home`, token);
+    await owner("UPDATE quest SET points=20 WHERE id=$1", [quest]);
+    expect((await home()).json().upNext).toMatchObject({
+      questId: quest,
+      points: 20,
+      quizMaxPoints: 40,
+    });
+    const before = await list();
+    expect(before.json().categories[0].quests[0]).toMatchObject({
+      points: 20,
+      quizMaxPoints: 40,
+      earned: 0,
+    });
+    expect(before.body).not.toMatch(/Question q1|rightChoiceId|"questions"/);
+    await app("POST", base + "/start", token, {});
+    await owner("UPDATE quest SET points=35 WHERE id=$1", [quest]);
+    expect((await list()).json().categories[0].quests[0]).toMatchObject({
+      points: 35,
+      quizMaxPoints: 40,
+    });
+    expect((await home()).json().upNext).toMatchObject({ quizMaxPoints: 40 });
+    for (const questionId of ["q1", "q2"]) {
+      const step = await app("POST", base + "/next", token, {});
+      expect(step.json().quiz.current.id).toBe(questionId);
+      const result = await app("POST", base + "/answer", token, { questionId, choiceId: "r" });
+      expect(result.json().result.right).toBe(true);
+    }
+    expect((await list()).json().categories[0].quests[0]).toMatchObject({
+      state: "done",
+      earned: 40,
+      quizMaxPoints: 40,
+    });
+    expect((await home()).json().standing).toMatchObject({ score: 40, balance: 40, questsDone: 1 });
+  });
+
   it("plays a quiz step by step and pays at the end, once", async () => {
     const event = await newEvent();
     const quest = await newQuest(event, "quiz", QUIZ);
     const token = await newPlayer(event);
+    const path = `/events/${event}/maps`;
+    const map = await dashboard("POST", path, { nameEn: "Quiz Hall" });
+    const pin = await dashboard("POST", path + "/" + map.json().id + "/pins", {
+      kind: "quest",
+      questId: quest,
+      x: 25,
+      y: 50,
+    });
+    expect(pin.statusCode, pin.body).toBe(201);
+    const pinValue = async () =>
+      (await app("GET", "/v1" + path, token)).json().maps[0].pins[0].quest;
+    expect(await pinValue()).toMatchObject({ state: "open", points: 20 });
     expect((await app("GET", `/v1/quests/${quest}/quiz`, token)).json()).toMatchObject({
       status: "none",
       total: 2,
@@ -292,6 +345,38 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("votes and quizzes over HTTP", 
       rank: null,
     });
     expect(upserts.filter((write) => write.event === event)).toEqual([{ event, score: 10n }]);
+    expect(await pinValue()).toMatchObject({ state: "done", points: 10 });
+  });
+
+  it("answers every quiz step with the player's score and balance in the quiz's own event", async () => {
+    const event = await newEvent();
+    const elsewhere = await newEvent();
+    const quest = await newQuest(event, "quiz", QUIZ);
+    const token = await newPlayer(event);
+    // Points of an earlier day, some of them spent, and another event with numbers of its own.
+    await owner("UPDATE enrollment SET score = 40, balance = 25 WHERE event_id = $1", [event]);
+    await owner(
+      `INSERT INTO enrollment (organizer_id, event_id, player_id, score, balance)
+       SELECT organizer_id, $2, player_id, 500, 300 FROM enrollment WHERE event_id = $1`,
+      [event, elsewhere],
+    );
+    const key = randomUUID();
+    const last = { questionId: "q2", choiceId: "r" };
+    const step = async (name: "start" | "next" | "answer", payload = {}, sent = randomUUID()) => {
+      const answer = await app("POST", `/v1/quests/${quest}/quiz/${name}`, token, payload, sent);
+      const { score, balance } = answer.json<{ score: number; balance: number }>();
+      return [answer.statusCode, score, balance];
+    };
+    expect(await step("start")).toEqual([200, 40, 25]);
+    expect(await step("next")).toEqual([200, 40, 25]);
+    expect(await step("answer", { questionId: "q1", choiceId: "r" })).toEqual([200, 40, 25]);
+    expect(await step("next")).toEqual([200, 40, 25]);
+    expect(await step("answer", last, key)).toEqual([200, 60, 45]);
+    const home = await app("GET", `/v1/events/${event}/home`, token);
+    expect(home.json().standing).toMatchObject({ score: 60, balance: 45 });
+    // The HTTP store forgets the key after a day: the database answers the replay with the numbers as they are now.
+    clock += 2 * 24 * 60 * 60 * 1000;
+    expect(await step("answer", last, key)).toEqual([200, 60, 45]);
   });
 
   it("answers a quiz step on another type, and a closed question", async () => {

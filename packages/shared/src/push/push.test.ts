@@ -131,8 +131,12 @@ describe("the topics", () => {
       eventOff: ["rank"],
     });
     expect(accepts(ownPushTopicsSchema, own)).toBe(false);
-    expect(accepts(ownPushTopicsSchema, { ...own, eventOff: ["offers"] })).toBe(false);
-    expect(accepts(ownPushTopicsSchema, { ...own, eventOff: [], extra: 1 })).toBe(false);
+    expect(accepts(ownPushTopicsSchema, { ...own, eventOff: [1] })).toBe(false);
+    // A newer server may send more than this build knows: never a reason to fail.
+    expect(ownPushTopicsSchema.parse({ ...own, eventOff: ["offers"], extra: 1 })).toEqual({
+      ...own,
+      eventOff: ["offers"],
+    });
   });
 });
 
@@ -208,20 +212,15 @@ describe("the center", () => {
     for (const code of ["W-26", "abc", "https://x.io", "A".repeat(13), 1234, undefined]) {
       expect(withCode(code), String(code)).toBe(false);
     }
+    const page = { items: [item], nextBefore: null, unread: 1 };
     expect(
-      accepts(notificationListSchema, {
-        items: [{ ...item, playerId: "x" }],
-        nextBefore: null,
-        unread: 1,
-      }),
-    ).toBe(false);
+      notificationListSchema.parse({ ...page, items: [{ ...item, playerId: "x" }], more: 1 }),
+      "a field this build does not know is dropped",
+    ).toEqual(page);
     expect(
-      accepts(notificationListSchema, {
-        items: [{ ...item, topic: "offers" }],
-        nextBefore: null,
-        unread: 1,
-      }),
-    ).toBe(false);
+      notificationListSchema.parse({ ...page, items: [{ ...item, topic: "offers" }] }),
+      "a topic this build does not know counts as none",
+    ).toEqual(page);
     expect(accepts(notificationListSchema, { items: [], nextBefore: null, unread: 101 })).toBe(
       false,
     );
@@ -273,13 +272,7 @@ describe("the center", () => {
     for (const unread of [0, 100]) {
       expect(notificationsUnreadSchema.parse({ unread }), String(unread)).toEqual({ unread });
     }
-    for (const value of [
-      {},
-      { unread: -1 },
-      { unread: 101 },
-      { unread: 1.5 },
-      { unread: 1, all: true },
-    ]) {
+    for (const value of [{}, { unread: -1 }, { unread: 101 }, { unread: 1.5 }]) {
       expect(accepts(notificationsUnreadSchema, value), JSON.stringify(value)).toBe(false);
     }
   });

@@ -11,6 +11,10 @@ D="python3 deploy-staging.py"
 stop(){ echo "STOP: $1"; python3 deploy-staging.py unset | cut -c1-100; python3 deploy-staging.py restart | cut -c1-60; exit 1; }
 START=$(date -u +%Y-%m-%dT%H:%M:%S)
 echo "start $START"
+# CranL builds main, so the marker is main's commit; /healthz shows it once the new container runs.
+SHA=$(git ls-remote origin refs/heads/main | cut -c1-40)
+[ -n "$SHA" ] || { echo "STOP: cannot read main"; exit 1; }
+$D release "$SHA" | cut -c1-60
 $D connect | cut -c1-90
 for b in 1 2 3; do o=$($D deploy-api 2>&1); echo "$o" | cut -c1-90 | head -1; st=$(echo "$o" | tail -1 | cut -d' ' -f1); echo "api build $b: $st"; [ "$st" = failed ] || break; sleep 20; done
 for i in $(seq 1 30); do m=$($D run 'ls /srv/migrations | sort | tail -1' 2>&1 | grep -E '^0[0-9]{3}_' | tail -1); echo "$(date -u +%T) $m"; case "$m" in "$M"*) break;; esac; sleep 45; done
@@ -51,4 +55,7 @@ done
 sleep 45
 for u in https://questify-api-staging-3ez01s.cranl.net/readyz https://questify.nafes.com/en/sign-in https://questify.nafes.com/ar/sign-in https://questify.nafes.com/en/console; do echo "$(curl -s -o /dev/null -m 30 -w '%{http_code}' $u) $u"; done
 $D run 'printenv DATABASE_ADMIN_URL >/dev/null && echo HAS-ADMIN || echo no-admin' 2>&1 | grep -E 'admin|ADMIN'
+r=$(curl -s -m 30 https://questify-api-staging-3ez01s.cranl.net/healthz | grep -oE '"release":"[^"]*"')
+echo "$r"
+[ "$r" = "\"release\":\"$SHA\"" ] || { echo "RELEASE NOT $SHA"; exit 4; }
 echo FINISHED

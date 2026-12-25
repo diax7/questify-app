@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { dirname } from "node:path";
 import { Pool } from "pg";
 import { buildApp } from "#src/app";
+import { createAuthKeys } from "#src/auth/keys";
 import type { EmailMessage, EmailSender } from "#src/auth/email/sender";
 import { MemoryIdempotencyStore } from "#src/idempotency-store";
 import { createFakeProvider } from "#src/push/fake";
@@ -35,7 +36,7 @@ const required = (name: string): string => {
 /** The password the e2e breach list knows (e2e/paths.ts has the same text). */
 const E2E_BREACHED_PASSWORD = "this one was in a breach 2019";
 
-/** Keeps the last sign-in code and the last reset or invite link sent to each address in a JSON file. */
+/** Keeps the last sign-in code and the last private link sent to each address in a JSON file. */
 class FileEmailSender implements EmailSender {
   readonly name = "e2e-file";
   private readonly mail: { codes: Record<string, string>; links: Record<string, string> } = {
@@ -50,7 +51,7 @@ class FileEmailSender implements EmailSender {
 
   send(message: EmailMessage): Promise<void> {
     const link =
-      /https?:\/\/\S+\/(?:reset-password|invite|email-change(?:\/stop)?)#token=[A-Za-z0-9_-]+/.exec(
+      /https?:\/\/\S+\/(?:reset-password|invite|email-change(?:\/stop)?|account-back)#token=[A-Za-z0-9_-]+/.exec(
         message.text,
       )?.[0];
     // The owner email change's code email carries both its link and its code (T-701b).
@@ -65,6 +66,28 @@ class FileEmailSender implements EmailSender {
     }
     writeFileSync(this.file, JSON.stringify(this.mail));
     return Promise.resolve();
+  }
+}
+
+/** The account of this username had the first email, and a confirmed change put the second in its place yesterday. */
+async function seedChangedEmail(
+  owner: Awaited<ReturnType<typeof createTestDatabase>>["owner"],
+  username: string,
+  emails: readonly string[],
+): Promise<void> {
+  const keys = createAuthKeys(testConfig().auth.secret);
+  const { rowCount } = await owner.query(
+    `WITH who AS (SELECT id FROM player WHERE username = $1),
+          held AS (INSERT INTO player_contact (player_id, email) SELECT id, $2 FROM who),
+          marks AS (INSERT INTO player_fingerprint (player_id, fingerprint)
+                    SELECT who.id, mark FROM who, unnest($3::bytea[]) AS mark)
+     INSERT INTO audit_log (at, actor_type, action, target_type, target_id, after)
+     SELECT now() - interval '1 day', 'system', 'player.contact_change', 'player', id::text,
+            '{"channel": "email", "kind": "replaced"}' FROM who`,
+    [username, emails[1], emails.map((email) => keys.deletionFingerprint(email))],
+  );
+  if (rowCount !== 1) {
+    throw new Error("no such player");
   }
 }
 
@@ -141,7 +164,8 @@ async function seedPlayWebEvent(
      SELECT $1, c.id, q.type, q.title_en, q.title_ar, q.points, 1, true, q.config::jsonb, q.verification
      FROM (SELECT id FROM category WHERE event_id = $1 LIMIT 1) c,
           (VALUES ('enter_code', 'Secret word', 'الكلمة السرية', 25, '{"code":"PLAY42"}', ARRAY[]::text[]),
-                  ('scan_qr', 'Tap the tag', 'المس العلامة', 10, '{}', ARRAY['quest_qr', 'nfc']::text[]))
+                  ('scan_qr', 'Tap the tag', 'المس العلامة', 10, '{}', ARRAY['quest_qr', 'nfc']::text[]),
+                  ('game', 'Match the cards', 'طابق البطاقات', 35, '{"game":"memory_match","level":"easy","attempts":null,"cooldownMinutes":1}', ARRAY[]::text[]))
           AS q (type, title_en, title_ar, points, config, verification)`,
     [eventId],
   );
@@ -763,6 +787,18 @@ function startControl(port: number, db: Awaited<ReturnType<typeof createTestData
           });
         return;
       }
+      // /changed-email: the player with this username had `emails[0]`, replaced yesterday by `emails[1]` (the way back to
+      // an earlier contact, ADR-859).
+      if (request.url === "/changed-email") {
+        seedChangedEmail(db.owner, body.username ?? "", body.emails ?? [])
+          .then(() => {
+            response.writeHead(204).end();
+          })
+          .catch((error: unknown) => {
+            response.writeHead(400).end(String(error));
+          });
+        return;
+      }
       // /player-access-expired: every access token of the player with this email ends now, so the next player call is a
       // 401 and the web session must refresh (T-803 P2); answers how many `player.refresh_reuse` audit rows they have.
       // /player-refresh-aged: the player's used refresh tokens were used two minutes ago, past the API's 60-second grace,
@@ -864,6 +900,8 @@ function startControl(port: number, db: Awaited<ReturnType<typeof createTestData
         });
     });
   });
+  // Node closes an idle connection after 5 seconds; a test that asks again at that very moment got "socket hang up".
+  server.keepAliveTimeout = 10 * 60_000;
   server.listen(port, "127.0.0.1");
 }
 

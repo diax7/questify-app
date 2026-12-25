@@ -14,11 +14,25 @@ const ARABIC: Readonly<Record<Unit, readonly [string, string, string, string, st
   minute: ["دقيقة", "دقيقتين", "{n} دقائق", "{n} دقيقة", "{n} دقيقة"],
 };
 
+/** Two of a unit when nothing stands before them. The other forms are the same there as after «بعد». */
+const ARABIC_TWO: Readonly<Record<Unit, string>> = {
+  day: "يومان",
+  hour: "ساعتان",
+  minute: "دقيقتان",
+};
+
 const ENGLISH: Readonly<Record<Unit, readonly [string, string]>> = {
   day: ["1 day", "{n} days"],
   hour: ["1 hour", "{n} hours"],
   minute: ["1 minute", "{n} minutes"],
 };
+
+/** The largest whole unit of a span and how many of it there are, rounded down. */
+function unitOf(ms: number): readonly [Unit, number] {
+  const [unit, size]: [Unit, number] =
+    ms >= DAY ? ["day", DAY] : ms >= HOUR ? ["hour", HOUR] : ["minute", MINUTE];
+  return [unit, Math.floor(ms / size)];
+}
 
 function arabicForm(unit: Unit, n: number): string {
   const [one, two, few, many, other] = ARABIC[unit];
@@ -30,9 +44,7 @@ function arabicForm(unit: Unit, n: number): string {
 
 /** A span in the largest whole unit, rounded down: "3 days", «ساعتين». Western digits in both languages (ADR-018). */
 export function spanText(ms: number, language: Language): string | null {
-  const [unit, size]: [Unit, number] =
-    ms >= DAY ? ["day", DAY] : ms >= HOUR ? ["hour", HOUR] : ["minute", MINUTE];
-  const n = Math.floor(ms / size);
+  const [unit, n] = unitOf(ms);
   if (n < 1) {
     return null;
   }
@@ -41,6 +53,12 @@ export function spanText(ms: number, language: Language): string | null {
   }
   const [one, many] = ENGLISH[unit];
   return (n === 1 ? one : many).replace("{n}", String(n));
+}
+
+/** The same span standing alone, such as beside an hourglass: "2 hours", «ساعتان». */
+export function leftText(ms: number, language: Language): string | null {
+  const [unit, n] = unitOf(ms);
+  return language === "ar" && n === 2 ? ARABIC_TWO[unit] : spanText(ms, language);
 }
 
 type Timed = Readonly<{ statusNow: string; startsAt: string | null; endsAt: string | null }>;

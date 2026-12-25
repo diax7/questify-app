@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { capProblem, kindKey, pointsOf, reasonOk, reportAmount, whoOf } from "#src/lib/awards.ts";
+import {
+  capProblem,
+  kindKey,
+  movedBy,
+  pointsOf,
+  readCaps,
+  readRecord,
+  readReport,
+  reasonOk,
+  reportAmount,
+  signed,
+  whoOf,
+  wholeNumber,
+} from "#src/lib/awards.ts";
 import { translatorFor } from "#src/lib/language.ts";
 
 const t = translatorFor("en");
@@ -63,6 +76,14 @@ describe("awards helpers", () => {
     expect(pointsOf("")).toBeUndefined();
   });
 
+  it("takes the digits of an Arabic keyboard, and never more than it is told", () => {
+    expect(pointsOf("٤٠")).toBe(40);
+    expect(wholeNumber("1000000", 1_000_000)).toBe(1_000_000);
+    expect(wholeNumber("1000001", 1_000_000)).toBeUndefined();
+    expect(wholeNumber("-3", 10)).toBeUndefined();
+    expect(wholeNumber("ten", 10)).toBeUndefined();
+  });
+
   it("takes a reason of 1 to 300 characters after trimming", () => {
     expect(reasonOk("  ")).toBe(false);
     expect(reasonOk("a")).toBe(true);
@@ -81,5 +102,51 @@ describe("awards helpers", () => {
     expect(capProblem({ code: "reason_required", details: {} }, t)).toBeUndefined();
     expect(capProblem(null, t)).toBeUndefined();
     expect(capProblem("over_cap", t)).toBeUndefined();
+  });
+});
+
+describe("the award report", () => {
+  const caps = { each: 200, day: 500 };
+
+  it("reads one page of it with the limits, and nothing from another shape", () => {
+    const line = { id: "7", kind: "award", points: 20 };
+    expect(readReport({ caps, awards: [line], nextCursor: "7" })).toEqual({
+      rows: [line],
+      next: "7",
+      extra: caps,
+    });
+    expect(readReport({ awards: [line], nextCursor: null })).toBeUndefined();
+    expect(readReport({ caps, nextCursor: null })).toBeUndefined();
+  });
+
+  it("reads the limits alone", () => {
+    expect(readCaps({ caps, awards: [] })).toEqual(caps);
+    expect(readCaps({ caps: { each: "200" } })).toBeUndefined();
+    expect(readCaps(null)).toBeUndefined();
+  });
+});
+
+describe("a player's record", () => {
+  it("writes every change with its sign", () => {
+    expect(signed(40, String)).toBe("+40");
+    expect(signed(-12, String)).toBe("−12");
+    expect(signed(0, String)).toBe("+0");
+  });
+
+  it("counts the score, or the balance alone for a prize that was reserved; a handover moves nothing", () => {
+    expect(movedBy({ scoreDelta: 40, balanceDelta: 40 })).toBe(40);
+    expect(movedBy({ scoreDelta: 0, balanceDelta: -120 })).toBe(-120);
+    expect(movedBy({ scoreDelta: 0, balanceDelta: 0 })).toBe(0);
+  });
+
+  it("reads one page of it, and nothing from another shape", () => {
+    const line = { id: "9", scoreDelta: 5 };
+    expect(readRecord({ entries: [line], nextCursor: "9" })).toEqual({
+      rows: [line],
+      next: "9",
+      extra: null,
+    });
+    expect(readRecord({ nextCursor: null })).toBeUndefined();
+    expect(readRecord(null)).toBeUndefined();
   });
 });

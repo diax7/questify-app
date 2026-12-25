@@ -1,7 +1,7 @@
 # Test Strategy — Questify
 
-> How correctness is verified, sized to the stakes. Drafted in Stage 8, 2026-10-17. Quality bar:
-> Max on the core, Standard elsewhere (ADR-104, `rules.md`). Last updated: 2026-10-17.
+> How correctness is verified, sized to the stakes. Quality bar: Max on the core, Standard elsewhere
+> (ADR-104, [`rules.md`](rules.md)). Which test proves which requirement: [`SRS.md`](SRS.md), section 5.
 
 The stakes: personal data of the public, prizes with real value, live events where an outage is public,
 and a points record that must be trusted. So the core gets more levels of testing, and the rest gets
@@ -12,14 +12,16 @@ the standard set.
 | Level | Covers | Tooling |
 |---|---|---|
 | Unit | Rules in pure functions: tie-breaking, XP once per quest, caps, reservation expiry, code signing, config merge, placeholder protection | `vitest` |
-| Integration | Server modules against a real PostgreSQL and Redis-compatible store: the completion transaction, ledger append-only, row-level security, idempotency, ranking rebuild, jobs | `vitest` with disposable databases |
+| Integration (`*.int.test.ts`) | Server modules against a real PostgreSQL and Redis-compatible store: the completion transaction, ledger append-only, row-level security, idempotency, ranking rebuild, jobs | `vitest` with disposable databases |
 | Outsider suite | What a stranger holding only the public credential can do: nothing | `vitest` against a running API |
-| Cross-tenant suite | An editor, operator or player of organizer A against every organizer B route and object | `vitest`, generated from the route list |
-| Web end-to-end | Dashboard and console flows, event page, big screen, in Arabic and English | Playwright |
-| App flows | Join, sign-in, scan, reserve, hand over, language switch and RTL on real phones | An open-source mobile flow-test tool (confirm the current choice when installing) plus manual device passes |
-| Property tests | Mini-game replay checker, username and word filters, config schema merging | `fast-check` with `vitest` |
-| Load | 20,000 completions per minute per event; ten events together; push of 50,000 | An open-source load tool (confirm when installing) |
-| Recovery drill | Restore to 5 minutes earlier; failover to the second Saudi region | Scripted runbook |
+| Cross-tenant suite | An editor, operator or player of organizer A against every organizer B route and object | `vitest`; `test/security/routes.int` lists every route with how it is kept apart, and fails for a route that is not listed |
+| Web end-to-end | Dashboard and console flows, event page, big screen, in Arabic and English | Playwright (`pnpm --filter @questify/web e2e`; `E2E_SLOT=1` lets a second run share the machine) |
+| Player journey | A guest's whole evening in the browser: join, wrong code, right code, a vote sent offline, reserve, collect, ranking; 15 screens for overlap, small text, contrast and pictures; six screens against approved pictures | Playwright against the private preview (`pnpm --filter @questify/web e2e:preview`) |
+| App flows | Join, sign-in, scan, reserve, hand over, language switch and RTL on real phones | By hand on one iPhone and one Android phone, with the list in [`RUNBOOK.md`](RUNBOOK.md). No tool drives a phone |
+| Many-seed tests | Mini-game engines and their replay check, over many generated rounds | `vitest` |
+| Load | 20,000 completions per minute per event; the join door; ten events together; push of 50,000 | Our own driver, `ops/load/` (T-804) |
+| Mutation | Whether the tests of the core modules notice a changed line | Stryker on GitHub, started by hand (`mutation.yml`) |
+| Recovery drill | Restore to an earlier minute; going back a version | `questify restore` and `questify rollback` ([`SERVER.md`](SERVER.md)); a copy is restored and counted every week |
 
 ## Must be tested
 
@@ -39,30 +41,11 @@ the standard set.
 - **Compliance:** the demo-only login works only in the demo tenant (NFR-017); every feature is on in the
   review build (NFR-022); no personal data in logs.
 
-## CI gates (block a merge)
+## What runs where
 
-1. Lint, format and type checks clean with zero warnings.
-2. Unit, integration, outsider and cross-tenant suites pass.
-3. Secret scan and dependency audit (at moderate level) pass.
-4. Build succeeds for `api`, `web` and the app's JavaScript bundle.
-5. Playwright smoke flow passes on pull requests that touch `web`; the full end-to-end set and app flows run
-   locally before a release (`ci:full`).
-
-Heavy checks (load, recovery drills, real-device runs, Lighthouse-type checks) are run by hand or on a
-schedule, not on every pull request.
-
-### T-502 announcement evidence (2026-10-29)
-
-Unit: shared announcements (all four fields, clean-up, code-point cut/bounds and all filter issues), push templates
-(safe fallback/no push for invalid frozen copy), web announcement draft/time conversion, app member DTO and
-happeningNow (full flash/boost duration, deduplicated boosts, expiry). DB: announcements.int covers replay, rolling
-windows, concurrent last-slot presses, state/clock rechecks, cancel races, immutability, every role/audience,
-rehearsal, mute and table-by-table channel footprint. HTTP: test/announcements/routes.int covers compose/read,
-schedule/cancel, every filter per field, extra channels, refusals, unavailable kind, roles and revoked-scope replay.
-Outsider/cross-tenant/route inventories include the table and all five doors. rehearsal's status guard allows the two
-new volatile writers: announcement_send and push_due_announcement; announcement_phase itself is STABLE, not a third
-volatile writer. Browser announcements.spec covers English/Arabic RTL, bilingual previews, validation, event-zone
-schedule, cancellation and send-now on desktop and phone. The full browser suite runs after a fresh web build.
-Timing: PUSH_TIMING=<local-log> with test/perf/push-announcement-timing.int.test.ts seeds 50,000 members/devices and an
-exclusion entry; count 732 ms, press 337 ms, slowest fan-out 430 ms; both call/statement gates pass. No mutation needed
-for tier B (ADR-355). Real phone checks and the push go-live checklist remain release gates, not simulated delivery.
+| When | What |
+|---|---|
+| Every pull request that is ready (`ci.yml`) | Secret scan; `pnpm ci:changed` (lint, function limits, format, alert rules, types, all `vitest` suites with zero warnings); API build; dependency audit; the browser specs the change needs (`scripts/ci-scope.mjs`) |
+| Every night on `main` (`full.yml`) | The same with every browser spec and `promtool` on the alert rules. A failure opens an issue |
+| Before a release | The gates in [`RELEASE.md`](RELEASE.md): load test, restore, a phone of each kind |
+| By hand | Mutation tests, load, screen readers and other real-device passes |

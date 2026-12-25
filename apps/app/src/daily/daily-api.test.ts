@@ -1,3 +1,4 @@
+import type { LocalizedText } from "@questify/shared";
 import { describe, expect, it, vi } from "vitest";
 import type { AuthedResult } from "#src/api/session.ts";
 import { fetchOwnDaily, ownDailyOf, postAnswer, postGuess } from "#src/daily/daily-api.ts";
@@ -40,14 +41,16 @@ const refused = (
   status: number,
   code: string,
   details: Record<string, unknown> = {},
+  message: LocalizedText | null = null,
 ): AuthedResult => ({
   kind: "error",
   status,
   code,
-  message: null,
+  message,
   details,
   headers: new Headers(),
 });
+const BACK_SOON = { ar: "نعود قريبا", en: "Back soon" };
 const sessionOf = (answer: AuthedResult) => ({ request: vi.fn().mockResolvedValue(answer) });
 
 describe("ownDailyOf", () => {
@@ -126,6 +129,11 @@ describe("postAnswer", () => {
     ["a switched-off game", refused(404, "daily_unavailable"), { kind: "unavailable" }],
     ["a rate limit", refused(429, "rate_limited"), { kind: "limited" }],
     ["a server fault", refused(500, "server_error"), { kind: "failed" }],
+    [
+      "a pause with the words of Questify's team",
+      refused(503, "maintenance", { scope: "platform" }, BACK_SOON),
+      { kind: "paused", message: BACK_SOON },
+    ],
     ["a bad choice", refused(422, "invalid_answer", { field: "choice" }), { kind: "failed" }],
     [
       "a conflict with an odd reason",

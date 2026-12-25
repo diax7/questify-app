@@ -69,10 +69,14 @@ export function deskStateKey(desk: DeskInfo): MessageKey {
   return desk.state === "closed" ? "operator.desk.closed" : "operator.desk.finished";
 }
 
+/** The organizer's photo of a prize: a link that is good for five minutes. */
+export type PrizePhoto = Readonly<{ url: string; until: string }>;
+
 export type DeskItem = Readonly<{
   id: string;
   kind: "item" | "experience";
   name: Bilingual;
+  photo: PrizePhoto | null;
   /** When the pickup time runs out; null when the server sent none. */
   reservedUntil: string | null;
   /** The player tapped Collect and it is still live (collect_first). */
@@ -95,14 +99,15 @@ export type ScannedPlayer = Readonly<{ username: string; avatar: string; fullNam
  */
 export type DeskHold = "held" | "paused";
 
-export type Found = Readonly<{
-  kind: "found";
+/** Whose prizes they are, and whether the desk may serve them now. */
+export type Standing = Readonly<{
   player: ScannedPlayer;
   /** False for a player who left or was removed. */
   active: boolean;
   hold: DeskHold | null;
-  items: readonly DeskItem[];
 }>;
+
+export type Found = Standing & Readonly<{ kind: "found"; items: readonly DeskItem[] }>;
 
 export type Lookup = Found | Readonly<{ kind: "refused"; reason: MessageKey }>;
 
@@ -115,7 +120,13 @@ const REFUSED: Readonly<Record<string, MessageKey>> = {
   ability_off: "operator.desk.abilityOff",
 };
 
-function itemOf(value: unknown): DeskItem | undefined {
+const photoOf = (row: Record<string, unknown>): PrizePhoto | null => {
+  const [url, until] = [row["photoUrl"], row["photoExpiresAt"]];
+  return typeof url === "string" && typeof until === "string" ? { url, until } : null;
+};
+
+/** One prize as every answer of the desk writes it. */
+export function itemOf(value: unknown): DeskItem | undefined {
   if (!isRecord(value) || typeof value["id"] !== "string") {
     return undefined;
   }
@@ -123,12 +134,28 @@ function itemOf(value: unknown): DeskItem | undefined {
     id: value["id"],
     kind: value["kind"] === "experience" ? "experience" : "item",
     name: textOf(value["name"]) ?? { ar: null, en: null },
+    photo: photoOf(value),
     reservedUntil: typeof value["reservedUntil"] === "string" ? value["reservedUntil"] : null,
     ready: value["ready"] === true,
     offered: value["offered"] === true,
     offerUntil: typeof value["offerUntil"] === "string" ? value["offerUntil"] : null,
     rank: typeof value["rank"] === "number" ? value["rank"] : null,
     questReward: value["source"] === "quest",
+  };
+}
+
+/** Whose it is, as every answer of the desk writes it; undefined when it names nobody. */
+export function standingOf(row: Record<string, unknown>): Standing | undefined {
+  const player = row["player"];
+  if (!isRecord(player)) return undefined;
+  return {
+    player: {
+      username: String(player["username"]),
+      avatar: String(player["avatar"]),
+      fullName: fullNameOf(player["fullName"]),
+    },
+    active: row["active"] === true,
+    hold: holdOf(row["hold"]),
   };
 }
 
@@ -140,21 +167,11 @@ export function lookupOf(body: unknown): Lookup | undefined {
   if (body["result"] === "refused") {
     return { kind: "refused", reason: refusalOf(body) };
   }
-  const player = body["player"];
-  if (body["result"] !== "found" || !isRecord(player) || !Array.isArray(body["items"])) {
+  const standing = standingOf(body);
+  if (body["result"] !== "found" || standing === undefined || !Array.isArray(body["items"])) {
     return undefined;
   }
-  return {
-    kind: "found",
-    player: {
-      username: String(player["username"]),
-      avatar: String(player["avatar"]),
-      fullName: fullNameOf(player["fullName"]),
-    },
-    active: body["active"] === true,
-    hold: holdOf(body["hold"]),
-    items: body["items"].map(itemOf).filter((item): item is DeskItem => item !== undefined),
-  };
+  return { kind: "found", ...standing, items: body["items"].flatMap((row) => itemOf(row) ?? []) };
 }
 
 /** The words for a refused look-up; an unknown reason reads as an invalid code. */
@@ -168,7 +185,7 @@ export const holdOf = (hold: unknown): DeskHold | null =>
 /** Reads `POST …/desk/find` (FR-1848): the same answer as a scan, or nobody by that name or number. */
 export function findOf(body: unknown): Lookup | undefined {
   if (isRecord(body) && body["result"] === "none") {
-    return { kind: "refused", reason: "operator.desk.noMatch" };
+    return { kind: "refused", reason: "crew.nobody" };
   }
   return lookupOf(body);
 }
@@ -222,21 +239,17 @@ export function itemAction(
 export const offerLive = (offered: boolean, offerUntil: string | null, now: number): boolean =>
   offered && offerUntil !== null && Date.parse(offerUntil) > now;
 
-/** The button's words: an experience is confirmed, an item handed over (FR-509). */
-export function actionLabel(item: DeskItem, action: "hand_over" | "offer"): MessageKey {
-  if (item.kind === "experience") {
-    return "operator.confirm";
-  }
-  return action === "hand_over" ? "operator.desk.handedOver" : "operator.desk.handOver";
-}
+/** The button's words, before anything was handed over: an experience is confirmed, an item handed over (FR-509). */
+export const actionLabel = ({ kind }: DeskItem): MessageKey =>
+  kind === "experience" ? "operator.confirm" : "operator.desk.handOver";
+
+/** What the server says about one reservation when the desk asks after it. */
+export type OfferPoll = Readonly<{ status: string; offered: boolean; offerUntil: string | null }>;
 
 /** Where an offer stands after a poll: the player accepted, the desk keeps waiting, or it lapsed or ended. */
 export type OfferOutcome = "accepted" | "waiting" | "lapsed" | "ended";
 
-export function offerOutcome(
-  poll: Readonly<{ status: string; offered: boolean; offerUntil: string | null }>,
-  now: number,
-): OfferOutcome {
+export function offerOutcome(poll: OfferPoll, now: number): OfferOutcome {
   if (poll.status === "handed_over") {
     return "accepted";
   }

@@ -26,6 +26,10 @@ const STORED: QuestRecord = {
   flashLaunchedAt: null,
   paused: false,
   skipped: false,
+  placeName: { ar: "القاعة ب", en: "Hall B" },
+  minutes: 15,
+  difficulty: "medium",
+  tip: { ar: null, en: "Go early" },
 };
 const ZONE = "Asia/Riyadh";
 
@@ -115,6 +119,10 @@ describe("mergeQuest", () => {
       itemId: null,
       place: null,
       flash: false,
+      placeName: null,
+      minutes: null,
+      difficulty: null,
+      tip: null,
     });
   });
 
@@ -133,6 +141,37 @@ describe("mergeQuest", () => {
       itemId: STORED.itemId,
       place: null,
       flash: false,
+      placeName: STORED.placeName,
+      minutes: 15,
+      difficulty: "medium",
+      tip: STORED.tip,
+    });
+  });
+
+  it("takes each fact on its own: blanks and null clear one, what is left out stays (0216)", () => {
+    const facts = (input: Parameters<typeof mergeQuest>[2]) => {
+      const { placeName, minutes, difficulty, tip } = mergeQuest(
+        STORED,
+        "enter_code",
+        input,
+        ZONE,
+      ) as QuestRecord;
+      return { placeName, minutes, difficulty, tip };
+    };
+    const { placeName, minutes, difficulty, tip } = STORED;
+    const stored = { placeName, minutes, difficulty, tip };
+    expect(facts({ minutes: 40 })).toEqual({ ...stored, minutes: 40 });
+    expect(facts({ difficulty: "hard" })).toEqual({ ...stored, difficulty: "hard" });
+    expect(facts({ placeName: { en: "  Gate 3 " } })).toEqual({
+      ...stored,
+      placeName: { ar: null, en: "Gate 3" },
+    });
+    expect(facts({ tip: { ar: " ", en: "" } })).toEqual({ ...stored, tip: null });
+    expect(facts({ placeName: null, minutes: null, difficulty: null, tip: null })).toEqual({
+      placeName: null,
+      minutes: null,
+      difficulty: null,
+      tip: null,
     });
   });
 
@@ -186,6 +225,10 @@ describe("mergeQuest", () => {
           visible: true,
           config: { code: "tabuk31" },
           itemId: null,
+          placeName: { ar: " البوابة 3 " },
+          minutes: null,
+          difficulty: "easy",
+          tip: null,
         },
         ZONE,
       ),
@@ -203,6 +246,10 @@ describe("mergeQuest", () => {
       itemId: null,
       place: null,
       flash: false,
+      placeName: { ar: "البوابة 3", en: null },
+      minutes: null,
+      difficulty: "easy",
+      tip: null,
     });
   });
 

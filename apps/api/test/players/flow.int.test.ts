@@ -21,6 +21,7 @@ import {
   createTestDatabase,
   type TestDatabase,
 } from "#test/support/test-db";
+import { endCodeWaits } from "#test/support/attempts";
 import { withSendBudgetCap } from "#test/support/send-budget";
 
 type Logged = Readonly<{ event: string; fields: Record<string, unknown> }>;
@@ -162,6 +163,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the player sign-in flow", () =
       const phone = newPhone();
       for (let n = 0; n < L.codesPerContactHour.max; n += 1) {
         await ask(phone);
+        await endCodeWaits(db.owner);
       }
       logged = [];
       expect(await ask(phone)).toMatchObject({ kind: "throttled" });
@@ -207,6 +209,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the player sign-in flow", () =
         "UPDATE player_login_challenge SET last_sent_at = now() - interval '61 seconds' WHERE contact = $1",
         [phone],
       );
+      await endCodeWaits(db.owner);
       const busy = await withContactLocked(phone, () =>
         flow.resend({ challengeToken: token, lang: "ar" }, asker()),
       );

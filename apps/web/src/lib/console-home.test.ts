@@ -6,7 +6,7 @@ import {
   type TapAction,
 } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { homeProblem, readHomeLayout } from "#src/lib/console-home.ts";
+import { bannerFault, readHomeLayout, sameOrder } from "#src/lib/console-home.ts";
 
 const slide = (title: string, action: TapAction = { type: "none" }) => ({
   title: { ar: "", en: title },
@@ -60,32 +60,46 @@ describe("the console's reading of Questify home's layout (T-713)", () => {
 
 describe("what is wrong with a draft, in the admin's words", () => {
   it("is nothing for a layout that can be saved", () => {
-    expect(homeProblem(DEFAULT_QUESTIFY_HOME)).toBeNull();
+    expect(bannerFault(DEFAULT_QUESTIFY_HOME)).toBeNull();
     expect(
-      homeProblem(
+      bannerFault(
         draft([slide("A"), slide("B", { type: "link", url: "https://questify.example/b" })]),
       ),
     ).toBeNull();
   });
 
-  it("names the slide that has no title", () => {
-    expect(homeProblem(draft([slide("A"), slide("")]))).toEqual({
-      key: "layout.problem.slideTitle",
-      n: 2,
+  it("names the slide that has no title, and the field", () => {
+    expect(bannerFault(draft([slide("A"), slide("")]))).toEqual({
+      entry: 1,
+      field: "title",
+      says: { key: "layout.problem.slideTitle", n: 2 },
     });
   });
 
   it("gives the general line for a problem that is not in a slide, such as a hidden protected block", () => {
     const hidden = { ...DEFAULT_QUESTIFY_HOME, hidden: [...QUESTIFY_HOME_PROTECTED] };
-    expect(homeProblem(hidden)).toEqual({ key: "layout.problem.other", n: 1 });
+    expect(bannerFault(hidden)).toEqual({
+      entry: null,
+      field: "hidden",
+      says: { key: "layout.problem.other", n: 1 },
+    });
   });
 
   it("asks for an https link when the link is not one", () => {
     expect(
-      homeProblem(draft([slide("A", { type: "link", url: "http://questify.example" })])),
-    ).toEqual({
-      key: "layout.problem.url",
-      n: 1,
-    });
+      bannerFault(draft([slide("A", { type: "link", url: "http://questify.example" })])),
+    ).toEqual({ entry: 0, field: "url", says: { key: "layout.problem.url", n: 1 } });
+  });
+});
+
+describe("sameOrder", () => {
+  it("is about the blocks alone: their order and which are hidden, not the banner's slides", () => {
+    const { order } = DEFAULT_QUESTIFY_HOME;
+    expect(sameOrder(DEFAULT_QUESTIFY_HOME, draft([slide("A")]))).toBe(true);
+    const turned = { ...DEFAULT_QUESTIFY_HOME, order: order.toReversed() };
+    expect(sameOrder(DEFAULT_QUESTIFY_HOME, turned)).toBe(false);
+    expect(sameOrder(DEFAULT_QUESTIFY_HOME, { ...DEFAULT_QUESTIFY_HOME, hidden: ["quests"] })).toBe(
+      false,
+    );
   });
 });

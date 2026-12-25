@@ -1,6 +1,8 @@
 import {
+  FREE_TEXT_KINDS,
   JOIN_CODE,
   PUSH_TOPICS,
+  pushName,
   renderNotice,
   type Language,
   type NotificationItem,
@@ -78,6 +80,8 @@ type CenterRow = Readonly<{
   read: boolean;
   terms: unknown;
   timezone: string | null;
+  /** What the event is called now (`{ar, en}`), null without one. */
+  event?: unknown;
 }>;
 
 /**
@@ -112,6 +116,7 @@ export function centerItem(row: CenterRow, language: Language): NotificationItem
     read: row.read,
     optOut: row.class === "promo",
     joinCode: joinCodeOf(row),
+    eventName: FREE_TEXT_KINDS.includes(row.kind) ? pushName(row.event, language) : null,
   };
 }
 

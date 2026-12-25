@@ -17,6 +17,7 @@ import {
   type EventTexts,
   type Language,
 } from "@questify/shared";
+import { Directed } from "#src/i18n/Directed.tsx";
 import { decideBoot, isRtl, languageOfLayout } from "#src/i18n/language.ts";
 import {
   applyDirectionForNextLaunch,
@@ -32,8 +33,9 @@ import {
 } from "#src/i18n/preference.ts";
 import { useOverrides } from "#src/i18n/useOverrides.ts";
 import { withEventWords, withWords, type Translate } from "#src/i18n/words.ts";
+import { goOnFromLastRun } from "#src/platform/run.ts";
 
-type I18n = Readonly<{
+export type I18n = Readonly<{
   language: Language;
   rtl: boolean;
   t: Translate;
@@ -42,6 +44,22 @@ type I18n = Readonly<{
 }>;
 
 const I18nContext = createContext<I18n | null>(null);
+
+/**
+ * Everything below speaks one language and runs in its direction. A phone already starts in that direction; the browser
+ * needs it here, at the root, or `start` stays on the left in Arabic.
+ */
+export function LanguageRoot({ value, children }: Readonly<{ value: I18n; children: ReactNode }>) {
+  return (
+    <I18nContext.Provider value={value}>
+      <Directed direction={value.rtl ? "rtl" : "ltr"} style={FILL}>
+        {children}
+      </Directed>
+    </I18nContext.Provider>
+  );
+}
+
+const FILL = { flex: 1 } as const;
 
 /** The language, the translator and the switch. Rendered above everything that shows text. */
 export function I18nProvider({
@@ -83,6 +101,7 @@ export function I18nProvider({
         }
         // Keep the note when the phone would not switch, so the next launch does not try (and restart) again.
         if (!decision.fellBack) {
+          if (restartTriedFor) goOnFromLastRun();
           await saveRestartNote(AsyncStorage, "");
         }
         finish(decision.language);
@@ -104,13 +123,15 @@ export function I18nProvider({
     await restartApp();
   }, []);
 
-  const overrides = useOverrides();
+  // A network read before an RTL restart would consume the first install on the wrong side of that restart.
+  const overrides = useOverrides(language !== null);
   const value = useMemo<I18n | null>(() => {
     if (language === null) {
       return null;
     }
     const translate = createTranslator(MESSAGES, overrides);
-    // Outside an event the quest and category words are Questify's own (FR-942); `TermsScope` swaps in an event's.
+    // Outside an event the words for quests, categories, players and operators are Questify's own (FR-941, FR-942);
+    // `TermsScope` swaps in an event's.
     return {
       language,
       rtl: isRtl(language),
@@ -122,7 +143,7 @@ export function I18nProvider({
   if (value === null) {
     return null;
   }
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+  return <LanguageRoot value={value}>{children}</LanguageRoot>;
 }
 
 export function useI18n(): I18n {
@@ -134,9 +155,9 @@ export function useI18n(): I18n {
 }
 
 /**
- * Inside an event, the translator fills the event's quest and category words (FR-942) into every text that names
- * them, so a screen never passes them and never shows Questify's default by mistake. The labels the event renamed
- * (FR-1843) show instead of Questify's text, in the language they were written for.
+ * Inside an event, the translator fills the event's words for quests, categories, players and operators (FR-941, FR-942)
+ * into every text that names them, so a screen never passes them and never shows Questify's default by mistake. The labels
+ * the event renamed (FR-1843) show instead of Questify's text, in the language they were written for.
  */
 export function TermsScope({
   terms,

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Language } from "@questify/shared";
 import type { Pool, PoolClient } from "pg";
 import { recordAudit } from "#src/audit/record";
 import { withConnection } from "#src/db/connection";
@@ -33,7 +34,6 @@ import {
   readAccount,
   replaceCode,
   setPasswordHash,
-  sweepRetention,
   type Account,
   type Challenge,
   type PublicAccount,
@@ -41,12 +41,14 @@ import {
 } from "#src/auth/staff-store";
 import {
   BUCKETS,
+  clearKey,
   countRecent,
   forget,
   record,
-  sweepThrottle,
   tryLock,
+  waitForRoom,
   type Bucket,
+  type Limit,
 } from "#src/auth/throttle";
 import { GateBusyError, type VerifyGate } from "#src/auth/verify-gate";
 
@@ -69,14 +71,19 @@ export type Caller = Readonly<{
   log: AuthLog;
   /** The request id, so an audit entry can be traced to its request. */
   requestId?: string | undefined;
+  /** The language the request asked for, when it is one of ours: it comes first in an email we send this person. */
+  lang?: Language | undefined;
 }>;
 
 export type Throttled = Readonly<{ kind: "throttled"; retryAfterSeconds: number }>;
+/** A code went to this mailbox less than a minute ago. */
+export type TooSoon = Readonly<{ kind: "resend_too_soon"; retryAfterSeconds: number }>;
 
 export type PasswordResult =
   | Readonly<{ kind: "code_sent"; challengeToken: string; expiresInSeconds: number }>
   | Readonly<{ kind: "invalid_credentials" }>
   | Throttled
+  | TooSoon
   | Readonly<{ kind: "challenge_cap"; retryAfterSeconds: number }>
   | Readonly<{ kind: "busy" }>
   | Readonly<{ kind: "email_unavailable" }>;
@@ -90,7 +97,7 @@ export type CodeResult =
 export type ResendResult =
   | Readonly<{ kind: "resent" }>
   | Readonly<{ kind: "challenge_expired" }>
-  | Readonly<{ kind: "resend_too_soon"; retryAfterSeconds: number }>
+  | TooSoon
   | Readonly<{ kind: "resend_limit" }>
   | Readonly<{ kind: "email_unavailable" }>;
 
@@ -115,6 +122,8 @@ export type SignIn = Readonly<{
 
 const L = AUTH_LIMITS;
 const EXPIRES_IN_MINUTES = L.challengeValiditySeconds / 60;
+/** One code to a mailbox, then a minute until the next. */
+export const ONE_CODE: Limit = { max: 1, windowSeconds: L.resendSpacingSeconds };
 
 /** Logs an event with a short keyed tag of the client address (never the address), so abuse can be told apart. */
 export function say(
@@ -132,27 +141,27 @@ export const reasonOf = (error: unknown): string =>
 
 export type Keys = Readonly<{ email: Buffer; address: Buffer }>;
 
-/** The failure windows for this email and this address; returns how long to wait when either is full. */
-export async function exceededWindow(
+const throttledFor = (wait: number | undefined): Throttled | undefined =>
+  wait === undefined ? undefined : { kind: "throttled", retryAfterSeconds: wait };
+
+/**
+ * The failure window of an email, for a code that was emailed to it; how long to wait when it is full. The address's
+ * window is left out on purpose: whoever types an emailed code reads that mailbox, each challenge takes five tries, and
+ * a neighbour's wrong passwords must not refuse a right code (ADR-850).
+ */
+export async function exceededEmailWindow(
   client: PoolClient,
   keys: Keys,
 ): Promise<Throttled | undefined> {
-  const [byEmail, byAddress] = [
-    await countRecent(client, BUCKETS.failEmail, keys.email, L.failuresPerEmail.windowSeconds),
-    await countRecent(
-      client,
-      BUCKETS.failAddress,
-      keys.address,
-      L.failuresPerAddress.windowSeconds,
-    ),
-  ];
-  if (byEmail.count >= L.failuresPerEmail.max) {
-    return { kind: "throttled", retryAfterSeconds: byEmail.retryAfterSeconds };
-  }
-  if (byAddress.count >= L.failuresPerAddress.max) {
-    return { kind: "throttled", retryAfterSeconds: byAddress.retryAfterSeconds };
-  }
-  return undefined;
+  return throttledFor(await waitForRoom(client, BUCKETS.failEmail, keys.email, L.failuresPerEmail));
+}
+
+/** The failure windows in front of a password, the email's and the address's; how long to wait when either is full. */
+async function exceededWindow(client: PoolClient, keys: Keys): Promise<Throttled | undefined> {
+  return (
+    (await exceededEmailWindow(client, keys)) ??
+    throttledFor(await waitForRoom(client, BUCKETS.failAddress, keys.address, L.failuresPerAddress))
+  );
 }
 
 export async function recordFailure(client: PoolClient, keys: Keys): Promise<void> {
@@ -229,9 +238,13 @@ async function checkPassword(
 
 type Opened =
   | Readonly<{ kind: "opened"; challengeToken: string; code: string }>
+  | TooSoon
   | Readonly<{ kind: "challenge_cap"; retryAfterSeconds: number }>;
 
-/** Takes back the reserved failure, applies the hourly challenge cap, and replaces the user's challenge. */
+/**
+ * Takes back the reserved failure, applies the hourly challenge cap and the minute between two codes, and replaces the
+ * user's challenge.
+ */
 async function openChallenge(
   deps: SignInDeps,
   account: Account,
@@ -255,7 +268,12 @@ async function openChallenge(
       if (recent.count >= L.challengesPerUser.max) {
         return { kind: "challenge_cap", retryAfterSeconds: recent.retryAfterSeconds } as const;
       }
+      const wait = await waitForRoom(client, BUCKETS.signInCodeWait, keys.email, ONE_CODE);
+      if (wait !== undefined) {
+        return { kind: "resend_too_soon", retryAfterSeconds: wait } as const;
+      }
       await record(client, BUCKETS.challengeUser, userKey);
+      await record(client, BUCKETS.signInCodeWait, keys.email);
       await deleteOwnChallenges(client);
       const token = generateToken();
       const code = generateCode();
@@ -272,13 +290,16 @@ async function openChallenge(
   );
 }
 
-/** Ends the challenge a token opens. Used when its code could not be emailed. */
-async function endChallenge(deps: SignInDeps, challengeToken: string): Promise<void> {
+/** Ends the challenge a token opens and the wait for the next code. Used when its code could not be emailed. */
+async function endChallenge(deps: SignInDeps, to: string, challengeToken: string): Promise<void> {
   await withConnection(deps.pool, (client) =>
     withPreIdentityContext(
       client,
       { kind: "challenge", tokenHash: hashToken(challengeToken) },
-      () => killChallenge(client),
+      async () => {
+        await killChallenge(client);
+        await clearKey(client, BUCKETS.signInCodeWait, deps.keys.emailKey(to));
+      },
     ),
   );
 }
@@ -294,12 +315,12 @@ async function deliverCode(
   try {
     await deps.email.send({
       to,
-      ...signInCodeEmail({ code, expiresInMinutes: EXPIRES_IN_MINUTES }),
+      ...signInCodeEmail({ code, expiresInMinutes: EXPIRES_IN_MINUTES, lang: caller.lang }),
     });
     return true;
   } catch (error) {
     say(deps, caller, "staff.email_unavailable", { reason: reasonOf(error) });
-    await endChallenge(deps, challengeToken);
+    await endChallenge(deps, to, challengeToken);
     return false;
   }
 }
@@ -331,28 +352,6 @@ async function refreshHash(
   }
 }
 
-/** Remembers when the retention sweep last ran, so it runs at most every ten minutes per service. */
-type SweepClock = { last: number };
-
-/** Removes old sessions, challenges and throttle rows. Best effort: a failure is logged and never blocks sign-in. */
-async function sweepIfDue(deps: SignInDeps, caller: Caller, clock: SweepClock): Promise<void> {
-  // Stryker disable next-line EqualityOperator: equivalent: a millisecond boundary on the wall clock
-  if (Date.now() - clock.last < L.sweepIntervalMs) {
-    return;
-  }
-  try {
-    await withConnection(deps.pool, (client) =>
-      withRequestContext(client, {}, async () => {
-        await sweepRetention(client);
-        await sweepThrottle(client);
-      }),
-    );
-    clock.last = Date.now();
-  } catch (error) {
-    say(deps, caller, "staff.sweep_failed", { reason: reasonOf(error) });
-  }
-}
-
 export function keysFor(deps: Pick<SignInDeps, "keys">, email: string, caller: Caller): Keys {
   return {
     email: deps.keys.emailKey(email),
@@ -362,7 +361,6 @@ export function keysFor(deps: Pick<SignInDeps, "keys">, email: string, caller: C
 
 async function passwordStep(
   deps: SignInDeps,
-  clock: SweepClock,
   input: { email: string; password: string },
   caller: Caller,
 ): Promise<PasswordResult> {
@@ -391,10 +389,11 @@ async function passwordStep(
   const opened = await openChallenge(deps, account, keys, reservation);
   if (opened.kind === "challenge_cap") {
     say(deps, caller, "staff.throttled", { step: "challenge_cap" });
+  }
+  if (opened.kind !== "opened") {
     return opened;
   }
   say(deps, caller, "staff.password_ok", { user: account.id });
-  await sweepIfDue(deps, caller, clock);
   await refreshHash(deps, caller, account, input.password);
   if (!(await deliverCode(deps, caller, account.email, opened.code, opened.challengeToken))) {
     return { kind: "email_unavailable" };
@@ -459,7 +458,7 @@ async function judgeCode(
   if (!(await tryLock(client, keys.email))) {
     return { kind: "throttled", retryAfterSeconds: 1 };
   }
-  const full = await exceededWindow(client, keys);
+  const full = await exceededEmailWindow(client, keys);
   if (full !== undefined) {
     return full;
   }
@@ -499,6 +498,7 @@ async function codeStep(
       if (!(await consumeChallenge(client, challenge.id))) {
         return { kind: "challenge_expired" } as const;
       }
+      await clearKey(client, BUCKETS.signInCodeWait, deps.keys.emailKey(account.email));
       await openSession(
         client,
         {
@@ -532,7 +532,11 @@ async function alertAdminSignIn(
   if (account.platformRole !== "admin") {
     return;
   }
-  const content = newSignInAlertEmail({ at: new Date(), userAgent: caller.userAgent });
+  const content = newSignInAlertEmail({
+    at: new Date(),
+    userAgent: caller.userAgent,
+    lang: caller.lang,
+  });
   const recipients = [account.email, deps.securityAlertEmail].filter(
     (address): address is string => address !== undefined,
   );
@@ -557,7 +561,7 @@ export async function admitResend(
   deps: Pick<SignInDeps, "pool" | "keys">,
   caller: Caller,
   bucket: Bucket,
-  limit: Readonly<{ max: number; windowSeconds: number }>,
+  limit: Limit,
 ): Promise<Throttled | undefined> {
   const address = deps.keys.addressKey(addressBucket(caller.address));
   return withConnection(deps.pool, (client) =>
@@ -621,6 +625,7 @@ async function resend(
         if (!(await replaceCode(client, challenge.id, deps.keys.codeHash(challenge.id, code)))) {
           return { kind: "resend_limit" };
         }
+        await record(client, BUCKETS.signInCodeWait, deps.keys.emailKey(account.email));
         return { kind: "resending", to: account.email, code };
       },
     ),
@@ -635,10 +640,8 @@ async function resend(
 
 /** The staff sign-in flow: password, then the emailed code, with every failure returned as a value. */
 export function createSignIn(deps: SignInDeps): SignIn {
-  // Stryker disable next-line ObjectLiteral: equivalent: an undefined start makes the first comparison NaN, which also means 'sweep now'
-  const clock: SweepClock = { last: 0 };
   return {
-    passwordStep: (input, caller) => passwordStep(deps, clock, input, caller),
+    passwordStep: (input, caller) => passwordStep(deps, input, caller),
     codeStep: (input, caller) => codeStep(deps, input, caller),
     resend: (input, caller) => resend(deps, input, caller),
   };

@@ -485,6 +485,7 @@ describe("the one-statement answer (complete_quest_answer, ADR-671)", () => {
       kind: "completed",
       value: {
         completionId: "c1",
+        eventId: EVENT,
         points: 10,
         occurrence: 1,
         score: 10,

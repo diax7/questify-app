@@ -1,14 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  fetchOperatorEvents,
   fetchSaleRewards,
+  fetchStations,
   fetchStationToday,
   offerSaleAtDesk,
+  operatorEventOf,
   pollSale,
   practiceScanPlayer,
   scanFor,
   scanPlayer,
   withdrawSaleAtDesk,
 } from "#src/operator/operator-api.ts";
+import { SCAN_LIMIT_MS } from "#src/operator/station-flow.ts";
 
 const ok = (body: unknown) => ({ kind: "ok" as const, status: 200, body, headers: new Headers() });
 const error = (status: number, code: string) => ({
@@ -45,6 +49,7 @@ describe("scanFor (ADR-249: the one place the station picks its door)", () => {
         method: "POST",
         path: "/v1/operator/scan/practice",
         body: { questId: "q1", code: SCAN.code },
+        timeoutMs: SCAN_LIMIT_MS,
       },
     ]);
     expect(answer).toEqual({
@@ -63,6 +68,7 @@ describe("scanFor (ADR-249: the one place the station picks its door)", () => {
         method: "POST",
         path: "/v1/operator/scan",
         body: { questId: "q1", code: SCAN.code },
+        timeoutMs: SCAN_LIMIT_MS,
         headers: { "idempotency-key": "k1" },
       },
     ]);
@@ -95,6 +101,41 @@ describe("scanFor (ADR-249: the one place the station picks its door)", () => {
   });
 });
 
+describe("a scan the server could not decide", () => {
+  it.each([
+    [500, "internal"],
+    [503, "unavailable"],
+    [409, "request_in_progress"],
+  ])("%i %s: it may yet count, so it is no refusal", async (status, code) => {
+    expect(await scanPlayer(recording(error(status, code)).session, SCAN)).toEqual({
+      kind: "network",
+    });
+  });
+
+  it("is told from a no", async () => {
+    expect(await scanPlayer(recording(error(422, "invalid_body")).session, SCAN)).toEqual({
+      kind: "refused",
+      code: "invalid_body",
+      message: { ar: "م", en: "m" },
+    });
+  });
+
+  it.each([
+    [426, "update_required"],
+    [429, "too_many_requests"],
+    [403, "legal_acceptance_required"],
+    [404, "event_unavailable"],
+    [403, "unknown_error"],
+  ])("%i %s: a no that says nothing of the scan sent before it", async (status, code) => {
+    expect(await scanPlayer(recording(error(status, code)).session, SCAN)).toEqual({
+      kind: "refused",
+      code,
+      message: { ar: "م", en: "m" },
+      open: true,
+    });
+  });
+});
+
 describe("fetchStationToday (FR-928)", () => {
   it("reads the two counts from the station's path", async () => {
     const { sent, session } = recording(ok({ today: 40, lastHour: 6 }));
@@ -118,6 +159,49 @@ describe("fetchStationToday (FR-928)", () => {
     expect(await fetchStationToday(recording({ kind: "network" }).session, "e", "q")).toEqual({
       kind: "network",
     });
+  });
+});
+
+const stationsAt = async (serverNow: unknown) =>
+  fetchStations(recording(ok({ stations: [], serverNow })).session, "e1");
+
+describe("the stations (FR-921)", () => {
+  const row = {
+    questId: "q1",
+    title: { ar: "القهوة", en: "Coffee" },
+    points: 50,
+    doneToday: 3,
+    doneTotal: 9,
+  };
+  const read = (more: object) =>
+    fetchStations(recording(ok({ stations: [{ ...row, ...more }] })).session, "e1");
+
+  it("come with what they are and between which moments a scan counts", async () => {
+    const hours = { opensAt: "2026-12-24T15:00:00.000Z", closesAt: "2026-12-24T20:30:00.000Z" };
+    expect(await read({ type: "challenge", ...hours })).toEqual({
+      kind: "stations",
+      stations: [{ ...row, challenge: true, ...hours }],
+      aheadMs: 0,
+    });
+  });
+
+  it("have no hours when none are set, none are told, or this app cannot read them", async () => {
+    const always = { stations: [{ ...row, challenge: false, opensAt: null, closesAt: null }] };
+    for (const told of [{ opensAt: null, closesAt: null }, {}, { opensAt: 18, closesAt: "late" }])
+      expect(await read({ type: "scan_qr", ...told })).toMatchObject(always);
+  });
+
+  it("leave out a quest that is hidden or deleted: no scan would count there", async () => {
+    expect(await read({ visible: false })).toMatchObject({ kind: "stations", stations: [] });
+    expect(await read({ visible: true })).toMatchObject({ stations: [{ questId: "q1" }] });
+  });
+
+  it("bring the server's clock along: a phone that is set wrong tells the hours by it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T14:00:00.000Z") });
+    expect(await stationsAt("2026-12-24T14:20:00.000Z")).toMatchObject({ aheadMs: 20 * 60_000 });
+    expect(await stationsAt("2026-12-24T13:59:00.000Z")).toMatchObject({ aheadMs: -60_000 });
+    expect(await stationsAt("soon")).toMatchObject({ aheadMs: 0 });
+    vi.useRealTimers();
   });
 });
 
@@ -190,13 +274,68 @@ describe("the desk sale's calls (T-612)", () => {
       status: "offered",
       reason: null,
     });
-    const withdrawn = recording(ok({ withdrawn: false }));
+    const withdrawn = recording(ok({ withdrawn: true }));
     expect(await withdrawSaleAtDesk(withdrawn.session, "s1")).toEqual({ kind: "withdrawn" });
     expect(withdrawn.sent).toEqual([
       { method: "POST", path: "/v1/operator/desk/sales/s1/withdraw" },
     ]);
-    expect(await withdrawSaleAtDesk(recording({ kind: "network" }).session, "s1")).toEqual({
-      kind: "network",
+  });
+
+  it("says of an offer that was over before the desk took it back that it had ended", async () => {
+    const answers = [ok({ withdrawn: false }), ok({}), { kind: "network" }];
+    const kinds = answers.map(
+      async (answer) => (await withdrawSaleAtDesk(recording(answer).session, "s1")).kind,
+    );
+    expect(await Promise.all(kinds)).toEqual(["ended", "network", "network"]);
+  });
+});
+
+describe("a list that was cut off on its way", () => {
+  it("is no answer, so nobody reads that there is nothing", async () => {
+    for (const body of [{}, null, "<html>", { events: 3, stations: {} }]) {
+      expect(await fetchOperatorEvents(recording(ok(body)).session)).toEqual({ kind: "network" });
+      expect(await fetchStations(recording(ok(body)).session, "e1")).toEqual({ kind: "network" });
+    }
+    const empty = recording(ok({ events: [], stations: [] })).session;
+    expect(await fetchOperatorEvents(empty)).toEqual({ kind: "events", events: [] });
+    expect(await fetchStations(empty, "e1")).toEqual({
+      kind: "stations",
+      stations: [],
+      aheadMs: 0,
+    });
+  });
+});
+
+describe("operatorEventOf", () => {
+  const row = {
+    eventId: "e1",
+    name: { ar: "ليالي الفوانيس", en: null },
+    statusNow: "live",
+    timezone: "Asia/Dubai",
+    abilities: ["review", 3],
+    canPlay: true,
+    questIds: ["q1"],
+    enrollmentStatus: "active",
+    more: "from a newer server",
+  };
+
+  it("reads an event this person works at, from the server or from the phone", () => {
+    const { more: _more, ...known } = row;
+    expect(operatorEventOf(row)).toEqual({ ...known, abilities: ["review"] });
+    expect(operatorEventOf(JSON.parse(JSON.stringify(operatorEventOf(row))))).toEqual(
+      operatorEventOf(row),
+    );
+  });
+
+  it("reads nothing without an id or a name, and fills in the rest", () => {
+    expect(operatorEventOf(null)).toBeUndefined();
+    expect(operatorEventOf({ ...row, name: "Lantern Nights" })).toBeUndefined();
+    expect(operatorEventOf({ eventId: "e1", name: row.name })).toMatchObject({
+      timezone: "Asia/Riyadh",
+      abilities: [],
+      canPlay: false,
+      questIds: [],
+      enrollmentStatus: null,
     });
   });
 });

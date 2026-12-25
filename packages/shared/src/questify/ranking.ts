@@ -16,7 +16,7 @@ export const questifyRankingQuerySchema = z.strictObject({
 /** A Questify month, `YYYY-MM`. */
 export const questifyMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
-const shownSchema = z.strictObject({
+const shownSchema = z.object({
   rank: z.number().int().min(1),
   username: z.string().min(1).max(30),
   avatar: z.string().min(1).max(40),
@@ -28,7 +28,7 @@ const shownSchema = z.strictObject({
  * A row of a player the reader blocked (FR-1415, T-705): the place, XP and level stay, so ranks stay true; no
  * username, avatar or equipment. The app shows "Hidden name".
  */
-const hiddenRowSchema = z.strictObject({
+const hiddenRowSchema = z.object({
   rank: z.number().int().min(1),
   username: z.null(),
   avatar: z.null(),
@@ -48,7 +48,7 @@ export type QuestifyRankingMe = z.infer<typeof shownSchema>;
  * `GET /v1/questify/ranking`: the top 10 and the caller's own place (null without XP on that board), in the 11-row
  * layout (ADR-052). `month` is the board's Questify month for the `month` scope, null for `lifetime`.
  */
-export const questifyRankingSchema = z.strictObject({
+export const questifyRankingSchema = z.object({
   scope: z.enum(QUESTIFY_RANKING_SCOPES),
   month: questifyMonthSchema.nullable(),
   rows: z.array(questifyRankingRowSchema).max(10),
@@ -72,6 +72,6 @@ export type QuestifySeasons = z.infer<typeof questifySeasonsSchema>;
 export const questifySeasonSchema = z.strictObject({
   month: questifyMonthSchema,
   players: z.number().int().nonnegative(),
-  rows: z.array(shownSchema).max(10),
+  rows: z.array(z.strictObject(shownSchema.shape)).max(10),
 });
 export type QuestifySeason = z.infer<typeof questifySeasonSchema>;

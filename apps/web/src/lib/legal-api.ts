@@ -24,7 +24,7 @@ async function read(request: Request, path: string): Promise<unknown> {
   }
 }
 
-/** A legal document in force with its published texts (null for a version with none: the page shows the draft file). */
+/** A legal document in force with its published texts; a language without one is null. */
 export async function fetchLegalText(
   request: Request,
   document: LegalDocumentId,

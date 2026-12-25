@@ -1,18 +1,12 @@
 import { MESSAGES } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
-  REPEAT_MS,
-  held,
+  hoursNow,
   inviteTokenOf,
+  isPlayerCode,
   pendingInviteOf,
   playerOfCode,
-  isPlayerCode,
-  isRepeat,
-  answered,
-  attemptFor,
-  memoryIn,
   stationResult,
-  type ScanMemory,
 } from "#src/operator/station.ts";
 
 const TOKEN = "A".repeat(49) + "Q";
@@ -33,6 +27,25 @@ describe("inviteTokenOf", () => {
     ["no token", "https://questify.nafes.com/ar/op"],
   ])("refuses %s", (_name, text) => {
     expect(inviteTokenOf(text)).toBeNull();
+  });
+});
+
+describe("hoursNow", () => {
+  const opensAt = "2026-12-24T15:00:00.000Z";
+  const closesAt = "2026-12-24T20:30:00.000Z";
+  const [opens, closes] = [Date.parse(opensAt), Date.parse(closesAt)] as const;
+
+  it("says from when a station counts, then until when, and then that it is over", () => {
+    const hours = { opensAt, closesAt };
+    expect(hoursNow(hours, opens - 1)).toEqual({ key: "crew.from", at: opensAt });
+    expect(hoursNow(hours, opens)).toEqual({ key: "town.until", at: closesAt });
+    expect(hoursNow(hours, closes - 1)).toEqual({ key: "town.until", at: closesAt });
+    expect(hoursNow(hours, closes)).toEqual({ key: "town.ended" });
+  });
+
+  it("says nothing of a station that is always open, or that opened and never closes", () => {
+    expect(hoursNow({ opensAt: null, closesAt: null }, opens)).toBeNull();
+    expect(hoursNow({ opensAt, closesAt: null }, closes)).toBeNull();
   });
 });
 
@@ -125,35 +138,6 @@ describe("stationResult", () => {
   });
 });
 
-describe("isRepeat", () => {
-  const last = { code: TOKEN, questId: "q1", at: 1000 };
-
-  it("holds the same code at the same station for 5 seconds", () => {
-    expect(isRepeat(last, TOKEN, "q1", 1000 + REPEAT_MS - 1)).toBe(true);
-    expect(isRepeat(last, TOKEN, "q1", 1000 + REPEAT_MS)).toBe(false);
-    expect(isRepeat(last, TOKEN, "q2", 1001)).toBe(false);
-    expect(isRepeat(last, "B".repeat(50), "q1", 1001)).toBe(false);
-    expect(isRepeat(null, TOKEN, "q1", 1001)).toBe(false);
-  });
-});
-
-describe("the sliding repeat window", () => {
-  it("keeps a code held up for 12 seconds, read every second, as one scan", () => {
-    let last = { code: TOKEN, questId: "q1", at: 0 };
-    let scans = 1;
-    for (let now = 1000; now <= 12_000; now += 1000) {
-      if (isRepeat(last, TOKEN, "q1", now)) {
-        last = held(last, now);
-      } else {
-        scans += 1;
-        last = { code: TOKEN, questId: "q1", at: now };
-      }
-    }
-    expect(scans).toBe(1);
-    expect(isRepeat(last, TOKEN, "q1", 12_000 + REPEAT_MS)).toBe(false);
-  });
-});
-
 describe("pendingInviteOf", () => {
   it("carries a token-shaped invite through sign-in and drops anything else", () => {
     expect(pendingInviteOf({ invite: TOKEN })).toBe(TOKEN);
@@ -177,56 +161,5 @@ describe("playerOfCode", () => {
     expect(playerOfCode(codeOf(0x02))).toBe(PLAYER);
     expect(playerOfCode(codeOf(0x01))).toBeNull();
     expect(playerOfCode("short")).toBeNull();
-  });
-});
-
-const fresh = () => "new";
-
-describe("memoryIn (CTO reviews: plan MAJOR-1, code MINOR-1)", () => {
-  const CODE = "B".repeat(50);
-  const practised: ScanMemory = {
-    practice: true,
-    last: { code: CODE, questId: "q1", at: 1000 },
-    attempt: { code: CODE, questId: "q1", key: "k1" },
-  };
-
-  it("keeps the last code and its key while the mode stays", () => {
-    expect(memoryIn(practised, true)).toBe(practised);
-  });
-
-  it("forgets the code when practice is left, so the code still in the camera is scanned for real", () => {
-    const real = memoryIn(practised, false);
-    expect(real).toEqual({ ...practised, practice: false, last: null });
-    expect(isRepeat(real.last, CODE, "q1", 1500)).toBe(false);
-  });
-
-  it("keeps a real scan's key across a toggle and a practice answer after a lost reply, so the retry replays it", () => {
-    const scan = { code: CODE, questId: "q1" };
-    // A real scan is sent with k1 and its reply is lost: the key stays pending.
-    const lost = attemptFor(
-      { practice: false, last: null, attempt: null },
-      scan,
-      () => "k1",
-    ).memory;
-    // Practice on: the same code is practised with no key and a definite answer; the real key is untouched.
-    const inPractice = memoryIn(lost, true);
-    const practisedScan = attemptFor(inPractice, scan, fresh);
-    expect(practisedScan.key).toBe("");
-    const afterPractice = answered(practisedScan.memory);
-    // Practice off: the retry sends k1 again, so the server replays the first answer.
-    const back = memoryIn(afterPractice, false);
-    expect(back.last).toBeNull();
-    expect(attemptFor(back, scan, fresh).key).toBe("k1");
-    expect(answered(attemptFor(back, scan, fresh).memory).attempt).toBeNull();
-  });
-
-  it("makes a new key for another code, and reuses it for the same code and station", () => {
-    const start: ScanMemory = { practice: false, last: null, attempt: null };
-    const first = attemptFor(start, { code: CODE, questId: "q1" }, () => "a");
-    expect(attemptFor(first.memory, { code: CODE, questId: "q1" }, () => "b").key).toBe("a");
-    expect(attemptFor(first.memory, { code: CODE, questId: "q2" }, () => "b").key).toBe("b");
-    expect(attemptFor(first.memory, { code: "C".repeat(50), questId: "q1" }, () => "b").key).toBe(
-      "b",
-    );
   });
 });

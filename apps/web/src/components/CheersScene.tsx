@@ -8,20 +8,17 @@ import {
   type Language,
 } from "@questify/shared";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { useClock } from "#src/components/FinaleScene.tsx";
+import { useCountUp, useStill, useTimeLeft } from "#src/components/venue-hooks.ts";
 import {
-  SCENE_POLL_MS,
   clockParts,
   floatersFor,
   freshCheers,
-  remainingMs,
   type CheersView,
   type Floater,
 } from "#src/lib/big-screen.ts";
-import type { translatorFor } from "#src/lib/language.ts";
-import styles from "#src/components/device.module.css";
-
-type Translate = ReturnType<typeof translatorFor>;
+import type { Translate } from "#src/lib/language.ts";
+import { SCENE_POLL_MS } from "#src/lib/screen-show.ts";
+import styles from "#src/components/scenes.module.css";
 
 /** How long a floating reaction lives (its animation is 5 seconds), after its start delay. */
 const FLOAT_LIFE_MS = 8000;
@@ -57,12 +54,29 @@ function Remaining({
   clockOffset,
   t,
 }: Readonly<{ endsAt: number; clockOffset: number; t: Translate }>) {
-  const now = useClock(true);
-  const { minutes, seconds } = clockParts(remainingMs(endsAt, clockOffset, now));
+  const { minutes, seconds } = clockParts(useTimeLeft(endsAt, clockOffset));
   return (
     <p className={styles.cheersClock} role="timer" aria-live="off">
       {t("screen.cheers.endsIn", { time: `${minutes}:${seconds}` })}
     </p>
+  );
+}
+
+/** One reaction and how often players sent it, counting up with each answer. */
+function Total({
+  name,
+  emoji,
+  value,
+  language,
+}: Readonly<{ name: string; emoji: string; value: number; language: Language }>) {
+  const shown = useCountUp(value, useStill());
+  return (
+    <li className={styles.cheersTotal}>
+      <span className={styles.cheersEmoji} role="img" aria-label={name}>
+        {emoji}
+      </span>
+      <span className={styles.cheersCount}>{formatNumber(shown, language)}</span>
+    </li>
   );
 }
 
@@ -78,7 +92,7 @@ export function CheersScene({
 }: Readonly<{ cheers: CheersView; clockOffset: number; language: Language; t: Translate }>) {
   const floating = useFloaters(cheers);
   return (
-    <>
+    <div className={styles.cheers}>
       <div className={styles.cheersSky} aria-hidden="true">
         {floating.map((floater) => (
           <span
@@ -94,20 +108,15 @@ export function CheersScene({
       <Remaining endsAt={cheers.endsAt} clockOffset={clockOffset} t={t} />
       <ul className={styles.cheersTotals}>
         {CHEER_REACTIONS.map((reaction) => (
-          <li key={reaction} className={styles.cheersTotal}>
-            <span
-              className={styles.cheersEmoji}
-              role="img"
-              aria-label={t(CHEER_NAME_KEYS[reaction])}
-            >
-              {CHEER_EMOJI[reaction]}
-            </span>
-            <span className={styles.cheersCount}>
-              {formatNumber(cheers.totals[reaction], language)}
-            </span>
-          </li>
+          <Total
+            key={reaction}
+            name={t(CHEER_NAME_KEYS[reaction])}
+            emoji={CHEER_EMOJI[reaction]}
+            value={cheers.totals[reaction]}
+            language={language}
+          />
         ))}
       </ul>
-    </>
+    </div>
   );
 }

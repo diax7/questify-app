@@ -16,6 +16,7 @@ import {
 } from "#src/rewards/codes";
 import { windowRefusal, windowRefusalOf, type WindowRefusal } from "#src/rewards/shop-window";
 import { teamSeat } from "#src/organizers/store";
+import { nameImages } from "#src/storage/image-refs";
 
 /** At most this many rewards per event (removed ones not counted). */
 export const REWARD_LIMIT = 100;
@@ -37,6 +38,8 @@ export type RewardInput = Readonly<{
   closesAt?: string | null | undefined;
   section?: Section | null | undefined;
   tags?: Readonly<{ new?: boolean | undefined; limited?: boolean | undefined }> | undefined;
+  /** The picture's image id (a `picture` of this event); left out keeps it, null clears it. */
+  image?: string | null | undefined;
 }>;
 
 export type RewardRecord = Readonly<{
@@ -52,6 +55,8 @@ export type RewardRecord = Readonly<{
   closesAt: Date | null;
   section: Section | null;
   tags: Readonly<{ new: boolean; limited: boolean }>;
+  /** The picture's image id, or null (0210). */
+  image: string | null;
   position: number;
 }>;
 
@@ -128,6 +133,8 @@ export type RewardDone<T> =
   | Readonly<{ kind: "not_found" }>
   | Readonly<{ kind: "event_archived" }>
   | Readonly<{ kind: "invalid"; field: RewardField }>
+  /** The save names an image that is not a stored `picture` of this event (0194): nothing of it is kept. */
+  | Readonly<{ kind: "image_unknown"; field: string }>
   | Readonly<{ kind: "limit_reached"; limit: number }>
   | Readonly<{ kind: "stock_below_reserved"; unitsOut: number }>
   | Readonly<{ kind: "stock_from_codes" }>
@@ -170,11 +177,12 @@ type RewardRow = {
   section: Section | null;
   tag_new: boolean;
   tag_limited: boolean;
+  image: string | null;
   position: number;
 };
 
 const COLUMNS = `id, kind, name_ar, name_en, description_ar, description_en, price, stock_total, units_out,
-  per_player_limit, opens_at, closes_at, section, tag_new, tag_limited, position`;
+  per_player_limit, opens_at, closes_at, section, tag_new, tag_limited, image, position`;
 
 const recordOf = (row: RewardRow): RewardRecord => ({
   id: row.id,
@@ -189,6 +197,7 @@ const recordOf = (row: RewardRow): RewardRecord => ({
   closesAt: row.closes_at,
   section: row.section,
   tags: { new: row.tag_new, limited: row.tag_limited },
+  image: row.image,
   position: row.position,
 });
 
@@ -204,6 +213,7 @@ export const auditView = (reward: RewardRecord): Record<string, unknown> => ({
   closesAt: reward.closesAt?.toISOString() ?? null,
   section: reward.section,
   tags: reward.tags,
+  image: reward.image,
 });
 
 /** A time in the event's zone: undefined keeps the current one, null clears it, text that is not a time is refused. */
@@ -249,6 +259,7 @@ export function mergeReward(
     closesAt: window.closesAt,
     section: shelf.section,
     tags: tagsOf(current, input),
+    image: pictureOf(current, input),
   };
 }
 
@@ -289,6 +300,10 @@ function shelfOf(
   };
 }
 
+/** The picture: kept when left out, null clears it. */
+const pictureOf = (current: RewardRecord | undefined, input: RewardInput) =>
+  sentOrKept(input.image, current?.image ?? null);
+
 /** The two tags, each kept when left out. */
 function tagsOf(current: RewardRecord | undefined, input: RewardInput): Fields["tags"] {
   return {
@@ -306,27 +321,43 @@ type Work<T> = (client: PoolClient, event: BuilderEvent) => Promise<RewardDone<T
 /**
  * One reward action on the path's event, locked: not found outside the caller's reach, refused once archived. Unlike
  * quests, an ended event's rewards still change: its shop stays open for days after the end (ADR-048) and the
- * organizer may add stock.
+ * organizer may add stock. An unknown picture (MI422) is caught here, outside the transaction, so nothing of the save stays.
  */
-function withRewardEvent<T>(
+async function withRewardEvent<T>(
   deps: RewardDeps,
   actor: Actor,
   eventId: string,
   work: Work<T>,
 ): Promise<RewardDone<T>> {
-  return withConnection(deps.pool, (client) =>
-    withRequestContext(client, teamSeat(actor), async () => {
-      const event = await lockBuilderEvent(client, actor.organizerId, eventId);
-      if (event === undefined) {
-        return { kind: "not_found" } as const;
-      }
-      if (event.statusNow === "archived") {
-        return { kind: "event_archived" } as const;
-      }
-      return guarded(deps.guard, client, event, () => work(client, event));
-    }),
-  );
+  try {
+    return await withConnection(deps.pool, (client) =>
+      withRequestContext(client, teamSeat(actor), async () => {
+        const event = await lockBuilderEvent(client, actor.organizerId, eventId);
+        if (event === undefined) {
+          return { kind: "not_found" } as const;
+        }
+        if (event.statusNow === "archived") {
+          return { kind: "event_archived" } as const;
+        }
+        return guarded(deps.guard, client, event, () => work(client, event));
+      }),
+    );
+  } catch (error) {
+    const pg = (error ?? {}) as { code?: string; detail?: string };
+    if (pg.code === "MI422") {
+      return { kind: "image_unknown", field: pg.detail ?? "image" };
+    }
+    throw error;
+  }
 }
+
+/** Names the picture a save sends, in the save's own transaction and after its other checks (`media_images_use`). */
+const namePicture = (client: PoolClient, eventId: string, image: string | null | undefined) =>
+  nameImages(
+    client,
+    eventId,
+    typeof image === "string" ? [{ field: "image", id: image, purpose: "picture" }] : [],
+  );
 
 /** An active reward of the event, locked for an edit unless `lock` is false (a read for a review). */
 export async function readReward(
@@ -355,6 +386,7 @@ const values = (fields: Fields) => [
   fields.section,
   fields.tags.new,
   fields.tags.limited,
+  fields.image,
 ];
 
 /** A digital reward takes its stock from its codes; any other kind must say its stock. */
@@ -410,10 +442,11 @@ export function createReward(
     if (typeof count !== "number") {
       return count;
     }
+    await namePicture(client, eventId, input.image);
     const { rows } = await client.query<RewardRow>(
       `INSERT INTO reward (event_id, kind, name_ar, name_en, description_ar, description_en, price, stock_total,
-                           per_player_limit, opens_at, closes_at, section, tag_new, tag_limited, position)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING ${COLUMNS}`,
+                           per_player_limit, opens_at, closes_at, section, tag_new, tag_limited, image, position)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING ${COLUMNS}`,
       [eventId, input.kind, ...values(fields), count],
     );
     const made = recordOf(rows[0] as RewardRow);
@@ -451,10 +484,11 @@ export function updateReward(
     if (fields.stock < current.unitsOut) {
       return { kind: "stock_below_reserved", unitsOut: current.unitsOut };
     }
+    await namePicture(client, target.eventId, input.image);
     const { rows } = await client.query<RewardRow>(
       `UPDATE reward SET name_ar = $3, name_en = $4, description_ar = $5, description_en = $6, price = $7,
               stock_total = $8, per_player_limit = $9, opens_at = $10, closes_at = $11, section = $12, tag_new = $13,
-              tag_limited = $14
+              tag_limited = $14, image = $15
        WHERE event_id = $1 AND id = $2 RETURNING ${COLUMNS}`,
       [target.eventId, target.id, ...values(fields)],
     );

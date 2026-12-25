@@ -182,7 +182,7 @@
   problem near a release, the $19 plan gives a priority queue. A borrowed Mac with Xcode is the
   fallback if a cloud build fails for a reason only Xcode shows.
 
-## Hosting options compared (2026-10-19, research only; Q-031 still open)
+## Hosting options compared (2026-10-19, research only; the choice is Q-789)
 
 | Option | Where | Managed PostgreSQL | Fits ADR-070 (data in Saudi) | Main reason to pick | Main reason not to |
 |---|---|---|---|---|---|

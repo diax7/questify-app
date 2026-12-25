@@ -199,7 +199,7 @@ describe("awards", () => {
 });
 
 describe("findPlayer", () => {
-  const request = { eventId: EVENT, username: "sara", phone: null };
+  const request = { eventId: EVENT, username: "sara", phone: null, requestId: "r1" };
 
   it("counts the find, then answers the member", async () => {
     const pool = fakePool((sql) =>
@@ -207,14 +207,28 @@ describe("findPlayer", () => {
         ? [{ count: AWARD_FIND_LIMIT.max - 1, retry_after: 30 }]
         : sql.includes("INSERT")
           ? [{ at: "t" }]
-          : [{ enrollment_id: "e1", username: "Sara_88", avatar: "fox", active: true }],
+          : [
+              {
+                enrollment_id: "e1",
+                username: "Sara_88",
+                avatar: "fox",
+                active: true,
+                full_name: "Sara Ahmed",
+              },
+            ],
     );
     await expect(findPlayer(pool.deps, OPERATOR, request)).resolves.toEqual({
       kind: "done",
-      value: { enrollmentId: "e1", username: "Sara_88", avatar: "fox", active: true },
+      value: {
+        enrollmentId: "e1",
+        username: "Sara_88",
+        avatar: "fox",
+        active: true,
+        fullName: "Sara Ahmed",
+      },
     });
     expect(pool.statements.some((s) => s.sql.includes("INSERT"))).toBe(true);
-    expect(pool.statements.at(-1)?.values).toEqual([EVENT, "sara", null]);
+    expect(pool.statements.at(-1)?.values).toEqual([EVENT, "sara", null, "r1"]);
     expect(pool.contexts.at(-1)?.[1]).toEqual(["", OPERATOR, "", "", ""]);
   });
 
@@ -227,10 +241,10 @@ describe("findPlayer", () => {
     const banned = fakePool((sql) =>
       sql.includes("count(*)")
         ? [{ count: 0 }]
-        : [{ enrollment_id: "e2", username: "x", avatar: "owl", active: false }],
+        : [{ enrollment_id: "e2", username: "x", avatar: "owl", active: false, full_name: null }],
     );
     await expect(findPlayer(banned.deps, OPERATOR, request)).resolves.toMatchObject({
-      value: { active: false },
+      value: { active: false, fullName: null },
     });
   });
 
@@ -249,7 +263,7 @@ describe("awardForm", () => {
     const pool = fakePool((sql) =>
       sql.includes("operator_award_state")
         ? [{ cap_each: 200, cap_day: 500, left_today: 450, live: true }]
-        : [{ quest_id: "q1", title_ar: "كنز", title_en: null, points: 150 }],
+        : [{ quest_id: "q1", title_ar: "كنز", title_en: null, points: 150, type: "challenge" }],
     );
     await expect(awardForm(pool.deps, OPERATOR, EVENT)).resolves.toEqual({
       kind: "done",
@@ -258,7 +272,7 @@ describe("awardForm", () => {
         capDay: 500,
         leftToday: 450,
         live: true,
-        quests: [{ id: "q1", title: { ar: "كنز", en: null }, points: 150 }],
+        quests: [{ id: "q1", title: { ar: "كنز", en: null }, points: 150, type: "challenge" }],
       },
     });
   });
@@ -267,7 +281,7 @@ describe("awardForm", () => {
     const pool = fakePool((sql) =>
       sql.includes("operator_award_state")
         ? [{ cap_each: 1, cap_day: 1, left_today: 0, live: "t" }]
-        : [{ quest_id: "q", title_ar: null, title_en: "Hunt", points: 1 }],
+        : [{ quest_id: "q", title_ar: null, title_en: "Hunt", points: 1, type: "scan_qr" }],
     );
     await expect(awardForm(pool.deps, OPERATOR, EVENT)).resolves.toMatchObject({
       value: { live: false, quests: [{ title: { ar: null, en: "Hunt" } }] },

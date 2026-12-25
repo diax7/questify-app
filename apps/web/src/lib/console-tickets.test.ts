@@ -3,7 +3,6 @@ import {
   consoleTicketQuery,
   deviceLine,
   isTicketId,
-  readConsoleCounts,
   readConsoleTicket,
   readConsoleTickets,
 } from "#src/lib/console-tickets.ts";
@@ -19,16 +18,20 @@ const ROW = {
 
 describe("the console's Tickets (T-312)", () => {
   it("reads a page and its counts, and refuses anything else", () => {
-    expect(readConsoleTickets({ tickets: [ROW], nextCursor: null, counts: COUNTS })).toMatchObject({
-      tickets: [ROW],
+    expect(readConsoleTickets({ tickets: [ROW], nextCursor: null, counts: COUNTS })).toEqual({
+      rows: [ROW],
+      next: null,
+      extra: COUNTS,
     });
+    expect(readConsoleTickets({ tickets: [ROW], nextCursor: "9", counts: COUNTS })?.next).toBe("9");
     expect(
       readConsoleTickets({ tickets: [{ ...ROW, status: "gone" }], counts: COUNTS }),
     ).toBeUndefined();
     expect(readConsoleTickets({ tickets: [ROW], counts: { open: 1 } })).toBeUndefined();
     expect(readConsoleTickets(null)).toBeUndefined();
-    expect(readConsoleCounts({ counts: COUNTS })).toEqual(COUNTS);
-    expect(readConsoleCounts({ counts: { ...COUNTS, closed: "1" } })).toBeUndefined();
+    expect(
+      readConsoleTickets({ tickets: [ROW], counts: { ...COUNTS, closed: "1" } }),
+    ).toBeUndefined();
   });
 
   it("reads one ticket only with its text and status", () => {

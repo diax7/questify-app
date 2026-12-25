@@ -1,4 +1,5 @@
-import { joinOptionLabel, type JoinOption, type Language } from "@questify/shared";
+import { joinList, joinOptionLabel, type JoinOption, type Language } from "@questify/shared";
+import { isRecord } from "#src/lib/is-record.ts";
 
 type Bilingual = Readonly<{ ar: string | null; en: string | null }>;
 
@@ -28,6 +29,25 @@ export type AudienceView = Readonly<{
   rewards: readonly AudienceItem[];
 }>;
 
+/** Who sees what, as the server answers it; undefined for anything else. */
+export function readAudience(body: unknown): AudienceView | undefined {
+  return isRecord(body) &&
+    ["fields", "tags", "categories", "rewards"].every((part) => Array.isArray(body[part]))
+    ? (body as unknown as AudienceView)
+    : undefined;
+}
+
+export type AudienceKind = "categories" | "rewards";
+
+/** A stage or a reward, and which of the two it is. */
+export type AudienceEntry = AudienceItem & Readonly<{ kind: AudienceKind }>;
+
+/** Every stage and reward of the event; a removed reward is among them only while it is kept for a group. */
+export const entriesOf = (view: AudienceView): readonly AudienceEntry[] =>
+  (["categories", "rewards"] as const).flatMap((kind) =>
+    view[kind].map((item) => ({ ...item, kind })),
+  );
+
 /** The editor's state: who may see the item, with the field and values picked so far. */
 export type AudienceDraft = Readonly<{
   kind: "everyone" | "answer" | "tag";
@@ -46,6 +66,24 @@ export function draftOf(rule: AudienceRule | null, fields: readonly ChoiceField[
   return rule.kind === "answer"
     ? { kind: "answer", fieldId: rule.fieldId, values: rule.values }
     : { kind: "tag", fieldId: fields[0]?.id ?? "", values: rule.values };
+}
+
+/** The groups there are to choose from: a question with a list of answers, and the tags of the guest list. */
+export const groupsIn = ({
+  fields,
+  tags,
+}: Pick<AudienceView, "fields" | "tags">): readonly ("answer" | "tag")[] => [
+  ...(fields.length > 0 ? (["answer"] as const) : []),
+  ...(tags.length > 0 ? (["tag"] as const) : []),
+];
+
+/** What the form begins with: the rule that is kept, or the first group there is with nobody picked yet. */
+export function limitDraft(
+  rule: AudienceRule | null,
+  view: Pick<AudienceView, "fields" | "tags">,
+): AudienceDraft {
+  const draft = draftOf(rule, view.fields);
+  return rule === null ? pickKind(draft, groupsIn(view)[0] ?? "answer") : draft;
 }
 
 /** Ticks or unticks one value; tags compare without case, as the server matches them. */
@@ -102,9 +140,8 @@ export function ruleWords(
   if (rule === null) {
     return null;
   }
-  const separator = language === "ar" ? "، " : ", ";
   if (rule.kind === "tag") {
-    return { field: null, values: rule.values.join(separator) };
+    return { field: null, values: joinList(rule.values, language) };
   }
   const field = fields.find((entry) => entry.id === rule.fieldId);
   const values = rule.values.map((id) => {
@@ -113,6 +150,6 @@ export function ruleWords(
   });
   return {
     field: field === undefined ? null : nameIn(field.label, language),
-    values: values.join(separator),
+    values: joinList(values, language),
   };
 }

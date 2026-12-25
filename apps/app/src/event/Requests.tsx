@@ -1,101 +1,136 @@
-import type { Theme } from "@questify/shared";
-import { View } from "react-native";
+import { EXPEDITION as c, joinList } from "@questify/shared";
+import { useEffect, useRef } from "react";
+import { StyleSheet, View } from "react-native";
+import { Art } from "#src/art/Art.tsx";
+import { HELP_ART } from "#src/art/meaning.ts";
 import { AppText } from "#src/components/AppText.tsx";
+import { Card, Section } from "#src/components/Card.tsx";
+import { useBring } from "#src/components/PageBody.tsx";
+import { Tag } from "#src/components/Tag.tsx";
 import { ticketStatusKey, type MyTicket } from "#src/event/help.ts";
+import { deviceZone, whenText } from "#src/event/when.ts";
 import { kindLabel, replyFromKey } from "#src/help/center.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
+import { OwnWords } from "#src/operator/OwnWords.tsx";
 import { textIn } from "#src/i18n/text.ts";
-import { useThemedStyles } from "#src/theme/theme.tsx";
 
-/** The name a player reported on their own report, or that the account was deleted. */
-function ReportedLine({ ticket }: Readonly<{ ticket: MyTicket }>) {
-  const { t } = useI18n();
-  if (ticket.kind !== "report_player") {
-    return null;
-  }
-  return (
-    <AppText muted>
-      {ticket.reportedUsername === null
-        ? t("help.reportedDeleted")
-        : t("help.reportedName", { username: ticket.reportedUsername })}
-    </AppText>
-  );
+/** What a request is about: its event in the profile, its quest, and on the player's own report the name in it. */
+function useAbout(ticket: MyTicket, withEvent: boolean): string[] {
+  const { t, language } = useI18n();
+  const reported =
+    ticket.reportedUsername === null
+      ? t("help.reportedDeleted")
+      : t("help.reportedName", { username: ticket.reportedUsername });
+  const lines = [
+    withEvent && ticket.event !== null ? textIn(ticket.event.name, language) : "",
+    ticket.quest === null
+      ? ""
+      : t("help.aboutQuest", { quest: textIn(ticket.quest.title, language) }),
+    ticket.kind === "report_player" ? reported : "",
+  ];
+  return lines.filter((line) => line !== "");
 }
 
-/**
- * One request: its kind, quest, text, where it stands ("With the Questify team" while escalated), the name the player
- * reported on their own report, and the reply signed by team (never a person).
- */
-function RequestCard({ ticket, withEvent }: Readonly<{ ticket: MyTicket; withEvent: boolean }>) {
-  const { t, language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
+/** What somebody wrote; each paragraph starts from the side its own words run from. */
+function Message({ text }: Readonly<{ text: string }>) {
+  const paragraphs = text.split("\n").map((words, place) => ({ words, place }));
   return (
-    <View style={styles.card} testID={`request-${ticket.id}`}>
-      <View style={styles.row}>
-        {ticket.unread ? (
-          <View accessible accessibilityLabel={t("help.unread")} style={styles.dot} />
-        ) : null}
-        <AppText variant="label">{t(kindLabel(ticket.kind))}</AppText>
-        <AppText muted>{t(ticketStatusKey(ticket))}</AppText>
-      </View>
-      {withEvent && ticket.event !== null ? (
-        <AppText muted>{textIn(ticket.event.name, language)}</AppText>
-      ) : null}
-      {ticket.quest === null ? null : (
-        <AppText muted>
-          {t("help.aboutQuest", { quest: textIn(ticket.quest.title, language) })}
-        </AppText>
-      )}
-      <ReportedLine ticket={ticket} />
-      <AppText>{ticket.text}</AppText>
-      {ticket.reply === null ? null : (
-        <View style={styles.reply}>
-          <AppText variant="label">{t(replyFromKey(ticket))}</AppText>
-          <AppText>{ticket.reply}</AppText>
-        </View>
-      )}
-      {ticket.status === "closed" ? <AppText muted>{t("help.newRequest")}</AppText> : null}
+    <View>
+      {paragraphs.map(({ words, place }) => (
+        <OwnWords key={place} text={words} />
+      ))}
     </View>
   );
 }
 
-/** Your requests (FR-338): newest first; in the profile each one names its event. */
-export function RequestList({
-  tickets,
-  withEvent = false,
-}: Readonly<{ tickets: readonly MyTicket[]; withEvent?: boolean }>) {
+/** One word on where it stands: that a reply waits there, until it is read, and from then on what became of it. */
+function Standing({ ticket }: Readonly<{ ticket: MyTicket }>) {
   const { t } = useI18n();
+  if (ticket.unread) return <Tag tone="hot" label={t("me.newReply")} />;
   return (
-    <>
-      <AppText variant="title">{t("help.mine")}</AppText>
-      {tickets.length === 0 ? <AppText muted>{t("help.none")}</AppText> : null}
-      {tickets.map((ticket) => (
-        <RequestCard key={ticket.id} ticket={ticket} withEvent={withEvent} />
-      ))}
-    </>
+    <Tag tone={ticket.status === "open" ? "calm" : "good"} label={t(ticketStatusKey(ticket))} />
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  card: {
-    gap: theme.spacing.xs,
-    padding: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-  },
-  row: { flexDirection: "row" as const, gap: theme.spacing.sm, alignItems: "center" as const },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: theme.colors.primaryAction,
-  },
+/**
+ * One request: its kind, where it stands ("With the Questify team" while escalated), what it is about, the player's own
+ * words, and the reply signed by team (never a person). The card shines while its reply is unread.
+ */
+export function RequestCard({
+  ticket,
+  withEvent = false,
+  named = false,
+}: Readonly<{
+  ticket: MyTicket;
+  withEvent?: boolean;
+  /** The page was opened for this one: it comes into view. */
+  named?: boolean;
+}>) {
+  const { t, language } = useI18n();
+  const about = useAbout(ticket, withEvent);
+  const bring = useBring();
+  const place = useRef<View>(null);
+  useEffect(() => {
+    if (named) bring(place.current);
+  }, [named, bring]);
+  return (
+    <View ref={place} collapsable={false} testID={`request-${ticket.id}`}>
+      <Card tone={ticket.unread ? "glow" : "ivory"} style={s.card}>
+        <View style={s.head}>
+          <Art name={HELP_ART[ticket.kind]} size={36} />
+          <AppText variant="label" style={s.kind}>
+            {t(kindLabel(ticket.kind))}
+          </AppText>
+          <Standing ticket={ticket} />
+        </View>
+        {about.length === 0 ? null : (
+          <AppText muted style={s.about}>
+            {joinList(about, language)}
+          </AppText>
+        )}
+        <Message text={ticket.text} />
+        <AppText muted style={s.time}>
+          {whenText(ticket.createdAt, Date.now(), deviceZone(), language)}
+        </AppText>
+        {ticket.reply === null ? null : (
+          <View style={s.reply}>
+            <AppText variant="label" style={s.from}>
+              {t(replyFromKey(ticket))}
+            </AppText>
+            <Message text={ticket.reply} />
+          </View>
+        )}
+      </Card>
+    </View>
+  );
+}
+
+/** Your requests in an event (FR-338), newest first. */
+export function RequestList({ tickets }: Readonly<{ tickets: readonly MyTicket[] }>) {
+  const { t } = useI18n();
+  if (tickets.length === 0) return null;
+  return (
+    <Section title={t("help.mine")}>
+      {tickets.map((ticket) => (
+        <RequestCard key={ticket.id} ticket={ticket} />
+      ))}
+    </Section>
+  );
+}
+
+const s = StyleSheet.create({
+  card: { gap: 8 },
+  head: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  kind: { flexGrow: 1, fontSize: 17, lineHeight: 26 },
+  about: { fontSize: 14, lineHeight: 22 },
+  time: { fontSize: 13, lineHeight: 20 },
+  // The answer lies in the request like a slip of paper of its own.
   reply: {
-    gap: theme.spacing.xs,
-    paddingTop: theme.spacing.sm,
-    borderTopWidth: 1,
-    borderColor: theme.colors.border,
+    gap: 2,
+    marginTop: 4,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: c.page,
   },
+  from: { fontSize: 13, lineHeight: 20, color: c.pine },
 });

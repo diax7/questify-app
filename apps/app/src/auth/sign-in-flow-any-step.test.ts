@@ -1,54 +1,55 @@
 import { describe, expect, it } from "vitest";
 import {
   signInStep,
-  type PendingJoin,
+  type SentCode,
   type SignInEvent,
   type SignInState,
 } from "#src/auth/sign-in-flow.ts";
 
-const VERSIONS = { terms: "0.1", privacy: "0.1" };
 const NEW_VERSIONS = { terms: "0.2", privacy: "0.1" };
-const JOIN: PendingJoin = { code: "ABC234", via: "link", cardVersion: "0.1" };
 const PROBLEM = { ar: "خطأ", en: "Error" };
-const CARRIED = { versions: VERSIONS, channel: "phone" as const, pending: JOIN };
+const CHANNEL = { channel: "phone" } as const;
+const EARLIER: SentCode = {
+  channel: "phone",
+  contact: "+966551234567",
+  challengeToken: "token",
+  expiresAt: 2,
+  resendAt: 1,
+  emailOfferAt: null,
+};
+const CONTACT: SignInState = {
+  step: "contact",
+  ...CHANNEL,
+  problem: null,
+  offerEmail: false,
+  waitUntil: null,
+  earlier: undefined,
+};
 
 const LIVE: readonly SignInState[] = [
-  { step: "consent", versions: VERSIONS, problem: null, pending: JOIN },
-  { step: "contact", ...CARRIED, problem: null, offerEmail: false, previous: undefined },
-  {
-    step: "code",
-    ...CARRIED,
-    contact: "+966551234567",
-    challengeToken: "token",
-    resendAt: 1,
-    emailOfferAt: null,
-    attemptsLeft: null,
-    problem: null,
-  },
-  { step: "profile", ...CARRIED, signupToken: "signup", problem: null },
+  CONTACT,
+  { step: "code", ...EARLIER, attemptsLeft: null, problem: null },
+  { step: "profile", ...CHANNEL, signupToken: "signup", problem: null },
 ];
 
 const ENDED: readonly SignInState[] = [
-  { step: "done", join: JOIN },
+  { step: "done" },
   { step: "banned", notice: { reason: null, appealEmail: "appeals@example.com" } },
-  { step: "closed" },
 ];
 
 const EVENTS: readonly SignInEvent[] = [
-  { type: "closed" },
   { type: "signed_in" },
   { type: "versions_changed", versions: NEW_VERSIONS, problem: PROBLEM },
 ];
 
 describe("the events every step answers the same way", () => {
   it.each(LIVE.map((state) => [state.step, state] as const))(
-    "closes, signs in or asks the consent again from the %s step",
+    "signs in or asks to accept new terms from the %s step",
     (_step, state) => {
-      expect(signInStep(state, { type: "closed" })).toEqual({ step: "closed" });
-      expect(signInStep(state, { type: "signed_in" })).toEqual({ step: "done", join: JOIN });
+      expect(signInStep(state, { type: "signed_in" })).toEqual({ step: "done" });
       expect(
         signInStep(state, { type: "versions_changed", versions: NEW_VERSIONS, problem: PROBLEM }),
-      ).toEqual({ step: "consent", versions: NEW_VERSIONS, problem: PROBLEM, pending: JOIN });
+      ).toEqual({ ...CONTACT, problem: PROBLEM });
     },
   );
 
@@ -61,13 +62,10 @@ describe("the events every step answers the same way", () => {
     },
   );
 
-  it("stays on the consent when it is accepted without versions in force", () => {
-    const state: SignInState = {
-      step: "consent",
-      versions: undefined,
-      problem: null,
-      pending: JOIN,
-    };
-    expect(signInStep(state, { type: "accepted" })).toBe(state);
+  it("keeps the code a person came back from when the terms changed meanwhile, so the next request ends it", () => {
+    const back: SignInState = { ...CONTACT, earlier: EARLIER };
+    expect(
+      signInStep(back, { type: "versions_changed", versions: NEW_VERSIONS, problem: PROBLEM }),
+    ).toEqual({ ...back, problem: PROBLEM });
   });
 });

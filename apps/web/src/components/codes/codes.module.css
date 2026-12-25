@@ -1,0 +1,234 @@
+/* The event's codes as the signs they are printed as. The paper is white and its ink black in every theme: a scanner
+   needs that contrast, so both belong to the code and not to the brand. */
+
+.sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sign {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+}
+
+/* The one a link leads to. */
+.sign:focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.paper {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  text-align: center;
+  color: black;
+  background: white;
+  border-start-start-radius: calc(var(--radius-md) - 1px);
+  border-start-end-radius: calc(var(--radius-md) - 1px);
+}
+
+/* What the sign is for stands over its code, each language at the side its lines start from, whoever prints it. A stage's
+   sign and its quest's can have one name, so the one that opens a stage is white on black. */
+.purpose {
+  justify-self: stretch;
+  direction: ltr;
+  display: flex;
+  flex-flow: row-reverse wrap;
+  gap: 0 var(--space-sm);
+  margin: 0;
+  padding: 0.125rem var(--space-sm);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-body);
+  border: 1px solid black;
+  border-radius: var(--radius-sm);
+}
+
+/* Each keeps to its own side, also where longer words take a line each. */
+.purpose > * {
+  margin-inline-end: auto;
+}
+
+.purpose[data-kind="secret"] {
+  color: white;
+  background: black;
+}
+
+.words {
+  display: grid;
+  justify-items: inherit;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Each language has a line of its own. */
+.name,
+.about {
+  display: grid;
+  justify-items: inherit;
+}
+
+.name {
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+}
+
+.about {
+  font-size: var(--text-sm);
+}
+
+/* The scan quests without a sign: where each is scanned, and the way there. */
+.way {
+  /* Over the row's own press area, and as high as a finger. */
+  position: relative;
+}
+
+.way::after {
+  content: "";
+  position: absolute;
+  inset: -10px -4px;
+}
+
+/* The one a link leads to. */
+.unprinted li:focus-within {
+  background: var(--mist);
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-block-start: var(--line);
+}
+
+/* One per page: every sign is a sheet of paper in small, with the same margins. */
+@media screen {
+  .sheet[data-size="single"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  }
+
+  .sheet[data-size="single"] .paper {
+    gap: var(--space-lg);
+    padding-block-start: 10%;
+    aspect-ratio: 210 / 297;
+  }
+
+  .sheet[data-size="single"] .paper > svg {
+    max-inline-size: 74%;
+  }
+
+  .sheet[data-size="single"] .name {
+    font-size: var(--text-xl);
+  }
+}
+
+/* How many signs share a sheet stands level with the filters: its legend is only heard and takes no room. */
+.line legend {
+  margin: 0;
+}
+
+/* The choice of a stage, and how many signs share a sheet, each on a line of its own on a phone. */
+@media (max-width: 40rem) {
+  .line > :only-child {
+    row-gap: var(--space-md);
+  }
+
+  .line > * > :last-child {
+    flex-basis: 100%;
+  }
+}
+
+/* On a phone a small sign lies beside its words. */
+@media screen and (max-width: 40rem) {
+  .sheet[data-size="several"] .paper {
+    grid-template-columns: 7rem minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    justify-items: start;
+    text-align: start;
+  }
+
+  .sheet[data-size="several"] .purpose {
+    grid-column: 1 / -1;
+  }
+}
+
+/* On paper there are only the signs, each to be cut out along its edge. */
+@media print {
+  .page header,
+  .line,
+  .words button,
+  .tools,
+  .unprinted,
+  .sheet:has([data-alone]) > .sign:not([data-alone]) {
+    display: none;
+  }
+
+  .sheet {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+  }
+
+  .sign {
+    border: 1px dashed gray;
+    border-radius: 0;
+    break-inside: avoid;
+  }
+
+  .paper {
+    print-color-adjust: exact;
+  }
+
+  .sheet[data-size="single"],
+  .sheet:has([data-alone]) {
+    display: block;
+  }
+
+  .sheet[data-size="single"] > .sign,
+  .sign[data-alone] {
+    border: none;
+    break-after: page;
+  }
+
+  .sheet[data-size="single"] .paper,
+  .sign[data-alone] .paper {
+    gap: 10mm;
+    padding-block-start: 15mm;
+  }
+
+  .sheet[data-size="single"] .paper > svg,
+  .sign[data-alone] .paper > svg {
+    max-inline-size: 140mm;
+  }
+
+  .sheet[data-size="single"] .purpose,
+  .sign[data-alone] .purpose {
+    padding: 2mm 5mm;
+    font-size: 20pt;
+  }
+
+  .sheet[data-size="single"] .name,
+  .sign[data-alone] .name {
+    font-size: 28pt;
+  }
+
+  .sheet[data-size="single"] .about,
+  .sign[data-alone] .about {
+    font-size: 16pt;
+  }
+}

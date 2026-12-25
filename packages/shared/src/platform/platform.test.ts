@@ -103,6 +103,13 @@ describe("the health view", () => {
     expect(missing.facts.filter((f) => f.kind === "setup").map((f) => f.value)).toEqual([1, 0]);
   });
 
+  it("warns while invitations have no text sender, also when sign-in codes go out", () => {
+    for (const missing of [{ promoSms: false }, { sms: false }]) {
+      const sms = tile(view({}, missing), "sms");
+      expect([sms.state, sms.reasons]).toEqual(["warning", ["notSetUp"]]);
+    }
+  });
+
   it("marks a paused channel down with the time it is paused until", () => {
     const hold = { channel: "sms", until: "2026-11-02T12:15:00+00:00", code: "M0037" } as const;
     const sms = tile(view({ holds: [hold] }), "sms");

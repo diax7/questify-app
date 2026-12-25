@@ -21,7 +21,13 @@ const CASES: readonly Case[] = [
       due: 5,
       retryAt: "2026-01-01T00:00:00.000Z",
     },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     {
@@ -41,7 +47,7 @@ const CASES: readonly Case[] = [
     {
       status: 409,
       code: "event_archived",
-      message: "The event is archived, so it cannot change.",
+      message: "The event is archived, so it can't change.",
       details: {},
       denied: false,
     },
@@ -64,7 +70,7 @@ const CASES: readonly Case[] = [
     {
       status: 400,
       code: "invalid_request",
-      message: "The request is not valid.",
+      message: "Check what you entered and try again.",
       details: { field: "which" },
       denied: false,
     },
@@ -87,7 +93,7 @@ const CASES: readonly Case[] = [
     {
       status: 409,
       code: "limit_reached",
-      message: "This event has reached its limit.",
+      message: "This event has reached its limit for these. Remove one to add another.",
       details: { limit: 7 },
       denied: false,
     },
@@ -365,7 +371,7 @@ const CASES: readonly Case[] = [
     {
       status: 409,
       code: "community_paying",
-      message: "Community rewards are still being paid.",
+      message: "Community goal bonuses are still being paid. Try again in a moment.",
       details: { goals: 2, due: 5 },
       denied: false,
     },

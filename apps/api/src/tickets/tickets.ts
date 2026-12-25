@@ -387,7 +387,7 @@ export function operatorAnswer(
 
 // ---------------------------------------------------------------- the team's reads
 
-/** A ticket as the team sees it: the player's @username and avatar, never a contact or a name. */
+/** A ticket as the team sees it: the player's @username and what they wear, never a contact or a name. */
 export type TeamTicket = Readonly<{
   id: string;
   kind: TicketKind;
@@ -395,7 +395,10 @@ export type TeamTicket = Readonly<{
   enrollmentId: string | null;
   /** Null for a deleted account. */
   username: string | null;
+  /** What the player wears: the key of an earned character, or one of the free pictures. */
   avatar: string;
+  /** The frame around it, null when none is worn. */
+  frame: string | null;
   text: string;
   marked: boolean;
   status: "open" | "closed";
@@ -450,6 +453,7 @@ type TeamRow = {
   returned_at: Date | null;
   return_note: string | null;
   photo_key: string | null;
+  frame: string | null;
 };
 
 const escalationOf = (row: TeamRow): TeamTicket["escalation"] =>
@@ -467,6 +471,7 @@ const teamOf = async (deps: TicketDeps, row: TeamRow): Promise<TeamTicket> => ({
   enrollmentId: row.enrollment_id,
   username: row.username,
   avatar: row.avatar,
+  frame: row.frame,
   text: row.body,
   marked: row.marked,
   status: row.status,

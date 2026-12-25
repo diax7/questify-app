@@ -141,11 +141,29 @@ export function termFor(term: Word, language: Language, count?: number): string 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
- * The event's quest, category and player words as message placeholders (FR-941, FR-942), in the forms a text needs:
- * `{questOne}` and `{questMany}` as typed, `{questOneCap}` and `{questCap}` with a capital for the start of a line or a
- * heading, and the same four for `category` and `player`. Arabic has no capitals, and no text gives a renamed noun an
- * article, agreement or count (ADR-058): it stands as a label before a colon, as a heading, after a verb or
- * preposition as an indefinite noun, or after لكل.
+ * One word in Arabic letters that can take «ال»: it has no article yet, and neither tanween («نوادٍ») nor «our»
+ * («ضيوفنا») at its end, which no word has together with the article.
+ */
+const TAKES_ARTICLE = /^(?!ال)[\u0621-\u064A\u064E-\u0652]+(?<!نا)$/;
+
+/**
+ * An Arabic word as a name of its own: «مهام» is «المهام» on a tab, beside «الإعلانات» and «الرئيسية». A phrase of two
+ * words («رواد الفضاء») and a word that already has the article stay as the organizer typed them.
+ */
+const withArticle = (many: string): string => (TAKES_ARTICLE.test(many) ? `ال${many}` : many);
+
+/**
+ * The event's quest, category, player and operator words as message placeholders (FR-941, FR-942), in the forms a text
+ * needs: `{questOne}` and `{questMany}` as typed, `{questOneCap}` and `{questCap}` with a capital for the start of a line,
+ * `{questHeading}` for the name of a page, a tab, a menu entry or a section, and the same five for `category`, `player`
+ * and `operator`. How a text may use one (ADR-058):
+ *
+ * - English: never "a" or "an" before the word ("a operator", "an host"); say "the", "any", the plural, or no noun.
+ * - Arabic: no article, agreement or count. The word stands before a colon or as the subject. The quest and category
+ *   words may also follow a verb or a preposition as an indefinite noun; the player and operator words may not, because
+ *   their plural shows its case («لاعبون» would have to become «لاعبين»). `{playerOne}` stands after لكل. Only as a name
+ *   that stands alone has the word its article: `{playerHeading}` is «اللاعبون» ({@link withArticle}).
+ * - A sentence that cannot carry the word is written without the noun. That is often the shorter text.
  */
 export function wordParams(
   terms: EventTerms,
@@ -156,12 +174,14 @@ export function wordParams(
     ["quest", terms.quest],
     ["category", terms.category],
     ["player", terms.player],
+    ["operator", terms.operator],
   ] as const) {
     const { one, many } = term[language];
     params[`${name}One`] = one;
     params[`${name}Many`] = many;
     params[`${name}OneCap`] = capitalized(one);
     params[`${name}Cap`] = capitalized(many);
+    params[`${name}Heading`] = language === "ar" ? withArticle(many) : capitalized(many);
   }
   return params;
 }

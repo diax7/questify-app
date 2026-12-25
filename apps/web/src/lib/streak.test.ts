@@ -3,13 +3,14 @@ import {
   addClosedDay,
   bodyOf,
   dayAfter,
+  differs,
   draftOf,
   hasStarted,
-  isolatedDay,
-  previewOf,
-  refusalOf,
+  problemIn,
+  refusedIn,
   removeClosedDay,
   settingsOf,
+  switched,
   toggleWeekday,
   type StreakDraft,
 } from "#src/lib/streak.ts";
@@ -39,18 +40,34 @@ describe("settingsOf and draftOf", () => {
 
   it("holds the bonus as typed, empty for none", () => {
     expect(draftOf(SETTINGS)).toEqual({
-      enabled: true,
       bonus: "25",
       closedWeekdays: [5],
       closedDays: ["2030-11-02"],
     });
     expect(draftOf({ ...SETTINGS, bonusPoints: null }).bonus).toBe("");
   });
+
+  it("knows when the form holds something that is not saved", () => {
+    expect(differs(draft(), SETTINGS)).toBe(false);
+    expect(differs(draft({ bonus: "26" }), SETTINGS)).toBe(true);
+    expect(differs(toggleWeekday(toggleWeekday(draft(), 2), 2), SETTINGS)).toBe(false);
+  });
+});
+
+describe("turning the streak on or off", () => {
+  it("sends everything else as it is saved", () => {
+    expect(switched(SETTINGS, false)).toEqual({
+      enabled: false,
+      bonusPoints: 25,
+      closedWeekdays: [5],
+      closedDays: ["2030-11-02"],
+    });
+  });
 });
 
 describe("bodyOf", () => {
   it("builds the whole body, an empty bonus as null and the weekdays in order", () => {
-    expect(bodyOf(draft({ bonus: "", closedWeekdays: [6, 5] }))).toEqual({
+    expect(bodyOf(draft({ bonus: "", closedWeekdays: [6, 5] }), true)).toEqual({
       ok: true,
       body: {
         enabled: true,
@@ -59,33 +76,33 @@ describe("bodyOf", () => {
         closedDays: ["2030-11-02"],
       },
     });
-    expect(bodyOf(draft({ bonus: " 100000 " }))).toMatchObject({
+    expect(bodyOf(draft({ bonus: " 100000 " }), true)).toMatchObject({
       ok: true,
       body: { bonusPoints: 100000 },
     });
   });
 
   it.each(["0", "-5", "1.5", "abc", "100001", "1e3", "٣"])("refuses the bonus %j", (bonus) => {
-    expect(bodyOf(draft({ bonus }))).toEqual({ ok: false, field: "bonusPoints" });
+    expect(bodyOf(draft({ bonus }), true)).toEqual({ ok: false, field: "bonusPoints" });
   });
 
   it("refuses seven closed weekdays, a repeated weekday and a malformed date", () => {
-    expect(bodyOf(draft({ closedWeekdays: [1, 2, 3, 4, 5, 6, 7] }))).toEqual({
+    expect(bodyOf(draft({ closedWeekdays: [1, 2, 3, 4, 5, 6, 7] }), true)).toEqual({
       ok: false,
       field: "closedWeekdays",
     });
-    expect(bodyOf(draft({ closedWeekdays: [5, 5] }))).toEqual({
+    expect(bodyOf(draft({ closedWeekdays: [5, 5] }), true)).toEqual({
       ok: false,
       field: "closedWeekdays",
     });
-    expect(bodyOf(draft({ closedDays: ["02/11/2030"] }))).toEqual({
+    expect(bodyOf(draft({ closedDays: ["02/11/2030"] }), true)).toEqual({
       ok: false,
       field: "closedDays",
     });
   });
 
   it("accepts six closed weekdays, the most", () => {
-    expect(bodyOf(draft({ closedWeekdays: [1, 2, 3, 4, 5, 6] })).ok).toBe(true);
+    expect(bodyOf(draft({ closedWeekdays: [1, 2, 3, 4, 5, 6] }), true).ok).toBe(true);
   });
 });
 
@@ -128,48 +145,37 @@ const conflict = (reason: string, day?: string) => ({
   details: day === undefined ? { reason } : { reason, day },
 });
 
-describe("refusalOf", () => {
-  it("says each conflict by its reason, and the day a started day names", () => {
-    expect(refusalOf(conflict("single_day"))).toEqual({ key: "events.streak.refuse.singleDay" });
-    expect(refusalOf(conflict("results_final"))).toEqual({
-      key: "events.streak.refuse.resultsFinal",
-    });
-    expect(refusalOf(conflict("archived"))).toEqual({ key: "events.streak.refuse.archived" });
-    expect(refusalOf(conflict("day_started", "2030-11-01"))).toEqual({
-      key: "events.streak.refuse.dayStarted",
-      day: "2030-11-01",
-    });
-  });
-
-  it("says each invalid field", () => {
-    for (const field of ["bonusPoints", "closedWeekdays", "closedDays", "enabled"] as const) {
-      expect(refusalOf({ code: "invalid_streak", details: { field } })?.key).toBe(
-        `events.streak.invalid.${field}`,
-      );
+describe("what a refusal says about the form", () => {
+  it("is what to do with the field it names", () => {
+    for (const field of ["bonusPoints", "closedWeekdays", "closedDays"] as const) {
+      expect(refusedIn({ code: "invalid_streak", details: { field } })).toEqual({
+        [field]: { key: `events.streak.invalid.${field}` },
+      });
+      expect(problemIn(field)).toEqual({ [field]: { key: `events.streak.invalid.${field}` } });
     }
   });
 
-  it("says nothing for another answer, an unknown reason or a body that is not an error", () => {
-    expect(refusalOf({ code: "forbidden", details: {} })).toBeUndefined();
-    expect(refusalOf(conflict("elsewhere"))).toBeUndefined();
-    expect(refusalOf({ code: "invalid_streak", details: { field: "colour" } })).toBeUndefined();
-    expect(refusalOf(undefined)).toBeUndefined();
-    expect(refusalOf("down")).toBeUndefined();
-  });
-});
-
-describe("previewOf and isolatedDay", () => {
-  it("shows nothing when off, the streak alone with no bonus, and the bonus when there is one", () => {
-    expect(previewOf(draft({ enabled: false }))).toEqual({ key: "events.streak.preview.off" });
-    expect(previewOf(draft({ bonus: "" }))).toEqual({ key: "events.streak.preview.plain" });
-    expect(previewOf(draft({ bonus: "oops" }))).toEqual({ key: "events.streak.preview.plain" });
-    expect(previewOf(draft({ bonus: "40" }))).toEqual({
-      key: "events.streak.preview.bonus",
-      points: 40,
+  it("names the day that has begun meanwhile, under the dates", () => {
+    expect(refusedIn(conflict("day_started", "2030-11-01"))).toEqual({
+      closedDays: { key: "events.streak.refuse.dayStarted", day: "2030-11-01" },
     });
   });
 
-  it("wraps a date as one left-to-right run", () => {
-    expect(isolatedDay("2030-11-02")).toBe("⁦2030-11-02⁩");
+  it("is nothing for an answer about no field", () => {
+    const others = [
+      conflict("single_day"),
+      conflict("results_final"),
+      conflict("elsewhere"),
+      { code: "invalid_streak", details: { field: "enabled" } },
+      { code: "invalid_streak", details: { field: "colour" } },
+      { code: "forbidden", details: {} },
+      "down",
+      null,
+      undefined,
+    ];
+    for (const body of others) {
+      expect(refusedIn(body)).toBeUndefined();
+    }
+    expect(problemIn("enabled")).toEqual({});
   });
 });

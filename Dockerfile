@@ -1,5 +1,5 @@
-# API image for CranL (build type: Dockerfile). Built from the repository root.
-FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS build
+# API image, for CranL (build type: Dockerfile) and for our own server (ops/server). Built from the repository root.
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
 WORKDIR /repo
 RUN corepack enable
 
@@ -20,7 +20,7 @@ RUN pnpm --filter @questify/api build
 # musl among them) are installed from the lockfile into a folder that the runtime image copies.
 RUN pnpm --filter @questify/api deploy --legacy --prod /deploy
 
-FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 # hashing runs on the libuv thread pool; keep spare threads for DNS and file work
 ENV NODE_ENV=production PORT=3000 UV_THREADPOOL_SIZE=8
 WORKDIR /srv
@@ -39,3 +39,8 @@ USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s CMD wget -qO- "http://127.0.0.1:${PORT}/healthz" >/dev/null || exit 1
 CMD ["node", "server.cjs"]
+# The commit this image was built from, shown by /healthz (docs/RELEASE.md). Last, so a new marker rebuilds nothing.
+ARG RELEASE_SHA=dev
+ENV RELEASE_SHA=$RELEASE_SHA
+LABEL org.opencontainers.image.source=https://github.com/diax7/questify-app \
+      org.opencontainers.image.revision=$RELEASE_SHA

@@ -1,192 +1,164 @@
 "use client";
 
-import { formatNumber, type Language } from "@questify/shared";
+import type { Language } from "@questify/shared";
 import { useEffect, useState } from "react";
-import { DevicePairing } from "#src/components/DevicePairing.tsx";
+import { DevicePairing, type PairedDevice } from "#src/components/DevicePairing.tsx";
+import { DeviceStage, EmptySquare, ShutStage } from "#src/components/DeviceStage.tsx";
+import { QrSquare, Ready, Reconnecting } from "#src/components/VenueStage.tsx";
+import { useFreshness, useWakeLock } from "#src/components/venue-hooks.ts";
 import {
+  DEVICE_TIMEOUT_MS,
+  codeEndsInMs,
   screenStepOf,
   shutKey,
   type HeldCode,
-  type PairedView,
   type ScreenShown,
 } from "#src/lib/device.ts";
-import { qrDrawing } from "#src/lib/qr.ts";
-import { translatorFor } from "#src/lib/language.ts";
+import { translatorFor, type Translate } from "#src/lib/language.ts";
 import { requestJson } from "#src/lib/post-json.ts";
-import { textFor } from "#src/lib/quests.ts";
 import styles from "#src/components/device.module.css";
 
-/** Asks the screen to stay on where the browser can (Screen Wake Lock); a refusal changes nothing. */
-export function useWakeLock(): void {
-  useEffect(() => {
-    let lock: { release: () => Promise<void> } | undefined;
-    const ask = () => {
-      const wake = (
-        navigator as { wakeLock?: { request: (type: "screen") => Promise<typeof lock> } }
-      ).wakeLock;
-      void wake
-        ?.request("screen")
-        .then((granted) => {
-          lock = granted;
-        })
-        .catch(() => undefined);
-    };
-    ask();
-    document.addEventListener("visibilitychange", ask);
-    return () => {
-      document.removeEventListener("visibilitychange", ask);
-      void lock?.release().catch(() => undefined);
-    };
-  }, []);
-}
+const readCode = () =>
+  requestJson("GET", "/v1/device/screen-code", undefined, {}, { timeoutMs: DEVICE_TIMEOUT_MS });
 
 /**
  * The code loop (FR-314): fetch, show, and fetch again when it changes (plus jitter), timed from each answer and never
- * from this screen's clock. Offline or on an error the current code stays only until its grace ends, then
- * "Reconnecting…" and no code (never a dead one). A 401 hands back to pairing.
+ * from this screen's clock. It rests while the quest is shut. Offline or on an error the current code stays only until
+ * its grace ends, then "Reconnecting…" and no code (never a dead one). A 401 hands back to pairing.
  */
-function useScreenCode(restart: () => void): ScreenShown {
+function useScreenCode(open: boolean, restart: () => void): ScreenShown {
   const [shown, setShown] = useState<ScreenShown>({ kind: "loading" });
   useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let held: HeldCode | undefined;
-    const later = (ms: number) => {
-      timer = setTimeout(() => void fetchCode(), ms);
-    };
     const fetchCode = async () => {
-      const read = await requestJson("GET", "/v1/device/screen-code");
+      const step = screenStepOf(await readCode(), held, Date.now(), Math.random());
       if (stopped) {
         return;
       }
-      const step = screenStepOf(read, held, Date.now(), Math.random());
       if (step.restart) {
         restart();
         return;
       }
       held = step.held;
       setShown(step.shown);
-      later(step.delayMs);
+      timer = setTimeout(() => void fetchCode(), step.delayMs);
     };
     void fetchCode();
     return () => {
       stopped = true;
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
+      clearTimeout(timer);
+      setShown({ kind: "loading" });
     };
-  }, [restart]);
+  }, [open, restart]);
+  useEffect(() => {
+    if (shown.kind !== "code") {
+      return undefined;
+    }
+    // The code goes when its life is over, even while a question about the next one is still hanging.
+    const timer = setTimeout(
+      () => setShown({ kind: "reconnecting" }),
+      codeEndsInMs(shown, Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [shown]);
   return shown;
 }
 
-/** The big code with its emptying bar, keyed by the code so each new one starts a full bar. */
-function BigCode({ url, ms, label }: Readonly<{ url: string; ms: number; label: string }>) {
-  const { size, path } = qrDrawing(url);
+/** The code on its white card, with the time it has left under it. `key` it by the code: each one starts a full bar. */
+function CodeCard({ held, label }: Readonly<{ held: HeldCode; label: string }>) {
+  const [gone] = useState(() => Math.max(0, Date.now() - held.at));
   return (
-    <div className={styles.codeBox}>
-      <svg
-        className={styles.code}
-        viewBox={`0 0 ${size} ${size}`}
-        role="img"
-        aria-label={label}
-        shapeRendering="crispEdges"
-      >
-        <rect width={size} height={size} fill="white" />
-        <path d={path} fill="black" />
-      </svg>
+    <div className={styles.codeCard}>
+      <QrSquare text={held.code.url} label={label} />
       <div className={styles.bar} aria-hidden="true">
-        <div key={url} className={styles.barFill} style={{ animationDuration: `${ms}ms` }} />
+        <div
+          className={styles.barFill}
+          style={{
+            animationDuration: `${held.code.changesInMs}ms`,
+            animationDelay: `${-gone}ms`,
+          }}
+        />
       </div>
     </div>
   );
 }
 
-/** The quest's title and points under the event name, or nothing for a device without one. */
-export function QuestHeading({
-  quest,
-  language,
-}: Readonly<{ quest: PairedView["quest"]; language: Language }>) {
-  const t = translatorFor(language);
-  if (quest === null) {
-    return null;
+/** Why a station shows no code at all, or null while it shows one or is about to. */
+function shutOf(shut: string | null, shown: ScreenShown): string | null {
+  if (shut !== null) {
+    return shut;
   }
+  if (shown.kind === "shut") {
+    return shown.shut;
+  }
+  return shown.kind === "off" ? "feature_off" : null;
+}
+
+/** The square: the code, or why there is none at this moment. */
+function CodeSquare({ shown, t }: Readonly<{ shown: ScreenShown; t: Translate }>) {
+  if (shown.kind === "code") {
+    return <CodeCard key={shown.code.url} held={shown} label={t("station.scan")} />;
+  }
+  return shown.kind === "reconnecting" ? (
+    <EmptySquare picture="guide-offline" role="status">
+      {t("device.reconnecting")}
+    </EmptySquare>
+  ) : (
+    <EmptySquare picture="guide-wait" role="status">
+      {t("device.pair.starting")}
+    </EmptySquare>
+  );
+}
+
+/** A station whose quest is open. While its code is still good but nothing answers any more, the corner says so. */
+function OpenStation({
+  device,
+  shown,
+  language,
+  t,
+}: Readonly<{ device: PairedDevice; shown: ScreenShown; language: Language; t: Translate }>) {
+  const freshness = useFreshness(device.heardAt);
+  const code = shown.kind === "code";
   return (
     <>
-      <h1 className={styles.title} dir="auto">
-        {textFor(quest.title, language)}
-      </h1>
-      <p className={styles.points}>
-        {t("station.points", { points: formatNumber(quest.points, language) })}
-      </p>
+      <DeviceStage
+        view={device.view}
+        language={language}
+        t={t}
+        mark={code && freshness !== "live" ? <Reconnecting t={t} /> : undefined}
+        hint={code ? { picture: "phone", words: t("station.scan") } : null}
+        resting={shown.kind === "reconnecting"}
+      >
+        <CodeSquare shown={shown} t={t} />
+      </DeviceStage>
+      <Ready names={["guide-offline"]} />
     </>
   );
 }
 
-/** Under the heading: the shut reason, the code with its hint, "not available", or reconnecting/starting. */
-function StationBody({
-  shut,
-  shown,
-  language,
-}: Readonly<{ shut: string | null; shown: ScreenShown; language: Language }>) {
-  const t = translatorFor(language);
-  if (shut !== null) {
-    return (
-      <p className={styles.message} role="status">
-        {t(shutKey(shut))}
-      </p>
-    );
-  }
-  if (shown.kind === "code") {
-    return (
-      <>
-        <BigCode url={shown.code.url} ms={shown.code.changesInMs} label={t("station.scan")} />
-        <p className={styles.muted}>{t("station.scan")}</p>
-      </>
-    );
-  }
-  return (
-    <p className={styles.message} role="status">
-      {shown.kind === "off"
-        ? t("device.notAvailable")
-        : t(shown.kind === "reconnecting" ? "device.reconnecting" : "device.pair.starting")}
-    </p>
-  );
-}
-
-function Station({
-  view,
-  language,
-  restart,
-}: Readonly<{ view: PairedView; language: Language; restart: () => void }>) {
+function Station({ device, language }: Readonly<{ device: PairedDevice; language: Language }>) {
+  const { view, restart } = device;
   useWakeLock();
-  const shown = useScreenCode(restart);
-  const shut = view.shut ?? (shown.kind === "shut" ? shown.shut : null);
-  if (shut === "event_ended") {
-    return (
-      <main className={styles.screen}>
-        <p className={styles.mark}>Questify</p>
-      </main>
-    );
+  const shown = useScreenCode(view.shut === null, restart);
+  const shut = shutOf(view.shut, shown);
+  if (shut !== null) {
+    const why = shut === "feature_off" ? "device.notAvailable" : shutKey(shut);
+    return <ShutStage view={view} shut={shut} why={why} language={language} />;
   }
-  return (
-    <main className={styles.screen}>
-      <p className={styles.event} dir="auto">
-        {textFor(view.event.name, language)}
-      </p>
-      <QuestHeading quest={view.quest} language={language} />
-      <StationBody shut={shut} shown={shown} language={language} />
-      <p className={styles.corner} dir="auto">
-        {view.label}
-      </p>
-    </main>
-  );
+  const t = translatorFor(language, view.terms);
+  return <OpenStation device={device} shown={shown} language={language} t={t} />;
 }
 
 /** The station page (T-309, FR-314): pairing first, then the quest's rotating code in big type for a TV or tablet. */
 export function StationScreen({ language }: Readonly<{ language: Language }>) {
   return (
     <DevicePairing kind="station" language={language}>
-      {(view, restart) => <Station view={view} language={language} restart={restart} />}
+      {(device) => <Station device={device} language={language} />}
     </DevicePairing>
   );
 }

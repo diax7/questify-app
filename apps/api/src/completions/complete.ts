@@ -49,6 +49,8 @@ export type CompletionRequest = Readonly<{
 
 export type Completed = Readonly<{
   completionId: string;
+  /** The event of the quest: a code scanned from the camera can be of any event the player is in. */
+  eventId: string;
   points: number;
   occurrence: number;
   score: number;
@@ -197,6 +199,12 @@ export async function bonusPaid(client: PoolClient, completionId: string): Promi
 /** The bonus the calling player's quiz on this quest paid, also when it finished with no right answers. */
 export async function quizBonus(client: PoolClient, questId: string): Promise<Bonus | null> {
   const { rows } = await client.query<BonusRow>("SELECT * FROM own_category_bonus($1)", [questId]);
+  return bonusOf(rows);
+}
+
+/** The bonus the calling player's round paid as a game's last try, without a pass (own_round_bonus, migration 0252). */
+export async function lastTryBonus(client: PoolClient, roundId: string): Promise<Bonus | null> {
+  const { rows } = await client.query<BonusRow>("SELECT * FROM own_round_bonus($1)", [roundId]);
   return bonusOf(rows);
 }
 
@@ -430,7 +438,7 @@ type EngineProof = Readonly<{
 /** The parts of the answer, built as `levelReached`, `bonusPaid`, `itemGiven` and the others build them. */
 function partsOf(
   row: AnswerRow,
-): Omit<Completed, "completionId" | "points" | "occurrence" | "score" | "balance" | "replayed"> {
+): Pick<Completed, "levelUp" | "bonus" | "item" | "boost" | "firstBonus" | "streakBonus"> {
   const first = row.first_bonus;
   const streak = row.streak_bonus;
   return {
@@ -527,6 +535,7 @@ async function callEngine(
       kind: "completed",
       value: {
         completionId: row.completion_id,
+        eventId: row.event_id,
         points: Number(row.points),
         occurrence: row.occurrence,
         score: Number(row.score),

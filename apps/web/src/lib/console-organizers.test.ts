@@ -1,7 +1,13 @@
 import { MESSAGES } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import { historyKeyOf } from "#src/lib/console-history.ts";
-import { readOrganizerDetail } from "#src/lib/console-organizers.ts";
+import {
+  byNearness,
+  clockOf,
+  dayOf,
+  didSomething,
+  readOrganizerDetail,
+} from "#src/lib/console-organizers.ts";
 
 describe("the words for an audit action in the console's history", () => {
   it.each([
@@ -87,6 +93,83 @@ describe("the words for an audit action in the console's history", () => {
 
 const detail = (history: unknown) => ({ organizer: { id: "o1", name: "Najd" }, history });
 
+describe("what a history entry carries", () => {
+  it("has both names of an organizer that got a new one, and the event it is about", () => {
+    const read = readOrganizerDetail(
+      detail([
+        {
+          id: "2",
+          at: "2030-01-02T00:00:00Z",
+          action: "organizer.rename",
+          eventId: null,
+          renamed: { from: "Najd", to: "Najd Society" },
+        },
+        { id: "1", at: "2030-01-01T00:00:00Z", action: "event.create", eventId: "e1" },
+      ]),
+    );
+    expect(read?.history.map(({ renamed, eventId }) => ({ renamed, eventId }))).toEqual([
+      { renamed: { from: "Najd", to: "Najd Society" }, eventId: null },
+      { renamed: null, eventId: "e1" },
+    ]);
+  });
+
+  it("has no names when one of them is missing", () => {
+    const read = readOrganizerDetail(
+      detail([
+        {
+          id: "1",
+          at: "2030-01-01T00:00:00Z",
+          action: "organizer.rename",
+          renamed: { from: "Najd" },
+        },
+      ]),
+    );
+    expect(read?.history[0]?.renamed).toBeNull();
+  });
+
+  it("tells a change from an admin's look", () => {
+    const read = readOrganizerDetail(
+      detail([
+        { id: "2", at: "2030-01-02T00:00:00Z", action: "console.organizer_read" },
+        { id: "1", at: "2030-01-01T00:00:00Z", action: "event.create" },
+      ]),
+    );
+    expect(read?.history.filter(didSomething).map(({ id }) => id)).toEqual(["1"]);
+  });
+});
+
+const event = (id: string, statusNow: string, startsAt: string | null) => ({
+  id,
+  statusNow,
+  startsAt,
+  joinCode: id.toUpperCase(),
+  name: { ar: null, en: id },
+  suspension: null,
+});
+
+describe("an organizer's events", () => {
+  it("stand with the live one first, then the next to start, then drafts, then the latest over", () => {
+    const events = [
+      event("later", "scheduled", "2027-01-02T13:00:00Z"),
+      event("plan", "draft", null),
+      event("old", "archived", "2026-01-01T13:00:00Z"),
+      event("now", "live", "2026-12-23T13:00:00Z"),
+      event("over", "ended", "2026-12-20T13:00:00Z"),
+      event("next", "scheduled", "2026-12-29T13:00:00Z"),
+      event("spring", "draft", "2027-03-09T13:00:00Z"),
+    ];
+    expect(byNearness(events).map(({ id }) => id)).toEqual([
+      "now",
+      "next",
+      "later",
+      "spring",
+      "plan",
+      "over",
+      "old",
+    ]);
+  });
+});
+
 describe("the reason beside a history entry", () => {
   it("is read for an entry that carries one, and null for the rest", () => {
     const read = readOrganizerDetail(
@@ -103,5 +186,26 @@ describe("the reason beside a history entry", () => {
       detail([{ id: "1", at: "2030-01-01T00:00:00Z", action: "organizer.suspend", reason: 7 }]),
     );
     expect(read?.history[0]?.reason).toBeNull();
+  });
+});
+
+describe("a moment in the console", () => {
+  // Half past nine in the evening in London is half past midnight, a day later, in Riyadh.
+  const late = "2026-12-24T21:30:00Z";
+
+  it.each([
+    ["en", "25 Dec 2026", "(Riyadh time)"],
+    ["ar", "25", "(بتوقيت الرياض)"],
+  ] as const)("is told in Saudi time and says so (%s)", (language, day, zone) => {
+    const told = clockOf(late, language);
+    expect(told).toContain(day);
+    expect(told).toContain("00:30");
+    expect(told).toContain(zone);
+  });
+
+  it("gives the day it was there when only the day is told", () => {
+    expect(dayOf(late, "en")).toBe("25 Dec 2026");
+    expect(dayOf(late, "ar")).toContain("25");
+    expect(dayOf(late, "ar")).not.toMatch(/[٠-٩]/);
   });
 });

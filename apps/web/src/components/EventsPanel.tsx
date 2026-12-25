@@ -1,105 +1,238 @@
 "use client";
 
-import { formatEventTime, type Language } from "@questify/shared";
-import { useEffect, useRef, useState } from "react";
-import { nameFor, type EventView } from "#src/lib/events.ts";
-import { DuplicateEvent } from "#src/components/DuplicateEvent.tsx";
+import type { Language } from "@questify/shared";
+import type { ReactNode } from "react";
+import { EventCover } from "#src/components/event/EventCover.tsx";
+import { useConfirmation } from "#src/components/useConfirmation.tsx";
+import { STATUSES, byState } from "#src/lib/event-order.ts";
+import { nameFor, readEvents, STATUS_TONE, type EventView } from "#src/lib/events.ts";
+import { findsText } from "#src/lib/find-text.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { ROW_STEP } from "#src/lib/overview.ts";
 import { requestJson } from "#src/lib/post-json.ts";
-import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
-import { STATUS_TONE } from "#src/lib/events.ts";
+import { saysEnded } from "#src/lib/session-ended.ts";
+import { describeProblem } from "#src/lib/sign-in-errors.ts";
+import { daysText } from "#src/lib/spans.ts";
+import { useConsoleRead, type ConsoleRead } from "#src/lib/use-console-read.ts";
+import { useKeptFocus } from "#src/lib/use-kept-focus.ts";
 import { ButtonLink } from "#src/ui/Button.tsx";
-import { Badge, EmptyState, Muted, Notice } from "#src/ui/Feedback.tsx";
-import { TextLink } from "#src/ui/Text.tsx";
-import { Card, CardList, Row, Stack } from "#src/ui/Section.tsx";
+import { Failed } from "#src/ui/Failed.tsx";
+import { Badge } from "#src/ui/Feedback.tsx";
+import { Icon } from "#src/ui/Icon.tsx";
+import { List, ListRow } from "#src/ui/ListRow.tsx";
+import { ListToolbar, NoMatch, useListFilter } from "#src/ui/ListToolbar.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
+import { Stack } from "#src/ui/Section.tsx";
+import { Skeleton } from "#src/ui/Skeleton.tsx";
+import { StateView } from "#src/ui/StateView.tsx";
+import { useToast } from "#src/ui/Toast.tsx";
 
-const SESSION_LOST = new Set(["unauthenticated", "session_expired"]);
+type RowsProps = Readonly<{
+  language: Language;
+  organizerId: string;
+  /** The address of the list; an event's pages are under it. */
+  pages: string;
+  canCreate: boolean;
+  remove: (event: EventView) => void;
+}>;
+
+/** One event: the whole row opens it; its button is the one thing people do with an event in this state (OD-25). */
+function EventRow({
+  language,
+  organizerId,
+  pages,
+  canCreate,
+  remove,
+  event,
+}: RowsProps & Readonly<{ event: EventView }>) {
+  const t = translatorFor(language);
+  const name = nameFor(event, language);
+  const step = ROW_STEP[event.statusNow];
+  return (
+    <ListRow
+      language={language}
+      picture={
+        <EventCover
+          organizerId={organizerId}
+          eventId={event.id}
+          name={event.name}
+          banner={event.branding?.banner}
+          lazy
+        />
+      }
+      title={name}
+      href={`${pages}/${event.id}`}
+      state={
+        <Badge tone={STATUS_TONE[event.statusNow]}>{t(`events.status.${event.statusNow}`)}</Badge>
+      }
+      facts={[daysText(event, language), t(`events.kind.${event.kind}`)]}
+      action={
+        step === null ? undefined : (
+          <ButtonLink
+            size="sm"
+            href={`${pages}/${event.id}${step.path}`}
+            aria-label={`${t(step.says)}: ${name}`}
+          >
+            {t(step.says)}
+          </ButtonLink>
+        )
+      }
+      menu={[
+        canCreate && {
+          label: t("studio.row.copy"),
+          icon: "copy",
+          href: `${pages}/new?step=basics&copy=${event.id}`,
+        },
+        event.statusNow === "draft" && {
+          label: t("studio.row.delete"),
+          icon: "trash",
+          danger: true,
+          select: () => remove(event),
+        },
+      ]}
+    />
+  );
+}
+
+/** The rows, with a filter by state and a search by name or join code. */
+function EventRows({ events, ...rows }: RowsProps & Readonly<{ events: readonly EventView[] }>) {
+  const { language } = rows;
+  const t = translatorFor(language);
+  const list = useListFilter();
+  const count = (status: (typeof STATUSES)[number]) =>
+    events.filter(({ statusNow }) => statusNow === status).length;
+  const several = STATUSES.filter((status) => count(status) > 0).length > 1;
+  const shown = events.filter(
+    ({ statusNow, name, joinCode }) =>
+      (list.show === "all" || list.show === statusNow) &&
+      findsText(list.query, [name.ar, name.en, joinCode]),
+  );
+  return (
+    <>
+      <ListToolbar
+        language={language}
+        list={list}
+        total={events.length}
+        filters={
+          several
+            ? [
+                { key: "all", label: t("studio.list.all"), count: events.length },
+                ...STATUSES.map((status) => ({
+                  key: status,
+                  label: t(`events.status.${status}`),
+                  count: count(status),
+                })),
+              ]
+            : []
+        }
+      />
+      {shown.length === 0 ? (
+        <NoMatch language={language} list={list} />
+      ) : (
+        <List label={t("events.title")}>
+          {shown.map((event) => (
+            <EventRow key={event.id} {...rows} event={event} />
+          ))}
+        </List>
+      )}
+    </>
+  );
+}
+
+/** Deletes a draft after asking (FR-1031), then reads the list again before the dialog closes. */
+function useDeleteDraft(language: Language, api: string, again: () => Promise<void>) {
+  const t = translatorFor(language);
+  const toast = useToast();
+  const { ask, dialog } = useConfirmation(language);
+  const remove = (event: EventView) =>
+    ask({
+      title: t("events.deleteTitle"),
+      body: t("events.deleteBody", { name: nameFor(event, language) }),
+      confirmLabel: t("events.delete"),
+      tone: "danger",
+      run: async () => {
+        const result = await requestJson("DELETE", `${api}/${event.id}`);
+        if (result.ok) {
+          await again();
+          toast.say(t("studio.toast.deleted"));
+        } else if (!saysEnded(result.status ?? 0, result.body)) {
+          toast.failed(describeProblem(result.body, language, t).text);
+        }
+      },
+    });
+  return { remove, dialog };
+}
+
+type Events = ConsoleRead<readonly EventView[]>;
+
+/** What stands under the page's header: the rows, or their shape, their failure, or that there are none yet. */
+function Body({
+  state,
+  reload,
+  create,
+  ...rows
+}: RowsProps & Readonly<{ state: Events; reload: () => void; create: ReactNode }>) {
+  const { language, canCreate } = rows;
+  const t = translatorFor(language);
+  if (state.kind === "loading") {
+    return <Skeleton label={t("common.loading")} />;
+  }
+  if (state.kind === "failed") {
+    return <Failed language={language} retry={reload} />;
+  }
+  return state.value.length === 0 ? (
+    <StateView
+      art="lantern-unlit"
+      title={t(canCreate ? "events.none" : "studio.empty.assigned")}
+      action={create}
+    />
+  ) : (
+    <EventRows {...rows} events={byState(state.value, Date.now())} />
+  );
+}
 
 /**
- * An organizer's events (FR-1001): newest first, each with its status at this moment and its times in its own zone
- * (FR-1728). A draft says Questify activates it after payment (FR-1017). An editor limited to chosen events sees only
- * those; the API decides. Duplicating makes a new event, which a limited editor may not (`canDuplicate` is false).
+ * An organizer's events (FR-1001, OD-25), what runs now first, each with its state at this moment and its days in its own
+ * zone (FR-1728). An editor limited to chosen events sees only those; the API decides. A new event and a copy both need
+ * access to all events.
  */
 export function EventsPanel({
   language,
   organizerId,
-  canDuplicate,
-}: Readonly<{ language: Language; organizerId: string; canDuplicate: boolean }>) {
+  canCreate,
+}: Readonly<{ language: Language; organizerId: string; canCreate: boolean }>) {
   const t = translatorFor(language);
-  const base = `/${language}/organizers/${organizerId}/events`;
-  const [events, setEvents] = useState<readonly EventView[] | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const loaded = useRef(false);
-
-  useEffect(() => {
-    // Once per page, also under Strict Mode's double effect.
-    if (loaded.current) {
-      return;
-    }
-    loaded.current = true;
-    void requestJson("GET", `/v1/organizers/${organizerId}/events`).then((result) => {
-      const code = errorCodeOf(result.body);
-      if (code !== undefined && SESSION_LOST.has(code)) {
-        window.location.assign(`/${language}/sign-in?ended=1`);
-      } else if (result.ok) {
-        setEvents((result.body as { events: EventView[] }).events);
-      } else {
-        setProblem(describeProblem(result.body, language, t).text);
-      }
-    });
-  }, [organizerId, language, t]);
-
+  const api = `/v1/organizers/${organizerId}/events`;
+  const pages = `/${language}/organizers/${organizerId}/events`;
+  const { state, reload, refresh } = useConsoleRead(api, readEvents);
+  const { remove, dialog } = useDeleteDraft(language, api, refresh);
+  useKeptFocus();
+  const create = canCreate ? (
+    <ButtonLink variant="primary" href={`${pages}/new`}>
+      <Icon name="plus" />
+      {t("events.new")}
+    </ButtonLink>
+  ) : undefined;
+  // Without an event the button stands in the middle of the page, and the page has one of it.
+  const some = state.kind === "ready" && state.value.length > 0;
   return (
-    <Stack>
+    <Stack as="section" aria-labelledby="events-title">
       <PageHeader
         titleId="events-title"
         title={t("events.title")}
-        actions={
-          <ButtonLink variant="primary" href={`${base}/new`}>
-            {t("events.new")}
-          </ButtonLink>
-        }
+        primary={some ? create : undefined}
       />
-      {problem === null ? null : (
-        <Notice role="alert" tone="danger">
-          {problem}
-        </Notice>
-      )}
-      {events === null ? (
-        problem === null ? (
-          <Muted>{t("common.loading")}</Muted>
-        ) : null
-      ) : events.length === 0 ? (
-        <EmptyState>{t("events.none")}</EmptyState>
-      ) : (
-        <CardList>
-          {events.map((event) => (
-            <Card as="li" key={event.id}>
-              <Row
-                as="div"
-                main={
-                  <>
-                    <TextLink strong href={`${base}/${event.id}`}>
-                      {nameFor(event, language)}
-                    </TextLink>
-                    <Muted>
-                      {formatEventTime(new Date(event.startsAt), event.timezone, language)}
-                    </Muted>
-                  </>
-                }
-              >
-                <Badge tone={STATUS_TONE[event.statusNow]}>
-                  {t(`events.status.${event.statusNow}`)}
-                </Badge>
-                {canDuplicate ? (
-                  <DuplicateEvent language={language} organizerId={organizerId} event={event} />
-                ) : null}
-              </Row>
-            </Card>
-          ))}
-        </CardList>
-      )}
+      <Body
+        language={language}
+        organizerId={organizerId}
+        pages={pages}
+        canCreate={canCreate}
+        remove={remove}
+        state={state}
+        reload={() => void reload()}
+        create={create}
+      />
+      {dialog}
     </Stack>
   );
 }

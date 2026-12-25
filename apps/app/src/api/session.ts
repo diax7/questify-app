@@ -25,10 +25,17 @@ export type Session = Readonly<{
    */
   start: (body: unknown) => Promise<boolean>;
   signedIn: () => Promise<boolean>;
-  /** Calls a player route with the access token, refreshing first when it is about to end and once after a 401. */
+  /**
+   * Calls a player route with the access token, refreshing first when it is about to end and once after a 401. A request
+   * is never sent again under another sign-in than the one it was begun under: then it answers `signed_out`.
+   */
   request: (request: Omit<ApiRequest, "accessToken">) => Promise<AuthedResult>;
-  /** Signs this device out at the API and here; the local sign-out happens even when the call fails. */
-  signOut: () => Promise<void>;
+  /**
+   * Signs this device out at the API and here; true once nobody is signed in here. A phone forgets its tokens even when
+   * the call fails. A browser's cookie goes only with the forwarder's answer: false without one, and the player stays
+   * signed in.
+   */
+  signOut: () => Promise<boolean>;
   /** Called when the session ended on its own (a refused refresh), so the app can show sign-in. */
   onEnded: (listener: () => void) => () => void;
   /** Called when a write was refused for a new terms or privacy version (403 `legal_acceptance_required`), so the app can show its acceptance screen. */
@@ -40,6 +47,9 @@ export const SESSION_KEY = "questify.session";
 
 /** The account's own secure items besides the session: the cached My QR (ADR-137). They go with the account. */
 export const MY_QR_KEY = "questify.myQr";
+
+/** Whose things this phone keeps outside the secure store: the id of the player who was last signed in here. */
+export const OWNER_KEY = "questify.player";
 
 /** Refresh when less than this is left (the API's access token lives an hour). */
 const REFRESH_MARGIN_MS = 60_000;
@@ -222,7 +232,9 @@ export function createSession(deps: SessionDeps): Session {
   const store = createSessionStore(deps.storage, now);
   const { dropAccountItems, forget, load, save } = store;
   // The sign-out under way, shared by every call meanwhile. A chosen sign-out is not "your session ended".
-  let leaving: Promise<void> | undefined;
+  let leaving: Promise<boolean> | undefined;
+  /** How often somebody signed in here: another number means that whoever began a request has gone. */
+  let signIns = 0;
 
   const end = async () => {
     await forget();
@@ -239,7 +251,7 @@ export function createSession(deps: SessionDeps): Session {
     signingOut: () => leaving !== undefined,
   });
 
-  const leave = async () => {
+  const leave = async (): Promise<boolean> => {
     // A refresh in flight would rotate the token: wait for it, then sign out with the newest one.
     await settled();
     const pair = await load();
@@ -251,6 +263,7 @@ export function createSession(deps: SessionDeps): Session {
       });
     }
     await forget();
+    return true;
   };
 
   /** The access token to use now, refreshed first when it is about to end. */
@@ -287,12 +300,19 @@ export function createSession(deps: SessionDeps): Session {
 
   return {
     // Two different items, so the old account's are dropped while the new pair is written.
-    start: async (body) =>
-      isIssued(body) && Promise.all([dropAccountItems(), save(body)]).then(() => true),
+    start: async (body) => {
+      if (!isIssued(body)) {
+        return false;
+      }
+      signIns += 1;
+      await Promise.all([dropAccountItems(), save(body)]);
+      return true;
+    },
     signedIn: async () => (await load()) !== undefined,
     request: async (request) => {
+      const mine = signIns;
       const token = await access();
-      if (token === undefined) {
+      if (token === undefined || mine !== signIns) {
         return { kind: "signed_out" };
       }
       const first = await deps.client.request({ ...request, accessToken: token });
@@ -301,6 +321,9 @@ export function createSession(deps: SessionDeps): Session {
       }
       // Once only: a second 401 is the answer, never a loop.
       const next = await renewed(token);
+      if (mine !== signIns) {
+        return { kind: "signed_out" };
+      }
       return typeof next === "string"
         ? announceHold(held, await deps.client.request({ ...request, accessToken: next }))
         : next;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { signedScene, signWall } from "#src/screen/photo-wall";
+import { memberWall, readTeamWall, signedScene, signWall } from "#src/screen/photo-wall";
 import { createSceneReader } from "#src/screen/scenes";
 import type { ObjectStore } from "#src/storage/client";
 import { createMediaStore } from "#src/storage/media-store";
@@ -43,6 +43,28 @@ describe("the photo wall's URLs", () => {
       photos: [],
     });
     expect(signedScene(store, { shut: "event_ended" })).toEqual({ shut: "event_ended" });
+  });
+
+  it("gives the lists of the app and the picker the small copy beside the photo, and the big screen the photo alone", async () => {
+    const quest = { quest_title_ar: null, quest_title_en: "Team photo", wall_position: 0 };
+    const { pool } = fakePool((sql) => {
+      if (sql.includes("event_wall_candidates")) return { rows: [] };
+      return { rows: [{ media_id: MEDIA, submission_id: "7", photo_key: KEY, ...quest }] };
+    });
+    const seat = { organizerId: MEDIA, staffUserId: MEDIA };
+    const [inApp] = await memberWall({ pool, storage: store }, MEDIA, MEDIA);
+    const { picked } = await readTeamWall({ pool, storage: store }, seat, MEDIA, null);
+    for (const photo of [inApp, picked[0]]) {
+      const [large, small] = [photo?.url, photo?.smallUrl].map((url) => new URL(String(url)));
+      expect(large?.pathname).toBe(`/v1/media/${KEY}`);
+      expect(small?.pathname).toBe(`/v1/media/${KEY.replace("/submission/", "/submissionsmall/")}`);
+      // One moment for both: the two links of a photo end together.
+      expect(small?.searchParams.get("e")).toBe(large?.searchParams.get("e"));
+    }
+    const scene = signedScene(store, { shut: null, photos: [{ mediaId: MEDIA, key: KEY }] });
+    expect(JSON.stringify(scene)).not.toContain("small");
+    const bare = await readTeamWall({ pool }, seat, MEDIA, null);
+    expect([bare.picked, await memberWall({ pool }, MEDIA, MEDIA)]).toEqual([[], []]);
   });
 
   it("signs the photo scene in the reader and passes other scenes as they are", async () => {

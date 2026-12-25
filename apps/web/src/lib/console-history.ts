@@ -31,6 +31,7 @@ export const HISTORY_GROUPS: ReadonlyArray<readonly [MessageKey, readonly string
   ["console.history.contentUnpublish", ["content.unpublish"]],
   ["console.history.contentRepublish", ["content.republish"]],
   ["console.history.organizerCreate", ["organizer.create"]],
+  ["hq.history.organizerRename", ["organizer.rename"]],
   ["console.history.ownerTransfer", ["organizer.owner.transfer"]],
   ["console.history.memberJoin", ["organizer.member.join"]],
   ["console.history.memberRemove", ["organizer.member.remove"]],
@@ -177,6 +178,7 @@ export const HISTORY_GROUPS: ReadonlyArray<readonly [MessageKey, readonly string
   ["console.history.operatorClaim", ["operator.claim"]],
   ["console.history.operatorRemove", ["operator.remove"]],
   ["console.history.operatorUpdate", ["operator.update"]],
+  ["console.history.operatorSearch", ["operator.player_search"]],
   ["console.history.pushDefaults", ["push.defaults"]],
 
   // The organizer's team and owner.
@@ -294,6 +296,7 @@ export const HISTORY_GROUPS: ReadonlyArray<readonly [MessageKey, readonly string
   ["console.history.staffCreated", ["staff.create", "staff.signup"]],
   ["console.history.staffInvited", ["staff.invite"]],
   ["console.history.staffRole", ["staff.platform_role"]],
+  ["console.history.staffDeleted", ["staff.erase"]],
   ["console.history.staffThrottle", ["staff.throttle.clear"]],
   ["console.history.staffSignedIn", ["staff.session.open"]],
   [
@@ -316,6 +319,7 @@ export const HISTORY_GROUPS: ReadonlyArray<readonly [MessageKey, readonly string
   ["console.history.playerRefreshReuse", ["player.refresh_reuse"]],
   ["console.history.playerDevices", ["player.device.end", "player.devices.end_others"]],
   ["console.history.playerSignInReset", ["player.reset_sign_in"]],
+  ["hq.history.playerGiveBack", ["player.give_back_contact"]],
   ["console.history.playerRename", ["player.admin_rename"]],
   ["console.history.playerPlatformBan", ["player.ban"]],
   ["console.history.playerPlatformUnban", ["player.lift_ban"]],

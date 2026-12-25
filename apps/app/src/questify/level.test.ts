@@ -43,6 +43,13 @@ describe("levelProgress", () => {
     expect(levelProgress({ ...level, xp: 499 })).toBeCloseTo(0.9967, 3);
   });
 
+  it("measures the way to a post further up from the same start, so it never looks nearer than the next level", () => {
+    expect(levelProgress(level, 500)).toBe(levelProgress(level));
+    expect(levelProgress(level, 800)).toBe(0.25);
+    expect(levelProgress({ ...level, nextLevelAt: null }, 800)).toBe(0.25);
+    expect(levelProgress(level, 200)).toBe(1);
+  });
+
   it("is full at the top, and stays between 0 and 1 when the curve moved", () => {
     expect(levelProgress({ ...level, nextLevelAt: null })).toBe(1);
     expect(levelProgress({ ...level, nextLevelAt: 200 })).toBe(1);

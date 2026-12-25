@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
+import type { AuthedResult } from "#src/api/session.ts";
+import { paidExtrasOf } from "#src/event/quests-api.ts";
 import {
-  canSend,
+  acceptGuidelines,
   mySubmissionsOf,
+  photoUnusable,
   sendAnswer,
   sendKey,
-  sentLine,
   submissionStep,
   type OwnSubmission,
 } from "#src/event/submissions.ts";
+import { answered, refused } from "#src/testing/answers.ts";
 
 const fresh = () => "new";
 
@@ -87,6 +90,7 @@ describe("submissionStep", () => {
     expect(submissionStep("q1", [own({ status: "rejected", reason: "Off topic" })])).toEqual({
       kind: "rejected",
       reason: "Off topic",
+      usual: null,
       again: false,
       system: false,
     });
@@ -95,53 +99,62 @@ describe("submissionStep", () => {
     ).toMatchObject({ again: true });
     expect(
       submissionStep("q1", [own({ status: "rejected", reason: "left_event", reasonSystem: true })]),
-    ).toEqual({ kind: "rejected", reason: null, again: true, system: true });
+    ).toEqual({ kind: "rejected", reason: null, usual: null, again: true, system: true });
+  });
+
+  it.each([
+    ["rejected", "unclear", "unclear"],
+    ["removed", "rules", "rules"],
+    ["rejected", "nebulous", null],
+    ["rejected", null, null],
+  ] as const)("keeps a %s answer's words and names its usual reason: %s", (status, key, usual) => {
+    const step = submissionStep("q1", [own({ status, reason: "Blurry", reasonKey: key })]);
+    expect(step).toMatchObject({ kind: status, reason: "Blurry", usual });
   });
 
   it("shows a removal with its reason", () => {
     expect(submissionStep("q1", [own({ status: "removed", reason: "Spam" })])).toEqual({
       kind: "removed",
       reason: "Spam",
+      usual: null,
     });
   });
 });
 
 describe("sendAnswer", () => {
-  it("reads a pending and an approved answer", () => {
-    expect(sendAnswer(ok({ status: "pending", points: 150, levelUp: null }))).toEqual({
+  it("reads a pending and an approved answer, with everything an approval pays", () => {
+    const pending = sendAnswer(ok({ status: "pending", points: 150 }));
+    expect(pending).toEqual({
+      ...paidExtrasOf({}),
       kind: "sent",
       status: "pending",
       points: 150,
-      levelUp: null,
     });
-    const approved = sendAnswer(
-      ok({ status: "approved", points: 150, levelUp: { level: 2, title: { ar: "أ", en: "E" } } }),
-    );
+    const extras = {
+      eventId: null,
+      balance: 320,
+      rank: 4,
+      levelUp: { level: 2, title: { ar: "أ", en: "E" } },
+      bonus: { points: 50, category: { ar: "ب", en: "B" }, item: null },
+      streakBonus: { points: 10, days: 3 },
+    };
+    const approved = sendAnswer(ok({ status: "approved", points: 150, ...extras }));
     expect(approved).toEqual({
+      ...paidExtrasOf(extras),
       kind: "sent",
       status: "approved",
       points: 150,
-      levelUp: { level: 2, title: { ar: "أ", en: "E" } },
     });
-    expect(sentLine(approved as Extract<typeof approved, { kind: "sent" }>)).toBe(
-      "submission.sentApproved",
-    );
-    expect(sentLine({ kind: "sent", status: "pending", points: 1, levelUp: null })).toBe(
-      "submission.sentPending",
-    );
   });
 
   it("tells the guidelines step apart from other refusals", () => {
     expect(sendAnswer(error("guidelines_required"))).toEqual({ kind: "guidelines" });
-    expect(sendAnswer(error("submission_pending"))).toEqual({
-      kind: "refused",
-      message: { ar: "ع", en: "e" },
-    });
-    expect(sendAnswer(error("photo_unusable"))).toEqual({
-      kind: "refused",
-      message: { ar: "ع", en: "e" },
-      photoUnusable: true,
-    });
+    const message = { ar: "ع", en: "e" };
+    const pending = sendAnswer(error("submission_pending"));
+    expect(pending).toEqual({ kind: "refused", code: "submission_pending", message });
+    expect(photoUnusable(pending)).toBe(false);
+    expect(photoUnusable(sendAnswer(error("photo_unusable")))).toBe(true);
+    expect(photoUnusable({ kind: "network" })).toBe(false);
   });
 
   it("passes network and sign-out through, and reads a malformed body as a network problem", () => {
@@ -153,17 +166,50 @@ describe("sendAnswer", () => {
   });
 });
 
-describe("canSend and sendKey", () => {
-  it("bounds the text as the server does", () => {
-    expect(canSend("   ")).toBe(false);
-    expect(canSend(" a ")).toBe(true);
-    expect(canSend("x".repeat(1000))).toBe(true);
-    expect(canSend("x".repeat(1001))).toBe(false);
-  });
-
+describe("sendKey", () => {
   it("keeps the key for the same text and takes a new one for new text", () => {
     expect(sendKey(undefined, "a", fresh)).toBe("new");
     expect(sendKey({ key: "old", text: "a" }, "a", fresh)).toBe("old");
     expect(sendKey({ key: "old", text: "a" }, "b", fresh)).toBe("new");
+  });
+});
+
+const NEWEST = { documents: [{ id: "community_guidelines", version: "2" }] };
+
+/** Accepts on a phone that knows no version yet; the server gives these answers one after the other. */
+async function accepts(...answers: readonly AuthedResult[]) {
+  const versions: unknown[] = [];
+  const left = [...answers];
+  const said = await acceptGuidelines({
+    session: {
+      request: async ({ method, body }) => {
+        if (method === "GET") return { kind: "network" };
+        versions.push(body);
+        return left.shift() ?? { kind: "network" };
+      },
+    },
+    store: {
+      getItem: async () => null,
+      setItem: async () => undefined,
+    },
+  });
+  return { said, versions };
+}
+
+describe("acceptGuidelines", () => {
+  it("accepts the version the server names when a newer one is in force", async () => {
+    const newer = refused(409, "acceptance_required", NEWEST);
+    expect(await accepts(newer, answered({}))).toEqual({
+      said: null,
+      versions: [{ guidelines: "" }, { guidelines: "2" }],
+    });
+  });
+
+  it("says why it was not recorded, and not always that there is no connection", async () => {
+    expect((await accepts(refused(429, "rate_limited"))).said).toMatchObject({
+      kind: "refused",
+      code: "rate_limited",
+    });
+    expect((await accepts({ kind: "network" })).said).toEqual({ kind: "network" });
   });
 });

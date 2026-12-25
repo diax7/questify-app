@@ -11,12 +11,11 @@ import { readHome } from "#src/event/home-api.ts";
 import {
   categoryNotes,
   completionAnswer,
-  ownCommunityLock,
   readQuests,
   type Category,
 } from "#src/event/quests-api.ts";
 import { readShop, rewardAction, type ShopReward, type ShopView } from "#src/event/shop-api.ts";
-import { lockNoteOf, sameLock, unlockLine, type CommunityLock } from "#src/event/unlock.ts";
+import { lockNoteOf, unlockLine, type CommunityLock } from "#src/event/unlock.ts";
 
 const NOTE = {
   goalId: "g1",
@@ -26,7 +25,6 @@ const NOTE = {
   state: "waiting",
   startsAt: "2030-01-01T10:00:00.000Z",
 } as const;
-const OTHER: CommunityLock = { ...NOTE, threshold: 9000 };
 const translate = createTranslator(MESSAGES);
 const tIn =
   (language: "ar" | "en") =>
@@ -132,10 +130,6 @@ describe("the lock's note and line", () => {
     expect(lockNoteOf({ ...NOTE, goalId: 1 })).toBeNull();
     expect(lockNoteOf({ ...NOTE, startsAt: null })).toBeNull();
     expect(lockNoteOf({ ...NOTE, title: "x" })?.title).toEqual({ ar: null, en: null });
-    expect(sameLock(NOTE, { ...NOTE })).toBe(true);
-    expect(sameLock(NOTE, OTHER)).toBe(false);
-    expect(sameLock(NOTE, { ...NOTE, goalId: "g2" })).toBe(false);
-    expect(sameLock(null, null)).toBe(false);
   });
 
   it("says each state in both languages with Western digits and no counted noun after the number", () => {
@@ -169,16 +163,12 @@ describe("the quests tab", () => {
     expect(older?.categories[0]?.quests[0]).toMatchObject({ lock: null, communityLock: null });
   });
 
-  it("says a whole category's lock once as its first note, and a quest's own lock on the quest", () => {
+  it("says a whole category's lock as its first note", () => {
     const read = readQuests(
       body({ lock: "community_locked", communityLock: NOTE }, { communityLock: NOTE }),
     );
     const category = read?.categories[0] as Category;
     expect(categoryNotes(category)[0]).toEqual({ kind: "community", note: NOTE });
-    expect(ownCommunityLock(category.quests[0] ?? { communityLock: null }, category)).toBeNull();
-    expect(ownCommunityLock({ communityLock: OTHER }, category)).toEqual(OTHER);
-    expect(ownCommunityLock({ communityLock: NOTE }, { communityLock: null })).toEqual(NOTE);
-    expect(ownCommunityLock({ communityLock: null }, category)).toBeNull();
   });
 
   it("reads a completion refused for the lock", () => {
@@ -201,6 +191,7 @@ describe("the shop and Home's goal", () => {
     kind: "item",
     name: { ar: null, en: "Lantern" },
     description: { ar: null, en: null },
+    image: null,
     price: 10,
     stockLeft: 3,
     perPlayerLimit: null,

@@ -1,32 +1,19 @@
-import type { CurrencyIcon as IconName, TextVariant, Theme } from "@questify/shared";
-import { Image, View, type ImageSourcePropType } from "react-native";
+import type { TextVariant, Theme } from "@questify/shared";
+import { View } from "react-native";
+import { Art } from "#src/art/Art.tsx";
+import { CURRENCY_ART } from "#src/art/meaning.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { amountLabel, knownIcon } from "#src/event/amount.ts";
-import { useTerms } from "#src/event/EventContext.tsx";
+import { useCurrencyIcon, useTerms } from "#src/event/EventContext.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { useThemedStyles } from "#src/theme/theme.tsx";
 
-/** The five currency icons FR-405 names, from the brand set at 128 px. */
-const ICONS: Readonly<Record<IconName, ImageSourcePropType>> = {
-  coin: require("#assets/currency/coin.webp"),
-  crownCoin: require("#assets/currency/crownCoin.webp"),
-  gem: require("#assets/currency/gem.webp"),
-  leaf: require("#assets/currency/leaf.webp"),
-  star: require("#assets/currency/star.webp"),
-};
-
-/** The event's currency icon. Decorative: the text beside it, or its accessibility label, names the currency. */
+/**
+ * The event's currency (FR-405): the same picture beside a number and in the coins that fly. Decorative: the text beside
+ * it, or its accessibility label, names the currency.
+ */
 export function CurrencyIcon({ size }: Readonly<{ size: number }>) {
-  const terms = useTerms();
-  return (
-    <Image
-      accessibilityElementsHidden
-      importantForAccessibility="no"
-      source={ICONS[knownIcon(terms.currency.icon)]}
-      resizeMode="contain"
-      style={{ width: size, height: size }}
-    />
-  );
+  return <Art name={CURRENCY_ART[knownIcon(useCurrencyIcon())]} size={size} />;
 }
 
 /**

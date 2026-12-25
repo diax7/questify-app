@@ -1,7 +1,6 @@
-import type { Pool, PoolClient } from "pg";
-import { payBatches } from "#src/community/payer";
-import { withConnection } from "#src/db/connection";
-import { withRequestContext } from "#src/db/context";
+import type { Pool } from "pg";
+import { payDueEvents } from "#src/community/payer";
+import { asSystem } from "#src/db/sweep";
 import { trackRun } from "#src/telemetry/runs";
 
 /** How long one tick pays before it leaves the rest to the next (ADR-223, Q-187). */
@@ -13,7 +12,7 @@ export type CommunityTickDeps = Readonly<{
   pool: Pool;
   intervalMs: number;
   log: (level: "info" | "error", fields: Record<string, unknown>) => void;
-  /** Spreads several API instances apart; replaced in tests. */
+  /** Spreads several API instances apart, in time and over the events they pay; replaced in tests. */
   random?: () => number;
   /** The clock the pay budget reads; replaced in tests. */
   now?: () => number;
@@ -33,11 +32,31 @@ type Health = Readonly<{
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown } | undefined)?.code ?? null;
 
+/** Logs what is more than two minutes behind: goals not counted, rewards not paid. */
+function reportHealth(log: CommunityTickDeps["log"], state: Health): void {
+  if (state.behind.length > 0) {
+    log("error", {
+      event: "community.settle_behind",
+      goals: state.behind,
+      blockerPid: state.blocker?.pid ?? null,
+      blockerApp: state.blocker?.app ?? null,
+    });
+  }
+  if (state.stuckRows > 0) {
+    log("error", {
+      event: "community.payout_stuck",
+      steps: state.stuckSteps,
+      rows: state.stuckRows,
+    });
+  }
+}
+
 /**
  * The community tick (ADR-222, ADR-223): every interval it settles each goal with work, one transaction each in the
- * system context (`settle_goal`, SKIP LOCKED, so several instances are harmless), then pays due rewards for up to 2 s,
- * then reads the health and logs what is behind. Logs carry ids, counts and SQLSTATEs only, never personal data. A
- * failure is logged and the next run tries again; it never stops the server.
+ * system context (`settle_goal`, SKIP LOCKED, so several instances are harmless), then pays due rewards event by event
+ * for up to 2 s, then reads the health and logs what is behind. Logs carry ids, counts and SQLSTATEs only, never personal
+ * data. A failure is logged and the next run tries again; it stops neither the other goals and events nor the server. A
+ * run stops early for a shutdown.
  */
 export function startCommunityTick(deps: CommunityTickDeps): CommunityTick {
   const random = deps.random ?? Math.random;
@@ -45,14 +64,9 @@ export function startCommunityTick(deps: CommunityTickDeps): CommunityTick {
   let running: Promise<void> | undefined;
   let stopped = false;
 
-  const system = <T>(work: (client: PoolClient) => Promise<T>): Promise<T> =>
-    withConnection(deps.pool, (client) => withRequestContext(client, {}, () => work(client)));
-
   const settleOne = async (goal: string): Promise<void> => {
     try {
-      await system(async (client) => {
-        await client.query("SELECT settle_goal($1)", [goal]);
-      });
+      await asSystem(deps.pool, "SELECT settle_goal($1)", [goal]);
     } catch (error) {
       const blind = codeOf(error) === "CV500";
       deps.log("error", {
@@ -64,21 +78,27 @@ export function startCommunityTick(deps: CommunityTickDeps): CommunityTick {
   };
 
   const settleAll = async (): Promise<void> => {
-    const goals = await system(async (client) => {
-      const { rows } = await client.query<{ goal: string }>(
-        "SELECT g AS goal FROM community_tick_goals() g",
-      );
-      return rows.map((row) => row.goal);
-    });
-    for (const goal of goals) {
+    const goals = await asSystem<{ goal: string }>(
+      deps.pool,
+      "SELECT g AS goal FROM community_tick_goals() g",
+      [],
+    );
+    for (const { goal } of goals) {
+      if (stopped) {
+        break;
+      }
       await settleOne(goal);
     }
   };
 
   const pay = async (): Promise<void> => {
-    const totals = await payBatches(deps.pool, {
+    const totals = await payDueEvents(deps.pool, {
       budgetMs: COMMUNITY_PAY_BUDGET_MS,
-      ...(deps.now === undefined ? {} : { now: deps.now }),
+      now: deps.now ?? Date.now,
+      random,
+      failed: (eventId, error) =>
+        deps.log("error", { event: "community.pay_failed", eventId, code: codeOf(error) }),
+      stopping: () => stopped,
     });
     if (totals.batches > 0) {
       deps.log("info", { event: "community.paid", paid: totals.paid, skipped: totals.skipped });
@@ -86,29 +106,13 @@ export function startCommunityTick(deps: CommunityTickDeps): CommunityTick {
   };
 
   const health = async (): Promise<void> => {
-    const state = await system(async (client) => {
-      const { rows } = await client.query<{ health: Health }>(
-        "SELECT community_health() AS health",
-      );
-      return rows[0]?.health;
-    });
-    if (state === undefined) {
-      return;
-    }
-    if (state.behind.length > 0) {
-      deps.log("error", {
-        event: "community.settle_behind",
-        goals: state.behind,
-        blockerPid: state.blocker?.pid ?? null,
-        blockerApp: state.blocker?.app ?? null,
-      });
-    }
-    if (state.stuckRows > 0) {
-      deps.log("error", {
-        event: "community.payout_stuck",
-        steps: state.stuckSteps,
-        rows: state.stuckRows,
-      });
+    const [row] = await asSystem<{ health: Health }>(
+      deps.pool,
+      "SELECT community_health() AS health",
+      [],
+    );
+    if (row !== undefined) {
+      reportHealth(deps.log, row.health);
     }
   };
 

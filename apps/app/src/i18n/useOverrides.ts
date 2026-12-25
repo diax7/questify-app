@@ -16,9 +16,10 @@ const sameTexts = (a: Overrides, b: Overrides): boolean => JSON.stringify(a) ===
  * and again every 30 seconds while the app is in the foreground and whenever it comes back to it, so an edit shows within
  * a minute without a release. A phone that cannot reach the server, or cannot use a value, keeps showing the shipped text.
  */
-export function useOverrides(): Overrides {
+export function useOverrides(ready: boolean): Overrides {
   const [texts, setTexts] = useState<Overrides>(NO_OVERRIDES);
   useEffect(() => {
+    if (!ready) return;
     let active = true;
     let timer: ReturnType<typeof setInterval> | undefined;
     let first: ReturnType<typeof setTimeout> | undefined;
@@ -61,6 +62,6 @@ export function useOverrides(): Overrides {
       stop();
       subscription.remove();
     };
-  }, []);
+  }, [ready]);
   return texts;
 }

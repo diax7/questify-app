@@ -115,7 +115,7 @@ export const waitForGrafana = (app) =>
       inside(app.name, `wget -q -O /dev/null http://127.0.0.1:3000${PREFIX}/api/health`);
       return true;
     },
-    { timeoutMs: 120_000 },
+    { timeoutMs: 600_000 },
   );
 
 /** Grafana's health page answers without a login and names its version, so Caddy answers 404 to it, however it is written. */

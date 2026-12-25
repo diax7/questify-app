@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FEATURES } from "#src/config/registry";
-import { PLAYER_TABS, playerTabs, questTypeShown } from "#src/event/player-view";
+import { eventDock, PLAYER_TABS, playerTabs, questTypeShown } from "#src/event/player-view";
 
 describe("playerTabs", () => {
   it("keeps the five tabs in their order while every feature is on", () => {
@@ -33,5 +33,26 @@ describe("questTypeShown", () => {
     expect(questTypeShown("game", on)).toBe(false);
     expect(questTypeShown("meet", on)).toBe(true);
     expect(questTypeShown("scan_qr", on)).toBe(true);
+  });
+});
+
+describe("eventDock", () => {
+  it("centers Scan between the four player destinations without modifying saved order", () => {
+    const stored = PLAYER_TABS.map(({ tab }) => tab);
+    expect(eventDock(() => true, stored)).toEqual(["index", "quests", "scan", "map", "rewards"]);
+    expect(stored).toEqual(["index", "quests", "scan", "rewards", "profile"]);
+  });
+  it("honours event order and both switches, even with no optional pages", () => {
+    expect(eventDock(() => true, ["profile", "rewards", "index", "scan", "quests"])).toEqual([
+      "rewards",
+      "index",
+      "scan",
+      "quests",
+      "map",
+    ]);
+    expect(eventDock(() => true, ["scan", "profile", "index"])).toEqual(["index", "scan"]);
+    expect(eventDock((k) => k !== "shop")).toEqual(["index", "quests", "scan", "map"]);
+    expect(eventDock((k) => k !== "maps")).toEqual(["index", "quests", "scan", "rewards"]);
+    expect(eventDock(() => false)).toEqual(["index", "scan", "quests"]);
   });
 });

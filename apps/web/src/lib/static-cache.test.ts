@@ -36,7 +36,7 @@ describe("the cache rules for the files in public/", () => {
     expect(rules.filter((rule) => rule.matches.test(address))).toHaveLength(1);
   });
 
-  it.each(["/avatars", "/avatars/", "/brand/missing", "/currency/missing.gif", "/avatars/a/b.txt"])(
+  it.each(["/avatars", "/avatars/", "/brand/missing", "/site/missing.gif", "/avatars/a/b.txt"])(
     "%s, which is no file of the art, is covered by no rule",
     (address) => {
       expect(rules.filter((rule) => rule.matches.test(address))).toHaveLength(0);
@@ -46,7 +46,7 @@ describe("the cache rules for the files in public/", () => {
   it("keeps only the versioned decoder and the hashed player build for a year", () => {
     const year = rules.filter((rule) => rule.value.includes("immutable"));
     expect(year).toHaveLength(3);
-    expect(year[0]?.matches.test("/zxing/zxing_reader-3.1.6.wasm")).toBe(true);
+    expect(year[0]?.matches.test("/zxing/zxing_reader-3.1.9.wasm")).toBe(true);
   });
 
   it.each([
@@ -56,6 +56,13 @@ describe("the cache rules for the files in public/", () => {
     const hit = rules.filter((rule) => rule.matches.test(address));
     expect(hit).toHaveLength(1);
     expect(hit[0]?.value).toContain("immutable");
+  });
+
+  it("lets a page without an origin read the player build's hashed files, and no other file", () => {
+    const open = STATIC_FILE_RULES.filter((rule) =>
+      rule.headers.some((header) => header.key === "Access-Control-Allow-Origin"),
+    );
+    expect(open.map((rule) => rule.source)).toEqual(["/play/_expo/:file*", "/play/assets/:file*"]);
   });
 
   it.each(["/play", "/play/", "/play/index.html", "/play/metadata.json", "/play/event/1"])(

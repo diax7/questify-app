@@ -1,50 +1,114 @@
-import { whatsappLink, type SupportContact } from "@questify/shared";
+import {
+  whatsappLink,
+  type Language,
+  type MessageKey,
+  type SupportContact,
+} from "@questify/shared";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { webConfig } from "#src/lib/config.ts";
 import { isLanguage, translatorFor } from "#src/lib/language.ts";
 import { fetchSupportContact } from "#src/lib/legal-api.ts";
+import { openPage } from "#src/lib/page-metadata.ts";
+import { ButtonLink } from "#src/ui/Button.tsx";
+import { FailedPage } from "#src/ui/FailedPage.tsx";
+import { Icon, type IconName } from "#src/ui/Icon.tsx";
+import { List, ListRow } from "#src/ui/ListRow.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
-import { Card } from "#src/ui/Section.tsx";
 import { AppShell } from "#src/ui/Shell.tsx";
-import { TextLink } from "#src/ui/Text.tsx";
-import styles from "#src/components/contact.module.css";
+import { StateView } from "#src/ui/StateView.tsx";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 
-/** The ways to reach support that are set, in the order the page lists them; a number reads left to right. */
-function waysToReach(contact: SupportContact) {
+export const generateMetadata = async ({ params }: Props): Promise<Metadata> =>
+  openPage((await params).lang, {
+    path: "/contact",
+    title: "contact.title",
+    says: "visit.meta.contact",
+  });
+
+type Way = Readonly<{ icon: IconName; name: MessageKey; address: string; href: string }>;
+
+/** The ways to reach support that are set, in the order the page lists them. */
+function waysToReach({ whatsapp, phone, email }: SupportContact): readonly Way[] {
   return [
-    contact.whatsapp === null
+    whatsapp === null
       ? null
       : {
-          key: "whatsapp",
-          label: "contact.whatsapp" as const,
-          text: contact.whatsapp,
-          href: whatsappLink(contact.whatsapp),
+          icon: "chat" as const,
+          name: "contact.whatsapp" as const,
+          address: whatsapp,
+          href: whatsappLink(whatsapp),
         },
-    contact.phone === null
+    phone === null
       ? null
       : {
-          key: "phone",
-          label: "contact.phone" as const,
-          text: contact.phone,
-          href: `tel:${contact.phone}`,
+          icon: "phone" as const,
+          name: "contact.phone" as const,
+          address: phone,
+          href: `tel:${phone}`,
         },
-    contact.email === null
+    email === null
       ? null
       : {
-          key: "email",
-          label: "contact.email" as const,
-          text: contact.email,
-          href: `mailto:${contact.email}`,
+          icon: "mail" as const,
+          name: "contact.email" as const,
+          address: email,
+          href: `mailto:${email}`,
         },
   ].filter((way) => way !== null);
 }
 
+/** The email address alone: what it is, and the button that writes to it. */
+function EmailOnly({ language, way }: Readonly<{ language: Language; way: Way }>) {
+  const t = translatorFor(language);
+  return (
+    <div data-testid="contact-ways">
+      <StateView
+        size="page"
+        art="service-bell"
+        title={t("contact.title")}
+        fact={<bdi dir="ltr">{way.address}</bdi>}
+        action={
+          <ButtonLink variant="primary" href={way.href}>
+            <Icon name="mail" />
+            {t("visit.emailUs")}
+          </ButtonLink>
+        }
+      />
+    </div>
+  );
+}
+
+function Ways({ language, ways }: Readonly<{ language: Language; ways: readonly Way[] }>) {
+  const t = translatorFor(language);
+  const [first] = ways;
+  if (first?.name === "contact.email") return <EmailOnly language={language} way={first} />;
+  return (
+    <>
+      <PageHeader title={t("contact.title")} />
+      <div data-testid="contact-ways">
+        <List label={t("contact.title")}>
+          {ways.map((way) => (
+            <ListRow
+              key={way.name}
+              language={language}
+              icon={way.icon}
+              title={way.address}
+              href={way.href}
+              facts={[t(way.name)]}
+            />
+          ))}
+        </List>
+      </div>
+    </>
+  );
+}
+
 /**
  * The contact page the app's Settings opens (FR-1707): the WhatsApp number, phone number and email an admin set in the
- * console (T-706, FR-1731), only those that are set. Until one is, or when the API does not answer, it says the details
- * are being prepared. The company's address and registration are a release gate in STORE_COMPLIANCE §4 (T-807).
+ * console (T-706, FR-1731), only those that are set. The company's address and registration are a release gate in
+ * STORE_COMPLIANCE §4 (T-807).
  */
 export default async function ContactPage({ params }: Props) {
   const { lang } = await params;
@@ -53,26 +117,25 @@ export default async function ContactPage({ params }: Props) {
   }
   const t = translatorFor(lang);
   const contact = await fetchSupportContact({ apiOrigin: webConfig().apiOrigin });
-  const ways = contact === undefined ? [] : waysToReach(contact);
+  const ways = contact === undefined ? undefined : waysToReach(contact);
   return (
-    <AppShell area="public" language={lang} path="/contact" signedIn={false} narrow>
-      <Card as="article">
-        <PageHeader title={t("contact.title")} />
-        {ways.length === 0 ? (
-          <p>{t("contact.pending")}</p>
-        ) : (
-          <ul data-testid="contact-ways">
-            {ways.map((way) => (
-              <li key={way.key} className={styles["way"]}>
-                <span>{t(way.label)}</span>
-                <TextLink href={way.href} dir="ltr">
-                  {way.text}
-                </TextLink>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+    <AppShell area="public" language={lang} path="/contact" narrow>
+      {ways === undefined ? (
+        <FailedPage language={lang} />
+      ) : ways.length === 0 ? (
+        <StateView
+          size="page"
+          art="service-bell"
+          title={t("visit.noContact")}
+          action={
+            <ButtonLink variant="primary" href={`/${lang}`}>
+              {t("visit.home")}
+            </ButtonLink>
+          }
+        />
+      ) : (
+        <Ways language={lang} ways={ways} />
+      )}
     </AppShell>
   );
 }

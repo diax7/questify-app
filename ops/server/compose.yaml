@@ -1,0 +1,291 @@
+# Questify on one server of our own (docs/SERVER.md). The `questify` command runs this file and fills every ${…} from the
+# machine and from /etc/questify; nobody needs to call `docker compose` by hand.
+#
+# Two pairs, a and b, each one API and one web app. One pair is live. An upgrade starts the other pair on the new version,
+# sends the visitors there and stops the old one, so nobody is turned away. The two never share the work for longer: the API
+# remembers the answers to repeated requests in its own memory, so a phone that repeats a request must reach the same copy
+# (docs/SERVER.md, "One copy, not two").
+
+x-every: &every
+  restart: unless-stopped
+  pull_policy: never
+  read_only: true
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: local
+    options: { max-size: 50m, max-file: "8" }
+
+x-api: &api
+  <<: *every
+  env_file: [{ path: "${QUESTIFY_STATE}/env/api.env", format: raw }]
+  # The health check, and the part of the database's certificate anybody may read, to know it is the right database.
+  volumes: ["${QUESTIFY_STATE}/public:/run/questify:ro"]
+  tmpfs: ["/tmp:size=64m"]
+  mem_limit: ${QUESTIFY_API_MEMORY}
+  memswap_limit: ${QUESTIFY_API_MEMORY}
+  pids_limit: 256
+  # The API needs up to 9 seconds to finish what it has in hand (ADR-846).
+  stop_grace_period: 20s
+  healthcheck: &answers
+    test: ["CMD", "/run/questify/probe", "/healthz"]
+    interval: 15s
+    timeout: 10s
+    retries: 2
+    start_period: 60s
+    start_interval: 1s
+
+x-web: &web
+  <<: *every
+  volumes: ["${QUESTIFY_STATE}/public:/run/questify:ro"]
+  tmpfs: ["/tmp:size=64m", "/srv/apps/web/.next/cache:size=64m,uid=1000,gid=1000"]
+  mem_limit: ${QUESTIFY_WEB_MEMORY}
+  memswap_limit: ${QUESTIFY_WEB_MEMORY}
+  pids_limit: 256
+  stop_grace_period: 20s
+  healthcheck:
+    <<: *answers
+    # The lightest page it makes itself: a busy hour must not look like a program that hangs.
+    test: ["CMD", "/run/questify/probe", "/robots.txt"]
+
+services:
+  edge:
+    <<: *every
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    pull_policy: missing
+    user: "1000:1000"
+    # The one right this container keeps: to open ports 80 and 443.
+    cap_add: [NET_BIND_SERVICE]
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile"]
+    ports:
+      - "${QUESTIFY_HTTP_PORT}:${QUESTIFY_HTTP_PORT}/tcp"
+      - "${QUESTIFY_HTTPS_PORT}:${QUESTIFY_HTTPS_PORT}/tcp"
+      - "${QUESTIFY_HTTPS_PORT}:${QUESTIFY_HTTPS_PORT}/udp"
+    volumes:
+      - "${QUESTIFY_STATE}/edge:/etc/caddy:ro"
+      - "${QUESTIFY_LOGS}/edge:/var/log/caddy"
+      - "edge:/data"
+    tmpfs: ["/config:uid=1000,gid=1000", "/tmp:size=16m"]
+    networks:
+      public: {}
+      inside:
+        # Inside this machine the public names lead straight to this door, so the API reports over the real certificate.
+        aliases:
+          [
+            "${QUESTIFY_WEB_HOST}",
+            "${QUESTIFY_CONSOLE_HOST}",
+            "${QUESTIFY_API_HOST}",
+            "${QUESTIFY_MONITORING_HOST:-monitoring.invalid}",
+          ]
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 256
+    # While the door stops, nobody new gets in, so the slowest upload in hand must not hold it up for long.
+    stop_grace_period: 10s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 1s
+
+  api-a:
+    <<: *api
+    image: ${QUESTIFY_API_A:-none}
+    networks: [inside, data, outside]
+    profiles: [a]
+
+  api-b:
+    <<: *api
+    image: ${QUESTIFY_API_B:-none}
+    networks: [inside, data, outside]
+    profiles: [b]
+
+  web-a:
+    <<: *web
+    image: ${QUESTIFY_WEB_A:-none}
+    env_file: [{ path: "${QUESTIFY_STATE}/env/web-a.env", format: raw }]
+    networks: [inside]
+    profiles: [a]
+
+  web-b:
+    <<: *web
+    image: ${QUESTIFY_WEB_B:-none}
+    env_file: [{ path: "${QUESTIFY_STATE}/env/web-b.env", format: raw }]
+    networks: [inside]
+    profiles: [b]
+
+  # One-off jobs with the API's image and the owner's sign-in: migrations, the first admin, erasing again after a restore.
+  tool:
+    <<: *every
+    image: ${QUESTIFY_TOOL:-none}
+    restart: "no"
+    env_file: [{ path: "${QUESTIFY_STATE}/env/tool.env", format: raw }]
+    volumes: ["${QUESTIFY_STATE}/public:/run/questify:ro"]
+    tmpfs: ["/tmp:size=64m"]
+    mem_limit: 512m
+    pids_limit: 128
+    healthcheck: { disable: true }
+    networks: [data, outside]
+    profiles: [tool]
+
+  # The live ranking, rebuilt from the database whenever it is empty: nothing here needs a copy.
+  redis:
+    <<: *every
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    pull_policy: missing
+    user: "999:1000"
+    entrypoint: ["redis-server", "/etc/questify/redis.conf"]
+    command: []
+    volumes: ["${QUESTIFY_STATE}/redis:/etc/questify:ro"]
+    tmpfs: ["/tmp:size=16m"]
+    networks: [data]
+    mem_limit: ${QUESTIFY_REDIS_MEMORY}
+    memswap_limit: ${QUESTIFY_REDIS_MEMORY}
+    pids_limit: 64
+    labels: { questify.settings: "${QUESTIFY_REDIS_SETTINGS}" }
+    healthcheck:
+      # Without the password Redis answers NOAUTH, which is an answer: it runs.
+      test: ["CMD-SHELL", "redis-cli -h 127.0.0.1 ping 2>&1 | grep -qE 'PONG|NOAUTH'"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 1s
+
+  database:
+    <<: *every
+    image: ${QUESTIFY_DATABASE_IMAGE}
+    command: ["database-run"]
+    volumes: &database_files
+      - "database:/var/lib/postgresql/data"
+      - "socket:/run/postgresql"
+      - "spool:/var/spool/pgbackrest"
+      - "${QUESTIFY_BACKUPS}:/backups"
+      - "${QUESTIFY_STATE}/database:/etc/questify:ro"
+    tmpfs: ["/tmp:size=256m"]
+    shm_size: ${QUESTIFY_DATABASE_SHARED_MEMORY}
+    networks: [data, outside]
+    mem_limit: ${QUESTIFY_DATABASE_MEMORY}
+    memswap_limit: ${QUESTIFY_DATABASE_MEMORY}
+    pids_limit: 512
+    # Time to write everything down; Docker's own ten seconds would cut a busy database off in the middle.
+    stop_grace_period: 3m
+    labels: { questify.settings: "${QUESTIFY_DATABASE_SETTINGS}" }
+    healthcheck: &database_answers
+      test: ["CMD", "pg_isready", "-q", "-U", "postgres", "-d", "questify"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10m
+      start_interval: 1s
+
+  # Looks after the copies: sends every change on, copies the whole database each day and proves each week that it comes back.
+  keeper:
+    <<: *every
+    image: ${QUESTIFY_DATABASE_IMAGE}
+    command: ["keeper", "run"]
+    environment:
+      SECOND_PLACE: ${QUESTIFY_SECOND_PLACE}
+      BACKUP_HOUR: ${QUESTIFY_BACKUP_HOUR}
+      BACKUP_FULL_DAYS: ${QUESTIFY_BACKUP_FULL_DAYS}
+      BACKUP_LIST_DAYS: ${QUESTIFY_BACKUP_LIST_DAYS}
+      KEEPER_ROUND_SECONDS: ${KEEPER_ROUND_SECONDS:-60}
+      KEEPER_COUNT_SECONDS: ${KEEPER_COUNT_SECONDS:-3600}
+      KEEPER_TEST_SECONDS: ${KEEPER_TEST_SECONDS:-604800}
+      PGBACKREST_SPOOL_PATH: /scratch/spool
+    volumes:
+      - "database:/var/lib/postgresql/data:ro"
+      - "socket:/run/postgresql"
+      - "scratch:/scratch"
+      - "${QUESTIFY_BACKUPS}:/backups"
+      - "${QUESTIFY_STATE}/database:/etc/questify:ro"
+    tmpfs: ["/tmp:size=64m", "/run/keeper:size=1m,uid=70,gid=70"]
+    networks: [watch, outside]
+    # The game goes first when the processors are busy.
+    cpu_shares: 256
+    mem_limit: ${QUESTIFY_KEEPER_MEMORY}
+    memswap_limit: ${QUESTIFY_KEEPER_MEMORY}
+    pids_limit: 256
+    healthcheck:
+      # The page is written every round; ten quiet minutes mean the loop is stuck.
+      test: ["CMD-SHELL", "[ $$(( $$(date +%s) - $$(date -r /run/keeper/metrics +%s) )) -lt 600 ]"]
+      interval: 60s
+      timeout: 5s
+      retries: 2
+      start_period: 3m
+
+  # A database brought back by `questify restore`, beside the live one, until a person decides. While it replays the changes it keeps no
+  # more than a gigabyte of them: the disk also carries the live one.
+  restored:
+    <<: *every
+    image: ${QUESTIFY_DATABASE_IMAGE}
+    command: ["database-run", "-c", "max_wal_size=1GB", "-c", "min_wal_size=80MB"]
+    restart: "no"
+    volumes:
+      - "restored:/var/lib/postgresql/data"
+      - "restored-socket:/run/postgresql"
+      - "restored-spool:/var/spool/pgbackrest"
+      - "${QUESTIFY_BACKUPS}:/backups"
+      - "${QUESTIFY_STATE}/database:/etc/questify:ro"
+    tmpfs: ["/tmp:size=256m"]
+    shm_size: ${QUESTIFY_DATABASE_SHARED_MEMORY}
+    networks: [data, outside]
+    mem_limit: ${QUESTIFY_DATABASE_MEMORY}
+    memswap_limit: ${QUESTIFY_DATABASE_MEMORY}
+    pids_limit: 512
+    stop_grace_period: 3m
+    healthcheck: *database_answers
+    profiles: [restore]
+
+  # The dashboard and the alerts (ops/monitoring/stack), with this server's own alerts beside the API's.
+  monitoring:
+    <<: *every
+    image: ${QUESTIFY_MONITORING_IMAGE:-none}
+    # Its door is the same program as ours, which does not start without this right, although it opens no low port here.
+    cap_add: [NET_BIND_SERVICE]
+    env_file: [{ path: "${QUESTIFY_STATE}/env/monitoring.env", format: raw }]
+    volumes:
+      - "monitoring:/data"
+      - "${QUESTIFY_STATE}/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"
+      - "${QUESTIFY_STATE}/monitoring/server.rules.yml:/etc/prometheus/server.rules.yml:ro"
+    tmpfs:
+      [
+        "/tmp:size=64m,uid=472",
+        "/var/lib/grafana:size=128m,uid=472",
+        "/var/log/grafana:size=16m,uid=472",
+      ]
+    networks: [inside, watch, outside]
+    cpu_shares: 256
+    mem_limit: ${QUESTIFY_MONITORING_MEMORY}
+    memswap_limit: ${QUESTIFY_MONITORING_MEMORY}
+    pids_limit: 512
+    stop_grace_period: 30s
+    labels: { questify.settings: "${QUESTIFY_MONITORING_SETTINGS:-none}" }
+    profiles: [monitoring]
+
+networks:
+  # The internet comes in here, to the edge alone. With IPv6 on the machine, visitors keep their own address in the logs and limits.
+  public: { enable_ipv6: "${QUESTIFY_IPV6}" }
+  # The edge, the apps and the monitoring; no way out.
+  inside: { internal: true }
+  # The database and Redis; no way out and no way in from the edge.
+  data: { internal: true }
+  # The keeper's numbers, for the monitoring.
+  watch: { internal: true }
+  # The way out: Google, Msegat, Apple, the second place of the copies, the alert mail.
+  outside: {}
+
+volumes:
+  # Made by the command, not by Compose: no `down --volumes` can throw the database away.
+  database: { name: "${QUESTIFY_DATABASE_VOLUME}", external: true }
+  restored: { name: "${QUESTIFY_RESTORED_VOLUME}", external: true }
+  socket: {}
+  restored-socket: {}
+  spool: {}
+  restored-spool: {}
+  scratch: {}
+  edge: {}
+  monitoring: {}

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PASSWORD, account, codeFor, freshAddress } from "#e2e/mail.ts";
-import { openMenu } from "#e2e/nav.ts";
+import { openAccount } from "#e2e/nav.ts";
 
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(
@@ -17,7 +17,11 @@ test.describe("an Arabic browser", () => {
   }, info) => {
     await freshAddress(page);
     const email = account("ar", info);
+    // The first page is a guest's; an organizer's way in stands in its top bar.
     await page.goto("/");
+    await expect(page).toHaveURL(/\/ar$/);
+    await page.getByRole("button", { name: "للمنظِّمين" }).click();
+    await page.getByRole("menuitem", { name: "تسجيل الدخول" }).click();
     await expect(page).toHaveURL(/\/ar\/sign-in$/);
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(page.locator("html")).toHaveAttribute("lang", "ar");
@@ -25,7 +29,7 @@ test.describe("an Arabic browser", () => {
 
     await page.getByLabel("البريد الإلكتروني").fill(email);
     await page.getByLabel("كلمة المرور").fill(PASSWORD);
-    await page.getByRole("button", { name: "متابعة" }).click();
+    await page.getByRole("button", { name: "أرسل رمز الدخول بالبريد" }).click();
     await expect(page.getByRole("heading", { name: "أدخل رمز الدخول" })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "رمز الدخول" })).toHaveAccessibleDescription(
       "لا تشارك رمزك مع أحد. Questify لن يطلبه منك أبدًا.",
@@ -35,22 +39,22 @@ test.describe("an Arabic browser", () => {
     await page.getByRole("button", { name: "تسجيل الدخول" }).click();
 
     await expect(page).toHaveURL(/\/ar$/);
-    await expect(page.getByText("Najd Events")).toBeVisible();
+    await expect(page.locator("main").getByText("Najd Events")).toBeVisible();
     await expect(page.getByText("محرر")).toBeVisible();
     await expectNoSidewaysScroll(page);
 
-    await openMenu(page);
-    await page.getByRole("button", { name: "تسجيل الخروج" }).click();
+    await (await openAccount(page)).getByRole("menuitem", { name: "تسجيل الخروج" }).click();
     const asking = page.getByRole("alertdialog");
     await expect(asking).toContainText("ستحتاج إلى تسجيل الدخول من جديد.");
     await asking.getByRole("button", { name: "إلغاء" }).click();
     await expect(page).toHaveURL(/\/ar$/);
-    await openMenu(page);
-    await page.getByRole("button", { name: "تسجيل الخروج" }).click();
+    await (await openAccount(page)).getByRole("menuitem", { name: "تسجيل الخروج" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "تسجيل الخروج" }).click();
     await expect(page).toHaveURL(/\/ar\/sign-in$/);
     await page.goto("/ar");
-    await expect(page).toHaveURL(/\/ar\/sign-in$/);
+    await expect(page.getByRole("heading", { level: 1, name: "أكمل المهام" })).toBeVisible();
+    await page.goto("/ar/account");
+    await expect(page).toHaveURL(/\/ar\/sign-in/);
   });
 });
 
@@ -64,13 +68,13 @@ test("in English: a wrong password, a wrong code with attempts left, then in, an
 
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("not the password");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Email sign-in code" }).click();
   await expect(
-    page.getByRole("alert").filter({ hasText: "The email or password is not correct." }),
+    page.getByRole("alert").filter({ hasText: "The email or password isn't correct." }),
   ).toBeVisible();
 
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Email sign-in code" }).click();
   const code = await codeFor(email);
   await expect(page.getByRole("textbox", { name: "Sign-in code" })).toHaveAccessibleDescription(
     "Never share this code. Questify will never ask you for it.",
@@ -86,10 +90,10 @@ test("in English: a wrong password, a wrong code with attempts left, then in, an
   await expect(page).toHaveURL(/\/en$/);
   await expect(page.getByText(`Signed in as`)).toContainText(email);
 
-  await page.getByRole("link", { name: "Switch to العربية" }).click();
+  await (await openAccount(page)).getByRole("menuitem", { name: "Switch to العربية" }).click();
   await expect(page).toHaveURL(/\/ar$/);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(page.getByText("Najd Events")).toBeVisible();
+  await expect(page.locator("main").getByText("Najd Events")).toBeVisible();
 });
 
 test("signs in with the keyboard alone", async ({ page }, info) => {
@@ -119,7 +123,7 @@ test("waits before another code can be sent, and can start over with another acc
   await page.goto("/en/sign-in");
   await page.getByLabel("Email").fill(account("resend", info));
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Email sign-in code" }).click();
   const resend = page.getByRole("button", { name: /Send a new code \(\d:\d\d\)/ });
   await expect(resend).toBeDisabled();
   await page.getByRole("button", { name: "Use a different account" }).click();
@@ -132,10 +136,10 @@ test("tells a member without an organizer how to get one", async ({ page }, info
   await page.goto("/en/sign-in");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Email sign-in code" }).click();
   await page.getByRole("textbox", { name: "Sign-in code" }).fill(await codeFor(email));
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("You are not part of an organizer yet.")).toBeVisible();
+  await expect(page.getByText("You aren't part of an organizer yet.")).toBeVisible();
 });
 
 test("a page without a language gets one", async ({ page }) => {

@@ -3,11 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { QuizAnswered, QuizView } from "#src/event/plays.ts";
 import {
   attemptAllowed,
-  extraResultLines,
-  finalAnswerLine,
-  problemView,
+  latest,
   revealText,
   startAction,
+  type Served,
 } from "#src/event/quiz-words.ts";
 
 /** A translator that shows the key and its parameters, so a test pins which words and which numbers. */
@@ -71,99 +70,20 @@ describe("whether an attempt may go on", () => {
   });
 });
 
-describe("a failed move", () => {
-  it.each([
-    [null, { network: false, message: null }],
-    ["network", { network: true, message: null }],
-    [
-      { ar: "م", en: "m" },
-      { network: false, message: { ar: "م", en: "m" } },
-    ],
-  ] as const)("%o is split as %o", (problem, expected) => {
-    expect(problemView(problem)).toEqual(expected);
-  });
+const served = (serverNow: string): Served => ({
+  quiz: { status: "open", serverNow } as QuizView,
+  receivedAt: 0,
 });
 
-describe("the result's lines", () => {
-  const last = answered({ right: true });
-  const view = { answered: [answered(), last] };
+describe("two answers about one quiz", () => {
+  const older = served("2030-01-01T10:00:00.000Z");
+  const newer = served("2030-01-01T10:00:20.000Z");
 
-  it.each([
-    [null, null],
-    [{ result: null }, null],
-    [{ result: { right: true, rightChoiceId: "b" } }, "play.quiz.right"],
-    [{ result: { right: false, rightChoiceId: "b" } }, "play.quiz.right"],
-  ])("the final answer line for step %o is %j", (step, expected) => {
-    expect(finalAnswerLine(step, view, t, "en")).toBe(expected);
-  });
-
-  it("says the last question's reveal, not the first", () => {
-    const wrong = answered({ right: false, closed: true });
-    const line = finalAnswerLine(
-      { result: { right: false, rightChoiceId: "b" } },
-      { answered: [last, wrong] },
-      t,
-      "en",
-    );
-    expect(line).toBe('play.quiz.closed {"answer":"B"}');
-  });
-
-  const none = {
-    boost: null,
-    item: null,
-    bonus: null,
-    firstBonus: null,
-    streakBonus: null,
-    levelUp: null,
-  };
-  const item = {
-    name: { ar: "قميص", en: "Shirt" },
-    outcome: "out_of_stock" as const,
-    until: null,
-  };
-  const paid = {
-    boost: { multiplier: 2 },
-    item,
-    bonus: { points: 50, category: { ar: "مرحلة", en: "Stage" }, item: null },
-    firstBonus: { points: 20, place: 1, slots: 3 },
-    streakBonus: { points: 25, days: 3 },
-    levelUp: { level: 6, title: { ar: "فارس", en: "Knight" } },
-  };
-
-  it("shows nothing without a step or when nothing was paid", () => {
-    expect(extraResultLines(t, "en", null)).toEqual([]);
-    expect(extraResultLines(t, "en", none)).toEqual([]);
-  });
-
-  it("shows every line in order", () => {
-    expect(extraResultLines(t, "en", paid)).toEqual([
-      { key: "boost", text: "completion.boosted" },
-      { key: "item", text: 'questsTab.itemOut {"item":"Shirt"}' },
-      { key: "bonus", text: 'questsTab.bonusPaid {"points":"50","category":"Stage"}' },
-      { key: "firstBonus", text: 'play.firstBonus.won {"slots":"3","points":"20"}' },
-      { key: "streakBonus", text: 'streak.bonusPaid {"days":3,"points":25}' },
-      { key: "levelUp", text: 'level.upLine {"level":6,"title":"Knight"}' },
-    ]);
-  });
-
-  it.each(["boost", "item", "bonus", "firstBonus", "streakBonus", "levelUp"] as const)(
-    "shows only %s when only it was paid",
-    (field) => {
-      const lines = extraResultLines(t, "en", { ...none, [field]: paid[field] });
-      expect(lines.map((line) => line.key)).toEqual([field]);
-    },
-  );
-
-  it("says a missed first bonus, a points-less bonus and a pending item in words", () => {
-    expect(
-      extraResultLines(t, "ar", {
-        ...none,
-        firstBonus: { points: 0, place: null, slots: 3 },
-        bonus: { points: 0, category: { ar: "مرحلة", en: "Stage" }, item: null },
-      }),
-    ).toEqual([
-      { key: "bonus", text: 'questsTab.categoryDone {"category":"مرحلة"}' },
-      { key: "firstBonus", text: 'play.firstBonus.missed {"slots":"3"}' },
-    ]);
+  it("are told apart by the server's clock, whichever arrived last", () => {
+    expect(latest(older, newer)).toBe(newer);
+    expect(latest(newer, older)).toBe(newer);
+    expect(latest(older, null)).toBe(older);
+    expect(latest(null, newer)).toBe(newer);
+    expect(latest(null, null)).toBeNull();
   });
 });

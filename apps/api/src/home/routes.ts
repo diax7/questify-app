@@ -13,8 +13,7 @@ import {
   memberQuests,
   readHome,
   type HomeDeps,
-  type MemberQuest,
-  type QuestState,
+  type ListedQuest,
   type RunningBoost,
 } from "#src/home/home";
 import { registerRecapRoutes } from "#src/recap/routes";
@@ -52,12 +51,13 @@ function activityPage(query: z.infer<typeof activityQuery>): {
 const boostView = (boost: RunningBoost | null) =>
   boost === null ? null : { multiplier: boost.multiplier, endsAt: boost.endsAt.toISOString() };
 
-const questView = (quest: MemberQuest & Readonly<{ state: QuestState }>) => ({
+const questView = (quest: ListedQuest) => ({
   id: quest.id,
   title: quest.title,
   description: quest.description,
   type: quest.type,
   points: quest.points,
+  quizMaxPoints: quest.quizMaxPoints,
   repeatCap: quest.repeatCap,
   opensAt: quest.opensAt?.toISOString() ?? null,
   closesAt: quest.closesAt?.toISOString() ?? null,
@@ -65,10 +65,17 @@ const questView = (quest: MemberQuest & Readonly<{ state: QuestState }>) => ({
   earned: quest.earned,
   verification: quest.verification,
   state: quest.state,
+  waiting: quest.waiting,
+  waitingPoints: quest.waitingPoints,
+  livePoll: quest.livePoll,
   lock: quest.lock,
   steps: quest.steps,
   item: quest.item,
   place: quest.place,
+  placeName: quest.placeName,
+  minutes: quest.minutes,
+  difficulty: quest.difficulty,
+  tip: quest.tip,
   communityLock: quest.communityLock,
   meet: quest.meet,
   game: quest.game,
@@ -114,7 +121,7 @@ export function registerHomeRoutes(app: FastifyInstance, deps: HomeDeps): void {
     return { ...home, photos, photoWall };
   });
 
-  // FR-410: the player's own points record in this event, newest first, page by page.
+  // FR-410: the player's own points record in this event, page by page: what waits for review, then the newest first.
   app.get("/v1/events/:eventId/activity", { config: { access: "player" } }, async (request) => {
     const { eventId } = parse(eventParams, request.params);
     const { beforeId, limit } = activityPage(parse(activityQuery, request.query));
@@ -125,11 +132,7 @@ export function registerHomeRoutes(app: FastifyInstance, deps: HomeDeps): void {
     if (view.kind === "not_member") {
       throw notEnrolled();
     }
-    const last = view.entries.at(-1);
-    return {
-      entries: view.entries,
-      nextCursor: view.entries.length === limit && last !== undefined ? last.id : null,
-    };
+    return { entries: view.entries, nextCursor: view.nextCursor };
   });
 
   app.get("/v1/events/:eventId/quests", { config: { access: "player" } }, async (request) => {
@@ -143,6 +146,7 @@ export function registerHomeRoutes(app: FastifyInstance, deps: HomeDeps): void {
     }
     return {
       event: view.event,
+      upNextId: view.upNextId,
       categories: view.categories.map((category) => ({
         id: category.id,
         name: category.name,

@@ -1,78 +1,18 @@
-import {
-  MAP_LIMITS,
-  type Language,
-  type MapAmenity,
-  type MapPinBody,
-  type MapPinKind,
-  type MessageKey,
-  type TeamMap,
-  type TeamMapPin,
-} from "@questify/shared";
+import { teamMapListSchema, type Language, type MessageKey, type TeamMap } from "@questify/shared";
 
-/** A pin's fields as typed: text, the place as percentages of the board, and the choice of a quest. */
-export type PinDraft = {
-  kind: MapPinKind;
-  amenity: MapAmenity;
-  nameAr: string;
-  nameEn: string;
-  detailsAr: string;
-  detailsEn: string;
-  x: string;
-  y: string;
-  questId: string;
-};
+/** The event's maps in the answer that lists them; undefined for anything else. */
+export const readMaps = (body: unknown): readonly TeamMap[] | undefined =>
+  teamMapListSchema.safeParse(body).data?.maps;
 
-/** A new pin starts in the middle of the board, so it is on the board before anyone clicks. */
-export const blankPin = (): PinDraft => ({
-  kind: "booth",
-  amenity: "prayer",
-  nameAr: "",
-  nameEn: "",
-  detailsAr: "",
-  detailsEn: "",
-  x: "50",
-  y: "50",
-  questId: "",
-});
-
-const percentOf = (thousandths: number): string => String(thousandths / 10);
-const orEmpty = (text: string | null): string => text ?? "";
-
-/** A saved pin as the form shows it. */
-export function pinDraftOf(pin: TeamMapPin): PinDraft {
-  return {
-    kind: pin.kind,
-    amenity: pin.amenity ?? "prayer",
-    nameAr: orEmpty(pin.nameAr),
-    nameEn: orEmpty(pin.nameEn),
-    detailsAr: orEmpty(pin.detailsAr),
-    detailsEn: orEmpty(pin.detailsEn),
-    x: percentOf(pin.x),
-    y: percentOf(pin.y),
-    questId: orEmpty(pin.questId),
-  };
-}
-
-/** A typed percentage as thousandths of the board, or NaN when it is not a number (the API names the field). */
-export const thousandthsOf = (percent: string): number =>
-  percent.trim() === "" ? Number.NaN : Math.round(Number(percent) * (MAP_LIMITS.scale / 100));
-
-const textOrNull = (text: string): string | null => (text.trim() === "" ? null : text.trim());
-
-/** What the form sends: only the fields the pin's kind uses. */
-export function pinPayload(draft: PinDraft): MapPinBody {
-  const place = { x: thousandthsOf(draft.x), y: thousandthsOf(draft.y) };
-  if (draft.kind === "quest") return { kind: "quest", questId: draft.questId || null, ...place };
-  return {
-    kind: draft.kind,
-    amenity: draft.kind === "amenity" ? draft.amenity : null,
-    nameAr: textOrNull(draft.nameAr),
-    nameEn: textOrNull(draft.nameEn),
-    detailsAr: textOrNull(draft.detailsAr),
-    detailsEn: textOrNull(draft.detailsEn),
-    ...place,
-  };
-}
+/** The names of the stages, halls and stands that are on a map already. */
+export const namedPlaces = (
+  maps: readonly TeamMap[],
+): readonly Readonly<{ ar: string | null; en: string | null }>[] =>
+  maps.flatMap(({ pins }) =>
+    pins
+      .filter(({ kind }) => kind === "section" || kind === "booth")
+      .map(({ nameAr, nameEn }) => ({ ar: nameAr, en: nameEn })),
+  );
 
 const ISSUE_KEYS: Readonly<Record<string, MessageKey>> = {
   name: "maps.issue.name",
@@ -99,30 +39,8 @@ export function mapName(map: TeamMap, language: Language): string {
   return first ?? second ?? "";
 }
 
-/** What a pin is called on the dashboard: its own name, else its amenity's, else its quest's title. */
-export function pinLabel(
-  pin: TeamMapPin,
-  language: Language,
-  quests: ReadonlyMap<string, string>,
-  amenityName: (amenity: MapAmenity) => string,
-): string {
-  const [first, second] = language === "ar" ? [pin.nameAr, pin.nameEn] : [pin.nameEn, pin.nameAr];
-  const own = first ?? second;
-  if (own !== null) return own;
-  if (pin.kind === "quest") return quests.get(pin.questId ?? "") ?? "";
-  return pin.amenity === null ? "" : amenityName(pin.amenity);
-}
-
-/** The glyph a pin shows on the board; its words are the label beside it. */
-export const PIN_GLYPH: Readonly<Record<MapPinKind, string>> = {
-  section: "▦",
-  booth: "●",
-  quest: "★",
-  amenity: "+",
-};
-
 /** The ids of the quests that already have a pin on any map: a quest has one pin in an event. */
-export function pinnedQuestIds(maps: readonly TeamMap[] | null): ReadonlySet<string> {
-  const ids = (maps ?? []).flatMap((map) => map.pins.map((pin) => pin.questId));
+export function pinnedQuestIds(maps: readonly TeamMap[]): ReadonlySet<string> {
+  const ids = maps.flatMap((map) => map.pins.map((pin) => pin.questId));
   return new Set(ids.filter((id): id is string => id !== null));
 }

@@ -60,24 +60,6 @@ export function limitLine(view: ActivationView): Line {
   return { key, params: { limit: view.limit.value } };
 }
 
-/**
- * The banner for the marks reached (FR-1021): at 100% the hard or soft wording, at 80% the count; none below, or with
- * no limit. The marks come from the database, so a banner never disagrees with what joining does.
- */
-export function limitBanner(view: ActivationView): Line | undefined {
-  const limit = view.limit.value;
-  if (view.limit.mode === "none" || limit === null) {
-    return undefined;
-  }
-  const params = { count: view.players, limit };
-  if (view.alerts.includes(100)) {
-    const key =
-      view.limit.mode === "hard" ? "activation.alert.fullHard" : "activation.alert.fullSoft";
-    return { key, params };
-  }
-  return view.alerts.includes(80) ? { key: "activation.alert.near", params } : undefined;
-}
-
 /** A known add-on's name, else its key (a feature added to the registry before its words). */
 export function addonName(feature: string, t: (key: MessageKey) => string): string {
   return feature === "bigScreen" ? t("addon.bigScreen") : feature;

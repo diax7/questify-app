@@ -3,6 +3,7 @@ import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import type { Language } from "@questify/shared";
 import { apiBaseUrl, createClient, type Client } from "#src/api/client.ts";
+import { noteAnswer } from "#src/api/note-answer.ts";
 import { randomUuid } from "#src/api/uuid.ts";
 import { SESSION_KEY, createSession, type SecretStorage, type Session } from "#src/api/session.ts";
 
@@ -24,6 +25,14 @@ const secureStorage: SecretStorage = {
 };
 
 const INSTALL_KEY = "questify.install";
+let firstOpen = false;
+
+/** Once per install, after deviceId settles. Returning from a join card cannot replay Play's link. */
+export function takeFirstOpen(): boolean {
+  const fresh = firstOpen;
+  firstOpen = false;
+  return fresh;
+}
 
 /**
  * The install id the API holds limits against (X-Device-Id). Made on the first launch of this install; on that launch
@@ -37,6 +46,7 @@ async function installId(): Promise<string> {
   await SecureStore.deleteItemAsync(SESSION_KEY);
   const made = randomUuid();
   await AsyncStorage.setItem(INSTALL_KEY, made);
+  firstOpen = true;
   return made;
 }
 
@@ -57,13 +67,17 @@ export function setApiLanguage(language: Language): void {
   currentLanguage = language;
 }
 
+/** Where the API answers, for a picture whose address is its own path (checked at start, like the client's). */
+export const apiOrigin: string = apiBaseUrl(process.env["EXPO_PUBLIC_API_URL"], __DEV__);
+
 /** The app's one client and session (the base URL is checked at start: a release build without it stops here). */
 export const api: Readonly<{ client: Client; session: Session }> = (() => {
   const client = createClient({
-    baseUrl: apiBaseUrl(process.env["EXPO_PUBLIC_API_URL"], __DEV__),
+    baseUrl: apiOrigin,
     deviceId,
     language: () => currentLanguage,
     appVersion: Constants.expoConfig?.version,
+    onAnswer: noteAnswer,
   });
   return { client, session: createSession({ client, storage: secureStorage }) };
 })();

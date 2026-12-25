@@ -8,8 +8,8 @@ import {
   invalidRequest,
   phoneNotSupported,
   smsUnavailable,
-  tooManyAttempts,
   unauthenticated,
+  waitRefused,
 } from "#src/auth/http-errors";
 import { parse } from "#src/auth/request";
 import {
@@ -39,11 +39,6 @@ const confirmBody = z.strictObject({ deletionToken: TOKEN, forfeit: z.boolean().
 
 const open = { config: { access: "public" }, bodyLimit: BODY_LIMIT } as const;
 
-function throttled(reply: FastifyReply, retryAfterSeconds: number) {
-  reply.header("retry-after", String(retryAfterSeconds));
-  return tooManyAttempts({ retryAfterSeconds });
-}
-
 function codeAnswer(reply: FastifyReply, result: CodeResult, emailOffered: boolean) {
   switch (result.kind) {
     case "code_sent":
@@ -54,8 +49,9 @@ function codeAnswer(reply: FastifyReply, result: CodeResult, emailOffered: boole
       throw phoneNotSupported({ emailOffered });
     case "invalid_email":
       throw invalidRequest();
+    case "resend_too_soon":
     case "throttled":
-      throw throttled(reply, result.retryAfterSeconds);
+      throw waitRefused(reply, result);
     case "sms_unavailable":
       throw smsUnavailable({ emailOffered });
     case "email_unavailable":
@@ -116,7 +112,7 @@ export function registerDeletionRoutes(app: FastifyInstance, deps: DeletionDeps)
           case "expired":
             throw deletionExpired();
           case "throttled":
-            throw throttled(reply, result.retryAfterSeconds);
+            throw waitRefused(reply, result);
         }
       });
 

@@ -1,110 +1,105 @@
 # Google Play Console: Data safety
 
-Prepared 2026-11-13. Where: Play Console, the app, Policy and programs, App content, Data safety. Categories, types,
-purposes and the "collected / shared / ephemeral" definitions were read at
-`support.google.com/googleplay/android-developer/answer/10787469` on 2026-11-13 **[form]**. Row numbers (#) refer to the
-inventory in `README.md`; the Apple pack (`app-store-privacy-labels.md`) is built from the same list so the two never
-disagree. The answers must also match the privacy policy (Google rule, STORE_COMPLIANCE 2.4): see G8 before pasting.
+Where: Play Console > the app > Monitor and improve > Policy and programs > App content > Data safety > Start. Brought up to date 2026-12-24 for version
+1.0.1, in the order and with the names of Google's form of that day. The numbers in brackets are the rows of the data inventory in `README.md` section 5; Apple's form is made from
+the same list.
 
-Definitions applied: **Collected** = sent off the phone, by the app or any SDK. **Shared** = given to a third party;
-a service provider that only processes for Questify is not "shared". The event's organizer counts as a third party in
-STORE_COMPLIANCE 1.11, so rows it receives are marked shared (G10, Q-778). **Ephemeral** = held only in memory for the
-request: not claimed for anything (every item below is stored, or its derived values are).
+**Changed since November:** Precise location is out (ADR-856), and Approximate location now stands only for the city a player may pick. New: Crash logs and Other app performance
+data. Gameplay stands under "Other actions", because Google's own description names it there. App interactions, and Device or other IDs, have one more purpose each.
 
-## 1. Opening questions
+**Google's words.** *Collected* means sent off the phone, by us or by a package inside the app. *Shared* means given to a third party. A company that works only for us, such as the SMS company or
+Expo, does not count as shared. The event's organizer counts as a third party until the lawyer says otherwise (G10, Q-778), so what the organizer sees is marked as shared.
 
-| Question | Answer | Trace |
+## 1. Overview
+
+Nothing to answer. **Next.**
+
+## 2. Data collection and security
+
+| Question | Answer | Why |
 |---|---|---|
-| Does your app collect or share any of the required user data types? | **Yes** | README inventory |
-| Is all of the user data collected by your app encrypted in transit? | **Yes** | The release build refuses to start without an HTTPS API base URL (`apiBaseUrl` in `app-session.ts`); every SDK call (FCM) is TLS. The Android manifest sets no cleartext allowance. **Confirm with the merged manifest** (G4) |
-| Do you provide a way for users to request that their data is deleted? | **Yes** | In app: Profile, Delete account. Web: `{{WEB_ORIGIN}}/en/delete-account` |
-| Data deletion URL | `{{WEB_ORIGIN}}/en/delete-account` | The page works with no app and no sign-in, names Questify, deletes the account and its data (Google: "must delete, not freeze"). It must also appear in the policy (PD-16). The page title/app name must match the listing |
-| Can users request that some data is deleted without deleting the account? | **No** (they can turn off marketing, location and push, and edit the profile, but no per-item deletion) | Keep the answer aligned with the policy's rights list |
-| Independent security review ("Security reviewed by an independent third party") | **Do not claim** | None done (QUALITY_BASELINE targets, no audit report) |
-| Follows the Play Families policy | **No**: the target audience is 13 and over (`play-content-rating.md`) | ADR-028 |
+| Does your app collect or share any of the required user data types? | **Yes** | Section 3 |
+| Is all of the user data collected by your app encrypted in transit? | **Yes** | The store build refuses to start with an address that is not HTTPS, and the packages inside use HTTPS too |
+| How do people create an account? | **Username and another way to sign in**, without a password: a code by SMS or by email. No sign-in through another company | ADR-030 |
+| Web address for deleting an account | `{{WEB_ORIGIN}}/en/delete-account` | Works without the app, names Questify, and deletes for real |
+| Can people have some data deleted without deleting the account? | **No** | They can change their profile and switch off offers and notifications, but not delete single items |
+| Independent security review | Leave empty | None was done |
+| Families policy | Does not apply | Questify is for 13 and older (`play-content-rating.md` section 2) |
 
-## 2. Data types
+The three questions about accounts and deletion are printed only inside the console, so their words may differ a little. Answer them by meaning. If one of them is wrong,
+Google refuses the release.
 
-For each type: collected (C), shared (S), optional or required, purposes (Google's names). All are **not** processed
-ephemerally. "Required" per Google means the app cannot work without it for any user.
+## 3. Data types: tick these fifteen, nothing else
 
-### Location
-
-| Type | C | S | Optional/Required | Purposes | Trace |
-|---|---|---|---|---|---|
-| Approximate location | Yes | No | **Optional** | App functionality; Fraud prevention, security and compliance | The Android permission pair `ACCESS_COARSE_LOCATION` + `ACCESS_FINE_LOCATION` is declared by `expo-location`; the app asks for a high-accuracy fix (`location.ts`). Declare both types so the form agrees with the manifest |
-| Precise location | Yes | No | **Optional** | App functionality; Fraud prevention, security and compliance | Check-in quests (venue radius from 20 m), "far from venue" flag; foreground only (`isAndroidBackgroundLocationEnabled: false`, `ACCESS_BACKGROUND_LOCATION` blocked); QR always an alternative (ADR-015). Declared even though no coordinate is stored (DATA_MODEL "completion_position": accuracy, mocked mark and a venue distance rounded to 10 m stay). **No Permissions Declaration Form is needed** (that is for background location) |
-
-### Personal info
-
-| Type | C | S | Optional/Required | Purposes | Trace |
-|---|---|---|---|---|---|
-| Name | Yes | **Yes**, with the event's organizer | Optional | App functionality | The organizer's join question "Full name"; the join card shows what the team and other players see before the player joins (PD-17) |
-| Email address | Yes | No | **Required** (the player gives a phone or an email; one is mandatory) | Account management; App functionality; Developer communications; Advertising or marketing (only after the separate opt-in) | `player_contact.email`; the organizer never sees it (policy section 4). Email codes go out through the email provider (a service provider, not "sharing"; `{{EMAIL_PROVIDER}}`) |
-| Phone number | Yes | No | **Required** (see above) | Account management; App functionality; Developer communications; Advertising or marketing (only after the opt-in) | `player_contact.phone_e164`, +966 only; SMS delivered by Msegat as a service provider |
-| User IDs | Yes | **Yes**, with the organizer (username) | Required | Account management; App functionality; Analytics; Personalization | Player id and the public @username |
-| Other info | Yes | No | Birth year: Required; city and interests: Optional | App functionality (age gate); Personalization; Advertising or marketing (event suggestions and invitations, opt-in for promotion) | `player.birth_year`, `interests.tsx` |
-| Address, Race and ethnicity, Political or religious beliefs, Sexual orientation | No | | | | Organizer join fields must not ask sensitive data (organizer content rules) |
-
-### Messages
-
-| Type | C | S | Optional/Required | Purposes | Trace |
-|---|---|---|---|---|---|
-| Other in-app messages | Yes | **Yes**, with the event team | Optional | App functionality | Help requests, reports of a player and suggestions (T-310, T-312); private between the player and the event team, or Questify's queue (ADR-248). Retention: 90 days after the later of the event's end and the sending (Q-210) |
-| Emails, SMS or MMS | No | | | | The app reads no messages and asks for no SMS permission; the sign-in code is typed |
-
-### Photos and videos
-
-| Type | C | S | Optional/Required | Purposes | Trace |
-|---|---|---|---|---|---|
-| Photos | Yes | **Yes**, with the event team; with other players only when the owner allowed the photo on the wall and the team picked it | Optional (photo quests only) | App functionality | System picker or camera; the library is never read (`photosPermission: false`; `READ_MEDIA_*` blocked); EXIF is removed and photos are deleted by construction (ADR-828); photos are stored in Saudi Arabia (`riyadh-1`, a separate database, T-814) and stay off until that database is on (G6) |
-| Videos | No | | | | Never in v1 (FR-1006) |
-
-### App activity
-
-| Type | C | S | Optional/Required | Purposes | Trace |
-|---|---|---|---|---|---|
-| App interactions | Yes | **Yes**, with the organizer (their event only) | Required | App functionality; Analytics; Personalization | Quests done, points, ranks, streaks; the organizer's analytics and Questify's own numbers, first party only |
-| Other user-generated content | Yes | **Yes**, with the event team | Optional | App functionality | Text submissions, quiz and survey answers, votes, ratings, join answers |
-| Other actions | Yes | No | Optional | App functionality; Fraud prevention, security and compliance | Consent records, safety flags (blocks the player made, past usernames) |
-| In-app search history, Installed apps | No | | | | No in-app search; no package queries beyond `expo-sharing`'s SEND intent query |
-
-### App info and performance
-
-| Type | C | S | Optional/Required | Purposes | Trace |
-|---|---|---|---|---|---|
-| Diagnostics (phone model, OS version, app version) | Yes | No | Optional | App functionality | Attached only when the player writes a problem report (T-312), user-initiated, deleted with the account. If the live form treats this as part of "Other in-app messages" only, drop this row (Apple's pack does not claim diagnostics) |
-| Crash logs, Other app performance data | No | | | | No crash or performance SDK |
-
-### Device or other IDs
-
-| Type | C | S | Optional/Required | Purposes | Trace |
-|---|---|---|---|---|---|
-| Device or other IDs | Yes | No | Required | App functionality; Fraud prevention, security and compliance; Advertising or marketing (promotional push, opt-in) | The random install id (`X-Device-Id`) and the FCM push token. Not the advertising id; no `AD_ID` permission use (confirm in the merged manifest: Play adds the `AD_ID` permission when a library asks for it; if present, remove it or declare it) |
-
-### Not collected
-
-Financial info (no payments, ADR-002), Health and fitness, Audio files, Files and docs, Calendar, Contacts, Web browsing.
-
-## 3. Sharing, in one place
-
-| Recipient | What | Why | Consent |
-|---|---|---|---|
-| The event's organizer and its team | Name (if asked), username, activity, submissions, photos, help requests of that event only | They run the event and hand over the prizes | The join card before joining (PD-17), Organizer Terms and the DPA (draft) |
-| Service providers (not "sharing") | Hosting (CranL, Riyadh), SMS (Msegat), email, push (FCM, APNs) | Deliver the service to Questify only | Policy section 4 |
-| Nobody else | No advertisers, data brokers or analytics firms | | |
-
-## 4. Matches that must hold when the form is checked against the app
-
-| Check | Result |
+| Group | Types to tick |
 |---|---|
-| Data safety vs privacy policy | Not yet equal: retention periods are placeholders, the policy names wallet passes, device-integrity checks and an Android install link that are not built (G8) |
-| Data safety vs merged manifest | Verify on the first release bundle: location, camera, notifications, NFC, no storage, no SMS, no `AD_ID`, no `READ_MEDIA_*` (G4) |
-| Data safety vs Apple pack | Same inventory. Differences by design: Google's Diagnostics row (user-initiated report) and Messages row |
-| Data safety vs ads declaration | See G5: if "contains ads" is answered Yes for the sponsor strip, no ad-data row is added (no ad SDK) |
+| Location | Approximate location |
+| Personal info | Name; Email address; User IDs; Phone number; Other info |
+| Financial info, Health and fitness | none |
+| Messages | Other in-app messages |
+| Photos and videos | Photos |
+| Audio files, Files and docs, Calendar, Contacts | none |
+| App activity | App interactions; Other user-generated content; Other actions |
+| Web browsing | none |
+| App info and performance | Crash logs; Diagnostics; Other app performance data |
+| Device or other IDs | Device or other IDs |
 
-## 5. Re-open when
+## 4. Data usage and handling
 
-An SDK is added; T-801 wallet passes (a pass is a new recipient of username, points, level and rank); T-812 Play
-Integrity (declare as Device or other IDs / diagnostics after reading Google's note); a chat or feed is built; location or
-photos change retention. The form can be edited without an app release but must match the live app.
+For **every** type: "Is this data processed ephemerally?" **No**. "Required" stands for "Data collection is required", "Optional" for "Users can choose whether this data is
+collected".
+
+| Type | Collected / shared | Required? | Why is it collected? | Why is it shared? | What it is |
+|---|---|---|---|---|---|
+| **Approximate location** | Collected | Optional | Advertising or marketing; Personalization | | The city a player may pick from a list, for events nearby and for offers after a yes (5). Google's words for this type are "such as the city a user is in". The app holds no location permission and never reads where the phone is |
+| **Name** | Both | Optional | App functionality | App functionality | The full name, only when an organizer asks for it on the join card (6) |
+| **Email address** | Collected | Required | App functionality; Developer communications; Advertising or marketing; Fraud prevention, security, and compliance; Account management | | Sign-in (2). One of phone or email is needed, so both are "required". Offers only after a separate yes (13) |
+| **User IDs** | Both | Required | App functionality; Analytics; Personalization; Account management | App functionality; Analytics | The username and the account's number (3) |
+| **Phone number** | Collected | Required | App functionality; Developer communications; Advertising or marketing; Fraud prevention, security, and compliance; Account management | | The same (1) |
+| **Other info** | Collected | Required | App functionality; Advertising or marketing; Personalization | | Year of birth, which everyone gives; interests, which are free (4, 5) |
+| **Other in-app messages** | Both | Optional | App functionality | App functionality | Help requests and reports (9) |
+| **Photos** | Both | Optional | App functionality | App functionality | Photos for a quest and for the photo wall (8) |
+| **App interactions** | Both | Required | App functionality; Analytics; Advertising or marketing; Personalization | App functionality; Analytics | Quests done, sessions, streaks (7). The events somebody joined also help to choose who is invited to another one, only after a yes to offers |
+| **Other user-generated content** | Both | Optional | App functionality | App functionality | Texts for a quest, quiz and survey answers, votes, ratings, join answers (6, 7, 8) |
+| **Other actions** | Both | Required | App functionality; Analytics; Fraud prevention, security, and compliance | App functionality; Analytics | Gameplay: points, levels, prizes, rounds of the mini-games (7). Also consents, and safety records, of which an organizer sees only the flags of its own event (13, 14) |
+| **Crash logs** | Collected | Required | Analytics | | Expo receives the error text once if a start failed (17) |
+| **Diagnostics** | Collected | Optional | App functionality | | Phone model, system and app version, when a player attaches them to a problem report. Only Questify sees them (9) |
+| **Other app performance data** | Collected | Required | Analytics | | Google's scanner sends speed and error codes (18) |
+| **Device or other IDs** | Collected | Required | App functionality; Analytics; Advertising or marketing; Fraud prevention, security, and compliance | | The random installation numbers of ours, of Expo and of Google's scanner, and the push address (11, 12, 17, 18). Never the advertising ID. Google has no type for the model of the signed-in phones (16); it belongs here |
+
+**Left out on purpose:** Precise location (this version cannot read it), search history (a search is answered and not kept), installed apps, videos, sound, payment details, contacts.
+
+## 5. Store listing preview
+
+Compare before "Submit". Google should show:
+
+- *Data shared*: Personal info (Name, User IDs), Messages, Photos, App activity.
+- *Data collected*: Location, Personal info, Messages, Photos, App activity, App info and performance, Device or other IDs.
+- *Security practices*: data is encrypted in transit; you can request that data be deleted. No badge for families or for a security review.
+
+## 6. Who receives what, in one place
+
+| Who | What | Why |
+|---|---|---|
+| The event's organizer and its team | For their own event only: the name if asked, username, activity, points, answers, photos, help requests | They run the event and hand over the prizes. The join card says so before the player joins (PD-17) |
+| Companies that work for us (not "shared") | Hosting in Riyadh, SMS, email, notifications (Google), fixes (Expo), the scanner (Google) | They deliver the service |
+| Nobody else | No advertisers, data sellers or analytics companies | |
+
+## 7. What must agree with this form
+
+| With | State on 2026-12-24 |
+|---|---|
+| The privacy policy | **Not yet.** With the lawyer: Expo's update service, Google's scanner, NFC and the model of signed-in phones are missing; the phone's location, phone wallets and the phone check have to go; the times of keeping are blank (G8, Q-776) |
+| The permissions of the finished bundle | Worked out in advance and held by a test (`README.md` section 4). Compare once in the App bundle explorer: no location, no storage, no SMS, no `AD_ID` |
+| Apple's form | The same inventory, and `store-forms.test.ts` compares the types, and which of them serve offers and suggestions. Different by Google's own types: Diagnostics, Messages and Other app performance data |
+| The answer about ads | "No" (`play-content-rating.md` section 3). A "Yes" there changes nothing here, because no advertising network receives data |
+
+## 8. Open this form again when
+
+- location comes back (`README.md` section 7): Precise location is added, collected, not shared, optional; it and Approximate location get App functionality and Fraud prevention, security, and compliance;
+- a package is added that sends something of its own;
+- passes for the wallet (T-801) or the check that a phone is genuine (T-812) ship;
+- the lawyer decides that an organizer is not a third party: then every "Both" becomes "Collected";
+- fixes are no longer delivered by Expo: Crash logs goes, and Device or other IDs keeps "Analytics" because of the scanner.
+
+The form can be changed at any time without a new version, but it must always describe the app that is live.

@@ -1,0 +1,66 @@
+/* The platform's numbers: one box, a row per topic, and every figure in one of the same columns down the page. */
+.board {
+  container-type: inline-size;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.topic {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+}
+
+.topic + .topic {
+  border-block-start: var(--line);
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: var(--space-lg) var(--space-md);
+  margin: 0;
+}
+
+/* The number over its name, though the name is read first. */
+.figure {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+}
+
+.figure dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+
+.figure dd {
+  margin: 0;
+  color: var(--pine);
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: var(--weight-display);
+  line-height: 1.1;
+}
+
+/* A zero says that there is none, and does not call. */
+.figure[data-none] dd {
+  color: var(--color-text-muted);
+}
+
+@container (min-width: 50rem) {
+  .topic {
+    grid-template-columns: 9rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-lg);
+  }
+
+  .figures {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}

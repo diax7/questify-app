@@ -1,21 +1,28 @@
-import { formatNumber, slidePuzzleV1, type SlideParams, type Theme } from "@questify/shared";
+import { EXPEDITION as c, formatNumber, slidePuzzleV1, type SlideParams } from "@questify/shared";
 import * as Haptics from "#src/platform/haptics.ts";
 import { useEffect, useRef } from "react";
-import { Animated, Image, Pressable, View, useWindowDimensions } from "react-native";
+import { Animated, Image, Pressable, StyleSheet, View } from "react-native";
+import { ART, type ArtName } from "#src/art/registry.ts";
 import { AppText } from "#src/components/AppText.tsx";
-import { useReduceMotion } from "#src/components/motion.tsx";
+import { useReduceMotion } from "#src/motion/settings.ts";
 import { GameStatus, useTimeLeft } from "#src/games/GameStatus.tsx";
 import { GamePicture, useGameArt } from "#src/games/art.tsx";
+import type { Room } from "#src/games/room.tsx";
 import { useRound, type Finished } from "#src/games/round.ts";
+import { Directed } from "#src/i18n/Directed.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
 
 /** The default puzzle pictures (ADR-215), chosen by the seed when the organizer gave none (T-305b). */
 const PICTURES = [
-  require("#assets/games/puzzles/picture-0.webp"),
-  require("#assets/games/puzzles/picture-1.webp"),
-  require("#assets/games/puzzles/picture-2.webp"),
-] as const;
+  "puzzle-caravan",
+  "puzzle-oasis",
+  "puzzle-town",
+] as const satisfies readonly ArtName[];
+
+const WIDEST = 480;
+
+/** The wood around the tiles. */
+const FRAME = 8;
 
 const haptic = (run: () => Promise<void>) => void run().catch(() => undefined);
 
@@ -45,7 +52,6 @@ function Tile({
   onSlide: (tile: number) => void;
 }>) {
   const { t, language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
   const reduce = useReduceMotion();
   const now = placeOf(board, tile, size);
   const offset = useRef(new Animated.ValueXY({ x: now.column * cell, y: now.row * cell })).current;
@@ -68,10 +74,7 @@ function Tile({
   };
   return (
     <Animated.View
-      style={[
-        styles.tile,
-        { width: cell, height: cell, transform: offset.getTranslateTransform() },
-      ]}
+      style={[s.tile, { width: cell, height: cell, transform: offset.getTranslateTransform() }]}
     >
       <Pressable
         accessibilityRole="button"
@@ -81,7 +84,7 @@ function Tile({
           column: now.column + 1,
         })}
         onPress={() => onSlide(tile)}
-        style={styles.press}
+        style={s.press}
       >
         {/* The organizer's picture (T-305b) is cut the same way; the seed's default stands in for it. */}
         <GamePicture
@@ -89,10 +92,12 @@ function Tile({
           label={t("image.puzzle")}
           style={whole}
           resizeMode="cover"
-          fallback={<Image source={PICTURES[picture] ?? PICTURES[0]} style={whole} />}
+          fallback={<Image source={ART[PICTURES[picture] ?? PICTURES[0]]} style={whole} />}
         />
-        <View style={styles.badge}>
-          <AppText variant="label">{formatNumber(tile, language)}</AppText>
+        <View style={s.badge}>
+          <AppText variant="label" maxFontSizeMultiplier={1.3} style={s.number}>
+            {formatNumber(tile, language)}
+          </AppText>
         </View>
       </Pressable>
     </Animated.View>
@@ -107,11 +112,15 @@ function Tile({
 export function SlideGame({
   seed,
   params,
+  room,
   onFinish,
-}: Readonly<{ seed: number; params: SlideParams; onFinish: (finished: Finished) => void }>) {
-  const { language } = useI18n();
-  const { width } = useWindowDimensions();
-  const styles = useThemedStyles(makeStyles);
+}: Readonly<{
+  seed: number;
+  params: SlideParams;
+  room: Room;
+  onFinish: (finished: Finished) => void;
+}>) {
+  const { t, language } = useI18n();
   const round = useRound(slidePuzzleV1, seed, params);
   const ended = useRef(false);
   const end = () => {
@@ -127,7 +136,7 @@ export function SlideGame({
   useEffect(() => round.begin(), [round.begin]);
 
   const slide = (tile: number) => {
-    if (ended.current || !round.tap((t) => ({ t, tile }))) {
+    if (ended.current || !round.tap((at) => ({ t: at, tile }))) {
       return;
     }
     haptic(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
@@ -137,48 +146,54 @@ export function SlideGame({
     }
   };
 
-  const cell = Math.floor(Math.min(width - 48, 480) / params.size);
+  const cell = Math.floor((Math.min(room.width, room.height, WIDEST) - 2 * FRAME) / params.size);
+  const side = cell * params.size;
   const tiles = round.state.board.filter((tile) => tile > 0).sort((a, b) => a - b);
   return (
     <>
-      <GameStatus secondsLeft={left} moves={formatNumber(round.state.moves, language)} />
-      <View style={[styles.board, { width: cell * params.size, height: cell * params.size }]}>
-        {tiles.map((tile) => (
-          <Tile
-            key={tile}
-            tile={tile}
-            board={round.state.board}
-            size={params.size}
-            cell={cell}
-            picture={round.state.picture}
-            onSlide={slide}
-          />
-        ))}
-      </View>
+      <GameStatus
+        secondsLeft={left}
+        reached={t("play.game.moves", { moves: formatNumber(round.state.moves, language) })}
+      />
+      <Directed direction="ltr" style={s.board}>
+        <View style={[s.field, { width: side, height: side }]}>
+          {tiles.map((tile) => (
+            <Tile
+              key={tile}
+              tile={tile}
+              board={round.state.board}
+              size={params.size}
+              cell={cell}
+              picture={round.state.picture}
+              onSlide={slide}
+            />
+          ))}
+        </View>
+      </Directed>
     </>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
+const s = StyleSheet.create({
   board: {
-    direction: "ltr" as const,
-    alignSelf: "center" as const,
-    backgroundColor: theme.colors.navigationBar,
-    borderRadius: theme.radius.sm,
+    alignSelf: "center",
+    padding: FRAME,
+    borderRadius: 18,
+    backgroundColor: c.leather,
+    boxShadow: "inset 0 0 0 2px #E8BC70, 0 8px 20px #6B451433",
   },
-  tile: {
-    position: "absolute" as const,
-    overflow: "hidden" as const,
-    borderWidth: 1,
-    borderColor: theme.colors.navigationBar,
-  },
+  field: { overflow: "hidden", borderRadius: 11, backgroundColor: "#4A2F16" },
+  tile: { position: "absolute", overflow: "hidden", borderWidth: 1, borderColor: "#FFF3DA" },
   press: { flex: 1 },
   badge: {
-    position: "absolute" as const,
-    top: 2,
-    left: 2,
-    paddingHorizontal: 4,
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.colors.surface,
+    position: "absolute",
+    top: 4,
+    left: 4,
+    minWidth: 24,
+    alignItems: "center",
+    paddingHorizontal: 5,
+    borderRadius: 12,
+    backgroundColor: "#FFF9EFE0",
   },
+  number: { fontSize: 13, lineHeight: 22 },
 });

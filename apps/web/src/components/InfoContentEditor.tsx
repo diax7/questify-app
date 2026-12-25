@@ -14,7 +14,8 @@ import {
   type Language,
 } from "@questify/shared";
 import { EntryList, type EntryNames } from "#src/components/EntryList.tsx";
-import { EditorSection, TextPair } from "#src/components/HomeContentFields.tsx";
+import { FaultScope, useFault, type FieldFault } from "#src/components/FieldFault.tsx";
+import { TextPair } from "#src/components/HomeContentFields.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { emptyContact, emptyFaq } from "#src/lib/home-content-editor.ts";
 import { Button } from "#src/ui/Button.tsx";
@@ -88,7 +89,7 @@ function ContactEditor({ language, value, onChange }: EditorProps<Contact>) {
           ))}
         </Select>
       </Field>
-      <Field label={t(field.label)}>
+      <Field label={t(field.label)} error={useFault("value")}>
         <Input
           type={field.type}
           dir="ltr"
@@ -101,29 +102,69 @@ function ContactEditor({ language, value, onChange }: EditorProps<Contact>) {
   );
 }
 
+function QuestionsEditor({ language, value, onChange }: EditorProps<HomeContent["faq"]>) {
+  const t = useTranslator(language);
+  return (
+    <EntryList
+      language={language}
+      entries={value}
+      limit={FAQ_MAX}
+      heading={(_entry, n) => t("layout.faq", { n })}
+      names={FAQ_NAMES}
+      footer={
+        <Button onClick={() => onChange([...value, emptyFaq()])}>{t("layout.faq.add")}</Button>
+      }
+      onChange={onChange}
+    >
+      {(entry, replace) => <FaqEditor language={language} value={entry} onChange={replace} />}
+    </EntryList>
+  );
+}
+
+function ContactsEditor({ language, value, onChange }: EditorProps<HomeContent["contacts"]>) {
+  const t = useTranslator(language);
+  return (
+    <EntryList
+      language={language}
+      entries={value}
+      limit={CONTACTS_MAX}
+      heading={(_entry, n) => t("layout.contact", { n })}
+      names={CONTACT_NAMES}
+      footer={
+        <Button onClick={() => onChange([...value, emptyContact()])}>
+          {t("layout.contact.add")}
+        </Button>
+      }
+      onChange={onChange}
+    >
+      {(entry, replace) => <ContactEditor language={language} value={entry} onChange={replace} />}
+    </EntryList>
+  );
+}
+
+/** The sections that hold the organizer's own words. */
+export const INFO_WRITTEN = ["about", "faq", "contacts"] as const satisfies readonly InfoSection[];
+
 /**
- * The editor of one section of the event info page that holds the organizer's own words (FR-1835): the About text, the
- * questions and answers, or the ways to reach the organizer. It edits the page's draft, so the preview redraws as the organizer
- * types, and nothing is saved until Save layout.
+ * The words of one section of the event info page (FR-1835): the About text, the questions and answers, or the ways to reach
+ * the organizer. It edits the page's draft, so the phone redraws as the organizer types. `fault` is what the last press on
+ * Save found wrong in it, said under the field it is about.
  */
 export function InfoContentEditor({
   language,
   section,
-  title,
   content,
+  fault,
   onChange,
-  onClose,
 }: Readonly<{
   language: Language;
   section: InfoSection;
-  title: string;
   content: HomeContent;
+  fault: FieldFault | null;
   onChange: (next: HomeContent) => void;
-  onClose: () => void;
 }>) {
-  const t = useTranslator(language);
   return (
-    <EditorSection language={language} title={title} onClose={onClose}>
+    <FaultScope fault={fault}>
       {section === "about" ? (
         <TextPair
           language={language}
@@ -135,49 +176,19 @@ export function InfoContentEditor({
         />
       ) : null}
       {section === "faq" ? (
-        <EntryList
+        <QuestionsEditor
           language={language}
-          entries={content.faq}
-          limit={FAQ_MAX}
-          heading={(_entry, n) => t("layout.faq", { n })}
-          names={FAQ_NAMES}
-          footer={
-            <Button
-              variant="secondary"
-              onClick={() => onChange({ ...content, faq: [...content.faq, emptyFaq()] })}
-            >
-              {t("layout.faq.add")}
-            </Button>
-          }
+          value={content.faq}
           onChange={(faq) => onChange({ ...content, faq })}
-        >
-          {(entry, replace) => <FaqEditor language={language} value={entry} onChange={replace} />}
-        </EntryList>
+        />
       ) : null}
       {section === "contacts" ? (
-        <EntryList
+        <ContactsEditor
           language={language}
-          entries={content.contacts}
-          limit={CONTACTS_MAX}
-          heading={(_entry, n) => t("layout.contact", { n })}
-          names={CONTACT_NAMES}
-          footer={
-            <Button
-              variant="secondary"
-              onClick={() =>
-                onChange({ ...content, contacts: [...content.contacts, emptyContact()] })
-              }
-            >
-              {t("layout.contact.add")}
-            </Button>
-          }
+          value={content.contacts}
           onChange={(contacts) => onChange({ ...content, contacts })}
-        >
-          {(entry, replace) => (
-            <ContactEditor language={language} value={entry} onChange={replace} />
-          )}
-        </EntryList>
+        />
       ) : null}
-    </EditorSection>
+    </FaultScope>
   );
 }

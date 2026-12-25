@@ -1,16 +1,13 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { MESSAGES } from "@questify/shared";
-import {
-  LAYOUT_PAGES,
-  PUBLIC_PAGES,
-  openPage,
-  watchRequests,
-  type LayoutIds,
-} from "#e2e/layout.ts";
-import { control, createEvent, fillShop, startAndFill, type Event } from "#e2e/layout-fill.ts";
+import { codeOn, pairDevice } from "#e2e/devices.ts";
+import { openPage, watchRequests } from "#e2e/layout.ts";
+import { control, createEvent, fillShop, startAndFill } from "#e2e/layout-fill.ts";
 import { freshAddress } from "#e2e/mail.ts";
-import { openMenu } from "#e2e/nav.ts";
+import { openMenu, openPageMenu } from "#e2e/nav.ts";
+import type { Event } from "#e2e/new-event.ts";
+import { LAYOUT_PAGES, PUBLIC_PAGES, type LayoutIds } from "#e2e/pages/index.ts";
 
 /**
  * The accessibility sweep (T-808, automated part): every page of the layout check (`LAYOUT_PAGES` and `PUBLIC_PAGES`),
@@ -101,7 +98,7 @@ async function readPage(
   }
 }
 
-/** The event page's Delete draft confirmation, open. */
+/** What the event's page asks before it deletes a draft, opened from the page's menu. */
 async function readDialog(
   page: Page,
   project: string,
@@ -117,16 +114,16 @@ async function readDialog(
     ready,
     where,
   );
-  await page
-    .getByRole("button", { name: language === "en" ? "Delete draft" : "حذف المسودة" })
+  await (
+    await openPageMenu(page)
+  )
+    .getByRole("menuitem", { name: language === "en" ? "Delete" : "حذف", exact: true })
     .click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await sweep(page, where, "event-dialog");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 }
-
-const PAIRING = /[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}/;
 
 /**
  * A big screen paired from the Devices page, read in both languages while it shows the ranking (the first scene). It
@@ -150,13 +147,8 @@ async function readPairedScreen(browser: Browser, project: string): Promise<void
   try {
     const screen = await tv.newPage();
     await screen.goto("/en/screen");
-    const code = (await screen.getByText(PAIRING).textContent()) ?? "";
-    await page.goto(`/en/organizers/${ids.organizerId}/events/${ids.eventId}/devices`);
-    await page.getByLabel(MESSAGES["devices.code"].en).fill(code.toLowerCase());
-    await page.getByRole("button", { name: MESSAGES["devices.check"].en }).click();
-    await page.getByRole("textbox", { name: MESSAGES["devices.label"].en }).fill("Entrance screen");
-    await page.getByRole("button", { name: MESSAGES["devices.confirm"].en, exact: true }).click();
-    await expect(page.getByText(MESSAGES["devices.done"].en)).toBeVisible();
+    const eventUrl = `/en/organizers/${ids.organizerId}/events/${ids.eventId}`;
+    await pairDevice(page, eventUrl, { code: await codeOn(screen), name: "Entrance screen" });
     for (const language of LANGUAGES) {
       await screen.goto(`/${language}/screen`);
       await expect(screen.getByText(MESSAGES["screen.ranking.title"][language])).toBeVisible({

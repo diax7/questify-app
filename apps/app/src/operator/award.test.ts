@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_DRAFT,
-  afterAward,
   amountOf,
   awardBody,
   awardFormOf,
   canAward,
   capProblem,
+  digitsOf,
+  fitting,
   foundPlayerOf,
   pointsOf,
   reasonOk,
   refusalSaid,
+  savedSince,
   type AwardDraft,
   type AwardForm,
   type FoundPlayer,
@@ -21,9 +23,15 @@ const FORM: AwardForm = {
   capDay: 500,
   leftToday: 450,
   live: true,
-  quests: [{ id: "q1", title: { ar: "الكنز", en: "Treasure" }, points: 150 }],
+  quests: [{ id: "q1", title: { ar: "الكنز", en: "Treasure" }, points: 150, type: "quiz" }],
 };
-const SARA: FoundPlayer = { enrollmentId: "e1", username: "Sara_88", avatar: "fox", active: true };
+const SARA: FoundPlayer = {
+  enrollmentId: "e1",
+  username: "Sara_88",
+  avatar: "fox",
+  active: true,
+  fullName: null,
+};
 const FILLED: AwardDraft = { mode: "points", questId: null, points: "50", reason: "Helped out" };
 
 describe("awardFormOf", () => {
@@ -35,7 +43,7 @@ describe("awardFormOf", () => {
         leftToday: 450,
         live: true,
         quests: [
-          { id: "q1", title: { ar: "الكنز", en: "Treasure" }, points: 150 },
+          { id: "q1", title: { ar: "الكنز", en: "Treasure" }, points: 150, type: "quiz" },
           { id: "q2", title: { en: "No points" } },
           { title: {}, points: 5 },
           "junk",
@@ -44,7 +52,7 @@ describe("awardFormOf", () => {
     ).toEqual(FORM);
   });
 
-  it("reads a missing title as empty and anything but true as not live", () => {
+  it("reads a missing title as empty, no kind as none, and anything but true as not live", () => {
     expect(
       awardFormOf({
         capEach: 1,
@@ -58,7 +66,7 @@ describe("awardFormOf", () => {
       capDay: 1,
       leftToday: 0,
       live: false,
-      quests: [{ id: "q", title: { ar: null, en: null }, points: 0 }],
+      quests: [{ id: "q", title: { ar: null, en: null }, points: 0, type: null }],
     });
     expect(awardFormOf({ capEach: 1, capDay: 1, leftToday: 0 })?.quests).toEqual([]);
   });
@@ -81,7 +89,10 @@ describe("foundPlayerOf", () => {
       username: "x",
       avatar: "",
       active: false,
+      fullName: null,
     });
+    const named = { ...SARA, fullName: "Sara Example" };
+    expect(foundPlayerOf({ player: named })).toEqual(named);
     expect(foundPlayerOf({ player: null })).toBeNull();
     expect(foundPlayerOf({})).toBeUndefined();
     expect(foundPlayerOf("x")).toBeUndefined();
@@ -90,17 +101,27 @@ describe("foundPlayerOf", () => {
   });
 });
 
+describe("digitsOf", () => {
+  it("keeps the digits of what is typed, whatever the phone's language", () => {
+    expect(digitsOf("٥٠")).toBe("50");
+    expect(digitsOf("۱۲٣4")).toBe("1234");
+    expect(digitsOf("1,000 +")).toBe("1000");
+    expect(digitsOf("abc")).toBe("");
+  });
+});
+
 describe("pointsOf and reasonOk", () => {
-  it("takes a whole number from 1 to 100000", () => {
+  it("takes a whole number of up to six digits; one that is too large meets its limit in words", () => {
     expect(pointsOf(" 50 ")).toBe(50);
     expect(pointsOf("1")).toBe(1);
     expect(pointsOf("100000")).toBe(100000);
-    expect(pointsOf("100001")).toBeUndefined();
+    expect(pointsOf("999999")).toBe(999999);
+    expect(capProblem(999999, FORM)?.key).toBe("awards.overEach");
+    expect(pointsOf("٥٠")).toBe(50);
     expect(pointsOf("0")).toBeUndefined();
     expect(pointsOf("1234567")).toBeUndefined();
     expect(pointsOf("5.5")).toBeUndefined();
     expect(pointsOf("-5")).toBeUndefined();
-    expect(pointsOf("٥٠")).toBeUndefined();
     expect(pointsOf("")).toBeUndefined();
   });
 
@@ -139,7 +160,27 @@ describe("amountOf, capProblem and canAward", () => {
   });
 });
 
-describe("awardBody and afterAward", () => {
+describe("fitting", () => {
+  it("gives points where there is no quest to give, and leaves the rest as it is", () => {
+    const quest = { ...FILLED, mode: "quest", questId: "q1" } as const;
+    expect(fitting(quest, FORM)).toBe(quest);
+    expect(fitting(quest, { ...FORM, quests: [] })).toEqual({ ...quest, mode: "points" });
+    expect(fitting(FILLED, { ...FORM, quests: [] })).toBe(FILLED);
+  });
+});
+
+describe("savedSince", () => {
+  it("counts what this operator gave between two readings, also when the limit was changed", () => {
+    expect(savedSince(FORM, { ...FORM, leftToday: 400 })).toBe(50);
+    expect(savedSince(FORM, FORM)).toBe(0);
+    expect(savedSince(FORM, { ...FORM, capDay: 900, leftToday: 850 })).toBe(0);
+    expect(savedSince(FORM, { ...FORM, capDay: 900, leftToday: 800 })).toBe(50);
+    // A new day begins with nothing given.
+    expect(savedSince({ ...FORM, leftToday: 100 }, { ...FORM, leftToday: 500 })).toBe(0);
+  });
+});
+
+describe("awardBody", () => {
   it("sends exactly one of a quest or an amount, with the trimmed reason", () => {
     expect(awardBody("ev", SARA, { ...FILLED, reason: " Helped " })).toEqual({
       eventId: "ev",
@@ -153,11 +194,6 @@ describe("awardBody and afterAward", () => {
       questId: "q1",
       reason: "Helped out",
     });
-  });
-
-  it("lowers what is left today, never below zero", () => {
-    expect(afterAward(FORM, 50).leftToday).toBe(400);
-    expect(afterAward(FORM, 999).leftToday).toBe(0);
   });
 });
 

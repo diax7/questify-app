@@ -12,10 +12,10 @@ export function readEventLayers(body: unknown): EventLayers | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Whether the owner is offered a switch for the feature: listed (the platform leaves it on) and not an add-on. */
-export function isSwitchListed(layers: EventLayers | null, key: string): boolean {
-  return layers?.features.some((row) => row.key === key && !row.addOn) === true;
-}
+/** Whether the event has something switched on; while that is not known yet, it has. */
+export const isSwitchedOn = (layers: EventLayers | undefined, feature: string): boolean =>
+  layers === undefined ||
+  layers.features.some(({ key, state }) => key === feature && state === "on");
 
 /** The one add-on's row, or undefined when the platform keeps it off for this organizer (it is then not shown at all). */
 export function addOnRow(layers: EventLayers | null, key: string): EventLayerRow | undefined {

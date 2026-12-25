@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { API_SECURITY_HEADERS, isBelowMinimum } from "@questify/shared";
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { API_SECURITY_HEADERS, isBelowMinimum, type StoreLinks } from "@questify/shared";
 import {
   contentHeld,
   eventSuspended,
@@ -9,12 +9,13 @@ import {
   playerInactive,
   reviewDemoLocked,
 } from "#src/auth/http-errors";
+import { connectionTroubleOf } from "#src/db/trouble";
 import { HttpError } from "#src/http-error";
 import type { IdempotencyStore } from "#src/idempotency-store";
 
 declare module "fastify" {
   interface FastifyContextConfig {
-    /** The route needs an Idempotency-Key header and replays the first answer to a retry. */
+    /** The route needs an Idempotency-Key header and replays the answer of an action that was done to a retry. */
     idempotent?: boolean;
   }
 }
@@ -22,17 +23,28 @@ declare module "fastify" {
 export type ConventionOptions = Readonly<{
   /** Lowest app version the server still supports. Older apps get 426. */
   minAppVersion: string;
+  /** The app's store pages that the 426 names; without them it names none. */
+  stores?: StoreLinks | undefined;
   idempotencyStore: IdempotencyStore;
 }>;
 
 type Claim = Readonly<{ scope: string; key: string }>;
 
 /**
- * Database errors a retry can fix: a lock or statement timeout, too many connections, and a deadlock or serialization
- * failure (Postgres aborts one side of a rare crossed lock order, ADR-211), and CA503, a door whose own lock budget ran
- * out (the XP table save, T-709d). Answered 503 busy with Retry-After.
+ * Statement errors a retry can fix: a lock or statement timeout, and a deadlock or serialization failure (Postgres
+ * aborts one side of a rare crossed lock order, ADR-211), and CA503, a door whose own lock budget ran out (the XP table
+ * save, T-709d).
  */
-const DATABASE_BUSY = new Set(["55P03", "57014", "53300", "40P01", "40001", "CA503"]);
+const DATABASE_BUSY = new Set(["55P03", "57014", "40P01", "40001", "CA503"]);
+
+/**
+ * The code of an error that is answered 503 busy with Retry-After, or undefined: a statement a retry can fix, no free
+ * connection in time, or a connection that was lost (`connectionTroubleOf`, ADR-846).
+ */
+const busyCodeOf = (error: Error & { code?: string }): string | undefined =>
+  error.code !== undefined && DATABASE_BUSY.has(error.code)
+    ? error.code
+    : connectionTroubleOf(error);
 
 const QUOTED_SPAN = /"[^"]*"|'[^']*'/g;
 const MASK = '"…"';
@@ -150,6 +162,29 @@ const WALLS: ReadonlyMap<string | undefined, () => HttpError> = new Map([
   ["RD409", reviewDemoLocked],
 ]);
 
+/** What a request nobody can read is told: a body, a parameter or a path that is not valid. */
+const INVALID_REQUEST = {
+  code: "invalid_request",
+  message: { ar: "راجع ما أدخلته وحاول مرة أخرى.", en: "Check what you entered and try again." },
+  details: {},
+} as const;
+
+/**
+ * The answer to a path the router refuses before it looks for a route (Fastify's `frameworkErrors`): one that does not
+ * decode, or with a part longer than any id or name. No hook and no error handler runs for it, so the envelope's own
+ * headers are set here. The path is repeated nowhere, in the answer or in a log line.
+ */
+export function refuseUnreadablePath(
+  error: FastifyError,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): void {
+  void reply
+    .code(error.statusCode ?? 400)
+    .headers({ ...API_SECURITY_HEADERS, "x-request-id": request.id })
+    .send(INVALID_REQUEST);
+}
+
 /**
  * The one error answer of every route: our refusals as they are, a client error as `invalid_request`, a suspension's
  * database wall as 423, a busy database as 503, anything else as 500 (logged).
@@ -165,19 +200,16 @@ function errorHandlerFor(app: FastifyInstance) {
       return reply.code(error.status).send(error.envelope);
     }
     if (error.statusCode !== undefined && error.statusCode >= 400 && error.statusCode < 500) {
-      return reply.code(error.statusCode).send({
-        code: "invalid_request",
-        message: { ar: "الطلب غير صالح.", en: "The request is not valid." },
-        details: {},
-      });
+      return reply.code(error.statusCode).send(INVALID_REQUEST);
     }
     const wall = WALLS.get(error.code);
     if (wall !== undefined) {
       const refusal = wall();
       return reply.code(refusal.status).send(refusal.envelope);
     }
-    if (error.code !== undefined && DATABASE_BUSY.has(error.code)) {
-      app.log.warn({ event: "database.busy", code: error.code });
+    const busy = busyCodeOf(error);
+    if (busy !== undefined) {
+      app.log.warn({ event: "database.busy", code: busy });
       return reply
         .code(503)
         .header("retry-after", "2")
@@ -224,16 +256,19 @@ export function registerConventions(app: FastifyInstance, options: ConventionOpt
     }
     if (!APP_VERSION.test(version)) {
       throw new HttpError(400, "invalid_app_version", {
-        ar: "رقم إصدار التطبيق غير صالح.",
-        en: "The app version header is not a valid version.",
+        ar: "تعذّر إكمال الطلب. حدّث التطبيق وحاول مرة أخرى.",
+        en: "That didn't go through. Update the app and try again.",
       });
     }
     if (isBelowMinimum(version, options.minAppVersion)) {
       throw new HttpError(
         426,
         "update_required",
-        { ar: "يرجى تحديث التطبيق للمتابعة.", en: "Please update the app to continue." },
-        { minimumVersion: options.minAppVersion },
+        { ar: "حدّث التطبيق للمتابعة.", en: "Update the app to continue." },
+        {
+          minimumVersion: options.minAppVersion,
+          stores: options.stores ?? { ios: null, android: null },
+        },
       );
     }
   });
@@ -245,8 +280,8 @@ export function registerConventions(app: FastifyInstance, options: ConventionOpt
     const key = headerValue(request.headers["idempotency-key"]);
     if (key === undefined) {
       throw new HttpError(400, "idempotency_key_required", {
-        ar: "هذا الإجراء يتطلب مفتاح Idempotency-Key.",
-        en: "This action needs an Idempotency-Key header.",
+        ar: "تعذّر إكمال الطلب. حدّث الصفحة وحاول مرة أخرى.",
+        en: "That didn't go through. Refresh the page and try again.",
       });
     }
     if (!isIdempotencyKey(key)) {
@@ -256,8 +291,8 @@ export function registerConventions(app: FastifyInstance, options: ConventionOpt
     const result = await options.idempotencyStore.begin(scope, key, bodyHash(request));
     if (result.kind === "mismatch") {
       throw new HttpError(422, "idempotency_key_reused", {
-        ar: "استُخدم هذا المفتاح مع طلب مختلف.",
-        en: "This key was already used with a different request.",
+        ar: "تعذّر إكمال الطلب. حدّث الصفحة وحاول مرة أخرى.",
+        en: "That didn't go through. Refresh the page and try again.",
       });
     }
     if (result.kind === "in_progress") {
@@ -285,7 +320,9 @@ export function registerConventions(app: FastifyInstance, options: ConventionOpt
     claims.delete(request);
     // An empty answer (204) has no payload; it is remembered as empty so a retry replays it instead of running again.
     const body = payload === undefined || payload === null ? "" : payload;
-    if (reply.statusCode >= 500 || typeof body !== "string") {
+    // A refusal did nothing, and its cause may be gone at the next try (a paused quest, a new version of the
+    // guidelines, a photo that expired): the key is free again (ADR-848).
+    if (reply.statusCode >= 400 || typeof body !== "string") {
       await options.idempotencyStore.abort(claim.scope, claim.key);
       return payload;
     }
@@ -305,7 +342,7 @@ export function registerConventions(app: FastifyInstance, options: ConventionOpt
   app.setNotFoundHandler(async (_request, reply) =>
     reply.code(404).send({
       code: "not_found",
-      message: { ar: "غير موجود.", en: "Not found." },
+      message: { ar: "لم نجد ما تبحث عنه.", en: "We couldn't find that." },
       details: {},
     }),
   );

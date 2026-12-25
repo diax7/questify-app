@@ -31,15 +31,21 @@ describe("the level rewards answer (T-404c)", () => {
     expect(levelRewardsSchema.parse(top)).toEqual(top);
   });
 
-  it("refuses a field it does not know, at every level of the answer", () => {
-    for (const wider of [
-      { ...answer, gems: 5 },
-      { ...answer, level: { ...answer.level, gems: 5 } },
-      { ...answer, levels: [{ ...answer.levels[0], price: 5 }] },
-      { ...answer, achievements: [{ ...answer.achievements[0], price: 5 }] },
-    ]) {
-      expect(levelRewardsSchema.safeParse(wider).success, JSON.stringify(wider)).toBe(false);
-    }
+  it("drops a field it does not know, at every level of the answer", () => {
+    const wider = {
+      ...answer,
+      gems: 5,
+      level: { ...answer.level, gems: 5 },
+      levels: answer.levels.map((level) => ({ ...level, price: 5 })),
+      achievements: answer.achievements.map((one) => ({ ...one, price: 5 })),
+    };
+    expect(levelRewardsSchema.parse(wider)).toEqual(answer);
+  });
+
+  it("carries the counts of an achievement's three tiers when the server sends them", () => {
+    const tiers = [{ tier: "bronze", target: 1 }];
+    const withTiers = { ...answer, achievements: [{ ...answer.achievements[0], tiers }] };
+    expect(levelRewardsSchema.parse(withTiers)).toEqual(withTiers);
   });
 
   it("refuses more than 100 levels, a missing part and an unknown tier", () => {

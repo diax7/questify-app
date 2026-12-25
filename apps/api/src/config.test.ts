@@ -22,6 +22,12 @@ const MSEGAT = {
   MSEGAT_API_KEY: "test-key",
   MSEGAT_SENDER: "Questify",
 };
+/** What production needs besides these. */
+const LIVE = {
+  NODE_ENV: "production",
+  TRUST_PROXY_HOPS: "1",
+  SECURITY_ALERT_EMAIL: "security@questify.sa",
+};
 
 /** A fresh private key in PKCS#8 PEM. */
 const pem = (type: "ec" | "rsa", curve = "prime256v1"): string =>
@@ -49,6 +55,7 @@ describe("loadConfig", () => {
       host: "0.0.0.0",
       port: 3000,
       minAppVersion: "1.0.0",
+      stores: { ios: null, android: null },
       releaseSha: "dev",
       databaseUrl: REQUIRED.DATABASE_URL,
       databasePoolSize: 10,
@@ -91,6 +98,8 @@ describe("loadConfig", () => {
       HOST: "127.0.0.1",
       PORT: "8080",
       MIN_APP_VERSION: "1.4.2",
+      APP_STORE_URL: "https://apps.apple.com/sa/app/questify/id123",
+      PLAY_STORE_URL: "https://play.google.com/store/apps/details?id=sa.questify",
       RELEASE_SHA: "abc1234",
       TRUST_PROXY_HOPS: "2",
       RESEND_API_KEY: "re_key",
@@ -102,6 +111,10 @@ describe("loadConfig", () => {
       host: "127.0.0.1",
       port: 8080,
       minAppVersion: "1.4.2",
+      stores: {
+        ios: "https://apps.apple.com/sa/app/questify/id123",
+        android: "https://play.google.com/store/apps/details?id=sa.questify",
+      },
       releaseSha: "abc1234",
       trustProxyHops: 2,
       auth: {
@@ -117,6 +130,12 @@ describe("loadConfig", () => {
 
   it.each(["banana", "1", ""])("rejects the minimum app version %j", (version) => {
     expect(() => loadConfig({ ...REQUIRED, MIN_APP_VERSION: version })).toThrow(/MIN_APP_VERSION/);
+  });
+
+  it.each(["APP_STORE_URL", "PLAY_STORE_URL"])("takes only the store's own page as %s", (name) => {
+    expect(errorOf({ [name]: "https://shop.example.test/questify" })).toMatch(
+      new RegExp(`^${name} must be an https link on `),
+    );
   });
 
   it("reads the mailbox to act for when the sender address is an alias", () => {
@@ -158,11 +177,13 @@ describe("loadConfig", () => {
     }
   });
 
-  it("refuses a sender that is not one plain email address", () => {
-    for (const bad of ["questify", "Questify <q@nafes.com>", "q@nafes.com\nBcc: x@y.z", "a@b"]) {
-      expect(() => loadConfig({ ...REQUIRED, MAIL_FROM: bad })).toThrow(
-        /MAIL_FROM must be one email address/,
-      );
+  it("refuses a mailbox that is not one plain email address, without echoing it", () => {
+    for (const name of ["MAIL_FROM", "GMAIL_ACT_AS", "SECURITY_ALERT_EMAIL"]) {
+      for (const bad of ["questify", "Questify <q@nafes.com>", "q@nafes.com\nBcc: x@y.z", "a@b"]) {
+        expect(errorOf({ [name]: bad })).toBe(
+          `${name} must be one email address like questify@nafes.com.`,
+        );
+      }
     }
   });
 
@@ -315,6 +336,57 @@ describe("loadConfig", () => {
     expect(config.auth.dashboardOrigin).toBe("http://localhost:3001");
   });
 
+  describe("what production does not start with", () => {
+    const PRODUCTION = { ...REQUIRED, ...MSEGAT, ...REDIS, ...LIVE };
+    const MEDIA = {
+      MEDIA_DATABASE_URL: "postgres://questify_media_app:pw@media.example.test:5432/questify_media",
+      MEDIA_ORIGIN: "https://api.example.test",
+      MEDIA_URL_SECRET: "m".repeat(32),
+    };
+
+    it("a missing or malformed SECURITY_ALERT_EMAIL", () => {
+      expect(loadConfig(PRODUCTION).auth.securityAlertEmail).toBe("security@questify.sa");
+      for (const none of ["", "  "]) {
+        expect(errorOf({ ...PRODUCTION, SECURITY_ALERT_EMAIL: none })).toBe(
+          "SECURITY_ALERT_EMAIL is required.",
+        );
+      }
+      expect(errorOf({ ...PRODUCTION, SECURITY_ALERT_EMAIL: "hunter2" })).toBe(
+        "SECURITY_ALERT_EMAIL must be one email address like questify@nafes.com.",
+      );
+    });
+
+    it.each(["DASHBOARD_ORIGIN", "CONSOLE_ORIGIN"])("a %s without https", (name) => {
+      expect(errorOf({ ...PRODUCTION, [name]: "http://hunter2.questify.sa" })).toBe(
+        `${name} must start with https:// (http:// only outside production).`,
+      );
+      expect(errorOf({ [name]: "ftp://hunter2.questify.sa" })).toMatch(new RegExp(`^${name} `));
+      expect(errorOf({ [name]: "http://localhost:3301" })).toBe("no error");
+    });
+
+    it.each([
+      ["QR_SECRET", "AUTH_SECRET"],
+      ["REWARD_CODE_SECRET", "QR_SECRET"],
+      ["MEDIA_URL_SECRET", "REWARD_CODE_SECRET"],
+      ["AUTH_PREVIOUS_SECRET", "MEDIA_URL_SECRET"],
+      ["REWARD_CODE_PREVIOUS_SECRET", "AUTH_PREVIOUS_SECRET"],
+    ])("a %s that is %s again", (name, other) => {
+      const rotation = {
+        AUTH_PREVIOUS_SECRET: "a".repeat(32),
+        AUTH_PREVIOUS_KEY_ID: "2",
+        REWARD_CODE_PREVIOUS_SECRET: "b".repeat(32),
+        REWARD_CODE_PREVIOUS_KEY_ID: "2",
+      };
+      const every: Record<string, string> = { ...PRODUCTION, ...MEDIA, ...rotation };
+      expect(errorOf(every)).toBe("no error");
+      const twin = { ...every, [name]: every[other] as string };
+      expect(errorOf(twin)).toBe(
+        `${name} must differ from ${other}: each secret has its own value.`,
+      );
+      expect(errorOf({ ...twin, NODE_ENV: "test" })).toBe("no error");
+    });
+  });
+
   it("has no console host while CONSOLE_ORIGIN is unset or empty (T-810d: everything as before)", () => {
     expect(loadConfig(REQUIRED).auth.consoleOrigin).toBeUndefined();
     expect(loadConfig({ ...REQUIRED, CONSOLE_ORIGIN: " " }).auth.consoleOrigin).toBeUndefined();
@@ -357,7 +429,7 @@ describe("loadConfig", () => {
         ...REQUIRED,
         ...MSEGAT,
         ...REDIS,
-        NODE_ENV: "production",
+        ...LIVE,
         TRUST_PROXY_HOPS: "2",
       }),
     ).toMatchObject({
@@ -424,12 +496,11 @@ describe("loadConfig", () => {
           ...REQUIRED,
           ...MSEGAT,
           ...REDIS,
-          NODE_ENV: "production",
-          TRUST_PROXY_HOPS: "1",
+          ...LIVE,
           ...MEDIA,
           MEDIA_ORIGIN: "http://api.example.test",
         }),
-      ).toThrow(/https/);
+      ).toThrow(/^MEDIA_ORIGIN must start with https/);
     });
 
     it("ignores the retired S3 variables, and says so once at start", () => {
@@ -441,7 +512,7 @@ describe("loadConfig", () => {
   });
 
   describe("Msegat", () => {
-    const PRODUCTION = { ...REQUIRED, ...REDIS, NODE_ENV: "production", TRUST_PROXY_HOPS: "1" };
+    const PRODUCTION = { ...REQUIRED, ...REDIS, ...LIVE };
 
     it("reads the account when all three are set", () => {
       expect(loadConfig({ ...REQUIRED, ...MSEGAT }).msegat).toEqual({
@@ -487,7 +558,7 @@ describe("loadConfig", () => {
   });
 
   describe("Redis", () => {
-    const PRODUCTION = { ...REQUIRED, ...MSEGAT, NODE_ENV: "production", TRUST_PROXY_HOPS: "1" };
+    const PRODUCTION = { ...REQUIRED, ...MSEGAT, ...LIVE };
 
     it("is optional outside production and required in production", () => {
       expect(loadConfig(REQUIRED).redisUrl).toBeUndefined();
@@ -536,8 +607,7 @@ describe("loadConfig", () => {
         ...REQUIRED,
         ...MSEGAT,
         ...REDIS,
-        NODE_ENV: "production",
-        TRUST_PROXY_HOPS: "1",
+        ...LIVE,
       });
       expect(production.push).toEqual({ apns: undefined, fcm: undefined });
     });
@@ -716,8 +786,7 @@ describe("loadConfig", () => {
           ...apple,
           ...REDIS,
           ...MSEGAT,
-          NODE_ENV: "production",
-          TRUST_PROXY_HOPS: "1",
+          ...LIVE,
           APP_ATTEST_DEVELOPMENT: "true",
         }),
       ).toBe("APP_ATTEST_DEVELOPMENT cannot be true in production.");

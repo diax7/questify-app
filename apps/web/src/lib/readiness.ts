@@ -10,24 +10,23 @@ import type { Translate } from "#src/lib/language.ts";
 import type { IconName } from "#src/ui/Icon.tsx";
 
 /**
- * Where each item of the go-live checklist is fixed, after the event's own address: "" is the Overview (the hash lands on
- * the card there that holds it), the rest are the event's pages. Quests are set in the builder, rewards and the prize
- * desk place on the Rewards page, the official rules on the Prizes and rules page (`PrizesPanel`) and the join method on
- * the Joining page.
+ * Where each item of the go-live checklist is settled, after the event's own address: a hash is a part of the Overview,
+ * the rest are the event's pages, with the drawer open where one thing is asked for: the prize desk's place, the
+ * organizer's own rules.
  */
 export const READINESS_PAGES: Readonly<Record<ReadinessKey, string>> = {
-  dates: "",
+  dates: "/details",
   activation: "#activation-title",
   quests: "/quests",
   rewards: "/rewards",
-  desk: "/rewards",
+  desk: "/rewards?edit=desk",
   operators: "/operators",
   join: "/joining",
-  rules: "/prizes",
+  rules: "/prizes?edit=rules",
   bigScreen: "/big-screen",
   devices: "/devices",
   rehearsal: "#rehearsal-title",
-  branding: "",
+  branding: "/design",
   setup: "/setup",
 };
 

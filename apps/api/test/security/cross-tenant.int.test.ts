@@ -1109,6 +1109,8 @@ const SHARED: Readonly<Record<string, string>> = {
     "a player reads only their own rows (policy on app_player_id()); no write right at all, the definers record acceptances (test/db/player-legal)",
   player_contact_challenge:
     "no right for the API role at all; a contact change is reached only through definers bound to the calling player (test/db/contact-change)",
+  player_contact_return:
+    "no right for the API role at all; Questify's own, not an organizer's; opened only by the console's admin door, read and used only through the doors bound to its link's token, purged by sweep_player_sign_in (test/db/contact-return)",
   player_login_challenge:
     "no right for the API role at all; a challenge is reached only through definers bound to its token (test/db/player-sign-in)",
   player_refresh:
@@ -1201,7 +1203,7 @@ const SHARED: Readonly<Record<string, string>> = {
   photo_wall:
     "no right and no policy for the API role at all; written by set_photo_wall for the event's own team (award_event_of) with eligible photos of that event only (a composite key to submission (id, event_id), B1) and cleared by own_photo_on_screen and the release trigger; read by the event's screen (screen_photos: screen_event), its members (member_photo_wall: session_member) and its team (event_photo_wall, event_wall_candidates) (test/db/photo-wall)",
   media_object:
-    "no right and no policy for the API role at all; written by media_reserve for the calling player's own active enrollment (its key built from the row's own organizer and event, held by a CHECK), media_stored and media_release for that player's own slot, attached by submit_quest and open_ticket to the caller's own submission or ticket only (photo_to_attach: same player, event and purpose), deleted by the sweep, the purge and the holders' triggers; its key is read only by the seat-checked readers event_submissions, operator_submissions, event_tickets, operator_ticket and console_ticket (test/db/media; the photo case below crosses organizers, events in one organizer, and players). Organizer images (0194): written by media_image_reserve, _stored and _release for the calling staff member's own slot in an event of their organizer and scope (award_event_of), named by media_images_use inside the caller's event only, read by event_image_key (an active member of that event) and team_image_key (award_event_of), swept by media_sweep_images on the system seat (test/db/organizer-images; the organizer image case below)",
+    "no right and no policy for the API role at all; written by media_reserve for the calling player's own active enrollment (its key built from the row's own organizer and event, held by a CHECK), media_stored and media_release for that player's own slot, attached by submit_quest and open_ticket to the caller's own submission or ticket only (photo_to_attach: same player, event and purpose), deleted by the sweep, the purge and the holders' triggers; its key is read only by the seat-checked readers event_submissions, operator_submissions, event_tickets, operator_ticket and console_ticket and, for the player's own photo alone, own_submissions (test/db/media; the photo case below crosses organizers, events in one organizer, and players). Organizer images (0194): written by media_image_reserve, _stored and _release for the calling staff member's own slot in an event of their organizer and scope (award_event_of), named by media_images_use inside the caller's event only, read by event_image_key (an active member of that event) and team_image_key (award_event_of), swept by media_sweep_images on the system seat (test/db/organizer-images; the organizer image case below)",
   media_reconcile_run:
     "no tenant data: one row, the daily media reconcile's last start, read and written only by media_reconcile_claim on the system seat (test/security/media-outsider)",
   media_delete:
@@ -1816,7 +1818,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("cross-tenant isolation (databa
     expect(await count("owner", "sponsor_tag WHERE event_id = $1", [f.eventB])).toBe(0);
   });
 
-  it("keeps the duplicate door inside the caller's tenant (T-601)", async () => {
+  it("keeps the duplicate doors inside the caller's tenant (T-601, 0215)", async () => {
     const before = await count("owner", "category WHERE event_id = $1", [f.eventB]);
     for (const seat of ["organizer", "staff", "player"] as const) {
       for (const [from, to] of [
@@ -1824,12 +1826,19 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("cross-tenant isolation (databa
         [f.eventA, f.eventB],
         [f.eventB, f.eventB],
       ] as const) {
-        expect(
-          await refusal(asA(seat, "SELECT event_copy_setup($1, $2, $3)", [from, to, randomUUID()])),
-          `${seat} ${from} to ${to}`,
-        ).toBe("AN404");
+        for (const [sql, values] of [
+          ["SELECT event_copy_setup($1, $2, $3)", [from, to, randomUUID()]],
+          ["SELECT * FROM event_copy_pictures($1, $2)", [from, to]],
+          ["SELECT event_copy_pictures_done($1, $2, $3::uuid[])", [from, to, [randomUUID()]]],
+        ] as const) {
+          expect(
+            await refusal(asA(seat, sql, [...values])),
+            `${seat} ${sql} ${from} to ${to}`,
+          ).toBe("AN404");
+        }
       }
     }
+    expect(await count("owner", "media_object WHERE request_key LIKE 'copy:%'", [])).toBe(0);
     expect(await count("owner", "category WHERE event_id = $1", [f.eventB])).toBe(before);
     expect(await count("owner", "audit_log WHERE action = 'event.duplicate'", [])).toBe(0);
   });
@@ -1916,11 +1925,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("cross-tenant isolation (databa
     }
   });
 
-  it("keeps the platform health, numbers and admin sessions from every tenant seat (T-709)", async () => {
+  it("keeps the platform health, numbers, overview and admin sessions from every tenant seat (T-709, 0220)", async () => {
     for (const seat of ["organizer", "staff", "player"] as const) {
       for (const sql of [
         "SELECT console_health()",
+        "SELECT console_live()",
         "SELECT console_numbers()",
+        "SELECT console_queues()",
         "SELECT console_admin_accounts(900, 28800)",
         "SELECT console_admin_sessions(gen_random_uuid(), 900, 28800)",
         "SELECT admin_end_session(gen_random_uuid(), 'A reason long enough', gen_random_uuid())",
@@ -2041,6 +2052,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("cross-tenant isolation (databa
         `SELECT console_player_contact($1, 'support_request', ${note}, gen_random_uuid())`,
         `SELECT * FROM admin_rename_player($1, 'other_name', 'spam', ${note}, gen_random_uuid())`,
         `SELECT * FROM admin_reset_player_sign_in($1, 'other', ${note}, gen_random_uuid())`,
+        `SELECT * FROM admin_contact_return_open($1, 'phone', '+966500000000', '\\x00', '\\x00', 'other', ${note}, gen_random_uuid())`,
+        "SELECT admin_contact_return_unsent(gen_random_uuid(), gen_random_uuid())",
       ]) {
         const values = sql.includes("$1") ? [f.playerA] : [];
         expect(await refusal(asA(seat, sql, values)), `${seat} ${sql}`).toBe("QE403");
@@ -2158,12 +2171,44 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("cross-tenant isolation (databa
     }
   });
 
+  it("keeps an organizer's name with its own owner (0223)", async () => {
+    const editor = await addMember(db.owner, f.orgA, "editor");
+    const seats: readonly RequestContext[] = [
+      contextFor(f, "organizer"),
+      contextFor(f, "staff"),
+      contextFor(f, "player"),
+      { organizerId: f.orgB, staffUserId: f.staffA },
+      { organizerId: f.orgB, staffUserId: f.staffA, isAdmin: true },
+      {},
+    ];
+    const rename = (context: RequestContext, org: string, name = "Taken Over") =>
+      withRequestContext(db.app, context, () =>
+        db.app.query<{ name: string }>("SELECT organizer_rename($1, $2, NULL) AS name", [
+          org,
+          name,
+        ]),
+      );
+    for (const context of seats) {
+      expect(await refusal(rename(context, f.orgB)), JSON.stringify(context)).toBe("QE403");
+    }
+    expect(
+      await refusal(rename({ organizerId: f.orgA, staffUserId: editor }, f.orgA)),
+      "an editor of the organizer",
+    ).toBe("QE403");
+    expect(await refusal(rename(contextFor(f, "organizer"), f.orgA, "x"))).toBe("23514");
+    expect(await refusal(rename(contextFor(f, "organizer"), f.orgA, " spaced "))).toBe("23514");
+    const names = "SELECT count(*)::int AS n FROM organizer WHERE name = 'Taken Over'";
+    expect((await db.owner.query<{ n: number }>(names)).rows[0]?.n).toBe(0);
+  });
+
   it("keeps the analytics inside the caller's tenant and membership (T-607)", async () => {
     for (const seat of ["organizer", "staff", "player"] as const) {
       for (const sql of [
+        "SELECT analytics_authorize($1)",
         "SELECT analytics_participation($1)",
         "SELECT analytics_quests($1)",
         "SELECT analytics_economy($1)",
+        "SELECT analytics_activity($1)",
         "SELECT export_players($1, '-infinity', gen_random_uuid(), 10)",
         "SELECT export_redemptions($1, '-infinity', gen_random_uuid(), 10)",
         "SELECT export_submissions($1, '-infinity', 0, 10)",
@@ -2702,7 +2747,23 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("cross-tenant isolation (databa
       ]) {
         expect(await refusal(asA(seat, sql, [f.eventB])), `${seat} ${sql}`).toBe("AN404");
       }
+      // The answers that hold a quest are the sender's own (0212): nobody of A sees that one waits in B's event.
+      const held = await asA(seat, "SELECT * FROM own_held_answers($1)", [f.eventB]);
+      expect(held.rows, `${seat} own_held_answers`).toEqual([]);
+      // So are the answers themselves, with the key of their photo (0255).
+      const answers = await asA(seat, "SELECT * FROM own_submissions($1)", [f.eventB]);
+      expect(answers.rows, `${seat} own_submissions`).toEqual([]);
     }
+    const sender = await withRequestContext(db.app, { playerId: f.playerB }, async () =>
+      db.app.query("SELECT quest_id, waiting FROM own_held_answers($1)", [f.eventB]),
+    );
+    expect(sender.rows).toEqual([{ quest_id: b.quest, waiting: true }]);
+    const theirs = await withRequestContext(db.app, { playerId: f.playerB }, async () =>
+      db.app.query("SELECT photo_key FROM own_submissions($1)", [f.eventB]),
+    );
+    expect(theirs.rows).toEqual([
+      { photo_key: `o/${f.orgB}/e/${f.eventB}/submission/${b.photo}.jpg` },
+    ]);
     expect(
       await refusal(asA("player", "SELECT * FROM operator_submissions($1, NULL, 50)", [f.eventB])),
     ).toBe("OP403");
@@ -2880,6 +2941,25 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("cross-tenant isolation (databa
       [f.eventA, imageA],
     );
     expect(mine.rows[0]?.key).toBe(`o/${f.orgA}/e/${f.eventA}/logo/${imageA}.png`);
+    // The logo on a passport stamp (0214): only of an event the player is in, whatever its branding names.
+    const stamp = async (event: string, playerId = f.playerA) =>
+      (
+        await withRequestContext(db.app, { playerId }, async () =>
+          db.app.query<{ key: string | null }>("SELECT own_stamp_logo_key($1) AS key", [event]),
+        )
+      ).rows[0]?.key;
+    const brand = (event: string, logo: string) =>
+      db.owner.query(
+        "UPDATE event SET config = jsonb_build_object('branding', jsonb_build_object('logo', $2::text)) WHERE id = $1",
+        [event, logo],
+      );
+    await brand(f.eventA, imageB);
+    expect(await stamp(f.eventA)).toBeNull();
+    await brand(f.eventA, imageA);
+    await brand(f.eventB, imageB);
+    expect(await stamp(f.eventA)).toBe(`o/${f.orgA}/e/${f.eventA}/logo/${imageA}.png`);
+    expect(await stamp(f.eventB)).toBeNull();
+    expect(await stamp(f.eventB, f.playerB)).toContain(imageB);
     // An editor scoped to another of A's events gets no key of eventA.
     const elsewhere = (
       await db.owner.query<{ id: string }>(
@@ -2896,6 +2976,92 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("cross-tenant isolation (databa
         ),
       ),
     ).toBe("AN404");
+  });
+
+  it("shows an event's public card and pictures its own things only, never by another event's ids (0211)", async () => {
+    const picture = async (org: string, event: string, purpose: "logo" | "picture") => {
+      const extension = purpose === "logo" ? "png" : "jpg";
+      const { rows } = await db.owner.query<{ id: string; key: string }>(
+        `INSERT INTO media_object (id, organizer_id, event_id, purpose, format, key, request_key, state, bytes, width,
+                                   height, stored_at)
+         SELECT i, $1::uuid, $2::uuid, $3::text, $4, 'o/' || $1::text || '/e/' || $2::text || '/' || $3::text || '/' || i
+                  || '.' || $5::text, i::text, 'stored', 10, 10, 10, now()
+         FROM gen_random_uuid() i RETURNING id, key`,
+        [org, event, purpose, purpose === "logo" ? "png" : "jpeg", extension],
+      );
+      return rows[0] ?? { id: "", key: "" };
+    };
+    /** One open event of an organizer with a sponsor, a reward and its branding; `code` opens its card. */
+    const openEvent = async (org: string, code: string) => {
+      const one = async (sql: string, values: unknown[]) =>
+        (await db.owner.query<{ id: string }>(sql, values)).rows[0]?.id ?? "";
+      const event = await one(
+        `INSERT INTO event (organizer_id, join_code, name_en, status, access, starts_at, ends_at, desk_location_en)
+         VALUES ($1, $2, $2, 'live', 'unlisted', now() - interval '1 hour', now() + interval '1 day', 'Hall') RETURNING id`,
+        [org, code],
+      );
+      const logo = await picture(org, event, "logo");
+      const prize = await picture(org, event, "picture");
+      const staff = await addMember(db.owner, org, "editor");
+      const sponsor = await one(
+        `INSERT INTO sponsor (organizer_id, event_id, name_en, tier, created_by, logo)
+         VALUES ($1, $2, $3, 'gold', $4, $5) RETURNING id`,
+        [org, event, `Sponsor of ${code}`, staff, logo.id],
+      );
+      const reward = await one(
+        `INSERT INTO reward (event_id, kind, name_en, price, stock_total, image) VALUES ($1, 'item', $2, 5, 5, $3)
+         RETURNING id`,
+        [event, `Reward of ${code}`, prize.id],
+      );
+      return { event, code, logo, prize, sponsor, reward };
+    };
+    const a = await openEvent(f.orgA, "CARDA1");
+    const b = await openEvent(f.orgB, "CARDB1");
+    /** Nobody signed in: the seat of the public page. */
+    const anyone = <T extends Record<string, unknown>>(sql: string, values: unknown[]) =>
+      withRequestContext(db.app, {}, async () => db.app.query<T>(sql, values));
+    const card = async (code: string) =>
+      JSON.stringify((await anyone("SELECT public_event_card($1) AS card", [code])).rows);
+    expect(await card(a.code)).toContain(a.reward);
+    for (const theirs of [b.reward, b.sponsor, "CARDB1", b.event]) {
+      expect(await card(a.code)).not.toContain(theirs);
+    }
+    const key = async (code: string, what: string, target: string | null) =>
+      (
+        await anyone<{ key: string | null }>(
+          "SELECT key FROM public_event_picture($1, $2, $3, false)",
+          [code, what, target],
+        )
+      ).rows[0]?.key;
+    expect(await key(a.code, "sponsor", a.sponsor)).toBe(a.logo.key);
+    expect(await key(a.code, "prize", a.reward)).toBe(a.prize.key);
+    expect(await key(a.code, "sponsor", b.sponsor)).toBeNull();
+    expect(await key(a.code, "prize", b.reward)).toBeNull();
+    // branding that names B's logo is no logo of A's event
+    await db.owner.query(
+      "UPDATE event SET config = jsonb_build_object('branding', jsonb_build_object('logo', $2::text)) WHERE id = $1",
+      [a.event, b.logo.id],
+    );
+    expect(await key(a.code, "logo", null)).toBeNull();
+    // neither on the stamp a stranger sees of it once it is over (0253): only the event whose logo it is shows it
+    await db.owner.query(
+      "UPDATE event SET access = 'public', ends_at = now() - interval '1 minute' WHERE id = ANY($1)",
+      [[a.event, b.event]],
+    );
+    const stampLogo = async (image: string) =>
+      (await anyone<{ key: string | null }>("SELECT public_stamp_logo_key($1) AS key", [image]))
+        .rows[0]?.key;
+    expect([await stampLogo(a.logo.id), await stampLogo(b.logo.id)]).toEqual([null, null]);
+    await db.owner.query(
+      "UPDATE event SET config = jsonb_build_object('branding', jsonb_build_object('logo', $2::text)) WHERE id = $1",
+      [b.event, b.logo.id],
+    );
+    expect(await stampLogo(b.logo.id)).toBe(b.logo.key);
+    await db.owner.query("UPDATE event SET access = 'unlisted' WHERE id = ANY($1)", [
+      [a.event, b.event],
+    ]);
+    // the private event of the fixture keeps its rewards, whatever id is asked for
+    expect(await key("TABUK1", "prize", b.reward)).toBeNull();
   });
 
   it("classifies every table as owned (tested here) or shared (with a reason)", async () => {

@@ -1,13 +1,16 @@
 // One load driver process (T-804), started by ops/load/run.mjs: `node ops/load/driver.mjs <job.json> <result.json>`.
 // `completions`: each of its events gets an open stream of quest completions at the job's rate, plus a ranking probe
-// every few seconds once the warm-up is over (probe.mjs). `rush`: POST /v1/auth/code at stepped rates, spread over the API instances; with `verify`, a share
+// every few seconds once the warm-up is over (probe.mjs). `join`: guests of one venue address open one event's card and
+// join it (join.mjs). `rush`: POST /v1/auth/code at stepped rates, spread over the API instances; with `verify`, a share
 // of the codes is typed back after a typing delay (T-804b). Every latency is written raw; run.mjs merges them.
 import { readFileSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createClient, playerHeaders } from "./http.mjs";
+import { joinBurst } from "./join.mjs";
 import { probeLoop, probeWindow } from "./probe.mjs";
 import { addressOf, contactOf, openStream, slotOf } from "./schedule.mjs";
+import { addCall, newCalls } from "./stats.mjs";
 
 const round = (/** @type {number} */ ms) => Math.round(ms * 10) / 10;
 const count = (/** @type {Record<string, number>} */ into, /** @type {string} */ key) => {
@@ -21,6 +24,7 @@ function newResult() {
     probes: { afterConfirm: [], afterSend: [], gaveUp: 0, failed: 0 },
     reads: { statuses: {} },
     lagMs: [],
+    join: [],
     rush: [],
     verify: { asked: 0, statuses: {}, wrongFirst: 0, noCode: 0 },
   };
@@ -115,12 +119,7 @@ async function typeBack(job, clients, result, sent) {
 
 /** One rush step: `seconds` of POST /v1/auth/code at `ratePerSecond`, each from a new phone or email. */
 async function rushStep(job, clients, step, firstIndex, result) {
-  const measured = {
-    ratePerSecond: step.ratePerSecond,
-    fromIntended: [],
-    byStatus: {},
-    statuses: {},
-  };
+  const measured = { ratePerSecond: step.ratePerSecond, ...newCalls() };
   const total = Math.round(step.ratePerSecond * step.seconds);
   const verify = job.rush.verify;
   const fire = async (offset, intendedMs) => {
@@ -134,10 +133,7 @@ async function rushStep(job, clients, step, firstIndex, result) {
       { "x-forwarded-for": address },
       { channel: job.rush.channel, value: contact, lang: "ar", accept: job.rush.accept },
     );
-    const ms = round(performance.now() - intendedMs);
-    count(measured.statuses, answer.status);
-    measured.fromIntended.push(ms);
-    (measured.byStatus[answer.status] ??= []).push(ms);
+    addCall(measured, answer.status, performance.now() - intendedMs);
     if (verify !== null && answer.status === "202" && Math.random() < verify.share) {
       const { challengeToken } = JSON.parse(answer.body);
       result.typing.push(
@@ -171,6 +167,14 @@ async function runRush(job, result) {
   for (const client of [...clients.api, ...clients.codes]) client.close();
 }
 
+async function runJoin(job, result) {
+  const clients = job.baseUrls.map((url) => createClient(url, job.sockets));
+  await joinBurst(job, clients, result);
+  for (const client of clients) client.close();
+}
+
+const RUNS = { completions: runCompletions, join: runJoin, rush: runRush };
+
 async function main() {
   const [jobFile, resultFile] = process.argv.slice(2);
   if (jobFile === undefined || resultFile === undefined) {
@@ -179,7 +183,7 @@ async function main() {
   const job = JSON.parse(readFileSync(jobFile, "utf8"));
   const result = newResult();
   const cpuBefore = process.cpuUsage();
-  await (job.mode === "rush" ? runRush(job, result) : runCompletions(job, result));
+  await RUNS[job.mode](job, result);
   const cpu = process.cpuUsage(cpuBefore);
   writeFileSync(resultFile, JSON.stringify({ ...result, cpuMs: (cpu.user + cpu.system) / 1000 }));
 }

@@ -39,15 +39,25 @@ export function SponsorBadgesScope({
   return <Sponsors value={sponsors}>{children}</Sponsors>;
 }
 
-/** "Presented by {sponsor}" beside a quest, category or reward that has a sponsor; nothing for one that has none. */
+/** "Presented by {sponsor}" for a quest, category or reward that has a sponsor; null for one that has none. */
+export function useSponsorWords(
+  language: Language,
+  kind: SponsorTagKind,
+  targetId: string,
+): string | null {
+  const t = useTranslator(language);
+  const sponsor = sponsorOf(useContext(Sponsors), kind, targetId);
+  return sponsor === undefined
+    ? null
+    : t("sponsors.presentedBy", { name: sponsorName(sponsor, language) });
+}
+
+/** The same as a chip beside a name. */
 export function SponsorBadge({
   language,
   kind,
   targetId,
 }: Readonly<{ language: Language; kind: SponsorTagKind; targetId: string }>) {
-  const t = useTranslator(language);
-  const sponsor = sponsorOf(useContext(Sponsors), kind, targetId);
-  return sponsor === undefined ? null : (
-    <Badge tone="info">{t("sponsors.presentedBy", { name: sponsorName(sponsor, language) })}</Badge>
-  );
+  const words = useSponsorWords(language, kind, targetId);
+  return words === null ? null : <Badge tone="info">{words}</Badge>;
 }

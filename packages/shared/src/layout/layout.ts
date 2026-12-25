@@ -33,9 +33,17 @@ export type HomeBlock =
 /** A place in the Home order: one of Questify's blocks, or one of the organizer's cards (`card:<id>`, T-610). */
 export type HomeKey = HomeBlock | CardKey;
 
+/**
+ * Where Home draws a block for a player who is in: on the `town` at the top, where a layout only shows or hides it; `first`
+ * under it, which is about this player and this minute and the same for every event; or in the `list` below both, which
+ * follows the organizer's order.
+ */
+export type HomePlace = "town" | "first" | "list";
+
 export type HomeBlockDefinition = Readonly<{
   block: HomeBlock;
   title: MessageKey;
+  place: HomePlace;
   /** The block is drawn while any of these event switches is on; with none listed it has no switch. */
   features: readonly string[];
   /** Never hidden by a layout: a player's status and points, a prize to collect, and the help and information links. */
@@ -46,35 +54,39 @@ export type HomeBlockDefinition = Readonly<{
 
 const block = (
   name: HomeBlock,
-  options: Partial<Pick<HomeBlockDefinition, "features" | "protected" | "offByDefault">> = {},
+  options: Partial<Omit<HomeBlockDefinition, "block" | "title">> = {},
 ): HomeBlockDefinition => ({
   block: name,
   title: `layout.block.${name}`,
+  place: options.place ?? "list",
   features: options.features ?? [],
   protected: options.protected ?? false,
   offByDefault: options.offByDefault ?? false,
 });
 
 /**
- * Home's blocks in the order Home draws them by default. The player app and the dashboard's preview both read this list, so
- * neither can name a block the other lacks. A block's own conditions (a card with nothing to say) stay inside the block.
+ * Home's blocks in the order Home draws them by default: what everybody reaches together and what a player saves for, then
+ * the organizer's own words, the ways to the places, the rest, and the sponsors. The player app and the dashboard's editor
+ * both read this list, so neither can name a block the other lacks, or offer to move one that Home keeps in its place. A
+ * block's own conditions (a card with nothing to say) stay inside the block. `standing` is the player's points and place,
+ * `prizes` what waits for them.
  */
 export const HOME_BLOCKS: readonly HomeBlockDefinition[] = [
-  block("banner"),
-  block("countdown"),
-  block("standing", { protected: true }),
-  block("streak"),
-  block("announcements"),
-  block("sponsors"),
-  block("prizes", { protected: true }),
+  block("countdown", { place: "town" }),
+  block("upNext", { place: "town" }),
+  block("standing", { place: "first", protected: true }),
+  block("prizes", { place: "first", protected: true }),
   block("live", { features: ["community", "cheers"] }),
   block("goal", { features: ["shop"] }),
+  block("banner"),
+  block("announcements"),
+  block("quickLinks"),
+  block("page"),
+  block("streak"),
   block("featured"),
   block("ranking", { features: ["ranking"] }),
   block("podium", { features: ["ranking"], offByDefault: true }),
-  block("upNext"),
-  block("quickLinks"),
-  block("page"),
+  block("sponsors"),
   block("links", { protected: true }),
 ];
 
@@ -175,13 +187,20 @@ const HOME_OFF_BY_DEFAULT: ReadonlySet<HomeBlock> = new Set(
   HOME_BLOCKS.filter((entry) => entry.offByDefault).map((entry) => entry.block),
 );
 
+const HOME_FIXED: ReadonlySet<HomeKey> = new Set(
+  HOME_BLOCKS.filter((entry) => entry.place !== "list").map((entry) => entry.block),
+);
+
+/** Whether Home draws a block or card in its list, where the order counts; a block of the town or right under it never moves. */
+export const isListed = (key: HomeKey): boolean => !HOME_FIXED.has(key);
+
 /** Every name the Home order of an event with this content may hold: Questify's blocks, then its cards. */
 export const homeKeysOf = (content: HomeContent): readonly HomeKey[] => [
   ...HOME_KEYS,
   ...cardKeysOf(content),
 ];
 
-/** Questify's own layout: every block shown in the order the app has always used, except those that start off. */
+/** Questify's own layout: every block shown in the order above, except those that start off. */
 export const DEFAULT_LAYOUT: EventLayout = {
   bar: { order: BAR_KEYS, hidden: [] },
   home: { order: HOME_KEYS, hidden: HOME_KEYS.filter((key) => HOME_OFF_BY_DEFAULT.has(key)) },

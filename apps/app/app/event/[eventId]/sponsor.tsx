@@ -1,1 +1,1 @@
-export { SponsorScreen as default } from "#src/event/SponsorQuests.tsx";
+export { SponsorPage as default } from "#src/places/SponsorPage.tsx";

@@ -1,6 +1,13 @@
-import { joinLink, parseJoinLink } from "@questify/shared";
+import { MESSAGES, joinLink, parseJoinLink, type Language } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { fetchCard, playStoreLink, readCard } from "#src/lib/event-card.ts";
+import {
+  browserJoinPath,
+  fetchCard,
+  playStoreLink,
+  readCard,
+  seenByOrganizer,
+  type CardEvent,
+} from "#src/lib/event-card.ts";
 
 const CARD = {
   event: {
@@ -23,7 +30,40 @@ const CARD = {
   },
 };
 
+/** What an event offers when nobody filled anything in, or when an older server names none of it. */
+const NOTHING_YET = {
+  organizer: null,
+  prizes: [],
+  rewards: [],
+  hasRules: false,
+  quests: null,
+  sponsors: [],
+  branding: { accent: null, banner: null, logo: false },
+  currency: { icon: "coin" },
+  welcomePoints: null,
+};
+
 type Call = { url: string; init: RequestInit | undefined };
+
+describe("browserJoinPath", () => {
+  const event: CardEvent = {
+    ...CARD.event,
+    statusNow: "live",
+    access: "unlisted",
+    joinMethods: ["link"],
+  };
+  it("uses the invitation language and identifies the link method for join checks", () => {
+    expect(browserJoinPath(event, "ar", true)).toBe("/play/join/ABC234?via=link&lang=ar");
+    expect(browserJoinPath({ ...event, statusNow: "scheduled" }, "en", true)).toBe(
+      "/play/join/ABC234?via=link&lang=en",
+    );
+  });
+  it("omits a disabled, closed, or method-restricted route", () => {
+    expect(browserJoinPath(event, "en", false)).toBeNull();
+    expect(browserJoinPath({ ...event, statusNow: "ended" }, "ar", true)).toBeNull();
+    expect(browserJoinPath({ ...event, joinMethods: ["qr"] }, "en", true)).toBeNull();
+  });
+});
 
 /** A fetch that answers once with this status, body and headers, and records what it was asked. */
 function answering(status: number, body: unknown, headers: Record<string, string> = {}) {
@@ -52,7 +92,8 @@ describe("fetchCard", () => {
     expect(await fetchCard(request("ABC234", api.fetchImpl))).toEqual({
       kind: "found",
       event: CARD.event,
-      card: { title: CARD.card.title, receives: CARD.card.receives },
+      card: { title: CARD.card.title, receives: CARD.card.receives, fullNameFor: null },
+      invitation: NOTHING_YET,
     });
     expect(api.calls[0]?.url).toBe("http://questify-api/v1/public/events/ABC234");
     expect(new Headers(api.calls[0]?.init?.headers).get("x-forwarded-for")).toBe("203.0.113.9");
@@ -105,6 +146,12 @@ describe("fetchCard", () => {
     });
     expect(await fetchCard(request("ABC234", answering(429, {}).fetchImpl))).toEqual({
       kind: "throttled",
+      wait: null,
+    });
+    const wait = { code: "too_many_attempts", details: { retryAfterSeconds: 151 } };
+    expect(await fetchCard(request("ABC234", answering(429, wait).fetchImpl))).toEqual({
+      kind: "throttled",
+      wait: 151,
     });
     for (const api of [
       answering(500, {}),
@@ -121,14 +168,56 @@ describe("fetchCard", () => {
 });
 
 describe("readCard", () => {
-  it("returns the event as sent and only the card's title and receives", () => {
+  it("returns the event as sent and of the card only what this page says", () => {
     const read = readCard(CARD);
     expect(read?.event).toEqual(CARD.event);
-    expect(read?.card).toEqual({ title: CARD.card.title, receives: CARD.card.receives });
+    expect(read?.card).toEqual({
+      title: CARD.card.title,
+      receives: CARD.card.receives,
+      fullNameFor: null,
+    });
     expect(readCard({ ...CARD, card: { ...CARD.card, receives: [] } })?.card.receives).toEqual([]);
     expect(
       readCard({ ...CARD, event: { ...CARD.event, name: { ar: null, en: null } } }),
     ).toBeDefined();
+  });
+
+  it("reads what the event offers in the same answer, and leaves out a part that is damaged", () => {
+    const offers = {
+      organizer: { name: "Najd Society" },
+      prizes: [
+        { rankFrom: 1, rankTo: 1, kind: "item", name: { ar: "الفانوس", en: "The lantern" } },
+      ],
+      rewards: [
+        { id: "r1", name: { ar: "قهوة", en: "Coffee" }, price: 25, section: "food", image: true },
+        { id: "r2", name: "Coffee", price: 25, section: "food", image: true },
+      ],
+      hasRules: true,
+      quests: { count: 13, points: 455, kinds: ["scan_qr", "quiz"] },
+      sponsors: "none",
+      branding: { accent: null, banner: "5a2a1112cdd2", logo: true },
+      currency: { icon: "leaf" },
+      join: { welcomePoints: 50 },
+    };
+    const read = readCard({ ...CARD, event: { ...CARD.event, ...offers } });
+    expect(read?.invitation).toEqual({
+      organizer: { name: "Najd Society" },
+      prizes: offers.prizes,
+      rewards: [offers.rewards[0]],
+      hasRules: true,
+      quests: { count: 13, points: 455, kinds: ["scan_qr", "quiz"] },
+      sponsors: [],
+      branding: { accent: null, banner: "5a2a1112cdd2", logo: true },
+      currency: { icon: "leaf" },
+      welcomePoints: 50,
+    });
+  });
+
+  it("names no welcome points when joining gives none", () => {
+    for (const join of [undefined, null, {}, { welcomePoints: 0 }, { welcomePoints: "50" }]) {
+      const read = readCard({ ...CARD, event: { ...CARD.event, join } });
+      expect(read?.invitation.welcomePoints).toBeNull();
+    }
   });
 
   it.each([
@@ -171,6 +260,42 @@ describe("readCard", () => {
     ],
   ])("refuses an answer with %s", (_name, body) => {
     expect(readCard(body)).toBeUndefined();
+  });
+});
+
+describe("seenByOrganizer", () => {
+  const username = MESSAGES["joinCard.username"];
+  const answers = MESSAGES["joinCard.answers"];
+  const linesOf = (card: Record<string, unknown>, language: Language) => {
+    const read = readCard({ ...CARD, card: { ...CARD.card, receives: [username], ...card } });
+    return read === undefined ? undefined : seenByOrganizer(read.card, language);
+  };
+
+  it("begins with the full name and whose eyes it is for, when the event shows it", () => {
+    const notice = (audience: string) => ({ nameNotice: { audience, text: username } });
+    expect(linesOf(notice("everyone"), "en")).toEqual([
+      "Your full name, for everyone in the event",
+      username.en,
+    ]);
+    expect(linesOf(notice("staff"), "ar")).toEqual([
+      "اسمك الكامل، لفريق الفعالية فقط",
+      username.ar,
+    ]);
+  });
+
+  it("says nothing of a name the event does not show", () => {
+    for (const nameNotice of [undefined, null, "everyone", { audience: "nobody" }]) {
+      expect(linesOf({ nameNotice }, "en")).toEqual([username.en]);
+    }
+  });
+
+  it("names the answers to what the event asks without pointing at a field", () => {
+    const receives = [username, answers];
+    expect(linesOf({ receives }, "en")).toEqual([
+      username.en,
+      "Your answers to the event's questions",
+    ]);
+    expect(linesOf({ receives }, "ar")).toEqual([username.ar, "إجاباتك عن أسئلة الفعالية"]);
   });
 });
 

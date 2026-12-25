@@ -7,7 +7,6 @@ import {
   messageTemplateDocSchema,
   supportContactAdminSchema,
   templateIssues,
-  type MessageKey,
   type MessageTemplateAdmin,
   type MessageTemplateDoc,
   type MessageTemplateKey,
@@ -21,16 +20,11 @@ import type { Checked } from "#src/lib/console-catalog.ts";
 export const TEMPLATES_API = "/v1/admin/message-templates";
 export const CONTACT_API = "/v1/admin/support-contact";
 
-/** The message holding each template's name. */
-export const TEMPLATE_NAMES = {
-  login_code_sms: "console.messages.key.loginCodeSms",
-  promo_sms: "console.messages.key.promoSms",
-  promo_email: "console.messages.key.promoEmail",
-  promo_push: "console.messages.key.promoPush",
-} as const satisfies Record<MessageTemplateKey, MessageKey>;
-
-export const MESSAGING_TABS = ["templates", "push", "contact"] as const;
-export type MessagingTab = (typeof MESSAGING_TABS)[number];
+/**
+ * The saved texts the console shows. The sign-in SMS, the promotional SMS and the promotional email wait until something
+ * sends them (T-706c, Q-420): a text nobody reads is not offered for editing.
+ */
+export const SHOWN_TEMPLATES = ["promo_push"] as const satisfies readonly MessageTemplateKey[];
 
 /** Each reader answers undefined when the body is not the expected shape, so a changed API shows the error state. */
 export function readTemplates(body: unknown): MessageTemplateAdmin[] | undefined {
@@ -62,11 +56,7 @@ export const templateDraftOf = (row: MessageTemplateAdmin): TemplateDraft => ({
 });
 
 /** Whether the template has a title (an email subject, a push title): the SMS templates have none. */
-export const hasTitle = (key: MessageTemplateKey): boolean => TEMPLATE_RULES[key].titleMax !== null;
-
-/** The placeholders a template takes, for the hint under its text. */
-export const placeholdersOf = (key: MessageTemplateKey): readonly string[] =>
-  TEMPLATE_RULES[key].allowed;
+const hasTitle = (key: MessageTemplateKey): boolean => TEMPLATE_RULES[key].titleMax !== null;
 
 export type TemplateCheck = Readonly<{
   /** Each field the rules refuse (`body.ar`) with the reasons, as message-key suffixes. */

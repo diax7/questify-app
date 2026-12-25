@@ -1,112 +1,143 @@
 "use client";
 
 import type { Language } from "@questify/shared";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { NewPasswordFields, readNewPassword } from "#src/components/NewPasswordFields.tsx";
+import { useState, type FormEvent } from "react";
+import { NewPasswordFields } from "#src/components/NewPasswordFields.tsx";
+import { SignTitle } from "#src/components/PasswordStep.tsx";
+import { Said } from "#src/components/public/LinkStates.tsx";
+import { useNewPassword } from "#src/components/use-new-password.ts";
+import { tokenFromHash } from "#src/lib/invite-link.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { endingOf, keepEnding } from "#src/lib/link-memory.ts";
 import { postJson } from "#src/lib/post-json.ts";
 import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
+import { useFocusNew } from "#src/lib/use-focus-new.ts";
+import { useFragmentLink, type FragmentLink } from "#src/lib/use-fragment-link.ts";
 import { Button, ButtonLink } from "#src/ui/Button.tsx";
-import { Muted, Notice } from "#src/ui/Feedback.tsx";
+import { Notice } from "#src/ui/Feedback.tsx";
 import { Form } from "#src/ui/Field.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { Card } from "#src/ui/Section.tsx";
+import { Skeleton } from "#src/ui/Skeleton.tsx";
+import { StateView } from "#src/ui/StateView.tsx";
 
-const TOKEN_IN_FRAGMENT = /(?:^#|&)token=([A-Za-z0-9_-]{43})(?:&|$)/;
-
-/**
- * The link's token is read from the URL fragment once, kept in memory only, and removed from the address bar at
- * once, so it is not left in history or shown on screen. A refresh therefore asks for the email link again.
- */
 type State =
-  | Readonly<{ kind: "reading" }>
   | Readonly<{ kind: "ready"; token: string }>
   | Readonly<{ kind: "no_link"; message: string | null }>
   | Readonly<{ kind: "done" }>;
 
 export function ResetPasswordForm({ language }: Readonly<{ language: Language }>) {
+  const link = useFragmentLink(tokenFromHash);
+  return link === null ? (
+    <Skeleton label={translatorFor(language)("common.loading")} shape="form" />
+  ) : (
+    <ResetLink key={link.id} language={language} link={link} />
+  );
+}
+
+/** What the link leads to: the form, or how it ended a moment ago in the other language. */
+const openedBy = ({ token }: FragmentLink): State =>
+  token === undefined
+    ? { kind: "no_link", message: null }
+    : (endingOf<State>(token) ?? { kind: "ready", token });
+
+/** The link is missing, used or too old: why, and the way to a new one. */
+const NoLink = ({ language, why }: Readonly<{ language: Language; why: string | null }>) => {
   const t = translatorFor(language);
-  const [state, setState] = useState<State>({ kind: "reading" });
+  return (
+    <StateView
+      size="page"
+      art="gate-closed"
+      title={t("staff.newPasswordTitle")}
+      fact={<Said bad>{why ?? t("staff.linkMissing")}</Said>}
+      action={
+        <ButtonLink variant="primary" href={`/${language}/forgot-password`}>
+          {t("staff.requestNewLink")}
+        </ButtonLink>
+      }
+    />
+  );
+};
+
+/** The new password is saved, so the way on is to sign in with it. */
+const Saved = ({ language }: Readonly<{ language: Language }>) => {
+  const t = translatorFor(language);
+  return (
+    <StateView
+      size="page"
+      art="check"
+      tab={t("staff.newPasswordTitle")}
+      title={<Said>{t("office.passwordSaved")}</Said>}
+      action={
+        <ButtonLink variant="primary" href={`/${language}/sign-in`}>
+          {t("staff.signIn")}
+        </ButtonLink>
+      }
+    />
+  );
+};
+
+function ResetLink({ language, link }: Readonly<{ language: Language; link: FragmentLink }>) {
+  const t = translatorFor(language);
+  const [state, setState] = useState<State>(() => openedBy(link));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // Read once per page: React runs effects twice in development (Strict Mode), and the second run would find the
-  // fragment already removed. A ref keeps what the first run read.
-  const taken = useRef<{ token: string | undefined } | null>(null);
-
-  useEffect(() => {
-    if (taken.current === null) {
-      taken.current = { token: TOKEN_IN_FRAGMENT.exec(window.location.hash)?.[1] };
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    }
-    const { token } = taken.current;
-    setState(token === undefined ? { kind: "no_link", message: null } : { kind: "ready", token });
-  }, []);
+  const { errors, read, refused } = useNewPassword(language);
+  useFocusNew(state.kind);
 
   const submit = async (event: FormEvent<HTMLFormElement>, token: string): Promise<void> => {
     event.preventDefault();
-    const newPassword = readNewPassword(new FormData(event.currentTarget));
-    if (newPassword === undefined) {
-      setProblem(t("staff.passwordsDiffer"));
-      return;
-    }
-    setBusy(true);
+    if (!link.isCurrent()) return;
+    const form = event.currentTarget;
+    const newPassword = read(form);
     setProblem(null);
+    if (newPassword === null) return;
+    setBusy(true);
     const result = await postJson("/v1/staff/auth/reset/confirm", { token, newPassword });
+    if (!link.isCurrent()) return;
     setBusy(false);
     if (result.ok) {
-      setState({ kind: "done" });
+      const done = { kind: "done" } as const;
+      keepEnding(token, done);
+      setState(done);
       return;
     }
+    if (refused(form, result.body)) return;
     const described = describeProblem(result.body, language, t).text;
-    const code = errorCodeOf(result.body);
-    if (code === "reset_link_invalid") {
+    if (errorCodeOf(result.body) === "reset_link_invalid") {
       setState({ kind: "no_link", message: described });
       return;
     }
     setProblem(described);
   };
 
+  if (state.kind === "no_link") {
+    return <NoLink language={language} why={state.message} />;
+  }
+  if (state.kind === "done") {
+    return <Saved language={language} />;
+  }
   return (
     <Card as="section" aria-labelledby="reset-title">
-      <PageHeader titleId="reset-title" title={t("staff.newPasswordTitle")} />
-      {state.kind === "done" ? (
-        <>
-          <Notice tone="success" role="status">
-            {t("staff.passwordReset")}
+      <Form onSubmit={(event) => void submit(event, state.token)}>
+        <SignTitle who={t("trail.teamSignIn")}>
+          <PageHeader titleId="reset-title" title={t("staff.newPasswordTitle")} />
+        </SignTitle>
+        <NewPasswordFields
+          language={language}
+          disabled={busy}
+          problemId={problem === null ? undefined : "reset-problem"}
+          errors={errors}
+        />
+        {problem === null ? null : (
+          <Notice id="reset-problem" tone="danger" role="alert">
+            {problem}
           </Notice>
-          <ButtonLink variant="primary" href={`/${language}/sign-in`}>
-            {t("staff.signIn")}
-          </ButtonLink>
-        </>
-      ) : null}
-      {state.kind === "no_link" ? (
-        <>
-          <Notice tone="danger" role="alert">
-            {state.message ?? t("staff.linkMissing")}
-          </Notice>
-          <ButtonLink variant="primary" href={`/${language}/forgot-password`}>
-            {t("staff.requestNewLink")}
-          </ButtonLink>
-        </>
-      ) : null}
-      {state.kind === "ready" ? (
-        <Form onSubmit={(event) => void submit(event, state.token)}>
-          <NewPasswordFields
-            language={language}
-            disabled={busy}
-            problemId={problem === null ? undefined : "reset-problem"}
-          />
-          {problem === null ? null : (
-            <Notice id="reset-problem" tone="danger" role="alert">
-              {problem}
-            </Notice>
-          )}
-          <Button type="submit" variant="primary" disabled={busy} aria-busy={busy}>
-            {t("staff.savePassword")}
-          </Button>
-        </Form>
-      ) : null}
-      {state.kind === "reading" ? <Muted>{t("common.loading")}</Muted> : null}
+        )}
+        <Button type="submit" variant="primary" disabled={busy} aria-busy={busy}>
+          {t("staff.savePassword")}
+        </Button>
+      </Form>
     </Card>
   );
 }

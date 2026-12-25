@@ -1,0 +1,85 @@
+# Alerts about our own server, beside the API's (ops/alerts/questify.rules.yml): the copies of the database, the weekly proof
+# that they come back, and the disk. The numbers come from the keeper (ops/server/database/keeper). Severity as there: `page`
+# is told at once and again every 4 hours, `warning` once a day, `info` once. Each `runbook` points at docs/SERVER.md.
+#
+# promtool test rules ops/server/monitoring/server.rules.test.yml
+
+groups:
+  - name: questify-server
+    rules:
+      # A change is normally in every place within two minutes. At most five minutes may be lost (ADR-082), so this speaks up
+      # at five. `list` is the list of erased people that lies beside the copies on the server.
+      - alert: QuestifyServerChangesNotKept
+        expr: time() - questify_backup_last_success_seconds{kind=~"changes|list"} > 240
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "The {{ $labels.place }} place has had no new {{ $labels.kind }} from the database for {{ $value | humanizeDuration }}"
+          runbook: docs/SERVER.md#questifyserverchangesnotkept
+
+      # One whole copy a day; the two hours are for the copy itself.
+      - alert: QuestifyServerCopyTooOld
+        expr: time() - questify_backup_last_success_seconds{kind="copy"} > 26 * 3600
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "The newest whole copy in the {{ $labels.place }} place is {{ $value | humanizeDuration }} old"
+          runbook: docs/SERVER.md#questifyservercopytooold
+
+      # Without the keeper's page nobody knows how old the copies are, which is as bad as old copies.
+      - alert: QuestifyServerKeeperSilent
+        expr: absent(questify_keeper_last_round_seconds) or time() - questify_keeper_last_round_seconds > 300
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "The keeper, which looks after the copies of the database, is silent"
+          runbook: docs/SERVER.md#questifyserverkeepersilent
+
+      - alert: QuestifyServerRestoreTestFailed
+        expr: questify_restore_test_ok == 0 and questify_restore_test_last_seconds > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "The weekly test could not bring the copies back, or rows were missing"
+          runbook: docs/SERVER.md#questifyserverrestoretestfailed
+
+      # When none has ever passed, the time runs from the keeper's first start.
+      - alert: QuestifyServerRestoreTestOverdue
+        expr: time() - (questify_restore_test_last_good_seconds > 0 or questify_keeper_since_seconds > 0) > 8 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "No restore test has passed for {{ $value | humanizeDuration }}"
+          runbook: docs/SERVER.md#questifyserverrestoretestoverdue
+
+      # The weekly report. It also proves that alert messages still arrive: a week without this message is a sign too.
+      - alert: QuestifyServerRestoreTestPassed
+        expr: questify_restore_test_ok == 1 and time() - questify_restore_test_last_seconds < 1800
+        labels:
+          severity: info
+        annotations:
+          summary: "The weekly restore test passed: every table came back with the right number of rows"
+          runbook: docs/SERVER.md#questifyserverrestoretestpassed
+
+      - alert: QuestifyServerDiskFilling
+        expr: questify_disk_free_bytes / questify_disk_size_bytes < 0.2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Only {{ $value | humanizePercentage }} of the disk that holds the {{ $labels.disk }} is free"
+          runbook: docs/SERVER.md#questifyserverdiskfilling
+
+      # A full disk stops the database, and with it the game.
+      - alert: QuestifyServerDiskAlmostFull
+        expr: questify_disk_free_bytes / questify_disk_size_bytes < 0.1
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Only {{ $value | humanizePercentage }} of the disk that holds the {{ $labels.disk }} is free: the database stops when it is full"
+          runbook: docs/SERVER.md#questifyserverdiskalmostfull

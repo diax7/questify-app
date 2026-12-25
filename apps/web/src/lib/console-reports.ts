@@ -1,9 +1,11 @@
 import {
+  REPORT_OUTCOMES,
   flagsAnswerSchema,
   type CHEAT_FLAG_KINDS,
   type MessageKey,
   reportDetailSchema,
   reportQueueSchema,
+  formatNumber,
   type FlagsAnswer,
   type Language,
   type ReportDetail,
@@ -12,6 +14,8 @@ import {
   type ReportQueue,
   type ReportSnapshot,
 } from "@questify/shared";
+import { isRecord } from "#src/lib/is-record.ts";
+import { translatorFor } from "#src/lib/language.ts";
 
 /** The words of each flag kind and each outcome (message keys are camel case, the API's codes snake case). */
 export const FLAG_KIND_KEYS = {
@@ -52,8 +56,27 @@ export const resolvePath = (kind: ReportKind, targetId: string): string =>
 export const targetPage = (language: Language, kind: ReportKind, targetId: string): string =>
   `/${language}/console/reports/${kind}/${targetId}`;
 
-export const REPORT_COUNTS_API = `${REPORTS_API}/counts`;
 export const MODERATION_ADDRESSES_API = "/v1/admin/moderation-addresses";
+
+/** Where urgent reports and ban appeals go; an unset one is the address Questify's mail comes from. */
+export type ModerationAddresses = Readonly<{
+  alertEmail: string | null;
+  appealEmail: string | null;
+  sendingAddress: string;
+}>;
+
+const textOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);
+
+export function readAddresses(body: unknown): ModerationAddresses | undefined {
+  if (!isRecord(body) || typeof body["sendingAddress"] !== "string") {
+    return undefined;
+  }
+  return {
+    alertEmail: textOrNull(body["alertEmail"]),
+    appealEmail: textOrNull(body["appealEmail"]),
+    sendingAddress: body["sendingAddress"],
+  };
+}
 
 /** How far a due time is from now, as minutes under two hours and hours from there; `late` once it passed. */
 export function dueDistance(
@@ -67,13 +90,18 @@ export function dueDistance(
     : { late: minutes < 0, unit: "minutes", count: size };
 }
 
-/** The console menu's counts (`GET /v1/admin/reports/counts`), or undefined for another shape. */
-export function readReportCounts(
-  body: unknown,
-): Readonly<{ open: number; urgent: number }> | undefined {
-  if (typeof body !== "object" || body === null) return undefined;
-  const { open, urgent } = body as Record<string, unknown>;
-  return typeof open === "number" && typeof urgent === "number" ? { open, urgent } : undefined;
+/** "Due in 35 min" or "Overdue by 2 h", from the time the answer is due. */
+export function dueText(
+  dueAt: string,
+  now: number,
+  language: Language,
+): Readonly<{ late: boolean; text: string }> {
+  const t = translatorFor(language);
+  const { late, unit, count } = dueDistance(dueAt, now);
+  const time = t(unit === "hours" ? "console.reports.hours" : "console.reports.minutes", {
+    count: formatNumber(count, language),
+  });
+  return { late, text: t(late ? "console.reports.overdueBy" : "console.reports.dueIn", { time }) };
 }
 
 /** Each reader answers undefined when the body is not the expected shape, so a changed API shows the error state. */
@@ -112,16 +140,39 @@ export function snapshotLabel(snapshot: ReportSnapshot | null, language: Languag
 }
 
 /**
- * The outcomes the console offers for a kind, after its own action: Unpublish closes the reports itself, so a held kind
- * offers only Dismiss; a username is changed or banned on the player's record; the rest are handled by suspending the
- * event.
+ * What the open reports of a target can be closed with now: the action that was taken, once it was, and dismissing them
+ * always. The API refuses an outcome whose action was not taken (T-705b).
  */
-export function outcomesFor(kind: ReportKind): readonly ReportOutcome[] {
-  if (kind === "username") {
-    return ["username_changed", "player_banned", "dismissed"];
-  }
-  if (kind === "quest" || kind === "reward" || kind === "announcement" || kind === "media") {
-    return ["dismissed"];
-  }
-  return ["event_suspended", "dismissed"];
+export function outcomesFor({
+  kind,
+  current,
+  event,
+  hold,
+  player,
+  reports,
+}: Pick<
+  ReportDetail,
+  "kind" | "current" | "event" | "hold" | "player" | "reports"
+>): readonly ReportOutcome[] {
+  const same = (name: string | undefined) =>
+    name?.toLowerCase() === current?.username?.toLowerCase();
+  const renamed =
+    kind === "username" &&
+    current !== null &&
+    !reports.some((report) => report.status === "open" && same(report.snapshot.username));
+  const taken: Readonly<Record<ReportOutcome, boolean>> = {
+    unpublished: hold !== null,
+    event_suspended: kind !== "username" && event?.suspended === true,
+    username_changed: renamed,
+    player_banned: kind === "username" && player?.status === "banned",
+    dismissed: true,
+  };
+  return REPORT_OUTCOMES.filter((outcome) => taken[outcome]).toSorted(
+    (one, other) => Number(one === "dismissed") - Number(other === "dismissed"),
+  );
 }
+
+/** Whether a target still says what was reported about it, so that one of the two texts is enough. */
+export const saysTheSame = (one: ReportSnapshot | null, other: ReportSnapshot | null): boolean =>
+  JSON.stringify([one?.title, one?.text, one?.username]) ===
+  JSON.stringify([other?.title, other?.text, other?.username]);

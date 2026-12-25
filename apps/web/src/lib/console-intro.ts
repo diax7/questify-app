@@ -1,7 +1,7 @@
 import {
-  PLAYER_INTRO_KEYS,
   playerIntroAdminSchema,
   readPlayerIntro,
+  type IntroCardKey,
   type PlayerIntro,
 } from "@questify/shared";
 
@@ -22,6 +22,8 @@ export function readPlayerIntroRow(body: unknown): PlayerIntroRow | undefined {
     : undefined;
 }
 
-/** Whether the draft hides every card, which the server refuses: at least one card stays shown. */
-export const hidesEveryCard = (draft: PlayerIntro): boolean =>
-  PLAYER_INTRO_KEYS.every((key) => draft.hidden.includes(key));
+/** The one card that is still shown, when all others are hidden: it cannot be hidden, for the server keeps one shown. */
+export function lastShown({ order, hidden }: PlayerIntro): IntroCardKey | null {
+  const [first, second] = order.filter((card) => !hidden.includes(card));
+  return first === undefined || second !== undefined ? null : first;
+}

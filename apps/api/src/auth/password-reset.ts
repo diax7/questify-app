@@ -34,7 +34,7 @@ import {
   setPasswordAndEndSessions,
   type PublicAccount,
 } from "#src/auth/staff-store";
-import { BUCKETS, clearKey, countRecent, record, tryLock } from "#src/auth/throttle";
+import { BUCKETS, clearKey, countRecent, record, tryLock, waitForRoom } from "#src/auth/throttle";
 import { GateBusyError } from "#src/auth/verify-gate";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
@@ -155,11 +155,15 @@ async function sendResetLink(
     if (opened === undefined) {
       return;
     }
-    const link = `${deps.dashboardOrigin}/${lang}/reset-password#token=${opened.token}`;
     try {
       await deps.email.send({
         to: opened.to,
-        ...passwordResetEmail({ link, expiresInMinutes: L.resetValiditySeconds / 60 }),
+        ...passwordResetEmail({
+          lang,
+          linkFor: (language) =>
+            `${deps.dashboardOrigin}/${language}/reset-password#token=${opened.token}`,
+          expiresInMinutes: L.resetValiditySeconds / 60,
+        }),
       });
       say(deps, caller, "staff.reset_sent", { user: opened.id });
     } catch (error) {
@@ -253,7 +257,11 @@ async function applyNewPassword(
 /** Tells the person (and the security mailbox, for a platform admin) that the password changed. Runs later. */
 function notifyChanged(deps: PasswordDeps, account: PublicAccount, caller: Caller): void {
   deps.deferred.defer(async () => {
-    const content = passwordChangedEmail({ at: new Date(), dashboardOrigin: deps.dashboardOrigin });
+    const content = passwordChangedEmail({
+      at: new Date(),
+      dashboardOrigin: deps.dashboardOrigin,
+      lang: caller.lang,
+    });
     const recipients = [account.email];
     if (account.platformRole === "admin" && deps.securityAlertEmail !== undefined) {
       recipients.push(deps.securityAlertEmail);
@@ -270,14 +278,24 @@ function notifyChanged(deps: PasswordDeps, account: PublicAccount, caller: Calle
 
 type Found =
   | Readonly<{ kind: "found"; account: PublicAccount }>
-  | Readonly<{ kind: "unknown" | "expired" | "disabled" }>;
+  | Readonly<{ kind: "unknown" | "expired" | "disabled" }>
+  | Throttled;
 
-/** Phase A: reads the link and its account. Only an unknown token counts as a failure for the address. */
+/**
+ * Phase A: reads the link and its account. Only an unknown token counts as a failure for the address, and only an
+ * unknown one is held back when the address has too many: a right link is somebody's way back in, whatever the others
+ * on their Wi-Fi typed (ADR-850). A soft limit under concurrency; tokens are 256-bit, so it only slows a flood, it is
+ * not what stops guessing.
+ */
 async function readLink(deps: PasswordDeps, tokenHash: string, address: Buffer): Promise<Found> {
   return withConnection(deps.pool, (client) =>
     withPreIdentityContext(client, { kind: "reset", tokenHash }, async ({ promote }) => {
       const link = await findResetLink(client);
       if (link === undefined) {
+        const wait = await waitForRoom(client, BUCKETS.failAddress, address, L.failuresPerAddress);
+        if (wait !== undefined) {
+          return { kind: "throttled", retryAfterSeconds: wait } as const;
+        }
         await record(client, BUCKETS.failAddress, address);
         return { kind: "unknown" } as const;
       }
@@ -338,18 +356,11 @@ async function confirmReset(
 ): Promise<ConfirmResult> {
   const tokenHash = hashToken(input.token);
   const address = deps.keys.addressKey(addressBucket(caller.address));
-  // A soft limit under concurrency (the count and the failure record are separate transactions); tokens are 256-bit,
-  // so this only slows a flood, it is not what stops guessing.
-  const window = await withConnection(deps.pool, (client) =>
-    withRequestContext(client, {}, () =>
-      countRecent(client, BUCKETS.failAddress, address, L.failuresPerAddress.windowSeconds),
-    ),
-  );
-  if (window.count >= L.failuresPerAddress.max) {
-    say(deps, caller, "staff.throttled", { step: "reset_confirm" });
-    return { kind: "throttled", retryAfterSeconds: window.retryAfterSeconds };
-  }
   const found = await readLink(deps, tokenHash, address);
+  if (found.kind === "throttled") {
+    say(deps, caller, "staff.throttled", { step: "reset_confirm" });
+    return found;
+  }
   if (found.kind !== "found") {
     say(deps, caller, "staff.reset_link_invalid", { why: found.kind });
     return { kind: "link_invalid" };

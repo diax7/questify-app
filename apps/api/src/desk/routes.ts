@@ -1,3 +1,4 @@
+import { decodeCursor, encodeCursor, parseLimit } from "@questify/shared";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -6,6 +7,7 @@ import {
   enrollmentInactive,
   handoverMode,
   heldAtDesk,
+  invalidRequest,
   notFound,
   notOperator,
   notReady,
@@ -29,6 +31,7 @@ import {
   offerState,
   operatorDesk,
   startCollect,
+  waitingAtDesk,
   type DeskDeps,
   type DeskDone,
   type DeskRefusal,
@@ -45,6 +48,10 @@ const eventParams = z.object({ eventId: z.uuid() });
 const redemptionParams = z.object({ redemptionId: z.uuid() });
 const lookupBody = z.strictObject({ eventId: z.uuid(), code: z.string().min(1).max(512) });
 const findBody = z.strictObject({ query: z.string().trim().min(1).max(40) });
+const pageQuery = z.strictObject({
+  cursor: z.string().max(200).optional(),
+  limit: z.string().optional(),
+});
 
 /** What the desk is told of a player found by My QR or by name: never a status that would name a ban. */
 const foundAnswer = (found: Found) => ({
@@ -54,6 +61,16 @@ const foundAnswer = (found: Found) => ({
   hold: found.hold,
   items: found.items,
 });
+
+function pageOf(query: z.output<typeof pageQuery>): { afterId: string | null; limit: number } {
+  try {
+    const afterId =
+      query.cursor === undefined ? null : z.uuid().parse(decodeCursor(query.cursor)["id"]);
+    return { afterId, limit: parseLimit(query.limit) };
+  } catch {
+    throw invalidRequest();
+  }
+}
 
 const playerIdOf = (request: { player?: { id: string } | undefined }): string => {
   // Stryker disable next-line ConditionalExpression,BlockStatement: unreachable: the player guard answers first
@@ -85,6 +102,24 @@ export const refuse = refusalThrower<DeskRefusal>({
 const valueOf = <T>(result: DeskDone<T>): T =>
   result.kind === "done" ? result.value : refuse(result);
 
+/** The desk's list. Its photos are links of five minutes, so nothing keeps the answer. */
+function registerWaitingRoute(app: FastifyInstance, deps: DeskDeps): void {
+  app.get("/v1/operator/events/:eventId/desk/waiting", player, async (request, reply) => {
+    const { eventId } = parse(eventParams, request.params);
+    const page = pageOf(parse(pageQuery, request.query));
+    reply.header("cache-control", "no-store");
+    const items = valueOf(
+      await waitingAtDesk(deps, { operatorId: playerIdOf(request), eventId, ...page }),
+    );
+    const last = items.at(-1);
+    return {
+      items,
+      nextCursor:
+        items.length === page.limit && last !== undefined ? encodeCursor({ id: last.id }) : null,
+    };
+  });
+}
+
 /**
  * The prize desk (T-206): the operator's header, My QR lookup, Handed over / Hand over, the poll while an offer waits
  * and Cancel; the player's Collect, Accept, Not now and what My QR shows. No route here pays points or moves the
@@ -92,6 +127,7 @@ const valueOf = <T>(result: DeskDone<T>): T =>
  */
 export function registerDeskRoutes(app: FastifyInstance, deps: DeskDeps): void {
   registerDeskSaleRoutes(app, deps);
+  registerWaitingRoute(app, deps);
   app.get("/v1/operator/events/:eventId/desk", player, async (request) => {
     const { eventId } = parse(eventParams, request.params);
     return { desk: valueOf(await operatorDesk(deps, playerIdOf(request), eventId)) };
@@ -135,6 +171,7 @@ export function registerDeskRoutes(app: FastifyInstance, deps: DeskDeps): void {
       eventId,
       username: phone === null ? query.replace(/^@/, "") : null,
       phone,
+      requestId: request.id,
     });
     if (result.kind === "throttled") {
       reply.header("retry-after", String(result.retryAfterSeconds));

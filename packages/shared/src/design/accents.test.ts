@@ -8,20 +8,8 @@ import {
   themeWithAccent,
 } from "#src/design/accents";
 import { adventurePalette, adventureTheme } from "#src/design/adventure";
+import { contrast } from "#src/design/contrast";
 import { MESSAGES } from "#src/i18n/messages";
-
-function luminance(hex: string): number {
-  const channel = (offset: number): number => {
-    const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-}
-
-function contrast(a: string, b: string): number {
-  const [x, y] = [luminance(a), luminance(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-}
 
 describe.each(ACCENT_KEYS)("the %s accent", (key) => {
   const { hex, label } = ACCENTS[key];

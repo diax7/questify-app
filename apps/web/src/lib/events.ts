@@ -1,5 +1,6 @@
 import { VENUE_RADIUS, toLocalInput, type AccentKey, type Language } from "@questify/shared";
-import { isRadius, pinIsValid, pinTyped } from "#src/lib/coordinates.ts";
+import { pinTyped } from "#src/lib/coordinates.ts";
+import { isRecord } from "#src/lib/is-record.ts";
 
 export const KINDS = ["physical", "virtual", "workplace"] as const;
 export const ACCESS = ["public", "unlisted", "private"] as const;
@@ -70,6 +71,20 @@ export type EventView = Readonly<{
   /** The labels the event renamed (FR-1843, T-614); on the single read only, so read it with `readEventTexts`. */
   texts?: unknown;
 }>;
+
+/** The organizer's events as `GET …/events` answers them, the newest first; undefined for anything else. */
+export function readEvents(body: unknown): readonly EventView[] | undefined {
+  const events = isRecord(body) ? body["events"] : undefined;
+  return Array.isArray(events) ? (events as readonly EventView[]) : undefined;
+}
+
+/** One event as `GET …/events/{id}` answers it; undefined for anything else. */
+export function readEvent(body: unknown): EventView | undefined {
+  const event = isRecord(body) ? body["event"] : undefined;
+  return isRecord(event) && typeof event["id"] === "string"
+    ? (event as unknown as EventView)
+    : undefined;
+}
 
 /** The name in the page's language, else the other one (an event needs only one). */
 export function nameFor(event: Pick<EventView, "name">, language: Language): string {
@@ -194,6 +209,10 @@ export function timesChanged(draft: EventDraft, event: EventView): boolean {
   );
 }
 
+/** What an edit is told by. A choice of several is the same in any order: one taken off and put back is no edit. */
+const compared = (value: unknown): string =>
+  JSON.stringify(Array.isArray(value) ? value.toSorted() : value);
+
 /**
  * The body to edit an event: only what changed. A new zone or start sends the zone and both times, since the form
  * shows wall-clock times and the API reads them in the zone sent; a new end alone sends only the end. An unchanged
@@ -203,9 +222,7 @@ export function editBodyOf(draft: EventDraft, before: EventDraft): Record<string
   const now = fieldsOf(draft);
   const then = fieldsOf(before);
   const body: Record<string, unknown> = Object.fromEntries(
-    Object.entries(now).filter(
-      ([key, value]) => JSON.stringify(value) !== JSON.stringify(then[key]),
-    ),
+    Object.entries(now).filter(([key, value]) => compared(value) !== compared(then[key])),
   );
   if (draft.timezone !== before.timezone || draft.startsAt !== before.startsAt) {
     return { ...body, timezone: draft.timezone, startsAt: draft.startsAt, endsAt: draft.endsAt };
@@ -216,8 +233,3 @@ export function editBodyOf(draft: EventDraft, before: EventDraft): Record<string
 /** Whether the form holds edits the saved event does not have: what saving it would send is not empty. */
 export const hasUnsavedEdits = (draft: EventDraft, event: EventView): boolean =>
   Object.keys(editBodyOf(draft, draftOf(event))).length > 0;
-
-/** Whether the venue pin and radius are what the API takes: both pin numbers in range or neither, 100 to 20000 m. */
-export const venueIsValid = (draft: EventDraft): boolean =>
-  pinIsValid(draft.venueLat, draft.venueLng) &&
-  isRadius(draft.venueRadius, VENUE_RADIUS.min, VENUE_RADIUS.max);

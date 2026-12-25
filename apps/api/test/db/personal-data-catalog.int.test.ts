@@ -7,7 +7,7 @@ import { TEST_DATABASE_URL, createTestDatabase, type TestDatabase } from "#test/
 
 type Row = Record<string, unknown>;
 
-const BY_NAME = ["audit_log", "player_login_challenge", "erased_mark", "staff_user"];
+const BY_NAME = ["audit_log", "event_guest", "player_login_challenge", "erased_mark", "staff_user"];
 
 /** The tables reached from `player` through foreign keys, at any depth. */
 const CLOSURE = `

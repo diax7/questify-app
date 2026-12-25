@@ -1,7 +1,6 @@
-import type { LocalizedText, MessageKey } from "@questify/shared";
+import type { MessageKey } from "@questify/shared";
 import type { Bilingual } from "#src/i18n/text.ts";
 import type { TagWrite } from "#src/nfc/native.ts";
-import type { Confirmed } from "#src/nfc/nfc-api.ts";
 
 /**
  * A tag written on the phone whose confirm did not reach the server: retried with the same key and the same body (the
@@ -20,51 +19,21 @@ export type Pending = Readonly<{
   key: string;
 }>;
 
+/**
+ * Where the writing of a tag stands: nothing runs; the server is asked, before the tag or after it; the phone waits for a
+ * tag; the tag holds a link of ours, so the operator is asked first; or the tag is written and the server has not said so.
+ */
 export type Step =
-  | Readonly<{ kind: "idle" }>
-  | Readonly<{ kind: "writing" }>
-  | Readonly<{ kind: "done"; quest: Bilingual; confirmed: Confirmed; lockMissed: boolean }>
-  | Readonly<{ kind: "problem"; key: MessageKey; rewrite: boolean }>
-  | Readonly<{ kind: "refused"; message: LocalizedText }>
+  | Readonly<{ kind: "idle" | "asking" | "holding" | "taken" }>
   | Readonly<{ kind: "unconfirmed"; pending: Pending }>;
 
-const PROBLEMS = {
+type Unwritten = Exclude<TagWrite["kind"], "written" | "cancelled" | "taken">;
+
+/** Why the phone did not write a tag. One it holds a link of ours on is asked about instead (`Step`). */
+export const UNWRITTEN: Readonly<Record<Unwritten, MessageKey>> = {
   locked: "operator.nfc.locked",
-  taken: "operator.nfc.taken",
   failed: "operator.nfc.failed",
   unsupported: "operator.nfc.unsupported",
   off: "operator.nfc.off",
   unusable: "operator.nfc.unusable",
-} as const satisfies Record<string, MessageKey>;
-
-/** Any answer that did not succeed; a refusal may carry the API's own words. */
-type Failure = Readonly<{ kind: string; message?: LocalizedText | null }>;
-
-/** The API's own words when it refused with some, otherwise nothing. */
-function refusalMessage(answer: Failure): LocalizedText | null {
-  return answer.kind === "refused" ? (answer.message ?? null) : null;
-}
-
-/** The step after the server refused (with its own words) or could not be reached before anything was written. */
-export function prepareFailedStep(answer: Failure): Step {
-  const message = refusalMessage(answer);
-  return message === null
-    ? { kind: "problem", key: "join.network", rewrite: false }
-    : { kind: "refused", message };
-}
-
-/** The step after the phone could not write the tag; a taken tag offers Rewrite. */
-export function writeFailedStep(kind: Exclude<TagWrite["kind"], "written" | "cancelled">): Step {
-  return { kind: "problem", key: PROBLEMS[kind], rewrite: kind === "taken" };
-}
-
-/** The step after a confirm that did not register the tag: refused in the API's words, or unconfirmed (retry). */
-export function confirmFailedStep(answer: Failure, pending: Pending): Step {
-  const message = refusalMessage(answer);
-  return message === null ? { kind: "unconfirmed", pending } : { kind: "refused", message };
-}
-
-/** The step after the tag was registered. */
-export function confirmedStep(pending: Pending, confirmed: Confirmed): Step {
-  return { kind: "done", quest: pending.quest, confirmed, lockMissed: pending.lockMissed };
-}
+};

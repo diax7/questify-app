@@ -8,6 +8,7 @@ import {
   readPreview,
   readPushes,
   savedPushText,
+  whereText,
   type PushDraft,
 } from "#src/lib/console-group-push.ts";
 
@@ -35,6 +36,32 @@ const problemsOf = (draft: PushDraft): Record<string, readonly string[]> => {
   const checked = checkPush(draft);
   return checked.ok ? {} : Object.fromEntries(checked.problems);
 };
+
+/** A text without the marks that keep each part's own direction. */
+const plain = (text: string) => text.replaceAll(/[\u2068\u2069]/g, "");
+
+describe("where an offer goes", () => {
+  const places = {
+    cities: [{ id: "riyadh", name: { ar: "الرياض", en: "Riyadh" } }],
+    interests: [
+      { id: "food", name: { ar: "الطعام", en: "Food" } },
+      { id: "music", name: { ar: "الموسيقى", en: "Music" } },
+    ],
+  };
+
+  it("names the city and what players like, in the page's language", () => {
+    const chosen = { cityId: "riyadh", interests: ["food", "music"] };
+    expect(plain(whereText(chosen, "en", places))).toBe("Riyadh, Food, Music");
+    expect(plain(whereText(chosen, "ar", places))).toContain("الرياض");
+  });
+
+  it("is every city when nothing is chosen, and never hides a choice it has no name for", () => {
+    expect(whereText({ cityId: "", interests: [] }, "en", places)).toBe("every city");
+    expect(whereText({ cityId: null, interests: [] }, "en", places)).toBe("every city");
+    const old = { cityId: "abha", interests: ["chess"] };
+    expect(plain(whereText(old, "en", places))).toBe("abha, chess");
+  });
+});
 
 describe("the form's check", () => {
   it("passes an event by its join code, and sends the text cleaned", () => {
@@ -64,7 +91,7 @@ describe("the form's check", () => {
 
   it("refuses a join code that cannot be one, and names the field", () => {
     expect(problemsOf(event({ joinCode: "" }))).toEqual({
-      joinCode: ["console.catalog.invalid"],
+      joinCode: ["hq.push.needCode"],
     });
     expect(Object.keys(problemsOf(event({ joinCode: "no spaces" })))).toEqual(["joinCode"]);
     expect(problemsOf(promo({ joinCode: "ignored for players" }))).toEqual({});

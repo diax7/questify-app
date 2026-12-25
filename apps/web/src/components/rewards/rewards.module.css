@@ -1,0 +1,205 @@
+/* The rewards shop as its team sees it. */
+
+.paper {
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: clip;
+  background: var(--sand);
+  border-radius: var(--radius-sm);
+}
+
+.paper > img {
+  object-fit: contain;
+}
+
+.paper > .photo {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+/* The prize desk in one line over the shelf. */
+.desk {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-block-size: 3.25rem;
+  margin: 0;
+  padding-inline: var(--space-lg);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.desk > svg {
+  flex: none;
+  color: var(--brass-ink);
+}
+
+.desk > strong {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desk > span {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+a.desk:hover {
+  background: color-mix(in srgb, var(--mist) 60%, var(--color-surface));
+}
+
+a.desk:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Who presents a reward: a line under its name, in plain words. */
+.sponsor {
+  flex: 1 0 100%;
+  margin-block-start: calc(-1 * var(--space-sm));
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5rem;
+}
+
+/* The price, what is left, and where the others are: the same columns in every row, so the numbers stand under each
+   other. */
+.numbers {
+  display: inline-grid;
+  grid-template-columns: 5.5rem 7.5rem 7rem 7rem;
+  align-items: center;
+  column-gap: var(--space-sm);
+}
+
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+/* A number in a chip begins where the plain ones do. */
+.left > * {
+  margin-inline-start: calc(-1 * var(--space-sm) - 1px);
+}
+
+/* The button of a reward that runs out takes the same room in both languages, and so do the rows under it that have
+   none. */
+.refill {
+  display: grid;
+  justify-items: end;
+  min-inline-size: 6.75rem;
+}
+
+.numbers[data-room] {
+  margin-inline-end: calc(6.75rem + var(--space-lg));
+}
+
+/* No room for columns: the numbers follow each other. */
+@container (max-width: 52rem) {
+  .refill {
+    min-inline-size: 0;
+  }
+
+  .numbers[data-room] {
+    margin-inline-end: 0;
+  }
+
+  .numbers {
+    display: inline-flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-md);
+  }
+
+  .left > * {
+    margin-inline-start: 0;
+  }
+}
+
+/* A phone has a line for what can still be done something about: what is left, and what waits at the desk. */
+@container (max-width: 42rem) {
+  .numbers > :is([data-none], .collected) {
+    display: none;
+  }
+}
+
+/* The stock table: the reward, what is out of it, and its number. */
+.stock {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stockRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 7.5rem;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  padding-block: var(--space-md);
+}
+
+.stockRow + .stockRow {
+  border-block-start: var(--line);
+}
+
+.stockName {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.stockName strong {
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+
+.stockName small {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.stockRow input {
+  text-align: end;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.stockError {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--error);
+  text-align: end;
+}
+
+/* One time the desk is open: both ends in a line, and the way to take it off again. */
+.window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.window + .window {
+  padding-block-start: var(--space-md);
+  border-block-start: var(--line);
+}

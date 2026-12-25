@@ -1,8 +1,10 @@
 import type { Pool } from "pg";
 import { describe, expect, it, vi } from "vitest";
+import { createMediaStore } from "#src/storage/media-store";
 import {
   markSeen,
   operatorQueue,
+  ownSubmissions,
   removeSubmission,
   sendSubmission,
   staffQueue,
@@ -215,7 +217,8 @@ describe("the queue, removal and seen marks", () => {
         quest_title_en: "Tell us",
         enrollment_id: "e1",
         username: "sara",
-        avatar: "fox",
+        avatar: "chest",
+        frame: "frame-01",
         body: "Hello",
         points: 150,
         status: "pending",
@@ -242,10 +245,12 @@ describe("the queue, removal and seen marks", () => {
           questTitle: { ar: "أخبرنا", en: "Tell us" },
           enrollmentId: "e1",
           username: "sara",
-          avatar: "fox",
+          avatar: "chest",
+          frame: "frame-01",
           kind: "text",
           text: "Hello",
           photoUrl: null,
+          photoSmallUrl: null,
           photoExpiresAt: null,
           photoGone: false,
           onScreen: true,
@@ -262,6 +267,33 @@ describe("the queue, removal and seen marks", () => {
       ],
     });
     expect(pool.statements[0]?.values).toEqual([EVENT, "pending", null, 10]);
+  });
+
+  it("signs a photo and its small copy for the queue, and for the player who sent it", async () => {
+    const key = `o/${STAFF.organizerId}/e/${EVENT}/submission/${PLAYER}.jpg`;
+    const pool = fakePool((sql) =>
+      sql.includes("own_pending_points")
+        ? [{ points: "0" }]
+        : [{ id: "9", kind: "photo", photo_key: key, photo_gone: false, on: false }],
+    );
+    const storage = createMediaStore(pool.deps.pool, {
+      origin: "https://api.example.test",
+      secret: "q".repeat(32),
+      now: () => AT.getTime(),
+    });
+    const queue = await staffQueue({ ...pool.deps, storage }, STAFF, {
+      ...PAGE,
+      filter: "pending",
+    });
+    const mine = await ownSubmissions({ ...pool.deps, storage }, PLAYER, EVENT);
+    const [queued] = queue.kind === "done" ? queue.value : [];
+    for (const shown of [queued, mine.submissions[0]]) {
+      expect(new URL(String(shown?.photoUrl)).pathname).toBe(`/v1/media/${key}`);
+      expect(new URL(String(shown?.photoSmallUrl)).pathname).toBe(
+        `/v1/media/${key.replace("/submission/", "/submissionsmall/")}`,
+      );
+      expect(shown?.photoExpiresAt).toEqual(new Date(AT.getTime() + 300_000));
+    }
   });
 
   it.each([

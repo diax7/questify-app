@@ -1,41 +1,29 @@
+import { SCREEN_SCENES_OFFERED } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
-  EMPTY_RECHECK_MS,
+  SCENES,
   clockParts,
   isEmpty,
-  moveRow,
-  nextScene,
+  joinCodeOf,
+  nextSecondIn,
   percentOf,
-  planOf,
+  photoAt,
   remainingMs,
-  rowsFor,
   runningOf,
   sceneAnswerOf,
   scenesOf,
-  scenesToSave,
   shareOf,
-  toggleRow,
-  type BigScreenPlan,
-  type Known,
+  steadyOffset,
   type RunningScene,
   type SceneAnswer,
 } from "#src/lib/big-screen.ts";
 
-const empty = (at: number): Known => ({ empty: true, at });
-const full = (at: number): Known => ({ empty: false, at });
 const answerOf = (scene: RunningScene, body: object): SceneAnswer => {
   const answer = sceneAnswerOf(scene, body);
   if (answer === undefined) {
     throw new Error("not an answer");
   }
   return answer;
-};
-const planFrom = (body: object): BigScreenPlan => {
-  const plan = planOf(body);
-  if (plan === undefined) {
-    throw new Error("not a plan");
-  }
-  return plan;
 };
 
 describe("reading a scene", () => {
@@ -49,13 +37,17 @@ describe("reading a scene", () => {
       scene: "ranking",
       shut: null,
       names: "username",
-      rows: [{ place: 1, username: "sara_k", fullName: null, avatar: "fox", score: 120 }],
+      rows: [
+        { place: 1, username: "sara_k", fullName: null, avatar: "fox", frame: null, score: 120 },
+      ],
+      recent: null,
     });
     expect(sceneAnswerOf("ranking", { shut: "ranking_off" })).toEqual({
       scene: "ranking",
       shut: "ranking_off",
       names: "username",
       rows: [],
+      recent: null,
     });
     expect(sceneAnswerOf("ranking", "no")).toBeUndefined();
   });
@@ -80,6 +72,24 @@ describe("reading a scene", () => {
     });
   });
 
+  it("reads the character a player wears with its frame, and none from a server that knows no frames", () => {
+    const rows = [
+      { place: 1, username: "sara_k", avatar: "oryx", frame: "frame-07", score: 5 },
+      { place: 2, username: "omar", avatar: "owl", frame: null, score: 4 },
+      { place: 3, username: "noor", avatar: "chest", score: 3 },
+      { place: 4, username: "huda", avatar: 7, frame: 7, score: 2 },
+    ];
+    const worn = [
+      { avatar: "oryx", frame: "frame-07" },
+      { avatar: "owl", frame: null },
+      { avatar: "chest", frame: null },
+      { avatar: "", frame: null },
+    ];
+    expect(sceneAnswerOf("ranking", { rows })).toMatchObject({ rows: worn });
+    const finale = { phase: "reveal", startsAt: "2026-12-24T20:00:00.000Z", winners: rows };
+    expect(sceneAnswerOf("finale", { finale })).toMatchObject({ finale: { winners: worn } });
+  });
+
   it("reads a ranking row without a score as places only, never as a score of zero", () => {
     expect(
       sceneAnswerOf("ranking", {
@@ -94,9 +104,72 @@ describe("reading a scene", () => {
       shut: null,
       names: "username",
       rows: [
-        { place: 1, username: "sara_k", fullName: null, avatar: "fox", score: null },
-        { place: 2, username: "omar", fullName: null, avatar: "owl", score: null },
+        { place: 1, username: "sara_k", fullName: null, avatar: "fox", frame: null, score: null },
+        { place: 2, username: "omar", fullName: null, avatar: "owl", frame: null, score: null },
       ],
+      recent: null,
+    });
+  });
+
+  it("reads how many were finished lately as one whole number, and leaves it out otherwise (ADR-855)", () => {
+    expect(sceneAnswerOf("ranking", { rows: [], recent: 57 })).toMatchObject({ recent: 57 });
+    expect(sceneAnswerOf("ranking", { rows: [], recent: 0 })).toMatchObject({ recent: 0 });
+    for (const recent of [undefined, null, -1, 1.5, "57", Number.NaN]) {
+      expect(sceneAnswerOf("ranking", { rows: [], recent })).toMatchObject({ recent: null });
+    }
+  });
+
+  it("reads the join code while the event can be joined, and why not in either word the server uses", () => {
+    expect(sceneAnswerOf("join", { shut: null, code: "lantern" })).toEqual({
+      scene: "join",
+      shut: null,
+      code: "LANTERN",
+    });
+    expect(sceneAnswerOf("join", { shut: "join_off", closed: "join_off" })).toMatchObject({
+      shut: "join_off",
+      code: null,
+    });
+    expect(sceneAnswerOf("join", { closed: "event_ended" })).toMatchObject({
+      shut: "event_ended",
+    });
+    for (const code of [undefined, null, "abc", "WITH SPACE", "https://x.test", 1234]) {
+      expect(joinCodeOf(code)).toBeNull();
+    }
+  });
+
+  it("reads the sponsors in their order, with a logo only over https and an unknown tier as a partner", () => {
+    expect(
+      sceneAnswerOf("sponsors", {
+        shut: null,
+        sponsors: [
+          { name: { ar: "نجد", en: "Najd" }, tier: "platinum", logo: "https://m.test/a.webp" },
+          { name: { en: "Wadi" }, tier: "diamond", logo: "http://m.test/b.webp" },
+          { name: {}, tier: "gold", logo: null },
+          "junk",
+        ],
+      }),
+    ).toEqual({
+      scene: "sponsors",
+      shut: null,
+      sponsors: [
+        { name: { ar: "نجد", en: "Najd" }, tier: "platinum", logo: "https://m.test/a.webp" },
+        { name: { ar: null, en: "Wadi" }, tier: "partner", logo: null },
+      ],
+    });
+    expect(sceneAnswerOf("sponsors", { sponsors: "none" })).toMatchObject({ sponsors: [] });
+  });
+
+  it("shows the photos and logos of the machine the web is tried out on, and of no other without https", () => {
+    const here = "http://localhost:3301/v1/media/a.webp";
+    const other = "http://localhost.example.test/a.webp";
+    const name = { ar: null, en: "Wadi" };
+    const sponsors = [here, other].map((logo) => ({ name, tier: "gold", logo }));
+    expect(sceneAnswerOf("sponsors", { shut: null, sponsors })).toMatchObject({
+      sponsors: [{ logo: here }, { logo: null }],
+    });
+    const photos = [here, other].map((url) => ({ mediaId: url, url }));
+    expect(sceneAnswerOf("photo", { shut: null, photos })).toMatchObject({
+      photos: [{ mediaId: here, url: here }],
     });
   });
 
@@ -156,8 +229,13 @@ describe("reading a scene", () => {
     expect(sceneAnswerOf("poll", { shut: null, poll: null })).toMatchObject({ poll: null });
   });
 
+  it("knows the scenes the server offers, in its order", () => {
+    expect(SCENES).toEqual(SCREEN_SCENES_OFFERED);
+  });
+
   it("keeps only the scenes this page can run", () => {
     expect(scenesOf(["poll", "photos", 3, "ranking"])).toEqual(["poll", "ranking"]);
+    expect(scenesOf(["join", "sponsors"])).toEqual(["join", "sponsors"]);
     expect(scenesOf("poll")).toEqual([]);
     expect(scenesOf(["poll", "finale"])).toEqual(["poll"]);
   });
@@ -173,7 +251,7 @@ describe("reading the finale scene", () => {
   const startsAt = "2026-10-30T20:00:00.000Z";
   const at = Date.parse(startsAt);
 
-  it("reads each phase, the winners with a username and an avatar only", () => {
+  it("reads each phase, the winners with their name and what they wear only", () => {
     expect(
       sceneAnswerOf("finale", { shut: null, finale: { phase: "countdown", startsAt } }, 0),
     ).toEqual({
@@ -207,8 +285,8 @@ describe("reading the finale scene", () => {
         phase: "reveal",
         names: "full_name",
         winners: [
-          { place: 1, username: "sara_k", fullName: "Sara Ahmed", avatar: "fox" },
-          { place: 2, username: null, fullName: null, avatar: "falcon" },
+          { place: 1, username: "sara_k", fullName: "Sara Ahmed", avatar: "fox", frame: null },
+          { place: 2, username: null, fullName: null, avatar: "falcon", frame: null },
         ],
       },
     });
@@ -243,11 +321,44 @@ describe("reading the finale scene", () => {
   });
 });
 
+describe("whose turn it is on the photo wall", () => {
+  const photos = ["a", "b", "c"].map((id) => ({ mediaId: id, url: `https://m/${id}` }));
+  const order = (failed: readonly string[]) =>
+    [0, 1, 2, 3, 4].map((count) => photoAt(photos, new Set(failed), count));
+
+  it("goes round, and gives the turn of a photo that did not load to the next", () => {
+    expect(order([])).toEqual([0, 1, 2, 0, 1]);
+    expect(order(["https://m/b"])).toEqual([0, 2, 2, 0, 2]);
+    expect(order(["https://m/a", "https://m/c"])).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("names none when no photo loads, or there is none", () => {
+    expect(order(photos.map((one) => one.url))).toEqual([-1, -1, -1, -1, -1]);
+    expect(photoAt([], new Set(), 3)).toBe(-1);
+  });
+});
+
 describe("the countdown", () => {
   it("counts down on the server clock and stops at zero", () => {
     expect(remainingMs(10_000, 0, 4000)).toBe(6000);
     expect(remainingMs(10_000, -2000, 4000)).toBe(8000);
     expect(remainingMs(10_000, 0, 12_000)).toBe(0);
+  });
+
+  it("moves on when a whole second is left, so every number stands for one second", () => {
+    expect(nextSecondIn(9437)).toBe(437);
+    expect(nextSecondIn(9000)).toBe(1000);
+    expect(nextSecondIn(0)).toBe(1000);
+  });
+
+  it("keeps the server's clock when an answer was slow, and follows a clock that was set", () => {
+    // Known to 90 s; an answer that travelled for 700 ms reads as 89.3 s, which is the same clock.
+    expect(steadyOffset(90_000, 89_300, 700)).toBe(90_000);
+    // The first answer was the slow one: a quick one is nearer the truth.
+    expect(steadyOffset(89_300, 89_980, 20)).toBe(89_980);
+    // The clock of this page was set, back or forth.
+    expect(steadyOffset(90_000, 95_000, 20)).toBe(95_000);
+    expect(steadyOffset(90_000, 60_000, 20)).toBe(60_020);
   });
 
   it("shows hours, minutes and seconds as Western digits of two places, rounding the last second up", () => {
@@ -259,41 +370,21 @@ describe("the countdown", () => {
   });
 });
 
-describe("what is empty", () => {
-  it("passes by a shut scene, no goal and no poll, but never an open ranking", () => {
-    expect(isEmpty(answerOf("ranking", { rows: [] }))).toBe(false);
-    expect(isEmpty(answerOf("ranking", { shut: "feature_off" }))).toBe(true);
+describe("what is empty (ADR-855)", () => {
+  it("is every scene that is shut or has nothing in it, a ranking without a player too", () => {
+    const row = { place: 1, username: "sara_k", avatar: "fox", score: 1 };
+    expect(isEmpty(answerOf("ranking", { rows: [] }))).toBe(true);
+    expect(isEmpty(answerOf("ranking", { rows: [row] }))).toBe(false);
+    expect(isEmpty(answerOf("ranking", { shut: "feature_off", rows: [row] }))).toBe(true);
+    expect(isEmpty(answerOf("join", { code: "LANTERN" }))).toBe(false);
+    expect(isEmpty(answerOf("join", { closed: "join_off", code: "LANTERN" }))).toBe(true);
+    expect(isEmpty(answerOf("join", {}))).toBe(true);
+    expect(isEmpty(answerOf("sponsors", { sponsors: [] }))).toBe(true);
+    expect(isEmpty(answerOf("sponsors", { sponsors: [{ name: { en: "Najd" } }] }))).toBe(false);
     expect(isEmpty(answerOf("community", { goal: null }))).toBe(true);
     expect(isEmpty(answerOf("community", { goal: { target: 5 } }))).toBe(false);
     expect(isEmpty(answerOf("poll", { poll: null }))).toBe(true);
     expect(isEmpty(answerOf("poll", { poll: { voters: 0 } }))).toBe(false);
-  });
-});
-
-describe("the next scene", () => {
-  const scenes: readonly RunningScene[] = ["ranking", "community", "poll"];
-  it("follows the picked order and wraps", () => {
-    expect(nextScene(scenes, "ranking", {}, 0)).toBe("community");
-    expect(nextScene(scenes, "poll", {}, 0)).toBe("ranking");
-  });
-
-  it("runs the finale last and wraps back to the first scene", () => {
-    const withFinale: readonly RunningScene[] = ["poll", "finale"];
-    expect(nextScene(withFinale, "poll", {}, 0)).toBe("finale");
-    expect(nextScene(withFinale, "finale", {}, 0)).toBe("poll");
-  });
-
-  it("passes by a scene found empty a moment ago, and looks again after 20 seconds", () => {
-    const known = { community: empty(1000), poll: full(1000) };
-    expect(nextScene(scenes, "ranking", known, 5000)).toBe("poll");
-    expect(nextScene(scenes, "ranking", known, 1000 + EMPTY_RECHECK_MS - 1)).toBe("poll");
-    expect(nextScene(scenes, "ranking", known, 1000 + EMPTY_RECHECK_MS)).toBe("community");
-  });
-
-  it("stays when every other scene is empty, and with one scene", () => {
-    const known = { community: empty(1000), poll: empty(1000) };
-    expect(nextScene(scenes, "ranking", known, 2000)).toBe("ranking");
-    expect(nextScene(["poll"], "poll", {}, 0)).toBe("poll");
   });
 });
 
@@ -318,54 +409,5 @@ describe("bars", () => {
       ]),
     ).toBe(67);
     expect(shareOf(0, [{ text: { ar: null, en: "a" }, votes: 0 }])).toBe(0);
-  });
-});
-
-describe("the Big screen page's list", () => {
-  const plan = planFrom({
-    scenes: ["poll", "ranking"],
-    offered: ["ranking", "community", "poll"],
-    enabled: true,
-  });
-
-  it("reads the plan, and refuses an answer that is not one", () => {
-    expect(plan).toEqual({
-      scenes: ["poll", "ranking"],
-      offered: ["ranking", "community", "poll"],
-      enabled: true,
-    });
-    expect(planOf({ scenes: ["poll"] })).toBeUndefined();
-    expect(planOf({ scenes: [], offered: [], enabled: "yes" })).toMatchObject({ enabled: false });
-  });
-
-  it("lists the picked scenes first in their order, then the others", () => {
-    expect(rowsFor(plan)).toEqual([
-      { scene: "poll", on: true },
-      { scene: "ranking", on: true },
-      { scene: "community", on: false },
-    ]);
-  });
-
-  it("leaves out a picked scene that is no longer offered", () => {
-    const off = planFrom({
-      scenes: ["ranking", "poll"],
-      offered: ["community", "poll"],
-      enabled: true,
-    });
-    expect(rowsFor(off).map((row) => row.scene)).toEqual(["poll", "community"]);
-  });
-
-  it("moves a line by one place and stops at the ends", () => {
-    const rows = rowsFor(plan);
-    expect(moveRow(rows, 0, 1).map((row) => row.scene)).toEqual(["ranking", "poll", "community"]);
-    expect(moveRow(rows, 2, -1).map((row) => row.scene)).toEqual(["poll", "community", "ranking"]);
-    expect(moveRow(rows, 0, -1)).toBe(rows);
-    expect(moveRow(rows, 2, 1)).toBe(rows);
-  });
-
-  it("saves the ticked lines in order", () => {
-    const rows = toggleRow(toggleRow(rowsFor(plan), "community"), "poll");
-    expect(scenesToSave(rows)).toEqual(["ranking", "community"]);
-    expect(scenesToSave(toggleRow(toggleRow(rows, "ranking"), "community"))).toEqual([]);
   });
 });

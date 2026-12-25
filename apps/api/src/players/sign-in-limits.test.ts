@@ -7,6 +7,7 @@ import { addressBucket } from "#src/auth/normalize";
 import type { AuthLog } from "#src/auth/sign-in";
 import { BUCKETS } from "#src/auth/throttle";
 import {
+  addressFailures,
   earnedLimit,
   failureCounts,
   reserveSend,
@@ -25,7 +26,7 @@ const ADDRESS = "203.0.113.9";
 const DEVICE = "6f1c2a1e-7d3b-4c5a-9e8f-0a1b2c3d4e5f";
 
 describe("player sign-in windows", () => {
-  it("counts every send per contact (an hour and a day), per address and per install", () => {
+  it("counts every send per contact (an hour and a day), per address and per install, and last a minute apart", () => {
     const contact = keys.contactThrottleKey(PHONE.value);
     expect(sendCounts(keys, PHONE, ADDRESS, DEVICE)).toEqual([
       { bucket: BUCKETS.playerCodeContact, key: contact, limit: L.codesPerContactHour },
@@ -33,11 +34,11 @@ describe("player sign-in windows", () => {
       {
         bucket: BUCKETS.playerCodeAddress,
         key: keys.addressKey(addressBucket(ADDRESS)),
-        limit: L.codesPerAddressHour,
+        limit: L.codesPerAddressHour.phone,
         earned: {
           bucket: BUCKETS.playerVerifiedPhoneAddress,
           perVerified: 2,
-          ceiling: 2000,
+          ceiling: 5000,
         },
       },
       {
@@ -45,13 +46,14 @@ describe("player sign-in windows", () => {
         key: keys.deviceKey(DEVICE),
         limit: L.codesPerDeviceHour,
       },
+      { bucket: BUCKETS.playerCodeWait, key: contact, limit: { max: 1, windowSeconds: 60 } },
     ]);
   });
 
   it("leaves the install out when the app sent none", () => {
     const counts = sendCounts(keys, PHONE, ADDRESS, undefined);
     expect(counts.map((count) => count.bucket)).not.toContain(BUCKETS.playerCodeDevice);
-    expect(counts).toHaveLength(3);
+    expect(counts).toHaveLength(4);
   });
 
   it("counts wrong codes per contact (15 minutes and a day) and per address", () => {
@@ -73,18 +75,34 @@ describe("player sign-in windows", () => {
       codesPerContactHour: { max: 5, windowSeconds: 3600 },
       codesPerContactDay: { max: 10, windowSeconds: 86_400 },
       codesPerDeviceHour: { max: 10, windowSeconds: 3600 },
-      codesPerAddressHour: { max: 200, perVerified: 2, ceiling: 2000, windowSeconds: 3600 },
+      codesPerAddressHour: {
+        phone: { max: 600, perVerified: 2, ceiling: 5000, windowSeconds: 3600 },
+        email: { max: 200, perVerified: 2, ceiling: 2000, windowSeconds: 3600 },
+      },
       failuresPerContact: { max: 10, windowSeconds: 900 },
       failuresPerContactDay: { max: 30, windowSeconds: 86_400 },
       failuresPerAddress: { max: 100, perVerified: 1, ceiling: 500, windowSeconds: 900 },
     });
   });
 
-  it("lets an email code earn only email room at the address (ADR-691)", () => {
+  it("counts email codes in a window of their own, which only email codes earn (ADR-691, ADR-850)", () => {
     const [, , address] = sendCounts(keys, EMAIL, ADDRESS, undefined);
-    expect(address?.earned?.bucket).toBe(BUCKETS.playerVerifiedEmailAddress);
+    expect(address).toEqual({
+      bucket: BUCKETS.playerEmailCodeAddress,
+      key: keys.addressKey(addressBucket(ADDRESS)),
+      limit: L.codesPerAddressHour.email,
+      earned: { bucket: BUCKETS.playerVerifiedEmailAddress, perVerified: 2, ceiling: 2000 },
+    });
     const [, , failures] = failureCounts(keys, EMAIL, ADDRESS);
     expect(failures?.earned?.bucket).toBe(BUCKETS.playerVerifiedEmailAddress);
+  });
+
+  it("counts the address's wrong codes at the ceiling for the flows that earn no room (ADR-850)", () => {
+    expect(addressFailures(keys, ADDRESS)).toEqual({
+      bucket: BUCKETS.playerFailAddress,
+      key: keys.addressKey(addressBucket(ADDRESS)),
+      limit: { max: 500, windowSeconds: 900 },
+    });
   });
 
   it("opens room per right code from the base up to the ceiling, never past it", () => {

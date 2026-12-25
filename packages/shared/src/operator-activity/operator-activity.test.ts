@@ -129,16 +129,41 @@ describe("the activity answer", () => {
     ).toBe(true);
   });
 
-  it("refuses anything beyond usernames and counts: an extra field, a bad action, a negative count", () => {
+  it("refuses a bad action, a negative count and a sixth station", () => {
     for (const operators of [
-      [{ ...row, playerId: id }],
       [{ ...row, lastAction: "delete" }],
       [{ ...row, scans: -1 }],
       [{ ...row, stations: Array.from({ length: 6 }, () => row.stations[0]) }],
     ]) {
       expect(operatorActivitySchema.safeParse({ ...answer, operators }).success).toBe(false);
     }
-    expect(operatorActivitySchema.safeParse({ ...answer, extra: 1 }).success).toBe(false);
+  });
+
+  it("drops what it does not know, so a page from before reads the answer and nobody learns more from it", () => {
+    const more = { ...answer, extra: 1, operators: [{ ...row, playerId: id }] };
+    expect(operatorActivitySchema.parse(more)).toEqual(answer);
+  });
+
+  it("takes whom an action was for and which prize, and nothing else of the player", () => {
+    const entry = {
+      at: "2026-11-02T10:00:00+00:00",
+      action: "hand_over",
+      operatorId: id,
+      username: "nora",
+      questId: null,
+      titleAr: null,
+      titleEn: null,
+    };
+    const recentOf = (more: object) =>
+      operatorActivitySchema.parse({ ...answer, recent: [{ ...entry, ...more }] }).recent[0];
+    for (const more of [
+      {},
+      { player: "sara", rewardAr: "قهوة", rewardEn: null },
+      { player: null, rewardAr: null, rewardEn: null },
+    ]) {
+      expect(recentOf(more)).toEqual({ ...entry, ...more });
+    }
+    expect(recentOf({ fullName: "Sara Ali", playerId: id, enrollmentId: id })).toEqual(entry);
   });
 
   it("needs the number of operators a briefing reaches, a whole number from 0", () => {

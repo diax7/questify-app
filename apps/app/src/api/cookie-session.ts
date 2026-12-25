@@ -14,6 +14,11 @@ export type CookieSessionDeps = Readonly<{
   lock?: RefreshLock;
   /** Drops the account's own items (My QR lives in memory only on the web). */
   dropAccountItems?: () => void;
+  /**
+   * Whether a player was signed in here last time. The cookie cannot be read, so without this every start waits for the
+   * server's word; with it the app opens at once, and a cookie that is gone ends the session at the first request.
+   */
+  remembered?: () => Promise<boolean>;
 }>;
 
 type Refreshed = "refreshed" | "ended" | "signed_out" | "unreachable";
@@ -31,6 +36,17 @@ function inTabLock(): RefreshLock {
 const isUnauthorized = (answer: ApiResult): boolean =>
   answer.kind === "error" && answer.status === 401;
 
+/** What the forwarder's answer to a refresh means; `ended` is a session that was there and is over. */
+const cameOf = (answer: ApiResult): Refreshed => {
+  if (answer.kind === "ok") {
+    return "refreshed";
+  }
+  if (answer.kind === "error" && answer.code === "session_expired") {
+    return "ended";
+  }
+  return isUnauthorized(answer) ? "signed_out" : "unreachable";
+};
+
 const isSignedIn = (body: unknown): boolean =>
   typeof body === "object" && body !== null && (body as { signedIn?: unknown }).signedIn === true;
 
@@ -46,24 +62,22 @@ export function createCookieSession(deps: CookieSessionDeps): Session {
   const held = createNotifier();
   let inFlight: Promise<Refreshed> | undefined;
   let signingOut = false;
+  /** Signed in during this visit: no need to ask the server or the storage. */
+  let started = false;
+  /** How often somebody signed in here: another number means that whoever began a request has gone. */
+  let signIns = 0;
 
   const runRefresh = async (): Promise<Refreshed> => {
-    const answer = await deps.client.request({
-      method: "POST",
-      path: "/v1/auth/refresh",
-      body: {},
-    });
-    if (answer.kind === "ok") {
-      return "refreshed";
-    }
-    if (answer.kind === "error" && answer.code === "session_expired") {
+    const came = cameOf(
+      await deps.client.request({ method: "POST", path: "/v1/auth/refresh", body: {} }),
+    );
+    if (came === "ended") {
       deps.dropAccountItems?.();
       if (!signingOut) {
         ended.notify();
       }
-      return "ended";
     }
-    return isUnauthorized(answer) ? "signed_out" : "unreachable";
+    return came;
   };
 
   const refresh = (): Promise<Refreshed> => {
@@ -74,22 +88,26 @@ export function createCookieSession(deps: CookieSessionDeps): Session {
   };
 
   /** After a 401: inside the lock, the request once more, then one refresh when that is a 401 too. */
-  const recover = (request: ApiRequest): Promise<ApiResult | Refreshed> =>
+  const recover = (request: ApiRequest, mine: number): Promise<ApiResult | Refreshed> =>
     lock(async () => {
+      if (mine !== signIns) {
+        return "signed_out";
+      }
       const again = await deps.client.request(request);
       return isUnauthorized(again) ? refresh() : again;
     });
 
-  const call = async (request: ApiRequest): Promise<AuthedResult> => {
+  /** A request is never sent again under another sign-in than the one it was begun under. */
+  const call = async (request: ApiRequest, mine: number): Promise<AuthedResult> => {
     const first = await deps.client.request(request);
     if (!isUnauthorized(first)) {
       return first;
     }
-    const next = await recover(request);
+    const next = await recover(request, mine);
     if (typeof next !== "string") {
       return next;
     }
-    if (next === "refreshed") {
+    if (next === "refreshed" && mine === signIns) {
       return deps.client.request(request);
     }
     return next === "unreachable" ? { kind: "network" } : { kind: "signed_out" };
@@ -102,7 +120,7 @@ export function createCookieSession(deps: CookieSessionDeps): Session {
     if (!isUnauthorized(first)) {
       return true;
     }
-    const next = await recover(me);
+    const next = await recover(me, signIns);
     // `ended` stays true: the app has been told, and the loader shows "your session ended".
     return next !== "signed_out";
   };
@@ -113,16 +131,32 @@ export function createCookieSession(deps: CookieSessionDeps): Session {
         return false;
       }
       deps.dropAccountItems?.();
+      started = true;
+      signIns += 1;
       return true;
     },
-    signedIn: probe,
-    request: async (request) => announceHold(held, await call(request)),
+    signedIn: async () => started || (await deps.remembered?.()) === true || probe(),
+    request: async (request) => {
+      const mine = signIns;
+      const answer = await call(request, mine);
+      if (answer.kind === "signed_out" && mine === signIns) started = false;
+      return announceHold(held, answer);
+    },
     signOut: async () => {
       signingOut = true;
       try {
         await inFlight?.catch(() => undefined);
-        await deps.client.request({ method: "POST", path: "/v1/auth/logout", body: {} });
+        const answer = await deps.client.request({
+          method: "POST",
+          path: "/v1/auth/logout",
+          body: {},
+        });
+        if (answer.kind !== "ok") {
+          return false;
+        }
+        started = false;
         deps.dropAccountItems?.();
+        return true;
       } finally {
         signingOut = false;
       }

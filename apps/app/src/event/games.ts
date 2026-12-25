@@ -5,23 +5,17 @@ import {
   type GameImages,
   type GameName,
   type GameTarget,
-  type StreakBonus,
 } from "@questify/shared";
 import type { AuthedResult, Session } from "#src/api/session.ts";
+import type { Refused } from "#src/event/outcome-text.ts";
+import { failureOf } from "#src/event/plays.ts";
 import {
-  bonusOf,
-  boostedOf,
   completionAnswer,
-  itemGivenOf,
-  type Boosted,
-  type Bonus,
+  paidExtrasOf,
   type CompletionAnswer,
-  type ItemGiven,
+  type PaidExtras,
 } from "#src/event/quests-api.ts";
-import { drawable } from "#src/games/round.ts";
-import { levelUpOf, type LevelUp } from "#src/questify/level.ts";
-import { firstBonusPaidOf, type FirstBonusPaid } from "#src/event/first-bonus.ts";
-import { streakBonusPaidOf } from "#src/streaks/event-streak.ts";
+import { drawable, limitOf } from "#src/games/round.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -43,8 +37,6 @@ export type GameSheet = Readonly<{
   passed: boolean;
   done: boolean;
   retryAt: string | null;
-  /** The server's clock offset when the sheet was read. */
-  offsetMs: number;
   /** The organizer's art (T-305b), read through the event's image door; absent for the default art. */
   images?: GameImages;
 }>;
@@ -53,20 +45,14 @@ export type GameSheet = Readonly<{
  * The sheet, or "update" for a game this build cannot draw: one added after it, or at an engine version it lacks
  * (CTO 3). The sheet then shows the update line and no Play, never "failed", so every build meets later games well.
  */
-export function gameSheetOf(body: unknown, receivedAt: number): GameSheet | "update" | undefined {
-  if (
-    !isRecord(body) ||
-    typeof body["game"] !== "string" ||
-    typeof body["serverNow"] !== "string"
-  ) {
-    return undefined;
-  }
+export function gameSheetOf(body: unknown): GameSheet | "update" | undefined {
+  if (!isRecord(body) || typeof body["game"] !== "string") return undefined;
   const game = body["game"];
   const engineVersion = typeof body["engineVersion"] === "number" ? body["engineVersion"] : 1;
   if (!isGameName(game) || !drawable(game, engineVersion)) {
     return "update";
   }
-  return sheetFields(body, game, clockOffset(body["serverNow"], receivedAt));
+  return sheetFields(body, game);
 }
 
 const ids = (value: unknown): string[] | undefined =>
@@ -86,7 +72,7 @@ function imagesOf(value: unknown): { images?: GameImages } {
   return Object.keys(images).length === 0 ? {} : { images };
 }
 
-function sheetFields(body: Record<string, unknown>, game: GameName, offsetMs: number): GameSheet {
+function sheetFields(body: Record<string, unknown>, game: GameName): GameSheet {
   return {
     game,
     level: String(body["level"]),
@@ -99,7 +85,6 @@ function sheetFields(body: Record<string, unknown>, game: GameName, offsetMs: nu
     passed: body["passed"] === true,
     done: body["done"] === true,
     retryAt: stringOrNull(body["retryAt"]),
-    offsetMs,
     ...imagesOf(body["images"]),
   };
 }
@@ -107,13 +92,12 @@ function sheetFields(body: Record<string, unknown>, game: GameName, offsetMs: nu
 export async function fetchGameSheet(
   session: Pick<Session, "request">,
   questId: string,
-  now: () => number = Date.now,
 ): Promise<GameSheet | "update" | undefined> {
   const answer = await session.request({
     method: "GET",
     path: `/v1/quests/${encodeURIComponent(questId)}/game`,
   });
-  return answer.kind === "ok" ? gameSheetOf(answer.body, now()) : undefined;
+  return answer.kind === "ok" ? gameSheetOf(answer.body) : undefined;
 }
 
 /** A round the server issued (ADR-212): everything the board is drawn from, and the window for its result. */
@@ -127,15 +111,22 @@ export type IssuedRound = Readonly<{
   engineVersion: number;
   deadlineAt: string;
   offsetMs: number;
-  /** The organizer's art from the sheet the round was started from (T-305b); none for the default art. */
-  images?: GameImages;
 }>;
 
-/** Why no round was issued: an update first, a game refusal, or a quest refusal in the sheet's words. */
+/** A round on its way to the board, with the sheet it was started from: the organizer's art, and the attempts in all. */
+export type OpenRound = IssuedRound & Readonly<{ sheet: GameSheet }>;
+
+/** Why a game cannot be played now, whether its sheet knows it or the server says so when a round is asked for. */
+export type NotNow =
+  | Readonly<{ kind: "passed" | "already_played" | "no_attempts" }>
+  | Readonly<{ kind: "cooldown"; retryAt: string }>
+  /** A game this build cannot draw. */
+  | Readonly<{ kind: "update" }>;
+
+/** A round, or why none was issued: the game's own reasons, or one any quest can have. */
 export type RoundAnswer =
   | Readonly<{ kind: "round"; round: IssuedRound }>
-  | Readonly<{ kind: "update" }>
-  | Readonly<{ kind: "game_refused"; reason: string; retryAt: string | null }>
+  | NotNow
   | Exclude<CompletionAnswer, { kind: "completed" }>;
 
 function issuedRoundAnswer(body: unknown, questId: string, receivedAt: number): RoundAnswer {
@@ -164,19 +155,18 @@ function issuedRoundAnswer(body: unknown, questId: string, receivedAt: number): 
 }
 
 function gameRefusalOf(answer: AuthedResult): RoundAnswer | undefined {
-  if (answer.kind !== "error") {
-    return undefined;
+  if (answer.kind !== "error") return undefined;
+  if (answer.code === "update_required") return { kind: "update" };
+  if (answer.code !== "game_refused") return undefined;
+  const retryAt = stringOrNull(answer.details["retryAt"]);
+  switch (answer.details["reason"]) {
+    case "attempts_used":
+      return { kind: "no_attempts" };
+    case "cooldown":
+      return retryAt === null ? { kind: "failed" } : { kind: "cooldown", retryAt };
+    default:
+      return { kind: "failed" };
   }
-  if (answer.code === "update_required") {
-    return { kind: "update" };
-  }
-  return answer.code === "game_refused"
-    ? {
-        kind: "game_refused",
-        reason: String(answer.details["reason"]),
-        retryAt: stringOrNull(answer.details["retryAt"]),
-      }
-    : undefined;
 }
 
 export function roundAnswerOf(
@@ -213,30 +203,28 @@ export async function startGameRound(
 
 /** What a result's answer says (FR-217, FR-218, FR-1809). */
 export type ResultAnswer =
-  | Readonly<{
-      kind: "passed";
-      result: unknown;
-      points: number;
-      /** The server answered a stored key again (a lost-response retry): a 0-point one is "already recorded". */
-      replayed: boolean;
-      levelUp: LevelUp | null;
-      bonus: Bonus | null;
-      item: ItemGiven | null;
-      boost: Boosted | null;
-      /** The first-N bonus it earned, or missed when `place` is null (T-313); null when none. */
-      firstBonus: FirstBonusPaid | null;
-      /** The event streak bonus it paid (T-405b); null when none. */
-      streakBonus: StreakBonus | null;
-    }>
+  | (PaidExtras & Readonly<{ kind: "passed"; result: unknown; points: number }>)
   | Readonly<{ kind: "done" }>
-  | Readonly<{ kind: "short"; result: unknown; target: GameTarget; attemptsLeft: number | null }>
+  /** Played below the target. The last try can still have finished its stage, whose bonus comes with it. */
+  | (PaidExtras &
+      Readonly<{
+        kind: "short";
+        result: unknown;
+        target: GameTarget;
+        attemptsLeft: number | null;
+      }>)
   /** The replay refused the round; it counted as played. The reason is never sent. */
   | Readonly<{ kind: "refused" }>
   /** The round's window ended, or it was closed meanwhile: it counted as played. */
   | Readonly<{ kind: "expired" }>
-  | Readonly<{ kind: "network" }>
-  | Readonly<{ kind: "failed" }>
-  | Readonly<{ kind: "signed_out" }>;
+  /**
+   * Nobody has counted it. The server holds the round open until its window ends (ADR-849), whatever stood in the way: a
+   * lost connection, a pause, a goal of the community, a membership that rests. So the same result goes out again (Q-180).
+   */
+  | Readonly<{ kind: "waits"; why: Refused }>;
+
+/** An answer this app cannot read. */
+const UNREAD: ResultAnswer = { kind: "waits", why: { kind: "failed" } };
 
 function sentOf(body: Record<string, unknown>): ResultAnswer {
   switch (body["verdict"]) {
@@ -245,13 +233,7 @@ function sentOf(body: Record<string, unknown>): ResultAnswer {
         kind: "passed",
         result: body["result"],
         points: typeof body["points"] === "number" ? body["points"] : 0,
-        replayed: body["replayed"] === true,
-        levelUp: levelUpOf(body["levelUp"]),
-        bonus: bonusOf(body["bonus"]),
-        item: itemGivenOf(body["item"]),
-        boost: boostedOf(body["boost"]),
-        firstBonus: firstBonusPaidOf(body["firstBonus"]),
-        streakBonus: streakBonusPaidOf(body["streakBonus"]),
+        ...paidExtrasOf(body),
       };
     case "done":
       return { kind: "done" };
@@ -262,29 +244,47 @@ function sentOf(body: Record<string, unknown>): ResultAnswer {
             result: body["result"],
             target: body["target"] as GameTarget,
             attemptsLeft: numberOrNull(body["attemptsLeft"]),
+            ...paidExtrasOf(body),
           }
-        : { kind: "failed" };
+        : UNREAD;
     default:
-      return { kind: "failed" };
+      return UNREAD;
   }
+}
+
+/** Why a result has not been counted. A membership that rests has no words of the app's, so the server's own say it. */
+function whyItWaits(answer: AuthedResult): Refused {
+  if (answer.kind === "error" && answer.code === "enrollment_inactive") return failureOf(answer);
+  const read = completionAnswer(answer);
+  return read.kind === "completed" ? { kind: "failed" } : read;
 }
 
 export function resultAnswerOf(answer: AuthedResult): ResultAnswer {
-  if (answer.kind === "network" || answer.kind === "signed_out") {
-    return { kind: answer.kind };
+  if (answer.kind === "ok") return isRecord(answer.body) ? sentOf(answer.body) : UNREAD;
+  if (answer.kind === "error") {
+    if (answer.code === "game_refused")
+      return { kind: answer.status === 422 ? "refused" : "expired" };
+    // The server does not know this round any more.
+    if (answer.status === 404) return { kind: "expired" };
   }
-  if (answer.kind === "ok") {
-    return isRecord(answer.body) ? sentOf(answer.body) : { kind: "failed" };
-  }
-  if (answer.code === "game_refused") {
-    return answer.status === 422 ? { kind: "refused" } : { kind: "expired" };
-  }
-  // A 5xx (busy) is retried with the same key, as a lost answer is: the server answers a replayed key once.
-  return answer.status >= 500 ? { kind: "network" } : { kind: "failed" };
+  return { kind: "waits", why: whyItWaits(answer) };
 }
 
-/** A finished round's result as the app keeps it until it is sent (memory only, ADR-213, Q-177). */
+/** Whether a round that nobody won was the last try. A short one says so; after any other only the server knows. */
+export async function wasLast(
+  session: Pick<Session, "request">,
+  questId: string,
+  end: ResultAnswer,
+): Promise<boolean> {
+  if (end.kind === "short") return end.attemptsLeft === 0;
+  if (end.kind !== "refused" && end.kind !== "expired") return false;
+  const sheet = await fetchGameSheet(session, questId);
+  return sheet !== undefined && sheet !== "update" && !sheet.passed && sheet.attemptsLeft === 0;
+}
+
+/** A finished round's result as the app keeps it until it is counted, on the phone too (ADR-881). */
 export type PendingResult = Readonly<{
+  eventId: string;
   questId: string;
   roundId: string;
   key: string;
@@ -294,13 +294,15 @@ export type PendingResult = Readonly<{
   offsetMs: number;
 }>;
 
-/** The result of a finished round, kept in memory under its own idempotency key until the server answers. */
+/** The result of a finished round under its own idempotency key, which it keeps however often it is sent. */
 export function pendingResultOf(
   round: IssuedRound,
   done: Readonly<{ inputs: readonly unknown[]; claimed: unknown }>,
+  eventId: string,
   key: string,
 ): PendingResult {
   return {
+    eventId,
     questId: round.questId,
     roundId: round.roundId,
     key,
@@ -331,57 +333,24 @@ export const windowOpen = (
   now: number,
 ): boolean => now + round.offsetMs < Date.parse(round.deadlineAt);
 
+/** The rounds issued and not begun yet, in memory only: a closed app loses them, and they count as played (Q-177). */
+export const issuedRounds = new Map<string, OpenRound>();
+
 /**
- * The rounds issued and the results waiting to be sent, in memory only: a closed app loses them, and the round counts
- * as played (Q-177). One of each per quest at most.
+ * The round of a quest that was issued and never begun, because somebody went back before the start. Its attempt is used
+ * already, so Play opens this one, for as long as all of its time still fits in its window.
  */
-export function gameMemory() {
-  const rounds = new Map<string, IssuedRound>();
-  const pending = new Map<string, PendingResult>();
-  return {
-    keepRound: (round: IssuedRound) => void rounds.set(round.roundId, round),
-    round: (roundId: string) => rounds.get(roundId),
-    keepResult: (result: PendingResult) => void pending.set(result.questId, result),
-    /** The quest's unsent result while its window is open; one past its window is dropped. */
-    result: (questId: string, now: number): PendingResult | undefined => {
-      const held = pending.get(questId);
-      if (held !== undefined && !windowOpen(held, now)) {
-        pending.delete(questId);
-        return undefined;
-      }
-      return held;
-    },
-    dropResult: (questId: string) => void pending.delete(questId),
-  };
-}
+export const unplayedRound = (questId: string, now: number): OpenRound | undefined =>
+  [...issuedRounds.values()].find(
+    (round) => round.questId === questId && windowOpen(round, now + limitOf(round) * 1000),
+  );
 
-export const games = gameMemory();
-
-/** What the quest sheet offers (FR-1807, FR-1809, CTO 6): Retry while a result waits, else Play or why not. */
-export type SheetAction =
-  | Readonly<{ kind: "retry"; pending: PendingResult }>
-  | Readonly<{ kind: "play" }>
-  | Readonly<{ kind: "passed" }>
-  | Readonly<{ kind: "already_played" }>
-  | Readonly<{ kind: "no_attempts" }>
-  | Readonly<{ kind: "cooldown"; retryAt: string }>;
-
-export function sheetAction(
-  sheet: GameSheet,
-  pending: PendingResult | undefined,
-  now: number,
-): SheetAction {
-  if (pending !== undefined) {
-    return { kind: "retry", pending };
-  }
-  if (sheet.passed) {
-    return { kind: "passed" };
-  }
-  if (sheet.attemptsLeft === 0) {
-    return sheet.attempts === 1 ? { kind: "already_played" } : { kind: "no_attempts" };
-  }
-  if (sheet.retryAt !== null && Date.parse(sheet.retryAt) > now + sheet.offsetMs) {
-    return { kind: "cooldown", retryAt: sheet.retryAt };
-  }
-  return { kind: "play" };
+/** What the quest's page offers (FR-1807): Play, or why not. `now` is the server's time. */
+export function sheetAction(sheet: GameSheet, now: number): Readonly<{ kind: "play" }> | NotNow {
+  if (sheet.passed) return { kind: "passed" };
+  if (sheet.attemptsLeft === 0)
+    return { kind: sheet.attempts === 1 ? "already_played" : "no_attempts" };
+  return sheet.retryAt !== null && Date.parse(sheet.retryAt) > now
+    ? { kind: "cooldown", retryAt: sheet.retryAt }
+    : { kind: "play" };
 }

@@ -20,7 +20,7 @@ import { createSessions } from "#src/auth/session";
 import { createSignIn, reasonOf } from "#src/auth/sign-in";
 import { createVerifyGate } from "#src/auth/verify-gate";
 import type { AppConfig } from "#src/config";
-import { registerConventions } from "#src/conventions";
+import { refuseUnreadablePath, registerConventions } from "#src/conventions";
 import { registerCompletionRoutes } from "#src/completions/routes";
 import { createRewardCodeKeyring } from "#src/rewards/codes";
 import { registerShopRoutes } from "#src/rewards/routes";
@@ -54,11 +54,13 @@ import {
 } from "#src/devices/routes";
 import { createTicketKey } from "#src/nfc/ticket";
 import { registerOperatorPlayerRoutes } from "#src/operators/routes";
+import { registerPublicPictureRoute } from "#src/join/picture-door";
 import { registerJoinRoutes } from "#src/join/routes";
 import { registerResultsPlayerRoutes } from "#src/results/routes";
 import { registerRehearsalPlayerRoutes } from "#src/rehearsal/routes";
 import { createRehearsal } from "#src/rehearsal/service";
 import { registerContactRoutes } from "#src/players/contact";
+import { registerContactReturnRoutes } from "#src/players/contact-return";
 import { registerPlayerSafetyRoutes } from "#src/reports/routes";
 import { registerItemRoutes } from "#src/players/item-routes";
 import { registerProfileRoutes } from "#src/players/profile";
@@ -107,6 +109,7 @@ import { registerHttpTelemetry } from "#src/telemetry/http";
 import { logTelemetry } from "#src/telemetry/logs";
 import { registerConfigRoutes } from "#src/settings/routes";
 import { createSettingsService, type SettingsService } from "#src/settings/service";
+import { endConnectionsOnClose } from "#src/shutdown";
 import { registerTranslationRoutes } from "#src/translations/routes";
 import { createTranslationService, type TranslationService } from "#src/translations/service";
 import type { IdempotencyStore } from "#src/idempotency-store";
@@ -166,6 +169,8 @@ export type AppOptions = Readonly<{
    * the builder refuses photo quests, no link is signed and the media route answers 404.
    */
   storage?: ObjectStore;
+  /** The media database's pool for its size gauge (ADR-841). */
+  mediaPool?: Pool | undefined;
   /** How often the media worker sweeps, purges and deletes (T-301b); off when not given (tests call `runOnce`). */
   mediaIntervalMs?: number;
   /** The device-integrity verifiers (T-812); built from the settings when not given (tests give local fakes). */
@@ -188,6 +193,18 @@ const NO_SMS: SmsSender = {
 };
 /** How long shutdown waits for emails still being sent. */
 const DRAIN_TIMEOUT_MS = 5000;
+/**
+ * How long one request may take to arrive in full; Fastify's own default is no limit at all. Longer than the 95 s the
+ * web and the app give their slowest upload, so it only ever ends a caller who stopped sending (ADR-846). It does not
+ * limit the answer: a handler is bounded by the time limits of its own statements and outside calls.
+ */
+const REQUEST_TIMEOUT_MS = 120_000;
+/**
+ * How long an idle connection stays open for its next request. It has to outlast the proxy in front, which else sends a
+ * request down a connection that closes at that very moment and answers the caller 502. Proxies give up an idle
+ * connection after 60 to 120 s; Fastify's own default is 72 s (ADR-851). The web server's is KEEP_ALIVE_TIMEOUT.
+ */
+const KEEP_ALIVE_MS = 125_000;
 
 /** The fields a device alarm adds to its log line. */
 type LogFields = Readonly<Record<string, unknown>>;
@@ -385,6 +402,9 @@ function registerConsole(app: FastifyInstance, options: AppOptions, shared: Cons
       keys: shared.keys,
       idempotencyStore: options.idempotencyStore,
       storage: options.storage,
+      sms: options.smsSender ?? NO_SMS,
+      email: options.emailSender,
+      dashboardOrigin: config.auth.dashboardOrigin,
     },
     ownerEmail: {
       ...shared.emailChange,
@@ -445,12 +465,17 @@ function createServer(options: AppOptions): FastifyInstance {
     genReqId: () => randomUUID(),
     // Trust exactly the proxies we run (hop 0 is the nearest); a client-sent X-Forwarded-For beyond them is ignored.
     trustProxy: (_address: string, hop: number) => hop < config.trustProxyHops,
+    requestTimeout: REQUEST_TIMEOUT_MS,
+    keepAliveTimeout: KEEP_ALIVE_MS,
+    // A path the router cannot read reaches no route and no hook: it gets the same envelope as any other bad request.
+    frameworkErrors: refuseUnreadablePath,
     // Fastify's defaults today, pinned so a dependency update cannot loosen them (V15.3.6, T-810b).
     onProtoPoisoning: "error",
     onConstructorPoisoning: "error",
   });
   app.decorate("routeInventory", registerRouteInventory(app));
   registerHttpTelemetry(app);
+  endConnectionsOnClose(app);
   app.removeContentTypeParser("text/plain");
   return app;
 }
@@ -513,6 +538,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
 
   registerConventions(app, {
     minAppVersion: config.minAppVersion,
+    stores: config.stores,
     idempotencyStore: options.idempotencyStore,
   });
 
@@ -603,6 +629,7 @@ function registerPlayerCore(
   registerPlayerSafetyRoutes(app, { pool: options.pool, keys: signInDeps.keys });
   registerQuestifyRoutes(app, { pool: options.pool, keys: signInDeps.keys });
   registerContactRoutes(app, { ...playerMail, settings });
+  registerContactReturnRoutes(app, { ...playerMail, deferred });
   registerDeletionRoutes(app, {
     ...playerMail,
     deferred,
@@ -622,6 +649,7 @@ function registerPlayerCore(
     pool: options.pool,
     myKey: createMyCodeKey(config.qrSecret),
     keys: signInDeps.keys,
+    storage: options.storage,
   });
   registerPlayDoors(app, options, {
     pool: options.pool,
@@ -738,7 +766,11 @@ function registerStaffSide(
     activation,
     rehearsal,
     team: createTeam(passwordDeps),
-    events: createEvents({ pool: options.pool, log: (level, fields) => app.log[level](fields) }),
+    events: createEvents({
+      pool: options.pool,
+      storage: options.storage,
+      log: (level, fields) => app.log[level](fields),
+    }),
     settings,
     questCodes: {
       codeKey: questCodeKey,
@@ -759,11 +791,12 @@ function registerStaffSide(
   return { invitations, translations };
 }
 
-/** The media worker (T-301b), when this server has a bucket and an interval. */
+/** The media worker (T-301b, T-814), when this server has a media store and an interval. */
 function startMedia(app: FastifyInstance, options: AppOptions): void {
   if (options.storage === undefined || options.mediaIntervalMs === undefined) return;
   const worker = startMediaWorker({
     pool: options.pool,
+    mediaPool: options.mediaPool,
     store: options.storage,
     intervalMs: options.mediaIntervalMs,
     log: (level, fields) => app.log[level](fields),
@@ -794,6 +827,7 @@ function registerPlayDoors(app: FastifyInstance, options: AppOptions, deps: Play
   registerPhotoRoutes(app, { pool, storage });
   registerImageReadRoutes(app, { pool, storage });
   registerMediaRoutes(app, { storage });
+  registerPublicPictureRoute(app, { pool, storage });
   registerPhotoWallPlayerRoutes(app, { pool, storage });
   registerPlayRoutes(app, { pool, ranking, settings, firstBonus });
   registerMeetRoutes(app, { pool, ranking, settings, keys });

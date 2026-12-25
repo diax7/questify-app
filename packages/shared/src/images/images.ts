@@ -35,13 +35,28 @@ export const storedImageSchema = z.object({
 });
 export type StoredImage = z.infer<typeof storedImageSchema>;
 
+/**
+ * The sizes a picture may be asked for in beside its full one, a fixed list and never a number: `small` is a copy at most
+ * 400 pixels wide, for a place of up to 200. Every door gives the full picture where no small copy was made.
+ */
+export const IMAGE_SIZES = ["small"] as const;
+export type ImageSize = (typeof IMAGE_SIZES)[number];
+
+/** A picture's path in the size asked for; without one, the full picture's own path. */
+export const inSize = (path: string, size?: ImageSize): string =>
+  size === undefined ? path : `${path}?size=${size}`;
+
 /** The player's read of an image: a 302 to a short signed URL, so an image cache keys on this stable path. */
-export const eventImagePath = (eventId: string, imageId: string): string =>
-  `/v1/events/${eventId}/images/${imageId}`;
+export const eventImagePath = (eventId: string, imageId: string, size?: ImageSize): string =>
+  inSize(`/v1/events/${eventId}/images/${imageId}`, size);
 
 /** The team's read of the same image, for the dashboard's previews. */
-export const teamImagePath = (organizerId: string, eventId: string, imageId: string): string =>
-  `/v1/organizers/${organizerId}/events/${eventId}/images/${imageId}`;
+export const teamImagePath = (
+  organizerId: string,
+  eventId: string,
+  imageId: string,
+  size?: ImageSize,
+): string => inSize(`/v1/organizers/${organizerId}/events/${eventId}/images/${imageId}`, size);
 
 /** The upload door for an image of `purpose`. */
 export const imageUploadPath = (

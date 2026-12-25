@@ -19,9 +19,9 @@ import {
 } from "#src/auth/http-errors";
 import type { AuthKeys } from "#src/auth/keys";
 import { isPlausibleEmail, normalizeEmail } from "#src/auth/normalize";
-import { BUCKETS } from "#src/auth/throttle";
 import { door, type Admin } from "#src/console/doors";
 import { normalizeSaudiMobile } from "#src/players/phone";
+import { clearContactLimits } from "#src/players/sign-in-limits";
 
 /** Why an admin acts, as the door checks it: a code from the action's list and a note of 10 to 300 characters. */
 export type ActionReason = Readonly<{ reasonCode: string; note: string }>;
@@ -199,16 +199,13 @@ export function resetSignIn(
       "SELECT phone_e164, email FROM player_contact WHERE player_id = $1",
       [input.playerId],
     );
-    const throttleKeys = contacts.rows
-      .flatMap((contact) => [contact.phone_e164, contact.email])
-      .filter((value): value is string => value !== null)
-      .map((value) => keys.contactThrottleKey(value));
-    if (throttleKeys.length > 0) {
-      await client.query("DELETE FROM auth_throttle WHERE bucket = ANY ($1) AND key = ANY ($2)", [
-        [BUCKETS.playerCodeContact, BUCKETS.playerFailContact],
-        throttleKeys,
-      ]);
-    }
+    await clearContactLimits(
+      client,
+      keys,
+      contacts.rows
+        .flatMap((contact) => [contact.phone_e164, contact.email])
+        .filter((value): value is string => value !== null),
+    );
     return { actionId: row.action_id, endedSignIns: row.ended };
   });
 }

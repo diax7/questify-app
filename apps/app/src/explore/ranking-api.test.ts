@@ -70,12 +70,20 @@ describe("fetchQuestifyRanking", () => {
       { kind: "network" } as const,
       refused(500, "internal"),
       ok({ scope: "lifetime", rows: "nope" }),
-      ok({ ...ranking(top(), null), rows: [{ ...top()[0], gems: 5 }] }),
+      ok({ ...ranking(top(), null), rows: [{ ...top()[0], rank: "first" }] }),
     ]) {
       await expect(fetchQuestifyRanking(sessionAnswering(answer), "lifetime")).resolves.toEqual({
         kind: "failed",
       });
     }
+  });
+
+  it("reads past a field a newer server adds, so an installed app never loses the ranking", async () => {
+    const newer = ok({ ...ranking(top(), null), rows: [{ ...top()[0], gems: 5 }] });
+    await expect(fetchQuestifyRanking(sessionAnswering(newer), "lifetime")).resolves.toMatchObject({
+      kind: "ranking",
+      ranking: { rows: [{ rank: 1 }] },
+    });
   });
 
   it("passes a sign-out on", async () => {

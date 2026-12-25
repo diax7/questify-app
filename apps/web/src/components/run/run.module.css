@@ -1,0 +1,313 @@
+/* The evening while it runs: the control room, and what an announcement looks like on a phone. */
+
+/* The numbers of an event in one card, beside each other. On a phone four stand two and two, and five two and three. */
+.numbers {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.number {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: var(--space-md);
+}
+
+.number + .number {
+  border-inline-start: var(--line);
+}
+
+@media (max-width: 47.99rem) {
+  .numbers:not([data-row]):has(> :nth-child(4)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .numbers:not([data-row]):has(> :nth-child(4)) > .number {
+    grid-column: span 3;
+  }
+
+  .numbers:not([data-row]):has(> :nth-child(4)) > .number:nth-child(n + 3) {
+    border-block-start: var(--line);
+  }
+
+  .numbers:not([data-row]):has(> :nth-child(4)) > .number:nth-child(3) {
+    border-inline-start: none;
+  }
+
+  .numbers:not([data-row]):has(> :nth-child(5)) > .number:nth-child(n + 3) {
+    grid-column: span 2;
+  }
+}
+
+/* All in one row on a phone too: each as wide as its words need, the rest shared out. The button that explains a number has
+   no room there. */
+@media (max-width: 47.99rem) {
+  .numbers[data-row] {
+    grid-auto-columns: auto;
+  }
+
+  .numbers[data-row] > .number {
+    gap: 0;
+    padding: 0.375rem;
+  }
+
+  .numbers[data-row] .numberName {
+    min-block-size: 0;
+  }
+
+  .numbers[data-row] .numberName button {
+    display: none;
+  }
+
+  .numbers[data-row] .numberValue {
+    font-size: var(--text-xl);
+  }
+}
+
+/* The smallest phone: a third of the card still holds "Hand-overs" in one piece. */
+@media (max-width: 22.5rem) {
+  .number {
+    padding-inline: var(--space-sm);
+  }
+}
+
+/* In a card that is there already: the first number starts, and the last one ends, where the card's own words do. */
+.numbers[data-flat] {
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+.numbers[data-flat] > .number {
+  padding-block: 0;
+}
+
+.numbers[data-flat] > .number:first-child {
+  padding-inline-start: 0;
+}
+
+.numbers[data-flat] > .number:last-child {
+  padding-inline-end: 0;
+}
+
+.number:has(.numberLink:hover) {
+  background: color-mix(in srgb, var(--mist) 60%, var(--color-surface));
+}
+
+.numbers[data-flat] > .number:has(.numberLink:hover) {
+  background: none;
+}
+
+.numbers[data-flat] .numberLink:hover {
+  color: var(--pine);
+}
+
+.numberName {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-block-size: 24px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+
+.numberValue {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-display);
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.numberValue small {
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+/* The place of a number that is on its way, as high as the number. */
+.numberValue[data-coming]::before {
+  content: "";
+  inline-size: 2.5rem;
+  block-size: 0.8em;
+  margin-block: 0.2em;
+  background: color-mix(in srgb, var(--color-text) 10%, var(--color-background));
+  border-radius: var(--radius-sm);
+}
+
+/* Somebody waits for an answer here. */
+.number[data-waits] .numberValue {
+  color: var(--brass-ink);
+}
+
+/* The press area of a number is its whole place in the card; the button that explains it lies above. */
+.numberLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.numberLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.numberLink:focus-visible {
+  outline: none;
+}
+
+.numberLink:focus-visible::after {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+  border-radius: var(--radius-sm);
+}
+
+.numberName button {
+  position: relative;
+  z-index: 1;
+}
+
+/* The quests and what just happened: beside each other where both have room, otherwise one of them at a time. */
+.room {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-lg);
+  min-inline-size: 0;
+}
+
+.panes {
+  display: grid;
+  gap: var(--space-lg);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.pane {
+  display: grid;
+  gap: var(--space-md);
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.pane:focus {
+  outline: none;
+}
+
+@container (min-width: 60rem) {
+  .panes {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+  }
+
+  .paneTabs {
+    display: none;
+  }
+}
+
+@container (max-width: 59.99rem) {
+  .pane:not([data-shown]) {
+    display: none;
+  }
+
+  .paneHead {
+    display: none;
+  }
+}
+
+/* How many have finished a quest, the share of everybody, and that share as a short bar. Each part has one width in every
+   row, the count that of the largest one (`--digits`), so the numbers stand under each other and all bars start at the
+   same place. */
+.done {
+  display: inline-grid;
+  grid-template-columns: auto calc(var(--digits) * 1ch) auto 4.5ch minmax(0, 4rem);
+  align-items: center;
+  column-gap: var(--space-xs);
+  max-inline-size: 100%;
+  text-align: end;
+}
+
+.done > strong {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.done > :last-child {
+  margin-inline-start: var(--space-xs);
+}
+
+/* On a phone a row with a button has no room for the bar. The numbers say it, and all other bars keep their length. */
+@container (max-width: 42rem) {
+  .done[data-beside] > :last-child {
+    display: none;
+  }
+}
+
+/* How long something still runs. Arabic has no short units: on a phone it takes two lines, and the name beside it one. */
+@container (max-width: 42rem) {
+  .remaining {
+    display: inline-block;
+    max-inline-size: 7.5rem;
+    text-align: end;
+    text-wrap: balance;
+    white-space: normal;
+  }
+}
+
+/* A message in the other language keeps its direction and stands at the side where its heading does. */
+.written {
+  text-align: match-parent;
+  text-align: -webkit-match-parent;
+}
+
+/* An announcement as a phone shows it: the app's picture, the title and the text. */
+.pushes {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  background: var(--sand);
+  border-radius: var(--radius-md);
+}
+
+.push {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-md);
+  align-items: start;
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.push img {
+  border-radius: var(--radius-sm);
+}
+
+.push strong {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.push p {
+  margin: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}

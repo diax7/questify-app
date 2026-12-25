@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import {
+  API_PORT,
   CODES_FILE,
   CONTROL_PORT,
   SPLIT_API_PORT,
@@ -8,6 +9,9 @@ import {
   SPLIT_CONTROL_PORT,
   SPLIT_WEB_ORIGIN,
   SPLIT_WEB_PORT,
+  SLOT,
+  WEB_ORIGIN,
+  WEB_PORT,
 } from "#e2e/paths.ts";
 
 /**
@@ -15,10 +19,6 @@ import {
  * test code in apps/api/test/e2e-server.ts, bundled by `pnpm e2e`; codes reach the tests through CODES_FILE.
  * Needs TEST_DATABASE_URL and a built web app (`next build`).
  */
-const WEB_PORT = 3100;
-const API_PORT = 4100;
-const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
-
 export default defineConfig({
   testDir: "e2e",
   // Only the browser specs: e2e/*.test.ts are unit tests of the helpers, run by vitest.
@@ -26,12 +26,14 @@ export default defineConfig({
   // The accessibility sweep is too long for a push run's 22-minute browser shards: the "CI" workflow skips it, and the
   // nightly "Full checks" run and local runs keep it.
   testIgnore: process.env["GITHUB_WORKFLOW"] === "CI" ? ["**/a11y.spec.ts"] : [],
-  outputDir: ".e2e/results",
+  outputDir: `.e2e/results-${SLOT}`,
   fullyParallel: false,
   workers: 1,
   retries: 0,
   forbidOnly: process.env["CI"] !== undefined,
   reporter: process.env["CI"] === undefined ? "list" : "github",
+  // A shared or a two-core machine can need more than the default 5 s for one page. A check that passes is not slower.
+  expect: { timeout: 15_000 },
   use: { baseURL: WEB_ORIGIN, trace: "retain-on-failure" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },

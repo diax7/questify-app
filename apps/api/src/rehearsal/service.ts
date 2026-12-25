@@ -2,7 +2,8 @@ import type { Pool, PoolClient } from "pg";
 import type { Caller } from "#src/auth/sign-in";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext, type RequestContext } from "#src/db/context";
-import { JOIN_CODE_MISSES, addressBudget, withMissBudget, type JoinDeps } from "#src/join/join";
+import { sweep, type SweepRun } from "#src/db/sweep";
+import { playerBudget, withMissBudget, type JoinDeps } from "#src/join/join";
 import type { OrganizerContext } from "#src/organizers/store";
 import { readTuning } from "#src/settings/tuning";
 import {
@@ -120,15 +121,6 @@ type JoinRow = Readonly<{
   event_id: string | null;
 }>;
 
-/** The join budget of wrong codes (T-111): per address and per player, shared with join codes. */
-const budgetsFor = (deps: JoinDeps, playerId: string, address: string) => [
-  addressBudget(deps, address),
-  { key: deps.keys.playerKey(playerId), max: JOIN_CODE_MISSES.perPlayer },
-];
-
-const asPlayer = <T>(pool: Pool, playerId: string, work: (client: PoolClient) => Promise<T>) =>
-  withConnection(pool, (client) => withRequestContext(client, { playerId }, () => work(client)));
-
 const eventOf = (row: EventRow): RehearsalEvent => ({
   id: row.id,
   name: { ar: row.name_ar, en: row.name_en },
@@ -212,16 +204,15 @@ export function createRehearsal(deps: JoinDeps, makeCode: () => string = newRehe
         return { kind: "erased" as const, counts: countsOf(rows[0]?.counts ?? {}) };
       }),
 
-    /** The event a code opens, for the signed-in player's card; wrong codes count against the join budget. */
+    /** The event a code opens, for the signed-in player's card; a wrong code counts against their own join budget. */
     eventByCode: async (
       playerId: string,
-      address: string,
       code: string,
     ): Promise<
       RehearsalEvent | null | Readonly<{ kind: "throttled"; retryAfterSeconds: number }>
     > =>
-      withMissBudget(deps, budgetsFor(deps, playerId, address), () =>
-        asPlayer(deps.pool, playerId, async (client) => {
+      withMissBudget(deps, playerBudget(deps, playerId), (client) =>
+        withRequestContext(client, { playerId }, async () => {
           const { rows } = await client.query<EventRow>(
             `SELECT id, name_ar, name_en, venue_ar, venue_en, kind, timezone, starts_at, ends_at, status_now
                FROM rehearsal_event($1)`,
@@ -232,14 +223,9 @@ export function createRehearsal(deps: JoinDeps, makeCode: () => string = newRehe
       ),
 
     /** Joins as a rehearsal account; a code that opens nothing counts against the join budget like a wrong join code. */
-    join: async (
-      playerId: string,
-      address: string,
-      code: string,
-      cardVersion: string,
-    ): Promise<RehearsalJoin> => {
-      const answer = await withMissBudget(deps, budgetsFor(deps, playerId, address), () =>
-        asPlayer(deps.pool, playerId, async (client) => {
+    join: async (playerId: string, code: string, cardVersion: string): Promise<RehearsalJoin> => {
+      const answer = await withMissBudget(deps, playerBudget(deps, playerId), (client) =>
+        withRequestContext(client, { playerId }, async () => {
           const { rows } = await client.query<JoinRow>(
             "SELECT outcome, enrollment_id, event_id FROM join_rehearsal($1, $2)",
             [code, cardVersion],
@@ -256,32 +242,17 @@ export function createRehearsal(deps: JoinDeps, makeCode: () => string = newRehe
 export type Rehearsal = ReturnType<typeof createRehearsal>;
 
 /**
- * The tick's step (ADR-160): every event whose rehearsal is due for its go-live wipe, one event per transaction, so a
- * failure in one leaves the others. Returns how many were wiped now (another writer may have wiped one first).
+ * The tick's step (ADR-160): wipes the rehearsal of every event that went live with one. Answers how many it wiped now;
+ * another writer may have wiped one first.
  */
-export async function wipeDueRehearsals(pool: Pool): Promise<number> {
-  const due = await withConnection(pool, (client) =>
-    withRequestContext(client, {}, async () => {
-      const { rows } = await client.query<{ event_id: string }>(
-        "SELECT due_rehearsal_wipes AS event_id FROM due_rehearsal_wipes()",
-      );
-      return rows.map((row) => row.event_id);
-    }),
+export const wipeDueRehearsals = (pool: Pool, thisRun: SweepRun): Promise<number> =>
+  sweep(
+    pool,
+    {
+      due: "SELECT w AS id FROM due_rehearsal_wipes() AS w LIMIT $1",
+      settle: "SELECT CASE WHEN ensure_rehearsal_wiped($1) THEN 'wiped' END AS outcome",
+    },
+    thisRun,
   );
-  let wiped = 0;
-  for (const eventId of due) {
-    const done = await withConnection(pool, (client) =>
-      withRequestContext(client, {}, async () => {
-        const { rows } = await client.query<{ wiped: boolean }>(
-          "SELECT ensure_rehearsal_wiped($1) AS wiped",
-          [eventId],
-        );
-        return rows[0]?.wiped === true;
-      }),
-    );
-    wiped += done ? 1 : 0;
-  }
-  return wiped;
-}
 
 export type { RehearsalCounts };

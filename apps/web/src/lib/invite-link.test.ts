@@ -69,16 +69,37 @@ describe("the page once the link is inspected", () => {
     expect(said).toEqual([]);
   });
 
-  const failing: readonly [string, { ok: boolean; body: unknown }][] = [
-    ["a refusal", { ok: false, body: { code: "invite_used" } }],
-    ["an ok answer that is no invite", { ok: true, body: { organizerName: "N" } }],
-    ["a failed answer that looks like an invite", { ok: false, body: INVITE }],
-    ["no body", { ok: false, body: undefined }],
+  const refused: readonly [string, { ok: boolean; status: number; body: unknown }][] = [
+    ["a used invite", { ok: false, status: 410, body: { code: "invite_invalid" } }],
+    ["a refusal that looks like an invite", { ok: false, status: 400, body: INVITE }],
   ];
-  it.each(failing)("says why for %s", (_name, result) => {
+  it.each(refused)("says why for %s", (_name, result) => {
     said.length = 0;
-    expect(inspectedState(result, TOKEN, words)).toEqual({ kind: "no_link", message: "words" });
+    expect(inspectedState(result, TOKEN, words)).toEqual({ kind: "lost", why: "words" });
     expect(said).toEqual([JSON.stringify(result.body)]);
+  });
+
+  const unanswered: readonly [string, { ok: boolean; status?: number; body: unknown }][] = [
+    ["a good answer that is no invite", { ok: true, status: 200, body: { organizerName: "N" } }],
+    ["a dropped connection", { ok: false, status: 0, body: undefined }],
+    ["a server that is away", { ok: false, status: 503, body: { code: "busy" } }],
+    ["no status at all", { ok: false, body: undefined }],
+  ];
+  it.each(unanswered)("does not call the link lost for %s", (_name, result) => {
+    said.length = 0;
+    expect(inspectedState(result, TOKEN, words)).toEqual({ kind: "failed" });
+    expect(said).toEqual([]);
+  });
+
+  it("counts the wait of too many tries down instead of saying it", () => {
+    said.length = 0;
+    const body = { code: "too_many_attempts", details: { retryAfterSeconds: 90 } };
+    expect(inspectedState({ ok: false, status: 429, body }, TOKEN, words)).toEqual({
+      kind: "throttled",
+      why: "words",
+      wait: 90,
+    });
+    expect(said).toEqual([JSON.stringify({ code: "too_many_attempts", details: {} })]);
   });
 });
 

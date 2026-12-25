@@ -1,5 +1,6 @@
 import { webConfig } from "#src/lib/config.ts";
 import { hostKind } from "#src/lib/console-host.ts";
+import { decodedPath } from "#src/lib/decoded-path.ts";
 import { forward } from "#src/lib/forward.ts";
 import { forwardBodyBytes, forwardTimeoutMs } from "#src/lib/forward-timeout.ts";
 
@@ -12,7 +13,8 @@ export const dynamic = "force-dynamic";
  */
 function handle(request: Request): Promise<Response> {
   const config = webConfig();
-  const { pathname } = new URL(request.url);
+  // The time and size limits read the same decoded path as the forwarder's rules; one that cannot be read is refused there.
+  const path = decodedPath(new URL(request.url).pathname) ?? "";
   return forward(request, {
     apiOrigin: config.apiOrigin,
     webOrigin: config.webOrigin,
@@ -21,8 +23,8 @@ function handle(request: Request): Promise<Response> {
     refuseConsoleApi:
       config.consoleOrigin !== undefined &&
       hostKind(request.headers.get("host"), config) === "public",
-    timeoutMs: forwardTimeoutMs(pathname),
-    maxBodyBytes: forwardBodyBytes(pathname),
+    timeoutMs: forwardTimeoutMs(path),
+    maxBodyBytes: forwardBodyBytes(path),
     // One JSON line on the server log (stderr), like the API's own log lines.
     log: (fields) => void process.stderr.write(`${JSON.stringify(fields)}\n`),
   });

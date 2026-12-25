@@ -85,6 +85,17 @@ describe("achievementSchema", () => {
     ])
       expect(accepts(achievementSchema, { ...achievement, next })).toBe(false);
   });
+
+  it("carries the counts of the three tiers when the server sends them", () => {
+    const tiers = [
+      { tier: "bronze", target: 1 },
+      { tier: "silver", target: 5 },
+      { tier: "gold", target: 10 },
+    ];
+    expect(achievementSchema.parse({ ...achievement, tiers })).toEqual({ ...achievement, tiers });
+    expect(achievementSchema.parse(achievement).tiers).toBeUndefined();
+    expect(accepts(achievementSchema, { ...achievement, tiers: [{ tier: "gold" }] })).toBe(false);
+  });
 });
 
 describe("achievementsSchema", () => {

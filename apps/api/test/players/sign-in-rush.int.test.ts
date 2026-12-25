@@ -16,6 +16,7 @@ import {
   freshIp,
   testConfig,
 } from "#test/support/auth-app";
+import { endCodeWaits } from "#test/support/attempts";
 import { setSendBudget, withSendBudgetCap } from "#test/support/send-budget";
 import {
   TEST_DATABASE_URL,
@@ -24,7 +25,7 @@ import {
   type TestDatabase,
 } from "#test/support/test-db";
 
-/** The one test that asks for 200 codes three times over: 30 s is too little under a full-suite load (alone ~10 s). */
+/** The one test that asks for 260 codes at once: 30 s is too little under a full-suite load. */
 const SLOW_TEST_MS = 120_000;
 const KEYS = createAuthKeys(testConfig().auth.secret);
 const ACCEPT = { terms: "0.1", privacy: "0.1" };
@@ -42,6 +43,10 @@ const kinds = (results: readonly CodeRequestResult[]) =>
     into[result.kind] = (into[result.kind] ?? 0) + 1;
     return into;
   }, {});
+
+/** The wait a refused request was told, or -1 when it was not refused. */
+const waitOf = (result: Readonly<{ kind: string; retryAfterSeconds?: number }>): number =>
+  result.kind === "throttled" ? (result.retryAfterSeconds ?? -1) : -1;
 
 /**
  * The sign-in rush through the service (T-804b, ADR-690 to ADR-692): the platform budget held apart from the request's
@@ -225,6 +230,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the sign-in rush", () => {
       const phone = newPhone();
       for (let n = 0; n < L.codesPerContactHour.max; n += 1) {
         expect((await ask(phone)).kind).toBe("code_sent");
+        await endCodeWaits(db.owner);
       }
       await withSendBudgetCap(owner, "phone", 0, async () => {
         expect((await ask(phone)).kind).toBe("throttled");
@@ -236,6 +242,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the sign-in rush", () => {
       const phone = newPhone();
       for (let n = 0; n < L.codesPerContactHour.max; n += 1) {
         await ask(phone);
+        await endCodeWaits(db.owner);
       }
       await owner(
         "DELETE FROM auth_throttle WHERE bucket IN ('sms_platform', 'player_email_platform')",
@@ -266,6 +273,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the sign-in rush", () => {
         "UPDATE player_login_challenge SET last_sent_at = last_sent_at - interval '2 minutes' WHERE contact = $1",
         [phone],
       );
+      await endCodeWaits(db.owner);
       await withSendBudgetCap(owner, "phone", 1, async () => {
         expect(
           await flow.resend({ challengeToken: first.challengeToken, lang: "ar" }, asker()),
@@ -286,75 +294,120 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the sign-in rush", () => {
     });
   });
 
-  describe("the address that earns room (ADR-691)", () => {
+  describe("the address that earns room (ADR-691, ADR-850)", () => {
     it(
-      "sends 200 at once, then 2 more for each contact that typed a right code from it",
+      "gives each of 260 guests who ask at the same moment on one Wi-Fi a code",
       { timeout: SLOW_TEST_MS },
       async () => {
         const venue = freshIp();
-        const sent = await fill(venue, 200);
-        expect((await ask(newPhone(), asker(venue))).kind).toBe("throttled");
-        for (const one of sent.slice(0, 50)) {
-          expect((await verify(one, venue)).kind).toBe("new");
-        }
-        await fill(venue, 100);
-        expect((await ask(newPhone(), asker(venue))).kind).toBe("throttled");
+        const asked = Array.from({ length: 260 }, () => ask(newPhone(), asker(venue)));
+        expect(kinds(await Promise.all(asked))).toEqual({ code_sent: 260 });
       },
     );
 
-    it(
-      "earns nothing for a wrong code, a right code from elsewhere, a contact twice, or another channel",
-      { timeout: SLOW_TEST_MS },
-      async () => {
-        const venue = freshIp();
-        const elsewhere = freshIp();
-        const sent = await fill(venue, 200);
-        expect((await verify(sent[0]!, venue, false)).kind).toBe("invalid_code");
-        expect((await verify(sent[1]!, elsewhere)).kind).toBe("new");
-        const again = sent[2]!;
-        expect((await verify(again, venue)).kind).toBe("new");
-        const second = await ask(again.contact, asker(elsewhere));
-        if (second.kind !== "code_sent") {
-          throw new Error(second.kind);
-        }
-        expect((await verify({ ...again, token: second.challengeToken }, venue)).kind).toBe("new");
-        // Only the first right code of `again` counts: two more codes, then the window is full.
-        await fill(venue, 2);
-        expect((await ask(newPhone(), asker(venue))).kind).toBe("throttled");
-        // Email codes typed back earn email room only.
-        const mailVenue = freshIp();
-        const mails = await fill(mailVenue, 200, "email");
-        for (const one of mails.slice(0, 10)) {
-          expect((await verify(one, mailVenue)).kind).toBe("new");
-        }
-        expect((await ask(newPhone(), asker(mailVenue))).kind).toBe("throttled");
-        expect((await ask(newEmail(), asker(mailVenue))).kind).toBe("code_sent");
-      },
-    );
-
-    it("holds the ceiling of 2,000 however many contacts typed a right code", async () => {
+    it("sends 600 SMS codes at once, then 2 more for each contact that typed a right one", async () => {
       const venue = freshIp();
-      await addressRows("player_code_address", venue, 1999);
-      await addressRows("player_verified_phone_address", venue, 5000);
-      expect((await ask(newPhone(), asker(venue))).kind).toBe("code_sent");
+      await addressRows("player_code_address", venue, 597);
+      const sent = await fill(venue, 3);
+      expect((await ask(newPhone(), asker(venue))).kind).toBe("throttled");
+      expect((await verify(sent[0]!, venue)).kind).toBe("new");
+      await fill(venue, 2);
+      expect((await ask(newPhone(), asker(venue))).kind).toBe("throttled");
+      expect((await verify(sent[1]!, venue)).kind).toBe("new");
+      expect((await verify(sent[2]!, venue)).kind).toBe("new");
+      await fill(venue, 4);
       expect((await ask(newPhone(), asker(venue))).kind).toBe("throttled");
     });
 
-    it("lets the wrong-code window earn the same way, from 100 up to 500", async () => {
+    it("tells a guest to ask again within half a minute while a neighbour's right code can still open room", async () => {
+      const venue = freshIp();
+      await addressRows("player_code_address", venue, 600);
+      expect(waitOf(await ask(newPhone(), asker(venue)))).toBe(30);
+      // Codes about to leave the window open room sooner than that.
+      const late = freshIp();
+      await addressRows("player_code_address", late, 600, 3590);
+      const wait = waitOf(await ask(newPhone(), asker(late)));
+      expect(wait).toBeGreaterThan(0);
+      expect(wait).toBeLessThanOrEqual(10);
+    });
+
+    it("holds the ceiling of 5,000 SMS codes however many typed a right one, and there says the real wait", async () => {
+      const venue = freshIp();
+      await addressRows("player_code_address", venue, 4999, 3000);
+      await addressRows("player_verified_phone_address", venue, 9000);
+      expect((await ask(newPhone(), asker(venue))).kind).toBe("code_sent");
+      const wait = waitOf(await ask(newPhone(), asker(venue)));
+      expect(wait).toBeGreaterThan(560);
+      expect(wait).toBeLessThanOrEqual(600);
+    });
+
+    it("counts email codes apart: a rush of SMS codes never closes the way in by email, nor the other way round", async () => {
+      const venue = freshIp();
+      await addressRows("player_code_address", venue, 5000);
+      expect((await ask(newPhone(), asker(venue))).kind).toBe("throttled");
+      expect((await ask(newEmail(), asker(venue))).kind).toBe("code_sent");
+      const other = freshIp();
+      await addressRows("player_email_code_address", other, 2000);
+      expect((await ask(newEmail(), asker(other))).kind).toBe("throttled");
+      expect((await ask(newPhone(), asker(other))).kind).toBe("code_sent");
+    });
+
+    it("keeps email at 200 at once and 2,000 an hour (Q-650)", async () => {
+      const venue = freshIp();
+      await addressRows("player_email_code_address", venue, 199);
+      expect((await ask(newEmail(), asker(venue))).kind).toBe("code_sent");
+      expect((await ask(newEmail(), asker(venue))).kind).toBe("throttled");
+      await addressRows("player_verified_email_address", venue, 5000);
+      await addressRows("player_email_code_address", venue, 1799);
+      expect((await ask(newEmail(), asker(venue))).kind).toBe("code_sent");
+      expect((await ask(newEmail(), asker(venue))).kind).toBe("throttled");
+    });
+
+    it("earns nothing for a wrong code, a right code from elsewhere, a contact twice, or another channel", async () => {
+      const venue = freshIp();
+      const elsewhere = freshIp();
+      await addressRows("player_code_address", venue, 597);
+      const sent = await fill(venue, 3);
+      expect((await verify(sent[0]!, venue, false)).kind).toBe("invalid_code");
+      expect((await verify(sent[1]!, elsewhere)).kind).toBe("new");
+      const again = sent[2]!;
+      expect((await verify(again, venue)).kind).toBe("new");
+      const second = await ask(again.contact, asker(elsewhere));
+      if (second.kind !== "code_sent") {
+        throw new Error(second.kind);
+      }
+      expect((await verify({ ...again, token: second.challengeToken }, venue)).kind).toBe("new");
+      // Only the first right code of `again` counts: two more codes, then the window is full.
+      await fill(venue, 2);
+      expect((await ask(newPhone(), asker(venue))).kind).toBe("throttled");
+      // Email codes typed back earn email room only.
+      const mailVenue = freshIp();
+      await addressRows("player_code_address", mailVenue, 600);
+      await addressRows("player_email_code_address", mailVenue, 198);
+      const mails = await fill(mailVenue, 2, "email");
+      expect((await ask(newEmail(), asker(mailVenue))).kind).toBe("throttled");
+      expect((await verify(mails[0]!, mailVenue)).kind).toBe("new");
+      expect((await ask(newPhone(), asker(mailVenue))).kind).toBe("throttled");
+      expect((await ask(newEmail(), asker(mailVenue))).kind).toBe("code_sent");
+    });
+
+    it("lets the wrong-code window earn the same way, from 100 up to 500, with the same waits", async () => {
       const venue = freshIp();
       const [one] = await fill(venue, 1);
       await addressRows("player_fail_address", venue, 100);
-      expect((await verify(one!, venue, false)).kind).toBe("throttled");
+      expect(waitOf(await verify(one!, venue, false))).toBe(30);
       await addressRows("player_verified_phone_address", venue, 10);
       expect((await verify(one!, venue, false)).kind).toBe("invalid_code");
       await addressRows("player_fail_address", venue, 400);
       await addressRows("player_verified_phone_address", venue, 5000);
-      expect((await verify(one!, venue, false)).kind).toBe("throttled");
+      const wait = waitOf(await verify(one!, venue, false));
+      expect(wait).toBeGreaterThan(840);
+      expect(wait).toBeLessThanOrEqual(900);
     });
 
     it("forgets earned room once it leaves the window", async () => {
       const venue = freshIp();
-      await addressRows("player_code_address", venue, 200);
+      await addressRows("player_code_address", venue, 600);
       await addressRows("player_verified_phone_address", venue, 50, 3700);
       expect((await ask(newPhone(), asker(venue))).kind).toBe("throttled");
     });

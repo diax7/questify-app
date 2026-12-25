@@ -11,6 +11,7 @@ import {
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { invalidRequest, unauthenticated } from "#src/auth/http-errors";
+import { withTiers, type TierTargets } from "#src/questify/tiers";
 
 /**
  * Runs the sync evaluator (ADR-274, ADR-278, ADR-764, ADR-765): the tiers earned with their XP, the Questify quests paid,
@@ -32,14 +33,14 @@ export async function syncQuestify(client: PoolClient): Promise<QuestifySync> {
   }
 }
 
-/** The caller's five achievements with live progress; an inactive caller has none (401). */
+/** The caller's five achievements with live progress and their three targets; an inactive caller has none (401). */
 export async function readAchievements(client: PoolClient): Promise<Achievement[]> {
-  const { rows } = await client.query<{ list: Achievement[] | null }>(
-    "SELECT own_achievements() AS list",
+  const { rows } = await client.query<{ list: Achievement[] | null; tiers: TierTargets | null }>(
+    "SELECT own_achievements() AS list, achievement_tiers() AS tiers",
   );
   const list = rows[0]?.list;
   if (list === null || list === undefined) throw unauthenticated();
-  return list;
+  return withTiers(list, rows[0]?.tiers);
 }
 
 /** The caller's Questify quests: always-on, then each campaign running now (T-403b); an inactive caller has none. */
@@ -76,6 +77,7 @@ type EventRow = {
   rank: number | null;
   rank_state: RankState;
   is_public: boolean;
+  logo: boolean;
   sort_at: string;
 };
 
@@ -94,6 +96,7 @@ const toEvent = (row: EventRow): OwnEvent => ({
   rank: row.rank,
   rankState: row.rank_state,
   isPublic: row.is_public,
+  logo: row.logo,
 });
 
 function positionOf(cursor: string | undefined): z.infer<typeof positionSchema> | undefined {
@@ -120,7 +123,7 @@ export async function readEvents(
   const before = positionOf(query.cursor);
   const { rows } = await client.query<EventRow>(
     `SELECT event_id, name, local_date, starts_at, ends_at, timezone, city, event_status, member_status, score, played,
-            rank, rank_state, is_public, to_char(sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at
+            rank, rank_state, is_public, logo, to_char(sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at
      FROM own_events($1, $2, $3, $4)`,
     [query.played, before?.at ?? null, before?.id ?? null, query.limit + 1],
   );

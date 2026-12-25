@@ -35,8 +35,11 @@ export type Authenticated =
   | Readonly<{ kind: "expired" }>;
 
 export type Sessions = Readonly<{
-  /** Checks a session token. Ends the session when it is idle, too old, or its user was disabled. */
-  authenticate: (token: string) => Promise<Authenticated>;
+  /**
+   * Checks a session token. Ends the session when it is idle, too old, or its user was disabled. A `background` request
+   * is answered like any other but never counts as activity.
+   */
+  authenticate: (token: string, how?: RequestKind) => Promise<Authenticated>;
   list: (
     staffUserId: string,
     platformRole: PublicAccount["platformRole"],
@@ -53,6 +56,15 @@ export type Sessions = Readonly<{
   memberships: (staffUserId: string) => Promise<Membership[]>;
 }>;
 
+/** `background`: a timer of an open page made the request, not a person (`BACKGROUND_HEADER`). */
+export type RequestKind = Readonly<{ background: boolean }>;
+
+/**
+ * A page's timer sends this header with the value `1`, so an open tab nobody looks at still signs out after the idle
+ * limit (CP12). It can only keep a session from being renewed, so any caller may send it.
+ */
+export const BACKGROUND_HEADER = "x-questify-background";
+
 /** The caller of a session door: the user and the hash of the request's own session token. */
 export type SessionOwner = Readonly<{ staffUserId: string; tokenHash: string }>;
 
@@ -64,11 +76,20 @@ export type EndOthersOutcome =
 const asUser = <T>(pool: Pool, staffUserId: string, work: (client: PoolClient) => Promise<T>) =>
   withConnection(pool, (client) => withRequestContext(client, { staffUserId }, () => work(client)));
 
+/** Activity is written at most once a minute, and only for a request a person made. */
+const countsAsActivity = (idleSeconds: number, { background }: RequestKind): boolean =>
+  // Stryker disable next-line EqualityOperator: equivalent: fractional seconds from a moving clock are never exactly equal
+  !background && idleSeconds > AUTH_LIMITS.touchIntervalSeconds;
+
 /**
  * Reads the session and its user, ends it if it should not live on, and records activity at most once a
  * minute. Idle and maximum age come from the user's current role, so a promotion or demotion applies at once.
  */
-async function authenticate(pool: Pool, token: string): Promise<Authenticated> {
+async function authenticate(
+  pool: Pool,
+  token: string,
+  how: RequestKind = { background: false },
+): Promise<Authenticated> {
   if (!TOKEN_FORMAT.test(token)) {
     return { kind: "none" };
   }
@@ -99,8 +120,7 @@ async function authenticate(pool: Pool, token: string): Promise<Authenticated> {
           await endLookedUpSession(client, session.id);
           return { kind: "expired" };
         }
-        // Stryker disable next-line EqualityOperator: equivalent: fractional seconds from a moving clock are never exactly equal
-        if (session.idleSeconds > AUTH_LIMITS.touchIntervalSeconds) {
+        if (countsAsActivity(session.idleSeconds, how)) {
           await touchSession(client, session.id);
         }
         return {
@@ -118,7 +138,7 @@ async function authenticate(pool: Pool, token: string): Promise<Authenticated> {
 /** The staff session service: check, list, end. */
 export function createSessions(pool: Pool): Sessions {
   return {
-    authenticate: (token) => authenticate(pool, token),
+    authenticate: (token, how) => authenticate(pool, token, how),
     list: (staffUserId, platformRole) =>
       asUser(pool, staffUserId, (client) =>
         listLiveSessions(client, staffUserId, sessionLimitsFor(platformRole)),

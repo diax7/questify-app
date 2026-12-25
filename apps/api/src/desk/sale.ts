@@ -152,7 +152,7 @@ export type SaleReward = Readonly<{
   can: "ok" | "too_few_points" | "limit" | "sold_out" | "not_open";
 }>;
 
-/** "Sell from the shop": the scanned player's offerable rewards (FR-1834). Reads only. */
+/** "Redeem from the shop": the scanned player's offerable rewards (FR-1834). Reads only. */
 export function saleRewards(
   deps: DeskDeps,
   request: Readonly<{ operatorId: string; eventId: string; code: string }>,
@@ -340,6 +340,8 @@ export type MySale = Readonly<{
   id: string;
   eventId: string;
   event: Bilingual;
+  /** The prize itself: My QR draws its picture from the event's shop. */
+  rewardId: string;
   kind: "item" | "experience";
   name: Bilingual;
   price: number;
@@ -365,6 +367,7 @@ export async function mySales(client: PoolClient): Promise<readonly MySale[]> {
       id: String(row["sale_id"]),
       eventId: String(row["event_id"]),
       event: text(row["event_name_ar"], row["event_name_en"]),
+      rewardId: String(row["reward_id"]),
       kind: row["kind"] as MySale["kind"],
       name: text(row["name_ar"], row["name_en"]),
       price: Number(row["price"]),

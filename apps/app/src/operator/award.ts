@@ -1,8 +1,7 @@
-import type { MessageKey } from "@questify/shared";
+import { toWesternDigits, type MessageKey } from "@questify/shared";
+import { fullNameOf } from "#src/event/full-name.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
 
-/** The most points one award may carry (the API's own bound; the event's cap is usually lower). */
-const MAX_POINTS = 100_000;
 const MAX_REASON = 300;
 
 /** What `GET /v1/operator/events/{id}/award` answers: the caps in force, what is left today, the quests (FR-310). */
@@ -11,15 +10,25 @@ export type AwardForm = Readonly<{
   capDay: number;
   leftToday: number;
   live: boolean;
-  quests: readonly Readonly<{ id: string; title: Bilingual; points: number }>[];
+  /** `type`: which kind of quest it is, for its picture; null from a server that does not say. */
+  quests: readonly Readonly<{
+    id: string;
+    title: Bilingual;
+    points: number;
+    type: string | null;
+  }>[];
 }>;
 
-/** The one member a find returned (`POST …/find-player`); `active` is false for anyone who cannot get points now. */
+/**
+ * The one member a find returned (`POST …/find-player`); `active` is false for anyone who cannot get points now, and the
+ * full name is there while the event shows it to its team (FR-1842).
+ */
 export type FoundPlayer = Readonly<{
   enrollmentId: string;
   username: string;
   avatar: string;
   active: boolean;
+  fullName: string | null;
 }>;
 
 /** The form as the operator fills it: a quest or an amount, and a reason. */
@@ -62,9 +71,9 @@ export function awardFormOf(body: unknown): AwardForm | undefined {
     live: body["live"] === true,
     quests: quests.flatMap((row: unknown) => {
       const points = isRecord(row) ? count(row["points"]) : undefined;
-      return isRecord(row) && typeof row["id"] === "string" && points !== undefined
-        ? [{ id: row["id"], title: textOf(row["title"]), points }]
-        : [];
+      if (!isRecord(row) || typeof row["id"] !== "string" || points === undefined) return [];
+      const type = typeof row["type"] === "string" ? row["type"] : null;
+      return [{ id: row["id"], title: textOf(row["title"]), points, type }];
     }),
   };
 }
@@ -86,24 +95,36 @@ export function foundPlayerOf(body: unknown): FoundPlayer | null | undefined {
         username: player["username"],
         avatar: typeof player["avatar"] === "string" ? player["avatar"] : "",
         active: player["active"] === true,
+        fullName: fullNameOf(player["fullName"]),
       }
     : undefined;
 }
 
-/** A typed amount: a whole number from 1 to 100000 in Western digits, else nothing. */
+/** What stays of a typed amount: its digits, as Western ones. A phone in Arabic types its own. */
+export const digitsOf = (typed: string): string => toWesternDigits(typed).replace(/\D/gu, "");
+
+/** A typed amount: a whole number of up to six digits, else nothing. One that is too large meets a limit, in words. */
 export function pointsOf(typed: string): number | undefined {
-  const trimmed = typed.trim();
-  if (!/^[0-9]{1,6}$/.test(trimmed)) {
-    return undefined;
-  }
-  const value = Number(trimmed);
-  return value >= 1 && value <= MAX_POINTS ? value : undefined;
+  const digits = toWesternDigits(typed.trim());
+  const value = /^[0-9]{1,6}$/.test(digits) ? Number(digits) : 0;
+  return value >= 1 ? value : undefined;
 }
 
 export const reasonOk = (typed: string): boolean => {
   const length = typed.trim().length;
   return length >= 1 && length <= MAX_REASON;
 };
+
+/** The draft as this form can take it: a quest is given only where there is one to give. */
+export const fitting = (draft: AwardDraft, { quests }: AwardForm): AwardDraft =>
+  draft.mode === "quest" && quests.length === 0 ? { ...draft, mode: "points" } : draft;
+
+/** What this operator has given today. It grows in the moment an award is saved, so it tells what an unanswered one did. */
+const givenToday = ({ capDay, leftToday }: AwardForm): number => capDay - leftToday;
+
+/** The points saved between two readings of the form. */
+export const savedSince = (before: AwardForm, now: AwardForm): number =>
+  Math.max(0, givenToday(now) - givenToday(before));
 
 /** How many points the draft would award: the quest's own points, or the typed amount. */
 export function amountOf(draft: AwardDraft, form: AwardForm): number | undefined {
@@ -155,12 +176,6 @@ export function awardBody(
       : { points: pointsOf(draft.points) ?? 0 };
   return { eventId, enrollmentId: player.enrollmentId, ...what, reason: draft.reason.trim() };
 }
-
-/** After an award, the form shows less left today; the server's next form read is the truth. */
-export const afterAward = (form: AwardForm, points: number): AwardForm => ({
-  ...form,
-  leftToday: Math.max(0, form.leftToday - points),
-});
 
 /**
  * A refusal in words: an over-cap answer names the cap and what is left (FR-310), too many finds says to wait; any

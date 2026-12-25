@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import { lockNoteOf } from "#src/community/lock-note";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
+import { sweep, type SweepRun } from "#src/db/sweep";
 import type { Bilingual } from "#src/quests/store";
 import { deskViewOf, sourceOf, type DeskView } from "#src/desk/desk";
 import { testCode } from "#src/rehearsal/rehearsal";
@@ -65,11 +66,15 @@ export type ReserveResult =
   | Readonly<{ kind: "sold_out" }>
   | Readonly<{ kind: "limit_reached"; limit: number }>
   | Readonly<{ kind: "not_enough_balance" }>
+  | Readonly<{ kind: "price_changed" }>
   | Readonly<{ kind: "redeem_paused" }>
   | Readonly<{ kind: "reservation_ended"; status: string }>
   | Readonly<{ kind: "rank_prize" }>;
 
-/** The SQLSTATEs of `reserve_reward` and `cancel_redemption` (migration 0024). */
+/** Raised here and not by the database: a reservation took another price than the player saw. */
+const PRICE_CHANGED = "RV409";
+
+/** The SQLSTATEs of `reserve_reward` and `cancel_redemption` (migration 0024), and the one of this file. */
 const REFUSALS: Readonly<Record<string, (detail: string) => ReserveResult>> = {
   RN404: () => ({ kind: "not_found" }),
   RK422: () => ({ kind: "key_reused" }),
@@ -88,13 +93,14 @@ const REFUSALS: Readonly<Record<string, (detail: string) => ReserveResult>> = {
   RO409: () => ({ kind: "sold_out" }),
   RL409: (detail) => ({ kind: "limit_reached", limit: Number(detail) }),
   RB422: () => ({ kind: "not_enough_balance" }),
+  [PRICE_CHANGED]: () => ({ kind: "price_changed" }),
   RP403: () => ({ kind: "redeem_paused" }),
   RE409: (detail) => ({ kind: "reservation_ended", status: detail }),
   // A rank prize is not its winner's to cancel (migration 0034).
   RZ409: () => ({ kind: "rank_prize" }),
 };
 
-/** Runs one shop call as the player; a refusal the database raises becomes its result, anything else is thrown. */
+/** Runs one shop call as the player; a refusal the database or `work` raises becomes its result, all else is thrown. */
 async function asPlayer(
   deps: ShopDeps,
   playerId: string,
@@ -155,17 +161,31 @@ const text = (ar: unknown, en: unknown): Bilingual => ({
   en: typeof en === "string" ? en : null,
 });
 
-/** Takes the price and one unit at once (FR-506); a retry with the same key answers the first reservation. */
+/**
+ * Takes the price and one unit at once (FR-506); a retry with the same key answers the first reservation, whatever the
+ * reward costs since. A new one that took another price than the player saw, a lower one as well, is undone whole: it is
+ * compared with what was really taken, and thrown inside the transaction, before a code is opened.
+ */
 export function reserveReward(
   deps: ShopDeps,
-  request: Readonly<{ playerId: string; rewardId: string; idempotencyKey: string }>,
+  request: Readonly<{
+    playerId: string;
+    rewardId: string;
+    idempotencyKey: string;
+    /** The price the player saw. Undefined from an app that does not say it. */
+    price?: number | undefined;
+  }>,
 ): Promise<ReserveResult> {
-  return asPlayer(deps, request.playerId, async (query) => {
-    const [row] = await query("SELECT * FROM reserve_reward($1, $2)", [
-      request.rewardId,
-      request.idempotencyKey,
+  const { playerId, rewardId, idempotencyKey, price } = request;
+  return asPlayer(deps, playerId, async (query) => {
+    const [row = {}] = await query("SELECT * FROM reserve_reward($1, $2)", [
+      rewardId,
+      idempotencyKey,
     ]);
-    return { kind: "done", value: reservationOf(deps, request.rewardId, row ?? {}) };
+    if (price !== undefined && row["replayed"] !== true && Number(row["price"]) !== price) {
+      throw Object.assign(new Error("another price than the player saw"), { code: PRICE_CHANGED });
+    }
+    return { kind: "done", value: reservationOf(deps, rewardId, row) };
   });
 }
 
@@ -270,6 +290,7 @@ export function readShop(
           section: r["section"],
           tags: { new: r["tag_new"], limited: r["tag_limited"], popular: r["popular"] },
           communityLock: lockNoteOf(r["community_lock"]),
+          image: r["image"] ?? null,
         })),
         redemptions: mine.map((d) => ({
           id: d["id"],
@@ -285,6 +306,7 @@ export function readShop(
           offerUntil: iso(d["offer_until"]),
           rank: d["rank"] ?? null,
           source: sourceOf(d["source"]),
+          image: d["image"] ?? null,
           ...reveal(
             deps,
             { id: d["id"], rewardId: d["reward_id"], kind: d["kind"], status: d["status"] },
@@ -325,30 +347,16 @@ export async function setGoal(
   }
 }
 
-/** How many due reservations one tick may return at most; the rest wait for the next tick. */
-export const EXPIRY_BATCH = 200;
-
 /**
- * Returns uncollected reservations whose pickup time passed (FR-508), one per transaction (migration 0024: no call
- * holds more than one player's locks). Stops when nothing is due or after `EXPIRY_BATCH`; returns how many expired.
+ * Returns the uncollected reservations whose pickup time passed (FR-508), as the system: the unit to the stock, the
+ * points to the player. Answers how many it returned.
  */
-export async function expireReservations(pool: Pool): Promise<number> {
-  let expired = 0;
-  for (let i = 0; i < EXPIRY_BATCH; i += 1) {
-    const outcome = await withConnection(pool, (client) =>
-      withRequestContext(client, {}, async () => {
-        const { rows } = await client.query<{ outcome: string | null }>(
-          "SELECT expire_one_reservation() AS outcome",
-        );
-        return rows[0]?.outcome ?? null;
-      }),
-    );
-    if (outcome === null) {
-      break;
-    }
-    if (outcome === "expired") {
-      expired += 1;
-    }
-  }
-  return expired;
-}
+export const expireReservations = (pool: Pool, thisRun: SweepRun): Promise<number> =>
+  sweep(
+    pool,
+    {
+      due: "SELECT due_reservations($1) AS id",
+      settle: "SELECT expire_reservation($1) AS outcome",
+    },
+    thisRun,
+  );

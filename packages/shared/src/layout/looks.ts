@@ -2,9 +2,10 @@ import { z } from "zod";
 import type { ConfigIssue, Validation } from "#src/config/validate";
 
 /**
- * How an event draws its ranking, its Quests tab and its Rewards shop (T-611, FR-1832, FR-1833). They are display choices,
- * stored in `event.config.layout.looks` beside the arrangement and the Home content (ADR-391, ADR-395, ADR-396). A look
- * changes how the same data is drawn; it never turns a feature on (the event's switches win) and never changes a point.
+ * How an event draws its ranking, its Quests tab and its Rewards shop (T-611, FR-1832, FR-1833), and how much of the
+ * celebration plays. They are display choices, stored in `event.config.layout.looks` beside the arrangement and the Home
+ * content (ADR-391, ADR-395, ADR-396). A look changes how the same data is drawn; it never turns a feature on (the
+ * event's switches win) and never changes a point.
  */
 
 export const RANKING_LAYOUTS = ["list", "podium"] as const;
@@ -18,17 +19,30 @@ export type RankingScores = (typeof RANKING_SCORES)[number];
 export const CARD_LAYOUTS = ["list", "grid"] as const;
 export type CardLayout = (typeof CARD_LAYOUTS)[number];
 
+/**
+ * How much of Questify's one celebration plays when a quest is done, a prize is won or the event ends: `calm` is the seal
+ * and its light, `classic` adds the sparks, and `festive` adds the horn, the confetti and the fennec. It is never another
+ * picture or another meaning, and reduced motion shows the still result whatever is chosen.
+ */
+export const CELEBRATIONS = ["calm", "classic", "festive"] as const;
+export type Celebration = (typeof CELEBRATIONS)[number];
+
 export type EventLooks = Readonly<{
   ranking: Readonly<{ layout: RankingLayout; scores: RankingScores }>;
   quests: CardLayout;
   shop: CardLayout;
+  celebration: Celebration;
 }>;
 
-/** What every event looked like before looks existed, so an event with none stored is drawn exactly as it was. */
+/**
+ * An event with none stored is drawn as every event was before looks existed. Only its shop is not: its prizes stand on
+ * shelves now, and there two stand beside each other as soon as a section has enough of them.
+ */
 export const DEFAULT_LOOKS: EventLooks = {
   ranking: { layout: "list", scores: "shown" },
   quests: "list",
-  shop: "list",
+  shop: "grid",
+  celebration: "classic",
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -68,6 +82,7 @@ export function readLooks(stored: unknown): EventLooks {
     ranking: readRanking(source["ranking"]),
     quests: known(source["quests"], CARD_LAYOUTS, DEFAULT_LOOKS.quests),
     shop: known(source["shop"], CARD_LAYOUTS, DEFAULT_LOOKS.shop),
+    celebration: known(source["celebration"], CELEBRATIONS, DEFAULT_LOOKS.celebration),
   };
 }
 
@@ -75,9 +90,14 @@ const request = z.strictObject({
   ranking: z.strictObject({ layout: z.enum(RANKING_LAYOUTS), scores: z.enum(RANKING_SCORES) }),
   quests: z.enum(CARD_LAYOUTS),
   shop: z.enum(CARD_LAYOUTS),
+  // Newer than the rest: a dashboard page that was open before the release does not send it.
+  celebration: z.enum(CELEBRATIONS).default(DEFAULT_LOOKS.celebration),
 });
 
-/** Checks the looks an organizer saves: every choice named, each one of the allowed values, nothing else. */
+/**
+ * Checks the looks an organizer saves: every choice named, each one of the allowed values, nothing else. Only the
+ * celebration may be missing, which is the classic one.
+ */
 export function checkLooks(input: unknown): Validation<EventLooks> {
   const parsed = request.safeParse(input);
   if (parsed.success) {
@@ -95,7 +115,8 @@ export const sameLooks = (a: EventLooks, b: EventLooks): boolean =>
   a.ranking.layout === b.ranking.layout &&
   a.ranking.scores === b.ranking.scores &&
   a.quests === b.quests &&
-  a.shop === b.shop;
+  a.shop === b.shop &&
+  a.celebration === b.celebration;
 
 /** Whether the ranking shows no scores: anything but an explicit "shown" counts as hiding them. */
 export const scoresHidden = (looks: EventLooks): boolean => looks.ranking.scores !== "shown";

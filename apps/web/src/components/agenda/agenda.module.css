@@ -1,0 +1,510 @@
+/* One day of an event's agenda: the hours down the side and a lane for each stage or hall; on a phone one line. */
+
+/* ---------------------------------------------------------------- the board */
+.board {
+  /* How high an hour is, and how wide the column of the hours. */
+  --hour: 6rem;
+  --axis: 3.75rem;
+  position: relative;
+  /* One lane across a whole page would be a wall. */
+  max-inline-size: calc(var(--axis) + var(--lanes) * 34rem);
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+}
+
+/* More lanes than fit beside each other: the board moves sideways under its hours. */
+.board[data-many] {
+  overflow-x: auto;
+}
+
+.board[data-many] > * {
+  min-inline-size: calc(var(--axis) + var(--lanes) * 10.5rem);
+}
+
+.heads {
+  position: sticky;
+  inset-block-start: calc(var(--header-height) + var(--strip, 0px));
+  z-index: 6;
+  display: grid;
+  grid-template-columns: var(--axis) repeat(var(--lanes), minmax(0, 1fr));
+  align-items: center;
+  min-block-size: 3.25rem;
+  background: color-mix(in srgb, var(--sand) 62%, var(--color-surface));
+  border-block-end: var(--line);
+  border-start-start-radius: var(--radius-md);
+  border-start-end-radius: var(--radius-md);
+}
+
+.heads strong {
+  padding: var(--space-xs) var(--space-md);
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.heads strong[data-nowhere] {
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
+}
+
+.day {
+  position: relative;
+  block-size: calc(var(--depth) * var(--hour));
+  overflow: clip;
+  border-end-start-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-md);
+}
+
+/* A full hour: a line across every lane, and its time under it at the side. */
+.hour {
+  position: absolute;
+  inset-block-start: calc(var(--at) * var(--hour));
+  inset-inline: 0;
+  display: flex;
+  border-block-start: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
+}
+
+.hour:first-child {
+  border-block-start: none;
+}
+
+.hour > span {
+  inline-size: var(--axis);
+  padding-block-start: var(--space-xs);
+  text-align: center;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--color-text-muted);
+}
+
+/* The line over hours in which nothing happens anywhere; they are folded into it, or stand under it. */
+.fold {
+  position: absolute;
+  inset-block-start: calc(var(--at) * var(--hour));
+  inset-inline: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  block-size: calc(var(--hour) / 2);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--sand) 62%, var(--color-surface));
+  border: 0 dashed var(--divider);
+  border-block-width: 1px;
+  cursor: pointer;
+}
+
+/* It points down to what comes out, and up once that is there. */
+.fold svg {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  rotate: 90deg;
+}
+
+.fold[aria-expanded="true"] svg {
+  rotate: -90deg;
+}
+
+.fold:hover {
+  color: var(--ink);
+}
+
+/* It goes from edge to edge of the board, which would cut a ring around it. */
+.fold:focus-visible {
+  outline-offset: -3px;
+}
+
+.divide {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--axis) + (100% - var(--axis)) / var(--lanes) * var(--lane));
+  border-inline-start: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
+}
+
+/* ---------------------------------------------------------------- a session */
+.blocks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.block {
+  position: absolute;
+  inset-block-start: calc(var(--at) * var(--hour));
+  inset-inline-start: calc(
+    var(--axis) + (100% - var(--axis)) / var(--lanes) *
+      (var(--lane) + var(--column) / var(--columns))
+  );
+  z-index: 2;
+  inline-size: calc((100% - var(--axis)) / var(--lanes) / var(--columns));
+  /* However short it is, there is one line of it to press. */
+  block-size: max(var(--long) * var(--hour), var(--control-height));
+  padding: 2px 3px;
+  container-type: inline-size;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  block-size: 100%;
+  padding: 6px var(--space-sm);
+  overflow: clip;
+  background: var(--color-surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+}
+
+.card:has(a:hover) {
+  background: color-mix(in srgb, var(--mist) 60%, var(--color-surface));
+  border-color: var(--pine);
+}
+
+.card[data-current] {
+  background: var(--mist);
+}
+
+.card[data-phase="now"] {
+  background: var(--mist);
+  border: 2px solid var(--pine);
+}
+
+/* Over by now: still to be read, but no longer what the eye goes to. */
+.card[data-phase="past"] {
+  background: color-mix(in srgb, var(--color-background) 60%, var(--color-surface));
+  box-shadow: none;
+}
+
+.card[data-phase="past"] .kind {
+  opacity: 0.55;
+}
+
+.card[data-phase="past"] .title {
+  color: var(--color-text-muted);
+}
+
+.kind {
+  flex: none;
+  object-fit: contain;
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, 2);
+  /* Room for the dots under an Arabic letter, which the cut would take. */
+  margin-block-end: -0.2em;
+  padding-block-end: 0.2em;
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* The whole card is the press area of its name. */
+a.title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.card:has(a.title:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+a.title:focus-visible {
+  outline: none;
+}
+
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-md);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  color: var(--color-text-muted);
+}
+
+.times,
+.sign {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.sign {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.sign svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.sign[data-icon="alert"] {
+  color: var(--brass-ink);
+}
+
+/* One line for a short one: its name, and when. */
+.card[data-short] {
+  align-items: center;
+  padding-block: 0;
+}
+
+.card[data-short] .words {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+
+.card[data-short] .title {
+  -webkit-line-clamp: 1;
+  overflow-wrap: normal;
+  word-break: break-all;
+}
+
+.card[data-short] .about {
+  flex: none;
+}
+
+.card[data-short] .kind {
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+/* A narrow lane has room for the words only. */
+@container (max-width: 10.5rem) {
+  .kind {
+    display: none;
+  }
+
+  .card[data-short] .about {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- an empty hour */
+.empty {
+  position: absolute;
+  inset-block-start: calc(var(--at) * var(--hour));
+  inset-inline-start: calc(var(--axis) + (100% - var(--axis)) / var(--lanes) * var(--lane));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  inline-size: calc((100% - var(--axis)) / var(--lanes));
+  block-size: calc(var(--long) * var(--hour));
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: transparent;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  isolation: isolate;
+}
+
+.empty::before {
+  content: "";
+  position: absolute;
+  inset: 3px 4px;
+  z-index: -1;
+  border: 2px dashed transparent;
+  border-radius: var(--radius-sm);
+}
+
+.empty svg {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+}
+
+.empty:hover,
+.empty:focus-visible {
+  color: var(--pine);
+}
+
+.empty:hover::before,
+.empty:focus-visible::before {
+  background: color-mix(in srgb, var(--mist) 60%, transparent);
+  border-color: var(--pine);
+}
+
+.empty:focus-visible {
+  outline: none;
+}
+
+.empty:focus-visible::before {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 0;
+}
+
+/* Where nothing hovers, a small plus says that the hour can be pressed. */
+@media (hover: none) {
+  .empty:not(:focus-visible) svg {
+    color: color-mix(in srgb, var(--color-text-muted) 55%, transparent);
+  }
+}
+
+/* ---------------------------------------------------------------- now */
+/* Behind the sessions: what runs now says so by its own edge. */
+.now {
+  position: absolute;
+  inset-block-start: calc(var(--at) * var(--hour));
+  inset-inline: 0;
+  z-index: 1;
+  border-block-start: 2px solid var(--pine);
+  pointer-events: none;
+}
+
+/* Its time stands in the column of the hours, over a line of folded ones too, and is never cut at the day's ends. */
+.moment {
+  --half: 0.75rem;
+  position: absolute;
+  inset-block-start: clamp(
+    0px,
+    calc(var(--at) * var(--hour) - var(--half)),
+    calc(var(--depth) * var(--hour) - 2 * var(--half))
+  );
+  inset-inline-start: 0;
+  z-index: 4;
+  display: grid;
+  justify-items: center;
+  inline-size: var(--axis);
+  pointer-events: none;
+}
+
+.moment bdi {
+  padding: 0 var(--space-xs);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: calc(2 * var(--half));
+  color: var(--cream);
+  background: var(--pine);
+  border-radius: var(--radius-pill);
+}
+
+/* The name of an hour it covers gives way. */
+.hour[data-covered] > span {
+  visibility: hidden;
+}
+
+/* ---------------------------------------------------------------- the narrow page: one line of the evening */
+.line {
+  --axis: 3.25rem;
+  position: relative;
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stop {
+  display: grid;
+  grid-template-columns: var(--axis) minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-sm);
+}
+
+/* When it starts, large, and when it ends, under it. */
+.when {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-block-start: var(--space-sm);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: var(--leading-tight);
+  color: var(--color-text-muted);
+}
+
+.when strong {
+  font-size: var(--text-md);
+  color: var(--ink);
+}
+
+.stop .card {
+  align-items: center;
+  gap: var(--space-md);
+  block-size: auto;
+  min-block-size: 4rem;
+  padding: var(--space-sm) var(--space-md);
+}
+
+/* Nothing happens in between: the line is empty there, and a press fills it. */
+.gap {
+  padding-inline-start: calc(var(--axis) + var(--space-sm));
+}
+
+.gap button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-md);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 2px dashed var(--divider);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.gap svg {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+}
+
+/* ---------------------------------------------------------------- pasted rows */
+.unread {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.unread li {
+  padding: var(--space-sm) var(--space-md);
+  background: color-mix(in srgb, var(--sand) 62%, var(--color-surface));
+  border-radius: var(--radius-sm);
+}
+
+.rows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}

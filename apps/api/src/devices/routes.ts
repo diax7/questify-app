@@ -1,3 +1,4 @@
+import { clientOf } from "@questify/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { deviceUnpaired, invalidRequest, unauthenticated } from "#src/auth/http-errors";
@@ -13,7 +14,6 @@ import {
   type Actor,
   type ClaimDeps,
 } from "#src/devices/claims";
-import { clientOf } from "#src/devices/client";
 import {
   activateDevice,
   deviceScreenCode,
@@ -121,7 +121,7 @@ export function registerDeviceRoutes(
         deps,
         {
           kind: body.kind,
-          client: clientOf(caller.userAgent ?? undefined),
+          client: clientOf(caller.userAgent),
           address: caller.address,
         },
         reply,

@@ -268,8 +268,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("refresh and hidden categories 
       expect(await answer(secret, "not-a-code")).toEqual([422, "invalid_code"]);
       const wrong = await reveal(token, secret, "not-a-code");
       expect(wrong.json().message).toEqual({
-        ar: "هذا الرمز لا يكشف هذه الفئة.",
-        en: "This code does not open this category.",
+        ar: "هذا الرمز لا يعمل هنا. تحقق منه وحاول مرة أخرى.",
+        en: "This code doesn't work here. Check it and try again.",
       });
       expect(await answer(nowhere, revealCode(REVEAL_KEY, nowhere, 1))).toEqual([404, "not_found"]);
       expect(await answer(open, revealCode(REVEAL_KEY, open, 1))).toEqual([422, "not_hidden"]);

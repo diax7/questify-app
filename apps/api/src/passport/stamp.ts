@@ -17,6 +17,7 @@ export type StampRequest = Readonly<{
 /** A stamp's answer (T-304b, FR-224): the passport's progress and, on the stamp that finished it, the payment. */
 export type Stamped = Readonly<{
   questId: string;
+  eventId: string;
   /** False when this step was stamped before: nothing was written. */
   stamped: boolean;
   done: number;
@@ -25,7 +26,13 @@ export type Stamped = Readonly<{
 }>;
 
 type StampRow = PaidRow &
-  Readonly<{ quest_id: string; stamped: boolean; done: number; needed: number }>;
+  Readonly<{
+    quest_id: string;
+    event_id: string;
+    stamped: boolean;
+    done: number;
+    needed: number;
+  }>;
 
 /**
  * Stamps a passport step for the calling player: the API checks the code's signature and that it is this step's;
@@ -41,15 +48,14 @@ export async function stampStep(
     return refused(caller, request.stepId, { kind: "invalid_code", problem: check.kind });
   }
   const result = await run(deps, { playerId: request.playerId }, async (client) => {
-    const { rows } = await client.query<StampRow>("SELECT * FROM stamp_step($1, $2, $3, $4)", [
-      request.stepId,
-      check.version,
-      request.idempotencyKey,
-      request.deviceId ?? null,
-    ]);
+    const { rows } = await client.query<StampRow>(
+      "SELECT s.*, play_event_id('quest', s.quest_id::text) AS event_id FROM stamp_step($1, $2, $3, $4) AS s",
+      [request.stepId, check.version, request.idempotencyKey, request.deviceId ?? null],
+    );
     const row = rows[0] as StampRow;
     return {
       questId: row.quest_id,
+      eventId: row.event_id,
       stamped: row.stamped,
       done: row.done,
       needed: row.needed,

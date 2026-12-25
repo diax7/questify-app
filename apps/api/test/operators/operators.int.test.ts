@@ -231,13 +231,21 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operators over HTTP", () => {
       });
       expect(made.statusCode).toBe(201);
       const [mail] = test.mail.to("lead@najd.sa");
-      expect(mail?.text).toMatch(/https:\/\/app\.questify\.test\/en\/op#[A-Za-z0-9_-]{50}/);
+      expect(mail?.text).toMatch(
+        /^You're invited .*\nOpen the invite: https:\/\/app\.questify\.test\/en\/op#[A-Za-z0-9_-]{50}\n/s,
+      );
       expect(mail?.text).not.toContain("Ops Fest");
-      const list = (await dashboard("GET", `/events/${event}/operators`)).json<{
-        invites: Row[];
-      }>();
-      expect(list.invites[0]).toMatchObject({ kind: "email", email: "l•••@najd.sa" });
-      expect(list.invites[0]).not.toHaveProperty("url");
+      for (const cookie of [ownerCookie, editorCookie]) {
+        const answer = await dashboard("GET", `/events/${event}/operators`, undefined, cookie);
+        const [listed] = answer.json<{ invites: Row[] }>().invites;
+        expect(listed).toMatchObject({
+          kind: "email",
+          label: "l•••@najd.sa",
+          email: "l•••@najd.sa",
+        });
+        expect(listed).not.toHaveProperty("url");
+        expect(answer.body).not.toContain("lead@");
+      }
       expect(
         (
           await dashboard("POST", `/events/${event}/operators/invites`, {

@@ -5,6 +5,7 @@ import {
   type OrganizerAlertSwitches,
   type OrganizerAlertType,
 } from "@questify/shared";
+import type { IconName } from "#src/ui/Icon.tsx";
 
 /** The words of each alert type on the team page (T-503, FR-1727). */
 export const ALERT_LABELS: Readonly<Record<OrganizerAlertType, MessageKey>> = {
@@ -15,6 +16,17 @@ export const ALERT_LABELS: Readonly<Record<OrganizerAlertType, MessageKey>> = {
   content_unpublished: "alerts.type.contentUnpublished",
   support_access: "alerts.type.supportAccess",
   size_limit: "alerts.type.sizeLimit",
+};
+
+/** The picture of what each alert is about, the same as on its own page. */
+export const ALERT_ICONS: Readonly<Record<OrganizerAlertType, IconName>> = {
+  activated: "play",
+  stock_low: "gift",
+  codes_low: "ticket",
+  new_flags: "flag",
+  content_unpublished: "eyeOff",
+  support_access: "eye",
+  size_limit: "users",
 };
 
 /** The types in the order the page lists them. */

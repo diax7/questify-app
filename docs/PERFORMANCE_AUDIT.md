@@ -21,7 +21,7 @@ production change. Say why an item is skipped. **Every performance claim needs a
 | 2 | N+1 queries | Find N+1 patterns and fetch related data in one request with joins or nested selects. Do not assume an ORM's includes run as one query. | Plain SQL over `pg`, no ORM and no Supabase, so this means joins and set-returning functions. |
 | 3 | Selective fetching | Fetch only the columns each operation needs, without dropping any it uses. | Applies to API reads and SQL functions. |
 | 4 | Pagination | Paginate large sets with a stable ORDER BY and a tie-breaker. | Applies. `docs/rules.md` also says to order by the table's column, never a text cast of it. |
-| 5 | Images | Use WebP or AVIF where it fits, correctly sized and responsive, with fallbacks. | Applies to shipped art now; uploads wait on photo storage (Q-149). |
+| 5 | Images | Use WebP or AVIF where it fits, correctly sized and responsive, with fallbacks. | Applies to shipped art and to uploads (photo storage exists since ADR-839). |
 | 6 | Loading strategy | Lazy-load only media below the fold. Never delay the first viewport or the LCP image. | Applies to the web app; the phone app's lists have their own equivalent. |
 | 7 | CDN and caching | Serve static assets through a CDN with long-lived headers for immutable files, and invalidate dynamic content precisely. | Check what CranL offers in `riyadh-1` first; personal data stays in Saudi Arabia. |
 | 8 | Parallel work | Run independent async requests at once where dependencies and error handling allow. | Applies to pages and app screens that read several things. |
@@ -218,8 +218,7 @@ the load; no timing is claimed except the one named under item 9.
   no smaller: 558,779 to 559,804, 228,953 to 228,240 and 211,941 to 212,157 bytes, so they stay as they are), and the web's
   `icon-192.png`, `apple-touch-icon.png` and `favicon.ico`. Making `icon.png` and the adaptive background lighter means
   redrawing them (a smooth gradient stored as a bitmap), which is art and a store decision; skipped.
-- **Uploads** (organizer photos) wait on photo storage (Q-149, Later). When it exists, the server should store a WebP at a size
-  that fits the screen. `images: { unoptimized: true }` in `next.config.ts` stays: no image goes through `next/image`.
+- **Uploads** (organizer and player photos) are stored since ADR-839; the server cleans each one and stores a WebP. `images: { unoptimized: true }` in `next.config.ts` stays: no image goes through `next/image`.
 
 ### 6. Loading strategy
 

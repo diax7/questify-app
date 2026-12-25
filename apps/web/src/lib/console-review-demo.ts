@@ -10,6 +10,7 @@ import {
   type ReviewDemoView,
   type ReviewReadinessItem,
 } from "@questify/shared";
+import { wholeNumberOf } from "#src/lib/console-switches.ts";
 
 /** The console's App Review demo (T-710, FR-1406, FR-1407, FR-1736). */
 export const REVIEW_DEMO_API = "/v1/admin/review-demo";
@@ -29,18 +30,16 @@ export function readPrepared(body: unknown): ReviewDemoPrepared | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** The days and version Prepare sends, or undefined while either is not one the API takes. */
-export function prepareBody(
-  days: string,
-  version: string,
-): Readonly<{ days: number; version: string }> | undefined {
-  const count = Number(days);
-  const trimmed = version.trim();
-  const daysOk =
-    Number.isInteger(count) && count >= REVIEW_WINDOW_DAYS.min && count <= REVIEW_WINDOW_DAYS.max;
-  return daysOk && trimmed.length > 0 && trimmed.length <= REVIEW_VERSION_MAX
-    ? { days: count, version: trimmed }
-    : undefined;
+/** The version a review is for, as the API takes it, or undefined for what is not one. */
+export function versionOf(typed: string): string | undefined {
+  const version = typed.trim();
+  return version !== "" && version.length <= REVIEW_VERSION_MAX ? version : undefined;
+}
+
+/** For how many days the reviewer can get in, or undefined for a number the API would not take. */
+export function daysOf(typed: string): number | undefined {
+  const days = wholeNumberOf(typed);
+  return days >= REVIEW_WINDOW_DAYS.min && days <= REVIEW_WINDOW_DAYS.max ? days : undefined;
 }
 
 const DAY_KEYS: Readonly<Record<string, MessageKey>> = {

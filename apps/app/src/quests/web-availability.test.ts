@@ -2,11 +2,7 @@ import { MESSAGES } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import { questAvailability } from "#src/quests/web-availability.ts";
 
-const NEEDS_APP = {
-  kind: "needs_app",
-  text: "quests.needsApp",
-  hint: "quests.needsAppHint",
-} as const;
+const NEEDS_APP = { kind: "needs_app", text: "quests.needsApp" } as const;
 const AVAILABLE = { kind: "available" } as const;
 
 describe("questAvailability", () => {
@@ -44,12 +40,8 @@ describe("questAvailability", () => {
 describe("the texts of a quest that needs the phone app", () => {
   it("are written in both languages", () => {
     expect(MESSAGES["quests.needsApp"]).toEqual({
-      ar: "متاحة في تطبيق Questify فقط",
+      ar: "في تطبيق Questify فقط",
       en: "Needs the phone app",
-    });
-    expect(MESSAGES["quests.needsAppHint"]).toEqual({
-      ar: "افتح التطبيق على هاتفك لتلعبها",
-      en: "Open the Questify app on your phone",
     });
     expect(MESSAGES["dataExport.doneWeb"]).toEqual({
       ar: "جاهز. ستجد الملف في التنزيلات.",

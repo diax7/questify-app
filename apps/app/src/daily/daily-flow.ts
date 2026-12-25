@@ -1,12 +1,20 @@
-import type { DailyConflictReason, DailyGuessRefusal, MessageKey } from "@questify/shared";
+import type {
+  DailyConflictReason,
+  DailyGuessRefusal,
+  LocalizedText,
+  MessageKey,
+} from "@questify/shared";
 import type { MoveOutcome } from "#src/daily/daily-api.ts";
+
+/** Why a move was not taken: a line of the app's own, or what Questify's team wrote while play is paused. */
+export type MoveNotice = MessageKey | LocalizedText;
 
 /** What a screen does with the answer to a move (an answer or a guess). */
 export type MoveStep = Readonly<{
   /** The reply is written into the game. */
   apply: boolean;
   /** The line to show, or null for none. */
-  notice: MessageKey | null;
+  notice: MoveNotice | null;
   /** The games are read again, so the screen shows what the server holds. */
   reread: boolean;
   /** The player is signed out: leave for the start screen. */
@@ -33,7 +41,18 @@ const REFUSAL_NOTICE: Readonly<Record<DailyGuessRefusal, MessageKey>> = {
   not_a_word: "daily.word.refusedNotAWord",
 };
 
-type Fixed = Exclude<MoveOutcome<unknown>["kind"], "ok" | "conflict" | "refused" | "network">;
+const ABOUT_THE_WORD: readonly (MoveNotice | null)[] = [
+  REFUSAL_NOTICE.letters,
+  REFUSAL_NOTICE.not_a_word,
+];
+
+/** Whether a line is about the word itself: its letters are marked then. Nothing is wrong with them when the network fails. */
+export const refusesWord = (notice: MoveNotice | null): boolean => ABOUT_THE_WORD.includes(notice);
+
+type Fixed = Exclude<
+  MoveOutcome<unknown>["kind"],
+  "ok" | "conflict" | "refused" | "network" | "paused"
+>;
 
 /** Which game a move belongs to: a lost connection says what is kept (the answer, or the typed letters). */
 export type DailyGame = "challenge" | "word";
@@ -65,6 +84,8 @@ export function stepAfterMove(outcome: MoveOutcome<unknown>, game: DailyGame): M
       return { ...STEP, notice: REFUSAL_NOTICE[outcome.reason] };
     case "network":
       return { ...STEP, notice: NETWORK_NOTICE[game] };
+    case "paused":
+      return { ...STEP, notice: outcome.message ?? "error.generic" };
     default:
       return FIXED[outcome.kind];
   }

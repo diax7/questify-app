@@ -7,6 +7,8 @@ export type KeyValueStorage = Readonly<{
 }>;
 
 export const LANGUAGE_KEY = "questify.language";
+/** In a browser: the language of the last page, so the next one starts in its direction (`native.web.ts`). */
+export const DIRECTION_KEY = "questify.web.language";
 /** Which language the last restart was for, so a restart that did not take is not repeated forever. */
 export const RESTART_KEY = "questify.restartTriedFor";
 

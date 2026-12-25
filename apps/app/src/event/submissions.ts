@@ -1,7 +1,8 @@
-import type { ComposedConfig, LocalizedText, MessageKey } from "@questify/shared";
+import { REJECTION_REASONS, type ComposedConfig, type RejectionReason } from "@questify/shared";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import { loadConfig, type KeyValueStore } from "#src/config/remote.ts";
-import { levelUpOf, type LevelUp } from "#src/questify/level.ts";
+import { failureOf, type PlayFailure } from "#src/event/plays.ts";
+import { paidExtrasOf, type PaidExtras } from "#src/event/quests-api.ts";
 
 /** One of the player's own submissions, as `GET /v1/events/{id}/submissions/mine` gives it (T-301). */
 export type OwnSubmission = Readonly<{
@@ -11,6 +12,8 @@ export type OwnSubmission = Readonly<{
   points: number;
   text: string | null;
   reason: string | null;
+  /** Which of the usual reasons the reviewer picked, null for words of their own; absent from an older API. */
+  reasonKey?: string | null;
   /** The system closed it (the player left the event): `reason` is a code, not a person's words. */
   reasonSystem: boolean;
   /** The quest takes another submission after a rejection (FR-1709). */
@@ -19,6 +22,9 @@ export type OwnSubmission = Readonly<{
   photoGone?: boolean;
   /** `text` or `photo` (T-301b); absent from an older API. */
   kind?: "text" | "photo";
+  /** Where the photo can be read for five minutes, and its copy 400 px wide; null once it is gone or while it is held back. */
+  photoUrl?: string | null;
+  photoSmallUrl?: string | null;
   /** The player allows this photo on screen (T-504b); absent from an older API. */
   onScreen?: boolean;
 }>;
@@ -68,6 +74,15 @@ export function mySubmissionsOf(body: unknown): MySubmissions | undefined {
   };
 }
 
+/** Why an answer does not count: a usual reason, said in the player's language, or the words somebody wrote. */
+export type Why = Readonly<{ reason: string | null; usual: RejectionReason | null }>;
+
+/** A key this app does not know leaves the words, which always come with it. */
+const whyOf = ({ reason, reasonKey }: OwnSubmission): Why => ({
+  reason,
+  usual: REJECTION_REASONS.find((known) => known === reasonKey) ?? null,
+});
+
 /**
  * What the sheet offers for a submission quest now, from the player's latest submission for it: write (none yet, or
  * one approved on a repeatable quest the server still lists open), wait, write again after a rejection the quest
@@ -76,8 +91,8 @@ export function mySubmissionsOf(body: unknown): MySubmissions | undefined {
 export type SubmissionStep =
   | Readonly<{ kind: "write" }>
   | Readonly<{ kind: "pending"; points: number }>
-  | Readonly<{ kind: "rejected"; reason: string | null; again: boolean; system: boolean }>
-  | Readonly<{ kind: "removed"; reason: string | null }>;
+  | (Why & Readonly<{ kind: "rejected"; again: boolean; system: boolean }>)
+  | (Why & Readonly<{ kind: "removed" }>);
 
 export function submissionStep(
   questId: string,
@@ -91,13 +106,13 @@ export function submissionStep(
     case "rejected":
       return {
         kind: "rejected",
-        reason: latest.reasonSystem ? null : latest.reason,
+        ...(latest.reasonSystem ? { reason: null, usual: null } : whyOf(latest)),
         // A system rejection (the player left) never closes the quest.
         again: latest.resubmit || latest.reasonSystem,
         system: latest.reasonSystem,
       };
     case "removed":
-      return { kind: "removed", reason: latest.reason };
+      return { kind: "removed", ...whyOf(latest) };
     default:
       return { kind: "write" };
   }
@@ -105,18 +120,14 @@ export function submissionStep(
 
 /** The answer to a send, in the words the sheet needs. */
 export type SendAnswer =
-  | Readonly<{
-      kind: "sent";
-      status: "pending" | "approved";
-      points: number;
-      levelUp: LevelUp | null;
-    }>
+  | (PaidExtras & Readonly<{ kind: "sent"; status: "pending" | "approved"; points: number }>)
   /** The guidelines in force must be accepted first (FR-1706). */
   | Readonly<{ kind: "guidelines" }>
-  /** `photoUnusable`: the uploaded photo can no longer be attached (swept or used), so a fresh upload may be sent. */
-  | Readonly<{ kind: "refused"; message: LocalizedText | null; photoUnusable?: true }>
-  | Readonly<{ kind: "network" }>
-  | Readonly<{ kind: "signed_out" }>;
+  | PlayFailure;
+
+/** The uploaded photo can no longer be attached (swept or used), so a fresh upload may be sent. */
+export const photoUnusable = (answer: SendAnswer): boolean =>
+  answer.kind === "refused" && answer.code === "photo_unusable";
 
 const isSentBody = (
   body: unknown,
@@ -126,14 +137,10 @@ const isSentBody = (
   typeof body["points"] === "number";
 
 export function sendAnswer(answer: AuthedResult): SendAnswer {
-  if (answer.kind === "signed_out" || answer.kind === "network") {
-    return { kind: answer.kind };
-  }
-  if (answer.kind === "error") {
-    if (answer.code === "guidelines_required") return { kind: "guidelines" };
-    return answer.code === "photo_unusable"
-      ? { kind: "refused", message: answer.message, photoUnusable: true }
-      : { kind: "refused", message: answer.message };
+  if (answer.kind !== "ok") {
+    return answer.kind === "error" && answer.code === "guidelines_required"
+      ? { kind: "guidelines" }
+      : failureOf(answer);
   }
   const body = answer.body;
   if (!isSentBody(body)) {
@@ -143,20 +150,9 @@ export function sendAnswer(answer: AuthedResult): SendAnswer {
     kind: "sent",
     status: body["status"],
     points: body["points"],
-    levelUp: levelUpOf(body["levelUp"]),
+    ...paidExtrasOf(body),
   };
 }
-
-/** The line a sent answer shows: pending points, or the points when the quest approves at once. */
-export function sentLine(answer: Extract<SendAnswer, { kind: "sent" }>): MessageKey {
-  return answer.status === "pending" ? "submission.sentPending" : "submission.sentApproved";
-}
-
-/** Bounds the box as the server does (1000 characters after trimming); the server cleans the rest. */
-export const canSend = (text: string): boolean => {
-  const length = text.trim().length;
-  return length >= 1 && length <= 1000;
-};
 
 /**
  * Keeps one Idempotency-Key per piece of text: a retry after a dropped connection sends the same key, and changed text
@@ -226,6 +222,15 @@ export function photoChoicesFor(questId: string, mine: MySubmissions): readonly 
     );
 }
 
+/**
+ * What a player sent, for the page of a quest that takes nothing more now: their latest answer, while it waits and once it
+ * counts. One that was refused or taken down is told by its reason.
+ */
+export function sentAnswer(questId: string, { submissions }: MySubmissions): OwnSubmission | null {
+  const latest = submissions.find((one) => one.questId === questId);
+  return latest !== undefined && allowable(latest) ? latest : null;
+}
+
 /** The guidelines version in force, from the configuration's legal block; empty when it is not there. */
 export const guidelinesVersion = (config: ComposedConfig | undefined): string =>
   config?.legal.documents.find((document) => document.id === "community_guidelines")?.version ?? "";
@@ -233,21 +238,22 @@ export const guidelinesVersion = (config: ComposedConfig | undefined): string =>
 /**
  * Records the player's acceptance of the guidelines before a first submission (FR-1706), at the version the configuration
  * names. The server checks it is the one in force and, when an admin published a newer one since, answers with the
- * versions in force, which are accepted in a second try.
+ * versions in force, which are accepted in a second try. Null once it is recorded.
  */
 export async function acceptGuidelines(
   deps: Readonly<{ session: Pick<Session, "request">; store: KeyValueStore }>,
-): Promise<boolean> {
+): Promise<PlayFailure | null> {
   const { session } = deps;
   const version = guidelinesVersion(await loadConfig({ client: session, store: deps.store }));
   const send = (guidelines: string) =>
     session.request({ method: "POST", path: "/v1/me/acceptances", body: { guidelines } });
-  const answer = await send(version);
-  if (answer.kind === "error" && answer.code === "acceptance_required") {
-    const current = guidelinesFrom(answer.details["documents"]);
-    return current !== undefined && (await send(current)).kind === "ok";
-  }
-  return answer.kind === "ok";
+  const first = await send(version);
+  const current =
+    first.kind === "error" && first.code === "acceptance_required"
+      ? guidelinesFrom(first.details["documents"])
+      : undefined;
+  const answer = current === undefined ? first : await send(current);
+  return answer.kind === "ok" ? null : failureOf(answer);
 }
 
 /** The guidelines' version among the `{id, version}` documents a refusal lists. */

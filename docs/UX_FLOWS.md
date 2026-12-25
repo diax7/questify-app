@@ -1,33 +1,20 @@
-# UX Flows — Questify
+# UX flows
 
-> The user experience at planning level, theme-agnostic: flows, screens, wireframes and states.
-> **No visual styling.** The adventure theme may be replaced completely (user, 2026-10-17); nothing
-> here depends on it. Draft 2026-10-17 (Stage 4).
+> Who uses which screens, and the rules they share. The screens themselves are described in the pages below; how they look and move is in
+> [`LANTERN_TRAIL.md`](design/LANTERN_TRAIL.md).
 
-| Part | File | Covers |
+| Part | Page | Covers |
 |---|---|---|
-| Player app | [ux/PLAYER.md](ux/PLAYER.md) | Joining, Home, Quests, Scanner, Ranking, Rewards, Profile, Questify home; 23 screens with states |
-| Operator mode | [ux/OPERATOR_MODE.md](ux/OPERATOR_MODE.md) | Becoming an operator, station mode, prize desk, inbox, tools |
-| Dashboard and console | [ux/DASHBOARD_AND_CONSOLE.md](ux/DASHBOARD_AND_CONSOLE.md) | Organizer dashboard (phone-first), live control room, Questify console, confirmation pattern |
-| Guided setup | [ux/ONBOARDING_WIZARD.md](ux/ONBOARDING_WIZARD.md) | The organizer's step-by-step setup wizard, with explained options and skipping |
-
-## Layout choices made by the user (player app)
-
-Event Home: one stack with "Up next" first. Quests: accordion of categories. Quest details: bottom
-sheet. Ranking: card on Home, full screen on tap. Center button: camera with a Scan | My QR toggle.
-Rewards: balance on top, grid. Profile: identity on top, rows below. Joining: join card first,
-sign-in at the first reward.
+| Player app | [`PLAYER.md`](ux/PLAYER.md) | From a poster to the first points, the screens of an event, quests by type, rewards, Questify home |
+| Operator mode | [`OPERATOR_MODE.md`](ux/OPERATOR_MODE.md) | Becoming an operator, the scanner, the prize desk, the inbox, tools |
+| Dashboard and console | [`DASHBOARD_AND_CONSOLE.md`](ux/DASHBOARD_AND_CONSOLE.md) | The organizer's and Questify's pages, and which actions ask first |
+| Guided setup | [`ONBOARDING_WIZARD.md`](ux/ONBOARDING_WIZARD.md) | The ten steps that lead through a new event |
 
 ## Rules for every screen
 
-- One primary action per screen.
-- Five states defined: loading, empty, error, success, populated. Empty and error are written out.
-- Online-only: every error says why and offers a retry (ADR-029).
-- Arabic first, right-to-left; Western digits (ADR-018, PD-25).
-- Renameable words are written as {player}, {operator}, {quest}, {category} (ADR-058).
-
-## Hand-off
-
-Visual design is a separate, later step and is not decided (the current adventure theme may be
-replaced). Brand deck and assets: `design/`. This plan only requires that the design system
-supplies the components named at the end of `ux/PLAYER.md`.
+- One main action. No sentences that explain the interface (ADR-370).
+- Loading, empty, failed, locked, ended and not allowed are designed states with a way on (ADR-844).
+- The app is online-only (ADR-029). An error says why and offers a way to try again. Nothing is shown as done before the server confirmed it.
+- What takes something away is red, says what it takes, and asks once (ADR-063, ADR-853).
+- Arabic and English have equal weight; Arabic mirrors. Digits are 0 to 9 (ADR-018).
+- The event's own words are written {currency}, {player}, {operator}, {quest} and {category} (ADR-058). Everything else follows [`ARABIC_GLOSSARY.md`](design/ARABIC_GLOSSARY.md).

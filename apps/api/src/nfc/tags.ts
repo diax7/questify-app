@@ -327,6 +327,7 @@ type TapRow = {
   balance: string;
   replayed: boolean;
   quest_id: string;
+  event_id: string;
 };
 
 async function tapped(client: PoolClient, row: TapRow): Promise<Tapped> {
@@ -344,6 +345,7 @@ async function tapped(client: PoolClient, row: TapRow): Promise<Tapped> {
     firstBonus: await firstBonusPaid(client, row.completion_id),
     streakBonus: await streakBonusPaid(client, row.completion_id),
     questId: row.quest_id,
+    eventId: row.event_id,
   };
 }
 
@@ -368,14 +370,17 @@ export async function tapTag(
     return { kind: "invalid_proof" };
   }
   const result = await runNfc(deps.pool, { playerId: request.playerId }, async (client) => {
-    const { rows } = await client.query<TapRow>("SELECT * FROM tap_quest($1, $2, $3, $4, $5, $6)", [
-      opened.tagId,
-      request.uid === null ? null : Buffer.from(request.uid, "hex"),
-      request.uidUnreadable,
-      request.idempotencyKey,
-      request.deviceId ?? null,
-      request.position,
-    ]);
+    const { rows } = await client.query<TapRow>(
+      "SELECT t.*, play_event_id('quest', t.quest_id::text) AS event_id FROM tap_quest($1, $2, $3, $4, $5, $6) AS t",
+      [
+        opened.tagId,
+        request.uid === null ? null : Buffer.from(request.uid, "hex"),
+        request.uidUnreadable,
+        request.idempotencyKey,
+        request.deviceId ?? null,
+        request.position,
+      ],
+    );
     return tapped(client, rows[0] as TapRow);
   });
   if (result.kind === "done") {

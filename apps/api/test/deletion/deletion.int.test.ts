@@ -2,8 +2,11 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loggerOptions } from "#src/app";
+import { createAuthKeys } from "#src/auth/keys";
+import { BUCKETS } from "#src/auth/throttle";
 import { withRequestContext } from "#src/db/context";
 import { MemoryIdempotencyStore } from "#src/idempotency-store";
+import { addAttempts, addressWindow, endCodeWaits } from "#test/support/attempts";
 import { freshIp, startApp, testConfig, type TestApp } from "#test/support/auth-app";
 import {
   TEST_DATABASE_URL,
@@ -91,6 +94,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("account deletion (HTTP)", () =
     });
   const ownCode = (token: string, payload: object = {}) =>
     post("/v1/me/deletion/code", payload, { authorization: `Bearer ${token}` });
+  const webCode = (phone: string) => post("/v1/deletion/code", { channel: "phone", value: phone });
   const verify = (challengeToken: string, code: string) =>
     post("/v1/deletion/verify", { challengeToken, code });
   const confirm = (deletionToken: string, forfeit?: boolean) =>
@@ -356,6 +360,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("account deletion (HTTP)", () =
       const player = await newPlayer();
       for (let n = 0; n < 5; n += 1) {
         expect((await ownCode(player.token)).statusCode).toBe(202);
+        await endCodeWaits(db.owner);
       }
       for (const stopped of [
         await ownCode(player.token),
@@ -375,28 +380,55 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("account deletion (HTTP)", () =
       ]);
     });
 
-    it("stops wrong codes from one address with 429 once its window is full", async () => {
-      const player = await newPlayer();
+    it("asks for a minute between two codes to one contact, for a known and an unknown one alike", async () => {
+      const player = await newPlayer({ email: false });
+      const answers: unknown[] = [];
+      for (const value of [player.phone, "+966500009999"]) {
+        test.sms.next = { kind: "refused", reason: "1060" };
+        expect((await webCode(value)).statusCode).toBe(202);
+        await test.deferred.idle();
+        test.sms.next = { kind: "sent" };
+        const early = await webCode(value);
+        expect(early.statusCode).toBe(429);
+        const wait = Number(early.headers["retry-after"]);
+        expect(wait).toBeGreaterThan(30);
+        expect(early.json()).toMatchObject({ details: { retryAfterSeconds: wait } });
+        answers.push({ ...early.json<object>(), details: undefined });
+      }
+      expect(answers[0]).toMatchObject({ code: "resend_too_soon" });
+      expect(answers[1]).toEqual(answers[0]);
+      const inApp = await ownCode(player.token);
+      expect(inApp.statusCode).toBe(429);
+      expect(inApp.json()).toMatchObject({ code: "resend_too_soon" });
+      await endCodeWaits(db.owner);
+      test.sms.next = { kind: "refused", reason: "1060" };
+      expect((await ownCode(player.token)).statusCode).toBe(503);
+      test.sms.next = { kind: "sent" };
+      expect((await ownCode(player.token)).statusCode).toBe(202);
+    });
+
+    it("takes a right code though 499 wrong ones came from its Wi-Fi, and stops with 429 at 500 (ADR-850)", async () => {
+      const [first, second] = [await newPlayer(), await newPlayer()];
       const address = freshIp();
-      const asked = await ownCode(player.token);
-      const wrong = await post(
-        "/v1/deletion/verify",
-        { challengeToken: tokenOf(asked), code: "000000" },
-        { "x-forwarded-for": address },
-      );
-      expect(wrong.statusCode).toBe(422);
+      const check = (asked: Awaited<ReturnType<typeof ownCode>>, code: string) =>
+        post(
+          "/v1/deletion/verify",
+          { challengeToken: tokenOf(asked), code },
+          { "x-forwarded-for": address },
+        );
+      const asked = await ownCode(first.token);
+      expect((await check(asked, "000000")).statusCode).toBe(422);
       expect(logged("player.deletion_code_failed")).toHaveLength(1);
-      // The address's own key, copied from the failure just written, up to the window's ceiling.
-      await owner(
-        `INSERT INTO auth_throttle (bucket, key, at)
-         SELECT last.bucket, last.key, now() FROM (SELECT bucket, key FROM auth_throttle
-           WHERE bucket = 'player_fail_address' ORDER BY at DESC LIMIT 1) last, generate_series(1, 100)`,
+      const window = addressWindow(
+        createAuthKeys(testConfig().auth.secret),
+        BUCKETS.playerFailAddress,
+        address,
       );
-      const stopped = await post(
-        "/v1/deletion/verify",
-        { challengeToken: tokenOf(asked), code: test.sms.lastCode(player.phone) },
-        { "x-forwarded-for": address },
-      );
+      await addAttempts(db.owner, window, 498);
+      expect((await check(asked, test.sms.lastCode(first.phone))).statusCode).toBe(200);
+      await addAttempts(db.owner, window, 1);
+      const late = await ownCode(second.token);
+      const stopped = await check(late, test.sms.lastCode(second.phone));
       expect(stopped.statusCode).toBe(429);
       expect(Number(stopped.headers["retry-after"])).toBeGreaterThan(0);
       expect(stopped.headers["cache-control"]).toBe("no-store");

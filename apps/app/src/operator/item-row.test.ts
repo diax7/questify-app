@@ -1,24 +1,28 @@
-import {
-  MESSAGES,
-  createTranslator,
-  formatNumber,
-  type Language,
-  type MessageKey,
-} from "@questify/shared";
+import { MESSAGES, createTranslator, type Language, type MessageKey } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { textIn } from "#src/i18n/text.ts";
-import { actionLabel, type DeskItem, type ItemAction } from "#src/operator/desk.ts";
-import { controlsOf, itemLines, type Done } from "#src/operator/item-row.ts";
+import { deskInfoOf, type DeskItem, type Found, type ItemAction } from "#src/operator/desk.ts";
+import {
+  controlsOf,
+  dueNow,
+  itemFacts,
+  pendingCount,
+  readAgain,
+  receiptOf,
+  stateLines,
+  type Done,
+} from "#src/operator/item-row.ts";
 
 const translate = createTranslator(MESSAGES);
 const tIn =
   (language: Language) => (key: MessageKey, params?: Readonly<Record<string, string | number>>) =>
     translate(key, language, params);
+const t = tIn("en");
 
 const item = (fields: Partial<DeskItem> = {}): DeskItem => ({
   id: "i1",
   kind: "item",
   name: { ar: "قميص", en: "T-shirt" },
+  photo: null,
   reservedUntil: null,
   ready: false,
   offered: false,
@@ -28,181 +32,161 @@ const item = (fields: Partial<DeskItem> = {}): DeskItem => ({
   ...fields,
 });
 
-const ACTIONS: readonly ItemAction[] = [
-  "blocked",
-  "paused",
-  "held",
-  "closed",
-  "hand_over",
-  "not_ready",
-  "offer",
-  "waiting",
-];
-const DONES: readonly (Done | undefined)[] = [
-  undefined,
-  "handed_over",
-  "cancelled",
-  "ended",
-  "lapsed",
-];
-
-type Seen = Readonly<{ text: string; muted: boolean; role: string; live: string; variant: string }>;
-type Old = Readonly<{ lines: Seen[]; handOver: MessageKey | null; cancel: boolean }>;
-
-const seen = (text: string, extra: Partial<Seen> = {}): Seen => ({
-  text,
-  muted: false,
-  role: "",
-  live: "",
-  variant: "",
-  ...extra,
+it("keeps a lapsed offer pending but excludes confirmed, cancelled and ended reservations", () => {
+  const rows = ["first", "second", "third", "fourth", "last"].map((id) => ({ id }));
+  const done = { first: "handed_over", second: "cancelled", third: "ended", fourth: "lapsed" };
+  expect(pendingCount(rows, {})).toBe(5);
+  expect(pendingCount(rows, done as Record<string, Done>)).toBe(2);
 });
 
-// ItemRow's JSX as it read before the lines moved out of it: every conditional child in order, then the buttons.
-function oldRow(
-  language: Language,
-  entry: DeskItem,
-  action: ItemAction,
-  done: Done | undefined,
-  minutes: number | null,
-  player: string,
-): Old {
-  const t = tIn(language);
-  const lines: Seen[] = [seen(textIn(entry.name, language), { variant: "label" })];
-  if (entry.rank !== null) {
-    lines.push(
-      seen(t("win.rankPrize", { rank: formatNumber(entry.rank, language) }), { muted: true }),
+const found = (...items: DeskItem[]): Found => ({
+  kind: "found",
+  player: { username: "sara", avatar: "", fullName: null },
+  active: true,
+  hold: null,
+  items,
+});
+const ids = ({ items }: Found) => items.map(({ id }) => id);
+const NOTHING_DONE = { done: {}, unsure: [] };
+
+const due = (...args: Parameters<typeof dueNow>) => dueNow(...args).map(({ id }) => id);
+
+describe("dueNow", () => {
+  const desk = deskInfoOf({ state: "open", confirm: "collect_first" })!;
+  const [cap, mug] = [item({ id: "cap", ready: true }), item({ id: "mug" })];
+
+  it("is what the player has collected in their app, and what they still have to", () => {
+    expect(due(found(cap, mug), {}, desk, 0)).toEqual(["cap", "mug"]);
+  });
+
+  it("is not what this desk has finished; a lapsed offer can be made again", () => {
+    expect(due(found(cap, mug), { cap: "handed_over", mug: "lapsed" }, desk, 0)).toEqual(["mug"]);
+    expect(due(found(cap, mug), { cap: "cancelled", mug: "ended" }, desk, 0)).toEqual([]);
+  });
+
+  it("is nothing for a player on hold, for one who left, and at a desk that is shut", () => {
+    const player = found(cap);
+    expect(due({ ...player, hold: "held" }, {}, desk, 0)).toEqual([]);
+    expect(due({ ...player, hold: "paused" }, {}, desk, 0)).toEqual([]);
+    expect(due({ ...player, active: false }, {}, desk, 0)).toEqual([]);
+    expect(due(player, {}, { ...desk, state: "closed" }, 0)).toEqual([]);
+  });
+});
+
+describe("readAgain", () => {
+  const [cap, mug, pin] = [item({ id: "cap" }), item({ id: "mug" }), item({ id: "pin" })];
+
+  it("takes the server's news of a prize and leaves it where the thumb knows it", () => {
+    const now = readAgain(found(cap, mug), found({ ...mug, ready: true }, cap), NOTHING_DONE);
+    expect(ids(now)).toEqual(["cap", "mug"]);
+    expect(now.items[1]?.ready).toBe(true);
+  });
+
+  it("puts what the player reserved meanwhile at the end", () => {
+    const now = readAgain(found(cap, mug), found(pin, mug, cap), NOTHING_DONE);
+    expect(ids(now)).toEqual(["cap", "mug", "pin"]);
+  });
+
+  it("lets go of what is gone, but keeps the receipt of what this desk finished", () => {
+    const done = { cap: "handed_over", mug: "cancelled", pin: "lapsed" } as const;
+    expect(ids(readAgain(found(cap, mug, pin), found(), { done, unsure: [] }))).toEqual([
+      "cap",
+      "mug",
+    ]);
+  });
+
+  it("does not let a prize just vanish after a tap that got no answer", () => {
+    const unsure = { done: {}, unsure: ["mug"] };
+    expect(ids(readAgain(found(cap, mug), found(), unsure))).toEqual(["mug"]);
+    const listed = readAgain(found(cap, mug), found({ ...mug, ready: true }), unsure);
+    expect(listed.items.map(({ id, ready }) => [id, ready])).toEqual([["mug", true]]);
+  });
+
+  it("keeps the photo that is on the page, though every read brings a new link to it", () => {
+    const [first, second] = ["1", "2"].map((n) => ({
+      url: `https://s3.test/${n}`,
+      until: "later",
+    }));
+    const photo = (one = first) => item({ id: "cap", photo: one ?? null });
+    expect(readAgain(found(photo()), found(photo(second)), NOTHING_DONE).items[0]?.photo).toBe(
+      first,
     );
-  }
-  if (entry.questReward) {
-    lines.push(seen(t("win.questReward"), { muted: true }));
-  }
-  if (entry.kind === "experience") {
-    lines.push(seen(t("operator.desk.experience"), { muted: true }));
-  }
-  if (done === "handed_over") {
-    lines.push(
-      seen(t(entry.kind === "experience" ? "operator.desk.doneExperience" : "operator.desk.done"), {
-        role: "alert",
-      }),
+    expect(readAgain(found(cap), found(photo(second)), NOTHING_DONE).items[0]?.photo).toBe(second);
+  });
+
+  it("takes a hold that came meanwhile", () => {
+    const held = { ...found(cap), hold: "held" } as const;
+    expect(readAgain(found(cap), held, NOTHING_DONE).hold).toBe("held");
+  });
+});
+
+describe("itemFacts", () => {
+  it("has nothing to say of a plain prize", () => {
+    expect(itemFacts(t, "en", item())).toBe("");
+  });
+
+  it("names a rank prize, a quest's reward and an experience, with Western digits", () => {
+    const facts = itemFacts(
+      tIn("ar"),
+      "ar",
+      item({ rank: 3, questReward: true, kind: "experience" }),
     );
-  }
-  if (done === "cancelled") {
-    lines.push(seen(t("operator.desk.cancelled")));
-  }
-  if (done === "ended") {
-    lines.push(seen(t("operator.desk.ended")));
-  }
-  let handOver: MessageKey | null = null;
-  let cancel = false;
-  if (done === undefined || done === "lapsed") {
-    if (done === "lapsed") {
-      lines.push(seen(t("operator.desk.notAccepted")));
-    }
-    if (action === "held") {
-      lines.push(seen(t("operator.desk.held"), { role: "alert" }));
-    }
-    if (minutes !== null) {
-      lines.push(
-        seen(t("operator.desk.pickupLeft", { minutes: String(minutes) }), { muted: true }),
-      );
-    }
-    if (action === "not_ready") {
-      lines.push(seen(t("operator.desk.notReady", { player })));
-    }
-    if (action === "waiting") {
-      lines.push(seen(t("operator.desk.waitingAccept", { player }), { live: "polite" }));
-    }
-    if (action === "hand_over" || action === "offer") {
-      handOver = actionLabel(entry, action);
-    }
-    cancel = action !== "blocked";
-  }
-  return { lines, handOver, cancel };
-}
+    expect(facts.split(" · ")).toEqual([
+      tIn("ar")("win.rankPrize", { rank: "3" }),
+      tIn("ar")("win.questReward"),
+      tIn("ar")("operator.desk.experience"),
+    ]);
+    expect(facts).not.toMatch(/[٠-٩]/);
+  });
+});
 
-const seenOf = (line: { text: string; props: Record<string, unknown> }): Seen =>
-  seen(line.text, {
-    muted: line.props["muted"] === true,
-    role: (line.props["accessibilityRole"] as string | undefined) ?? "",
-    live: (line.props["accessibilityLiveRegion"] as string | undefined) ?? "",
-    variant: (line.props["variant"] as string | undefined) ?? "",
+describe("receiptOf", () => {
+  it.each<[Done | undefined, MessageKey | null]>([
+    ["handed_over", "operator.desk.done"],
+    ["cancelled", "operator.desk.cancelled"],
+    ["ended", "operator.desk.ended"],
+    ["lapsed", null],
+    [undefined, null],
+  ])("%s", (done, receipt) => {
+    expect(receiptOf(item(), done)).toBe(receipt);
   });
 
-describe("itemLines", () => {
-  it("is the name alone for a plain item with nothing to say", () => {
-    expect(
-      itemLines(tIn("en"), "en", {
-        item: item(),
-        action: "closed",
-        done: undefined,
-        player: "sara",
-        minutes: null,
-      }),
-    ).toEqual([{ key: "name", text: "T-shirt", props: { variant: "label" } }]);
+  it("confirms an experience in its own words", () => {
+    expect(receiptOf(item({ kind: "experience" }), "handed_over")).toBe(
+      "operator.desk.doneExperience",
+    );
   });
+});
 
-  it("says a rank prize, a quest reward and an experience, with Western digits", () => {
-    const lines = itemLines(tIn("ar"), "ar", {
-      item: item({ rank: 3, questReward: true, kind: "experience" }),
-      action: "closed",
-      done: undefined,
-      player: "sara",
-      minutes: null,
-    });
-    expect(lines.map((line) => line.key)).toEqual(["name", "rank", "questReward", "experience"]);
-    expect(lines[1]?.text).toBe(tIn("ar")("win.rankPrize", { rank: "3" }));
-    expect(lines[1]?.text).not.toMatch(/[٠-٩]/);
-  });
+const lines = (action: ItemAction, more: Partial<Parameters<typeof stateLines>[1]> = {}) =>
+  stateLines(t, { action, done: undefined, player: "sara", minutes: null, ...more });
 
-  it("names the player a waiting or not-ready row is about, and the pickup time left", () => {
-    const row = { item: item(), done: undefined, player: "sara", minutes: 7 } as const;
-    expect(
-      itemLines(tIn("en"), "en", { ...row, action: "waiting" }).map((line) => line.key),
-    ).toEqual(["name", "pickupLeft", "waiting"]);
-    expect(
-      itemLines(tIn("en"), "en", { ...row, action: "not_ready" }).map((line) => line.key),
-    ).toEqual(["name", "pickupLeft", "notReady"]);
-    const waiting = itemLines(tIn("en"), "en", { ...row, action: "waiting" }).at(-1);
-    expect(waiting?.props).toEqual({ accessibilityLiveRegion: "polite" });
+describe("stateLines", () => {
+  it("says who a row waits for, and the pickup time that is left", () => {
+    const asked = lines("not_ready", { minutes: 7 });
+    expect(asked.map(({ key }) => key)).toEqual(["pickupLeft", "notReady"]);
+    expect(asked[0]?.text).toContain("7");
+    expect(asked[1]?.text).toContain("sara");
+    const [waiting] = lines("waiting");
     expect(waiting?.text).toContain("sara");
+    expect(waiting?.props).toEqual({ accessibilityLiveRegion: "polite" });
   });
 
-  it("matches the old inline rows for every combination, in both languages", () => {
-    const items = [
-      item(),
-      item({ rank: 1 }),
-      item({ questReward: true }),
-      item({ kind: "experience", rank: 12, questReward: true }),
-    ];
-    for (const language of ["ar", "en"] as const) {
-      for (const entry of items) {
-        for (const action of ACTIONS) {
-          for (const done of DONES) {
-            for (const minutes of [null, 0, 5]) {
-              const before = oldRow(language, entry, action, done, minutes, "sara");
-              const lines = itemLines(tIn(language), language, {
-                item: entry,
-                action,
-                done,
-                player: "sara",
-                minutes,
-              });
-              expect(lines.map(seenOf)).toEqual(before.lines);
-              expect(new Set(lines.map((line) => line.key)).size).toBe(lines.length);
-              const controls = controlsOf(entry, action, done);
-              expect(controls).toEqual({ handOver: before.handOver, cancel: before.cancel });
-            }
-          }
-        }
-      }
+  it("says that an offer was not taken, and calls a hold out", () => {
+    expect(lines("offer", { done: "lapsed" }).map(({ key }) => key)).toEqual(["notAccepted"]);
+    expect(lines("held")[0]?.props).toEqual({ accessibilityRole: "alert" });
+  });
+
+  it("is silent once a row is closed", () => {
+    for (const done of ["handed_over", "cancelled", "ended"] as const) {
+      expect(lines("not_ready", { done, minutes: 5 })).toEqual([]);
     }
   });
 });
 
 describe("controlsOf", () => {
   it.each<[string, DeskItem, ItemAction, Done | undefined, string | null, boolean]>([
-    ["hand over", item(), "hand_over", undefined, "operator.desk.handedOver", true],
+    ["hand over", item(), "hand_over", undefined, "operator.desk.handOver", true],
     ["an offer", item(), "offer", undefined, "operator.desk.handOver", true],
     [
       "an experience is confirmed",

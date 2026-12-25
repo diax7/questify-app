@@ -1,6 +1,6 @@
-# Web app image for CranL (build type: Dockerfile, Dockerfile path Dockerfile.web). Built from the repository root;
-# it sits at the root because CranL builds from the folder that holds the Dockerfile.
-FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS build
+# Web app image, for CranL (build type: Dockerfile, Dockerfile path Dockerfile.web) and for our own server (ops/server).
+# Built from the repository root; it sits at the root because CranL builds from the folder that holds the Dockerfile.
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
 WORKDIR /repo
 RUN corepack enable
 
@@ -24,7 +24,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter @questify/web build:play
 RUN pnpm --filter @questify/web build
 
-FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
 WORKDIR /srv
 # The standalone server with only the files it uses; static files and fonts sit next to it.
@@ -36,3 +36,8 @@ EXPOSE 3000
 # The sign-in page answers without calling the API (no session cookie), so this checks the web server alone.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s CMD wget -qO- "http://127.0.0.1:${PORT}/en/sign-in" >/dev/null || exit 1
 CMD ["node", "apps/web/server.js"]
+# The commit this image was built from (docs/RELEASE.md). Last, so a new marker rebuilds nothing.
+ARG RELEASE_SHA=dev
+ENV RELEASE_SHA=$RELEASE_SHA
+LABEL org.opencontainers.image.source=https://github.com/diax7/questify-app \
+      org.opencontainers.image.revision=$RELEASE_SHA

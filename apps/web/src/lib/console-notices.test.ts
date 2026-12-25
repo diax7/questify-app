@@ -1,31 +1,44 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkBanner,
-  checkEventPause,
-  checkGlobalPause,
+  bannerBodyOf,
+  bannerDraftOf,
+  bannerFaults,
+  bannerState,
   eventResumePath,
-  instantOf,
-  localInputOf,
+  joinCodeOf,
+  messageOf,
   readNotices,
 } from "#src/lib/console-notices.ts";
 
-const FULL = { ar: "نعود قريبا.", en: "Back soon." };
+const message = { ar: "نعود قريبا.", en: "Back soon." };
+const banner = {
+  message,
+  startsAt: "2026-11-05T15:00:00.000Z",
+  endsAt: "2026-11-05T18:30:00.000Z",
+};
 
-describe("the pause forms", () => {
-  it("needs both languages, trimmed", () => {
-    expect(checkGlobalPause({ ar: " نعود ", en: " Back " })).toEqual({
-      ok: true,
-      body: { message: { ar: "نعود", en: "Back" } },
-    });
-    const half = checkGlobalPause({ ar: "", en: "Back" });
-    expect(half.ok ? [] : [...half.fields]).toEqual(["message.ar"]);
-    expect(checkGlobalPause({ ar: "", en: "" }).ok).toBe(false);
+describe("pausing one event", () => {
+  it("takes a join code, trimmed, and nothing else", () => {
+    expect(joinCodeOf(" ABC123 ")).toBe("ABC123");
+    expect(joinCodeOf("a b")).toBeUndefined();
+    expect(joinCodeOf("")).toBeUndefined();
   });
 
-  it("names the join code when it is not one", () => {
-    expect(checkEventPause("ABC123", FULL).ok).toBe(true);
-    const bad = checkEventPause("a b", FULL);
-    expect(bad.ok ? [] : [...bad.fields]).toEqual(["joinCode"]);
+  it("knows what the players read there, and that they read nothing while they play", () => {
+    const event = { joinCode: "ABC123", name: "Najd nights" };
+    const paused = {
+      banner: null,
+      maintenance: {
+        global: null,
+        events: [{ eventId: "0f0", joinCode: "ABC123", name: { ar: null, en: "Najd" }, message }],
+      },
+    };
+    expect(messageOf(paused, event)).toEqual(message);
+    expect(messageOf(paused, { ...event, joinCode: "OTHER1" })).toBeNull();
+    expect(messageOf(paused, "all")).toBeNull();
+    const all = { ...paused, maintenance: { global: message, events: [] } };
+    expect(messageOf(all, "all")).toEqual(message);
+    expect(messageOf(all, event)).toBeNull();
   });
 
   it("builds the resume path from the event id", () => {
@@ -33,41 +46,38 @@ describe("the pause forms", () => {
   });
 });
 
-describe("the banner form", () => {
-  it("turns local times into instants and checks the window", () => {
-    const checked = checkBanner({
-      message: FULL,
-      startsAt: "2026-11-05T18:00",
-      endsAt: "2026-11-05T21:30",
+describe("the banner", () => {
+  const draft = bannerDraftOf(banner);
+
+  it("has its times on the clock in Saudi Arabia, wherever the admin sits", () => {
+    expect(draft).toEqual({ message, startsAt: "2026-11-05T18:00", endsAt: "2026-11-05T21:30" });
+    expect(bannerBodyOf(draft, message)).toEqual(banner);
+    expect(bannerDraftOf(null)).toEqual({
+      message: { ar: "", en: "" },
+      startsAt: "",
+      endsAt: "",
     });
-    expect(checked.ok && Date.parse(checked.body.endsAt) - Date.parse(checked.body.startsAt)).toBe(
-      3.5 * 3_600_000,
-    );
   });
 
-  it("refuses a window that ends first, a blank time and a half message", () => {
-    const backwards = checkBanner({
-      message: FULL,
-      startsAt: "2026-11-05T21:00",
-      endsAt: "2026-11-05T18:00",
+  it("needs a start and an end that comes after it", () => {
+    const wrongStart = "console.questify.invalid.startsAt";
+    const wrongEnd = "console.questify.invalid.endsAt";
+    expect(bannerFaults(draft)).toEqual({});
+    expect(bannerFaults(bannerDraftOf(null))).toEqual({ startsAt: wrongStart, endsAt: wrongEnd });
+    expect(bannerFaults({ ...draft, endsAt: draft.startsAt })).toEqual({ endsAt: wrongEnd });
+    expect(bannerFaults({ ...draft, startsAt: "2026-13-45T99:99" })).toEqual({
+      startsAt: wrongStart,
     });
-    expect(backwards.ok ? [] : [...backwards.fields]).toEqual(["endsAt"]);
-    expect(checkBanner({ message: FULL, startsAt: "", endsAt: "" }).ok).toBe(false);
-    expect(
-      checkBanner({
-        message: { ar: "x", en: "" },
-        startsAt: "2026-11-05T18:00",
-        endsAt: "2026-11-05T19:00",
-      }).ok,
-    ).toBe(false);
+    expect(bannerBodyOf({ ...draft, startsAt: "" }, message)).toBeUndefined();
+    expect(bannerBodyOf({ ...draft, endsAt: "2026-11-05T17:00" }, message)).toBeUndefined();
   });
 
-  it("round-trips an instant through the box in Western digits", () => {
-    const iso = "2026-11-05T15:00:00.000Z";
-    expect(localInputOf(iso)).toMatch(/^2026-11-0[56]T\d{2}:\d{2}$/);
-    expect(instantOf(localInputOf(iso))).toBe(iso);
-    expect(instantOf("")).toBeUndefined();
-    expect(instantOf("2026-13-45T99:99")).toBeUndefined();
+  it("shows from its start until just before its end", () => {
+    const at = (time: string) => bannerState(banner, Date.parse(time));
+    expect(at("2026-11-05T14:59:59Z")).toBe("soon");
+    expect(at(banner.startsAt)).toBe("on");
+    expect(at("2026-11-05T18:29:59Z")).toBe("on");
+    expect(at(banner.endsAt)).toBe("over");
   });
 });
 

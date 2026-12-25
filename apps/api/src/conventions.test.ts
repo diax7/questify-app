@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
+import type { StoreLinks } from "@questify/shared";
 import { hiddenNotFound, notFound } from "#src/auth/http-errors";
 import type { PublicAccount } from "#src/auth/staff-store";
 import { HttpError } from "./http-error";
@@ -30,12 +31,12 @@ function makeSlowGate(): typeof slow {
   return gate;
 }
 
-async function build(minAppVersion = "1.2.0"): Promise<FastifyInstance> {
+async function build(minAppVersion = "1.2.0", stores?: StoreLinks): Promise<FastifyInstance> {
   calls = 0;
   slow = makeSlowGate();
   const instance = Fastify({ genReqId: () => randomUUID() });
   const store = new MemoryIdempotencyStore(() => clock);
-  registerConventions(instance, { minAppVersion, idempotencyStore: store });
+  registerConventions(instance, { minAppVersion, stores, idempotencyStore: store });
   // Stands in for the staff scope, which sets the signed-in user as the owner of idempotency keys.
   instance.addHook("onRequest", async (request) => {
     const user = request.headers["x-test-user"];
@@ -65,6 +66,17 @@ async function build(minAppVersion = "1.2.0"): Promise<FastifyInstance> {
     }
     return reply.send({ ok: true });
   });
+  // Refuses the first two calls with the status of the body, as a paused quest or an old version of a text does.
+  instance.post<{ Body: { status: number } }>(
+    "/refused-twice",
+    { config: { idempotent: true } },
+    async (request, reply) => {
+      calls += 1;
+      return calls <= 2
+        ? reply.code(request.body.status).send({ code: "not_now", call: calls })
+        : { ok: true, call: calls };
+    },
+  );
   instance.post("/empty", { config: { idempotent: true } }, async (_request, reply) => {
     calls += 1;
     return reply.code(204).send();
@@ -171,10 +183,22 @@ describe("app version", () => {
       headers: { "x-app-version": "1.1.9" },
     });
     expect(response.statusCode).toBe(426);
-    expect(response.json()).toMatchObject({
-      code: "update_required",
-      details: { minimumVersion: "1.2.0" },
+    expect(response.json()).toMatchObject({ code: "update_required" });
+    expect(response.json().details).toEqual({
+      minimumVersion: "1.2.0",
+      stores: { ios: null, android: null },
     });
+  });
+
+  it("names the app's store pages to an old app", async () => {
+    const stores = { ios: "https://apps.apple.com/sa/app/questify/id123", android: null };
+    app = await build("1.2.0", stores);
+    const response = await app.inject({
+      method: "GET",
+      url: "/teapot",
+      headers: { "x-app-version": "1.1.9" },
+    });
+    expect(response.json().details).toEqual({ minimumVersion: "1.2.0", stores });
   });
 
   it.each(["1.2.0", "2.0.0"])("lets version %s through", async (version) => {
@@ -291,6 +315,31 @@ describe("idempotency key", () => {
     const retried = await post("/flaky", { "idempotency-key": "f" }, {});
     expect(retried.statusCode).toBe(200);
     expect(calls).toBe(2);
+  });
+
+  it("never remembers a refusal: the same key is judged afresh, and what was done then replays (ADR-848)", async () => {
+    for (const status of [400, 403, 409, 422, 429, 499]) {
+      app = await build();
+      const send = () => post("/refused-twice", { "idempotency-key": "again" }, { status });
+      const answers = [await send(), await send(), await send(), await send()];
+      expect(answers.map((answer) => answer.statusCode)).toEqual([status, status, 200, 200]);
+      expect(answers.map((answer) => answer.json().call)).toEqual([1, 2, 3, 3]);
+      expect(answers.map((answer) => answer.headers["idempotent-replayed"])).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        "true",
+      ]);
+      expect(calls).toBe(3);
+    }
+  });
+
+  it("takes another body under a refused key: a photo sent again after the first one expired", async () => {
+    app = await build();
+    const first = await post("/refused-twice", { "idempotency-key": "p" }, { status: 422 });
+    const second = await post("/refused-twice", { "idempotency-key": "p" }, { status: 409 });
+    expect([first.json().code, second.json().code]).toEqual(["not_now", "not_now"]);
+    expect(second.statusCode).toBe(409);
   });
 
   it("forgets a key after 24 hours", async () => {
@@ -427,6 +476,20 @@ describe("HttpError", () => {
   });
 });
 
+/** The API's own logger on a route that throws `error`: the answer, and what the log got (T-306b's pattern below). */
+const answerTo = async (error: Error) => {
+  const lines: string[] = [];
+  app = Fastify({ logger: { level: "warn", stream: { write: (line) => lines.push(line) } } });
+  registerConventions(app, {
+    minAppVersion: "1.0.0",
+    idempotencyStore: new MemoryIdempotencyStore(() => clock),
+  });
+  app.get("/boom", async () => {
+    throw error;
+  });
+  return { response: await app.inject({ method: "GET", url: "/boom" }), log: lines.join("") };
+};
+
 describe("a busy database", () => {
   it.each([
     "/lock-timeout",
@@ -440,6 +503,54 @@ describe("a busy database", () => {
     expect(response.statusCode).toBe(503);
     expect(response.headers["retry-after"]).toBe("2");
     expect(response.json()).toMatchObject({ code: "busy" });
+  });
+
+  it.each([
+    [
+      "no connection came free in time",
+      new Error("timeout exceeded when trying to connect"),
+      "pool_full",
+    ],
+    ["the database never answered", new Error("Query read timeout"), "read_timeout"],
+    ["the connection closed", new Error("Connection terminated unexpectedly"), "connection_lost"],
+    [
+      "the database ended the session",
+      Object.assign(new Error("terminating connection"), { code: "57P01" }),
+      "57P01",
+    ],
+    [
+      "the database is starting",
+      Object.assign(new Error("the database system is starting up"), { code: "57P03" }),
+      "57P03",
+    ],
+    [
+      "the transaction was left open too long",
+      Object.assign(new Error("terminating connection"), { code: "25P03" }),
+      "25P03",
+    ],
+    [
+      "nothing listens",
+      Object.assign(new Error("connect ECONNREFUSED 10.0.0.9:5432"), { code: "ECONNREFUSED" }),
+      "ECONNREFUSED",
+    ],
+  ])(
+    "answers 503 busy with a wait when %s, and logs its code (BE-8)",
+    async (_why, error, code) => {
+      const { response, log } = await answerTo(error);
+      expect(response.statusCode).toBe(503);
+      expect(response.headers["retry-after"]).toBe("2");
+      expect(response.json()).toMatchObject({ code: "busy" });
+      expect(log).toContain(`"event":"database.busy","code":"${code}"`);
+      expect(log).not.toContain("10.0.0.9");
+    },
+  );
+
+  it("keeps our own malformed statement (08P01) an internal error: waiting will not fix it", async () => {
+    const { response, log } = await answerTo(
+      Object.assign(new Error("bind message supplies 1 parameters"), { code: "08P01" }),
+    );
+    expect(response.statusCode).toBe(500);
+    expect(log).toContain("unexpected error");
   });
 
   it("still treats any other database error as an internal error without leaking it", async () => {

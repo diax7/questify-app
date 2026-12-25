@@ -68,6 +68,9 @@ with the player's identity removed (FR-1739, NFR-019).
 
 ## Questions for counsel
 
+**The full list is the group "Lawyer" in `../OPEN_QUESTIONS.md`.** It also holds what came up after this list was numbered (25 questions). The numbers below are only
+the order for the first meeting.
+
 1. Who is the controller, and is Questify a controller, joint controller or processor of event data? (Q-043, Q-078)
 2. Ages 13 to 17: full legal capacity, guardian consent, and whether a minor can accept these terms and opt in to marketing (Q-042; ADR-084 lets 13–17s use the app like adults).
 3. Is Questify as administrator, with the organizer as prize provider, enough for Apple 5.3.1? (Q-040)

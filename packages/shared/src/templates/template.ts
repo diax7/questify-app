@@ -4,6 +4,7 @@ import { validateEventConfig } from "#src/config/validate";
 import { ACCENT_KEYS, type AccentKey } from "#src/design/accents";
 import { questTypeShown } from "#src/event/player-view";
 import { LAYOUT_PRESETS } from "#src/layout/presets";
+import { QUEST_DIFFICULTIES, QUEST_FACT_LIMITS } from "#src/quests/facts";
 import { QUEST_TYPES, type QuestType } from "#src/quests/registry";
 import { arabicText as arabic, englishText as english } from "#src/text/bilingual";
 
@@ -40,6 +41,12 @@ export const TEMPLATE_LIMITS = {
 
 export const TEMPLATE_KEY = /^[a-z][a-z0-9_]{1,29}$/;
 
+/** A quest's two facts that are texts, by their fields in Arabic and English. */
+const FACT_TEXTS = [
+  ["placeNameAr", "placeNameEn"],
+  ["tipAr", "tipEn"],
+] as const;
+
 const questSchema = z
   .strictObject({
     type: z.enum(TEMPLATE_QUEST_TYPES),
@@ -51,8 +58,29 @@ const questSchema = z
     repeatCap: z.number().int().min(1).max(100),
     /** In the form the quest builder stores (`QUEST_TYPES[type].config` parses it to itself). */
     typeConfig: z.record(z.string(), z.unknown()),
+    // The quest's facts (0216), each optional; a text is given in both languages or not at all.
+    placeNameAr: arabic(QUEST_FACT_LIMITS.placeName).optional(),
+    placeNameEn: english(QUEST_FACT_LIMITS.placeName).optional(),
+    minutes: z
+      .number()
+      .int()
+      .min(QUEST_FACT_LIMITS.minutes.min)
+      .max(QUEST_FACT_LIMITS.minutes.max)
+      .optional(),
+    difficulty: z.enum(QUEST_DIFFICULTIES).optional(),
+    tipAr: arabic(QUEST_FACT_LIMITS.tip).optional(),
+    tipEn: english(QUEST_FACT_LIMITS.tip).optional(),
   })
   .superRefine((quest, context) => {
+    for (const [ar, en] of FACT_TEXTS) {
+      if ((quest[ar] === undefined) !== (quest[en] === undefined)) {
+        context.addIssue({
+          code: "custom",
+          path: [quest[ar] === undefined ? ar : en],
+          message: "both languages, or neither",
+        });
+      }
+    }
     if (QUEST_TYPES[quest.type].oneTry && quest.repeatCap !== 1) {
       context.addIssue({
         code: "custom",

@@ -11,11 +11,13 @@ import {
   invitesPendingFull,
   mailCap,
   hiddenNotFound,
+  invalidOrganizerName,
   notFound,
   organizerAcceptanceRequired,
   organizerSuspended,
   ownerOnly,
   ownerRequired,
+  reauthRequired,
   supportViewOnly,
   tooManyAttempts,
 } from "#src/auth/http-errors";
@@ -77,9 +79,10 @@ import { registerReadinessTeamRoutes } from "#src/readiness/routes";
 import { registerHeldPrizesTeamRoute } from "#src/rewards/held-prizes";
 import { registerRewardBuilderRoutes } from "#src/rewards/routes";
 import { actorOf, organizerContextOf } from "#src/organizers/context";
+import { renameOrganizer, type RenameResult } from "#src/organizers/rename";
 import { membershipOf, readTeam, type OrganizerPrincipal } from "#src/organizers/store";
-import { supportMayUse, supportSeatOf, viewGrantOf } from "#src/organizers/support-seat";
-import { enterView, isRead } from "#src/organizers/support-view";
+import { grantOf, supportMayUse, supportSeatOf, viewGrantOf } from "#src/organizers/support-seat";
+import { isRead, isVisitRead, recordVisitRead } from "#src/organizers/support-view";
 import type { ChangeResult, InviteResult, Team } from "#src/organizers/team";
 import type { Ranking } from "#src/ranking/ranking";
 import { ORGANIZER_PREFIX } from "#src/route-access";
@@ -137,6 +140,7 @@ const inviteBody = z.object({
 });
 const ownershipBody = z.object({ email: z.string().min(3).max(254), lang: language });
 const scopeBody = z.object({ eventScope: scopeList.nullable() });
+const renameBody = z.strictObject({ name: z.string().min(1).max(400) });
 const memberParams = z.object({ staffUserId: z.uuid() });
 const inviteParams = z.object({ inviteId: z.uuid() });
 
@@ -149,11 +153,26 @@ const refuseTeamInvite = refusalThrower<
   already_member: () => alreadyMember(),
   invalid_scope: () => invalidScope(),
   mail_cap: () => mailCap(),
+  owner_only: () => ownerOnly(),
   pending_full: () => invitesPendingFull(),
+  reauth_required: () => reauthRequired(),
   email_unavailable: () => emailUnavailable(),
   throttled: (result, reply) => {
     waitThen(reply, result.retryAfterSeconds);
     return tooManyAttempts({ retryAfterSeconds: result.retryAfterSeconds });
+  },
+});
+
+const refuseRename = refusalThrower<
+  Exclude<RenameResult, { kind: "named" }>,
+  [reply: FastifyReply]
+>({
+  invalid_name: ({ reason }) => invalidOrganizerName({ reason }),
+  owner_only: () => ownerOnly(),
+  suspended: () => organizerSuspended(),
+  throttled: ({ retryAfterSeconds }, reply) => {
+    waitThen(reply, retryAfterSeconds);
+    return tooManyAttempts({ retryAfterSeconds });
   },
 });
 
@@ -170,10 +189,14 @@ function answerChange(reply: FastifyReply, result: ChangeResult) {
       return reply.code(204).send();
     case "not_found":
       throw notFound();
+    case "owner_only":
+      throw ownerOnly();
     case "owner_required":
       throw ownerRequired();
     case "invalid_scope":
       throw invalidScope();
+    case "reauth_required":
+      throw reauthRequired();
   }
 }
 
@@ -181,6 +204,16 @@ const member = { config: { access: "member" } } as const;
 const owner = { config: { access: "owner" }, bodyLimit: BODY_LIMIT } as const;
 
 function registerTeamRoutes(scope: FastifyInstance, deps: OrganizerRoutesDeps): void {
+  scope.patch("", owner, async (request, reply) => {
+    const { name } = parse(renameBody, request.body);
+    const team = organizerContextOf(request);
+    const renaming = { pool: deps.pool, keys: deps.devices.keys };
+    const result = await renameOrganizer(renaming, team, name, request.id);
+    return result.kind === "named"
+      ? { id: team.organizerId, name: result.name }
+      : refuseRename(result, reply);
+  });
+
   scope.get("/members", member, async (request) =>
     readTeam(deps.pool, organizerContextOf(request)),
   );
@@ -325,6 +358,14 @@ async function refuseSuspendedWrite(
   }
 }
 
+/** Public visibility lets visitors read an event, never an editor manage one outside the assigned list. */
+function requireAssignedEvent(eventId: string | undefined, membership: OrganizerPrincipal): void {
+  const allowed = membership.eventScope;
+  if (eventId !== undefined && allowed !== null && !allowed.includes(eventId.toLowerCase())) {
+    throw hiddenNotFound();
+  }
+}
+
 /**
  * Support's gate (T-701, T-712): a write on an event under a view grant (or any write while a view is held, without an
  * event) answers 403 `support_view_only` before any handler runs; then the deny-by-default list (404).
@@ -349,9 +390,9 @@ function refuseSupport(
  * Registers every /v1/organizers/:organizerId route in one scope. Its hook runs the staff checks (no-store, Origin,
  * session; with the console on its own host, T-810d, the caller's host first and a `dashboard` session only), then reads the caller's membership of that organizer from the database: a non-member gets 404, the same
  * as an organizer that does not exist, and an editor on an `owner` route gets 403. A Questify admin with a live support
- * grant is seated as an editor of the granted events, on a deny-by-default list of routes (T-701); under a `view` grant
- * only reads pass, each throttled and logged, and its database work runs in read-only transactions (T-712). The database checks
- * the membership or the grant again on every query (migrations 0008, 0114).
+ * grant is seated as an editor of the granted events, on a deny-by-default list of routes (T-701); each of its reads is
+ * throttled and logged, and under a `view` grant nothing else passes and its database work runs in read-only transactions
+ * (T-712). The database checks the membership or the grant again on every query (migrations 0008, 0114).
  */
 export function registerOrganizerRoutes(app: FastifyInstance, deps: OrganizerRoutesDeps): void {
   app.register(
@@ -373,13 +414,19 @@ export function registerOrganizerRoutes(app: FastifyInstance, deps: OrganizerRou
         if (request.routeOptions.config.access === "owner" && membership.role !== "owner") {
           throw ownerOnly();
         }
+        requireAssignedEvent(params.eventId, membership);
         await refuseSuspendedWrite(request, params, membership, deps.suspended);
         refuseUnacceptedWrite(request, membership);
-        const view = viewGrantOf(params, membership);
-        if (view !== undefined) {
-          await enterView({ pool: deps.pool, keys: deps.devices.keys }, request, reply, view);
+        const visit = grantOf(params, membership);
+        if (visit !== undefined && isVisitRead(request.method, request.routeOptions.url ?? "")) {
+          await recordVisitRead(
+            { pool: deps.pool, keys: deps.devices.keys },
+            request,
+            reply,
+            visit,
+          );
         }
-        request.organizer = view === undefined ? membership : { ...membership, readOnly: true };
+        request.organizer = visit?.kind === "view" ? { ...membership, readOnly: true } : membership;
       });
       registerTeamRoutes(scope, deps);
       registerOrganizerLegalRoutes(scope, { pool: deps.pool });

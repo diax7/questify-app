@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { openTab } from "#e2e/nav.ts";
+import { addQuest, lineIn, newQuest, pressAdd, questRow } from "#e2e/quest-form.ts";
 
 /**
  * A passport quest in the builder (T-304b), in Arabic: its steps and how many are needed, a refusal for asking more
@@ -9,27 +11,30 @@ test("builds a passport with its steps and prints a code for each step", async (
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
 
-  await page.getByRole("button", { name: "إضافة مهمة" }).click();
-  await page.getByRole("combobox", { name: /^نوع مهمة/ }).selectOption("passport");
-  await page.getByLabel("العنوان بالعربية", { exact: true }).fill("جواز الأجنحة");
-  await expect(page.getByLabel("يمكن إكمالها أكثر من مرة")).toHaveCount(0);
-  await page.getByLabel("الخطوة 1 بالعربية").fill("جناح التقنية");
-  await page.getByRole("button", { name: "إضافة خطوة" }).click();
-  await page.getByLabel("الخطوة 2 بالعربية").fill("جناح الفنون");
-  await page.getByLabel("الخطوات المطلوبة لإنهاء الجواز").fill("3");
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  await expect(page.getByText(/اجعل عدد الخطوات المطلوبة بين 1 وعدد الخطوات/)).toBeVisible();
-  await page.getByLabel("الخطوات المطلوبة لإنهاء الجواز").fill("2");
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  await expect(page.getByText("جواز الأجنحة", { exact: true })).toBeVisible();
+  const form = await newQuest(page, "passport", "جواز الأجنحة");
+  const needed = form.getByRole("textbox", { name: "الخطوات المطلوبة لإكمال البطاقة" });
+  await lineIn(form, "الخطوة 1").fill("جناح التقنية");
+  // With one step there is nothing to ask.
+  await expect(needed).toHaveCount(0);
+  await form.getByRole("button", { name: "إضافة خطوة" }).click();
+  await lineIn(form, "الخطوة 2").fill("جناح الفنون");
+  await needed.fill("3");
+  await pressAdd(form);
+  await expect(form.getByText("أدخل رقمًا من 1 إلى 2.")).toBeVisible();
+  await expect(needed).toBeFocused();
+  await needed.fill("2");
+  await addQuest(form);
+  await expect(questRow(page, "جواز الأجنحة")).toBeVisible();
 
-  await page.goto(page.url().replace(/\/quests$/, "/codes"));
-  await expect(page.getByRole("heading", { name: "رموز QR للطباعة", level: 1 })).toBeVisible();
-  await expect(
-    page.getByRole("img", { name: "رمز QR، مهمة: «جواز الأجنحة - جناح التقنية»" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("img", { name: "رمز QR، مهمة: «جواز الأجنحة - جناح الفنون»" }),
-  ).toBeVisible();
-  await expect(page.getByText("الخطوة: جناح الفنون")).toBeVisible();
+  await openTab(page, "رموز QR");
+  await expect(page.getByRole("heading", { name: "رموز QR", level: 1 })).toBeVisible();
+  for (const step of ["جناح التقنية", "جناح الفنون"]) {
+    const sign = page.getByRole("listitem").filter({
+      has: page.getByRole("img", { name: `رمز QR، مهمة: «جواز الأجنحة - ${step}»` }),
+    });
+    // oxlint-disable-next-line no-await-in-loop -- one sign after the other.
+    await expect(sign.getByText(step, { exact: true })).toBeVisible();
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(sign.getByText("جواز الأجنحة", { exact: true })).toBeVisible();
+  }
 });

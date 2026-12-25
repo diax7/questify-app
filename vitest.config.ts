@@ -10,10 +10,11 @@ export default defineConfig({
     ],
     exclude: ["**/node_modules/**", "**/dist/**"],
     passWithNoTests: false,
+    globalSetup: ["apps/api/test/support/global-setup.ts"],
     // Sign-in tests do real password hashing many times; a 2-core CI runner needs more than the default 5 s.
     testTimeout: 30_000,
-    // Each integration file creates its own database and runs every migration in `beforeAll`; with the whole suite in
-    // parallel that takes longer than the default 10 s, and more with each migration.
+    // Each integration file copies a migrated database in `beforeAll` (`test/support/template-db.ts`); the upgrade tests
+    // run the migrations themselves, which takes longer than the default 10 s.
     hookTimeout: 60_000,
   },
 });

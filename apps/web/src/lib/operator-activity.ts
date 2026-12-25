@@ -2,13 +2,30 @@ import {
   OPERATOR_QUIET_MINUTES,
   OPERATOR_RECENT_FIRST,
   OPERATOR_RECENT_MAX,
+  STAFF_BRIEFING_BODY_MAX,
+  STAFF_BRIEFING_FIELDS,
+  STAFF_BRIEFING_TITLE_MAX,
+  cleanAnnouncementText,
+  operatorActivitySchema,
+  staffBriefingTextIssue,
   type Language,
   type MessageKey,
   type OperatorAction,
+  type OperatorActivity,
   type OperatorActivityRow,
+  type OperatorRecent,
+  type StaffBriefingBody,
   type StaffBriefingField,
   type StaffBriefingIssue,
 } from "@questify/shared";
+import { isRecord } from "#src/lib/is-record.ts";
+import { isolate, type Translate } from "#src/lib/language.ts";
+import { handleIn } from "#src/lib/players.ts";
+import { textFor } from "#src/lib/quests.ts";
+
+/** `GET …/operators/activity`; undefined when the answer is not that shape. */
+export const readActivity = (body: unknown): OperatorActivity | undefined =>
+  operatorActivitySchema.safeParse(body).data;
 
 /** The "View more" steps of the latest-actions card: the first page, a longer one, the most the read gives. */
 const RECENT_STEPS: readonly number[] = [OPERATOR_RECENT_FIRST, 25, OPERATOR_RECENT_MAX];
@@ -30,6 +47,36 @@ const ACTION_KEYS: Readonly<Record<OperatorAction, MessageKey>> = {
 
 /** The name of an operator action. */
 export const actionKey = (action: OperatorAction): MessageKey => ACTION_KEYS[action];
+
+/** The same as the beginning of a line that goes on: "Handed over: Coffee". */
+const DID_KEYS: Readonly<Record<OperatorAction, MessageKey>> = {
+  scan: "liveOps.did.scan",
+  check_in: "liveOps.did.checkIn",
+  award: "liveOps.did.award",
+  hand_over: "liveOps.did.handOver",
+  cancel: "liveOps.did.cancel",
+  review: "liveOps.did.review",
+  answer: "liveOps.did.answer",
+};
+
+/** What an action was about: the prize that changed hands, or the quest of the station; null for neither. */
+function itemOf(act: OperatorRecent, language: Language): string | null {
+  const prize = { ar: act.rewardAr ?? null, en: act.rewardEn ?? null };
+  if (prize.ar !== null || prize.en !== null) {
+    return textFor(prize, language);
+  }
+  return act.questId === null ? null : textFor({ ar: act.titleAr, en: act.titleEn }, language);
+}
+
+/** One of the latest actions in a line: what was done, with what, and for whom ("Handed over: Coffee → @noura"). */
+export function actSays(act: OperatorRecent, language: Language, t: Translate): string {
+  const action = t(DID_KEYS[act.action]);
+  const item = itemOf(act, language);
+  const facts = item === null ? action : t("liveOps.rowAction", { action, name: isolate(item) });
+  return act.player === undefined
+    ? facts
+    : t("liveOps.didFor", { facts, name: handleIn(act.player, language) });
+}
 
 /** Whole minutes from `lastAt` to the read's own time (the server's clock, not the browser's); null when never active. */
 export function minutesQuiet(lastAt: string | null, asOf: string): number | null {
@@ -57,34 +104,6 @@ export function summaryOf(rows: readonly OperatorActivityRow[], asOf: string) {
   };
 }
 
-const UNITS: ReadonlyArray<readonly [Intl.RelativeTimeFormatUnit, number]> = [
-  ["day", 1440],
-  ["hour", 60],
-  ["minute", 1],
-];
-
-/**
- * How long ago, in the person's language with Western digits ("12 minutes ago", «قبل 12 دقيقة»): the browser's own
- * plural rules, so the Arabic noun agrees with the number. "Now" under a minute.
- */
-export function agoText(minutes: number, language: Language): string {
-  const format = new Intl.RelativeTimeFormat(`${language}-u-nu-latn`, {
-    numeric: "auto",
-    style: "long",
-  });
-  const [unit, size] = UNITS.find(([, span]) => minutes >= span) ?? UNITS[2]!;
-  return format.format(-Math.floor(minutes / size), unit);
-}
-
-const CLOCK = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
-/** A time of day with Western digits, the same in both languages (shown in a left-to-right `time`). */
-export const clockOf = (iso: string): string => CLOCK.format(new Date(iso));
-
 const ISSUE_KEYS: Readonly<Record<StaffBriefingIssue, MessageKey>> = {
   required: "briefing.issue.required",
   too_long: "briefing.issue.tooLong",
@@ -93,15 +112,27 @@ const ISSUE_KEYS: Readonly<Record<StaffBriefingIssue, MessageKey>> = {
   control_characters: "briefing.issue.controlCharacters",
 };
 
-/** The message for why a briefing field cannot be sent. */
+/** Why a field of a message to the operators cannot be sent, in words that take `{max}`. */
 export const issueKey = (issue: StaffBriefingIssue): MessageKey => ISSUE_KEYS[issue];
 
-const FIELD_KEYS: Readonly<Record<StaffBriefingField, MessageKey>> = {
-  titleAr: "announcements.page.titleAr",
-  titleEn: "announcements.page.titleEn",
-  bodyAr: "announcements.page.bodyAr",
-  bodyEn: "announcements.page.bodyEn",
-};
+/** The most characters a field of the message takes. */
+export const messageMax = (field: StaffBriefingField): number =>
+  field.startsWith("title") ? STAFF_BRIEFING_TITLE_MAX : STAFF_BRIEFING_BODY_MAX;
 
-/** The label of a briefing field (the announcement composer's own labels). */
-export const fieldKey = (field: StaffBriefingField): MessageKey => FIELD_KEYS[field];
+/** What is wrong with a field of the message as it stands, or null. */
+export const messageProblem = (
+  draft: StaffBriefingBody,
+  field: StaffBriefingField,
+): StaffBriefingIssue | null => staffBriefingTextIssue(cleanAnnouncementText(draft[field]), field);
+
+/** The field a refused message was refused for, and why; null for a refusal that is about none. */
+export function refusedMessage(
+  body: unknown,
+): Readonly<{ field: StaffBriefingField; issue: StaffBriefingIssue }> | null {
+  const details = isRecord(body) && isRecord(body["details"]) ? body["details"] : {};
+  const field = STAFF_BRIEFING_FIELDS.find((one) => one === details["field"]);
+  const issue = Object.keys(ISSUE_KEYS).find((one) => one === details["issue"]);
+  return field === undefined || issue === undefined
+    ? null
+    : { field, issue: issue as StaffBriefingIssue };
+}

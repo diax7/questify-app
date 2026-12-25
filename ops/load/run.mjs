@@ -1,7 +1,7 @@
 // The load test (T-804, NFR-002/003/005/025): `node ops/load/run.mjs [options]`; docs/RUNBOOK.md "Load test".
 // Local by default: builds the load API from this checkout, seeds a throw-away database on the local PostgreSQL,
-// starts the API, drives completions and a sign-in rush from separate processes, prints the report, and drops the
-// database and Redis keys in `finally`. `--target` against anything but this PC needs `--remote` and a plan seeded there.
+// starts the API, drives completions, a join burst and a sign-in rush from separate processes, prints the report, and
+// drops the database and Redis keys in `finally`. `--target` against anything but this PC needs `--remote` and a plan seeded there.
 import { spawn } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -14,6 +14,7 @@ import {
   LOOPBACK,
   pg,
   prepare as prepareWith,
+  PRODUCTION_POOL_SIZE,
   requireLoopback,
   ROOT,
   runSync,
@@ -21,7 +22,13 @@ import {
   startApi as startApiWith,
 } from "./local.mjs";
 import { exitOnSignals } from "./interrupt.mjs";
-import { completionReport, cpuPercentOfOneCore, rushReport, verdict } from "./report.mjs";
+import {
+  completionReport,
+  cpuPercentOfOneCore,
+  joinReport,
+  rushReport,
+  verdict,
+} from "./report.mjs";
 
 const { values: opt } = parseArgs({
   options: {
@@ -37,8 +44,13 @@ const { values: opt } = parseArgs({
     sockets: { type: "string", default: "64" },
     "max-in-flight": { type: "string", default: "4000" },
     "api-instances": { type: "string", default: "1" },
-    "pool-size": { type: "string", default: "10" },
+    "pool-size": { type: "string", default: PRODUCTION_POOL_SIZE },
     "probe-every": { type: "string", default: "2000" },
+    // The join door (ADR-851): guests at `rate:seconds`, all from one address, each opening event 1's card and joining
+    // it with a session of another event's player. The first step is a hall scanning at once.
+    join: { type: "string", default: "1000:0.1,100:5,200:5" },
+    // Share of these guests (0 to 1) who type a wrong code first.
+    "join-typos": { type: "string", default: "0.05" },
     rush: { type: "string", default: "25:10,50:10,100:10,200:10" },
     "rush-per-address": { type: "string", default: "50" },
     // The rush's first phone number (+96659 and 7 digits); move it on between runs against one database.
@@ -262,6 +274,30 @@ function baseJob(baseUrls) {
   return { baseUrls, sockets: num("sockets"), maxInFlight: num("max-in-flight") };
 }
 
+/** The steps of `--join` or `--rush`: `rate:seconds,…`. */
+function stepsOf(name) {
+  return opt[name]
+    .split(",")
+    .filter(Boolean)
+    .map((part) => {
+      const [rate, seconds] = part.split(":").map(Number);
+      if (!(rate > 0) || !(seconds > 0))
+        throw new Error(
+          `--${name} steps are rate:seconds, both numbers above 0 (for example 25:10); got "${part}".`,
+        );
+      return { ratePerSecond: rate, seconds };
+    });
+}
+
+/** The mean and the highest of the PostgreSQL CPU samples, or null when there are none. */
+const cpuSummary = (samples) =>
+  samples.length === 0
+    ? null
+    : {
+        mean: Math.round(samples.reduce((a, b) => a + b, 0) / samples.length),
+        max: Math.max(...samples),
+      };
+
 async function completionsPhase(plan, baseUrls, dir, apiPids) {
   const drivers = Math.max(1, Math.min(num("drivers"), plan.events.length));
   const jobs = Array.from({ length: drivers }, (_x, d) => ({
@@ -288,28 +324,39 @@ async function completionsPhase(plan, baseUrls, dir, apiPids) {
     ...report,
     verdict: verdict(report, asked),
     apiCpuPercentOfOneCore: apiCpu,
-    postgresCpuPercent:
-      pgCpu.length === 0
-        ? null
-        : {
-            mean: Math.round(pgCpu.reduce((a, b) => a + b, 0) / pgCpu.length),
-            max: Math.max(...pgCpu),
-          },
+    postgresCpuPercent: cpuSummary(pgCpu),
   };
 }
 
+/** A hall's guests have a connection each; fewer would queue in the driver and hide how many calls run at once. */
+const HALL_SOCKETS = 256;
+
+/** The join burst: the players of every other event come to event 1's door. */
+async function joinPhase(plan, baseUrls, dir) {
+  const steps = stepsOf("join");
+  if (steps.length === 0) return null;
+  const [door, ...others] = plan.events;
+  if (door?.joinCode === undefined)
+    throw new Error("The plan names no join code: seed it again with this checkout's prepare.");
+  const job = {
+    ...baseJob(baseUrls),
+    sockets: Math.max(num("sockets"), HALL_SOCKETS),
+    mode: "join",
+    join: {
+      steps,
+      typos: num("join-typos"),
+      code: door.joinCode,
+      tokens: others.flatMap((event) => event.tokens),
+    },
+  };
+  if (!opt.remote) await waitForIdle(plan.database);
+  const stopCpu = samplePostgres();
+  const result = await runDriver(job, dir, "join");
+  return { ...joinReport(result.join), postgresCpuPercent: cpuSummary(stopCpu()) };
+}
+
 async function rushPhase(plan, baseUrls, dir) {
-  const steps = opt.rush
-    .split(",")
-    .filter(Boolean)
-    .map((part) => {
-      const [rate, seconds] = part.split(":").map(Number);
-      if (!(rate > 0) || !(seconds > 0))
-        throw new Error(
-          `--rush steps are rate:seconds, both numbers above 0 (for example 25:10); got "${part}".`,
-        );
-      return { ratePerSecond: rate, seconds };
-    });
+  const steps = stepsOf("rush");
   if (steps.length === 0) return [];
   const [typingMin, typingMax] = opt["rush-typing"].split(":").map(Number);
   const verify = Number(opt["rush-verify"]);
@@ -345,13 +392,7 @@ async function rushPhase(plan, baseUrls, dir) {
     steps: rushReport(result.rush),
     verify: result.verify,
     waits: stopWaits === null ? null : await stopWaits(),
-    postgresCpuPercent:
-      pgCpu.length === 0
-        ? null
-        : {
-            mean: Math.round(pgCpu.reduce((a, b) => a + b, 0) / pgCpu.length),
-            max: Math.max(...pgCpu),
-          },
+    postgresCpuPercent: cpuSummary(pgCpu),
   };
 }
 
@@ -376,6 +417,7 @@ async function measure(plan, baseUrls, dir, apiPids) {
     report.completions = await completionsPhase(plan, baseUrls, dir, apiPids);
     if (!opt.remote) report.database = JSON.parse(prepare(["count", plan.database]));
   }
+  report.join = await joinPhase(plan, baseUrls, dir);
   report.rush = await rushPhase(plan, baseUrls, dir);
   return report;
 }

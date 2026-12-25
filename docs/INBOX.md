@@ -5,6 +5,38 @@ Raw ideas, dated, close to the user's words. Each entry is sorted into the right
 
 ---
 
+## 2026-12-24 — Finish the whole product → processed
+
+The owner, on the approved Lantern Trail design:
+
+> The latest design system is good. I like the approach of it, but it is still not complete. Like, there is some duplicated photos, there is
+> missing UIs, missing screens, missing elements, but the approach is good, and it's good to have an animations. So I would like you to keep
+> using this design system and enhance it even more.
+
+> Is to finish the whole project. [...] some functions that will get benefit of a UI, UX redesign, re-implementation, testing the test system,
+> because I expect as soon as we can that I want to deploy it live on the App Store and Google Play.
+
+> So you will do a full audit for the code. You will make sure the structure of the documentation, the structure of the code, the design system,
+> the best practices, the error handling, the database, servers, everything that it is handled, and everything working as it should be.
+
+> Yes, you might change a lot of things regarding the UI UX, change pages, change the flow, change some icons, change some photos. You have the
+> full authority. [...] use multiple agents. Do not worry about the tokens or the usage. It's fine as long as you provide me with the highest quality.
+
+> I would like to focus into the animations and the wow experience of the user. [...] and a very amazing also experience for the admin, for the event
+> creator. You have a lot of customization options, and it is very well clear and easy to use, and he can reach anything from where he expected to be.
+
+ChatGPT Astra 6.3 may be used to generate pictures that cannot be made in code. New ideas are welcome and may be suggested.
+
+- Processed: ADR-844 (one design source, one picture per meaning, how the program runs), the plan `docs/plans/2026-12-24-finish-program.md`,
+  T-817 to T-824 in `docs/TASKS.md`, the direction in `docs/design/LANTERN_TRAIL.md`. Pushing, merging to `main`, deploying, store submission,
+  real messages and anything that costs money still wait for the owner's explicit yes.
+
+## 2026-12-13 — Questify recovery and redesign → processed
+
+The founder asked for a reversible private demonstration of the latest Questify, with an original game world, English and Arabic journeys, real 3D interaction, evidence by role, and practical release gates. The 16-page reference sets the mood. The early screens are wireframes. Layout, language, colors, icons, components and assets may all change. Later feedback asked for another pass on movement, character poses and secondary screens.
+
+See ADR-842 and design/REFERENCES.md. The original assignment, captures and comparison report stay in private development storage.
+
 ## 2026-11-06 — The staging monitoring app was replaced (Dhia's report) → processed
 
 - Dhia: CranL refused `PUT /apps/{id}/source` because `questify-prometheus-staging` is a public_repo app ("unsupported"), and `plan: true`
@@ -24,7 +56,7 @@ Raw ideas, dated, close to the user's words. Each entry is sorted into the right
 - Dhia: "When you finish what you have in your hand please stop, take a break, another session will keep the working, so
   prepare short prompt for him."
 - Processed: finish the running work (T-709b deploy, the T-701 mutation chase, the T-704 build), leave T-704 unpushed for
-  its tier A code review, refresh `docs/agents/COORDINATOR_HANDOFF.md` and STATE, and give Dhia a short takeover prompt.
+  its tier A code review, refresh `docs/archive/COORDINATOR_HANDOFF.md` and STATE, and give Dhia a short takeover prompt.
 ## 2026-11-02 — Answers on the T-704/T-705 player and safety plan → processed
 
 - Dhia, on the plan's three questions: merge accounts dropped; appeals go to the sending address (`MAIL_FROM`, kept as
@@ -424,7 +456,7 @@ Into `SRS.md`, `DECISIONS.md` (ADR-074, ADR-075), `FEATURES.md` (notes), `OPEN_Q
 
 The user asked to use skills (superpowers, interview, grill) to look at gaps "for the owner side,
 from our side". The grilling skill runs one question at a time. Answers are applied to the docs
-once the user confirms a shared understanding. Stage 1 review findings: `_blueprint/STAGE1_REVIEW.md`.
+once the user confirms a shared understanding. Stage 1 review findings: `archive/STAGE1_REVIEW.md`.
 
 1. **Legal entity:** an existing company of the user's.
 2. **Invoicing:** "For now we will not do invoicing from the platform… the invoicing, the pricing,
@@ -612,7 +644,7 @@ Into `ux/ONBOARDING_WIZARD.md`, `research/WALLET_PASSES.md`, `FEATURES.md` (F-26
 
 ## 2026-10-17 — Session 11: Stage 5 (pressure-test) → processed
 
-Into `_blueprint/STAGE5_GRILL.md`, `DECISIONS.md` (ADR-098 to ADR-100), `FEATURES.md`, `SRS.md`.
+Into `archive/STAGE5_GRILL.md`, `DECISIONS.md` (ADR-098 to ADR-100), `FEATURES.md`, `SRS.md`.
 
 - Codex: the image limit blocked generation; seven mascot images and one fennec correction remain;
   reset 18 October, 3:09 pm Riyadh.
@@ -651,12 +683,12 @@ Raw, close to the user's words. Status: **brainstorming; nothing is decided or a
 - **Banners:** more than one banner on the home page; a **slider/carousel** between images; can show one slide. Optionally a **countdown** with a date the owner sets. "I'm not sure what else on the home page, because the home page is very important to customize."
 - Wants a brainstorming question round on customization and options for the Questify team and for the owner. After the user is satisfied they will say the changes are approved, and only then edit the wireframe.
 - **Wireframe changes wanted later (when editing):** add the missing tabs; make **every step of the setup wizard** clickable so progress is visible; make skipped pages and tabs clickable with more detail instead of placeholders.
-- Brainstorm rounds 1–6 answered the same day; the answers and the proposed rules are in `_blueprint/WIREFRAME_REVIEW.md`. Still **pending approval** (nothing applied to SRS, FEATURES, DECISIONS or the wireframe). Extra words from the user in round 6: "the player can review the reports and the replies from his profile page, and from his profile he can see all the history of notifications he got".
+- Brainstorm rounds 1–6 answered the same day; the answers and the proposed rules are in `archive/WIREFRAME_REVIEW.md`. Still **pending approval** (nothing applied to SRS, FEATURES, DECISIONS or the wireframe). Extra words from the user in round 6: "the player can review the reports and the replies from his profile page, and from his profile he can see all the history of notifications he got".
 
 ## 2026-10-18 — Idea round: more gamification, interaction, customization (not yet processed)
 
 - User: "the event owner can show the full name of the users in his platform, or only the username, or both. This is just an option, and our design should be flexible for all those changes or any options." (Note: this relaxes FR-120 / ADR-032, which show only username and avatar; needs a consent line on the join card and counsel input.)
-- User asked Claude to "think with me": suggest more ideas for gamification, interaction and customization, so no good feature is missed. Candidate list and the user's picks: `_blueprint/WIREFRAME_REVIEW.md` (Idea round). Still pending approval.
+- User asked Claude to "think with me": suggest more ideas for gamification, interaction and customization, so no good feature is missed. Candidate list and the user's picks: `archive/WIREFRAME_REVIEW.md` (Idea round). Still pending approval.
 
 ## 2026-10-20 — Email sending (processed into ADR-112, INTEGRATIONS, TASKS T-021)
 
@@ -885,7 +917,7 @@ Processed into `docs/PERFORMANCE_AUDIT.md`, a line in `docs/rules.md` and task T
 
 ## 2026-11-06 - A company server for the build; CranL stays -> processed
 
-Dhia: "We do have this server ... Cloud VPS 12 (2026) ... 400 GB ... 12 ... 48 GB ... What if I moved your work into this server? ... And what if we also moved everything from CRANL". Then (AskUserQuestion): outside Saudi Arabia; "it is shared, yes, but we also have Claude Code is installed there. So maybe you just somehow hand off everything for him there, and he will have the access for the whole server. And he can build the application from there. ... a way to use cranl like you do now"; "lets keep cranl for now, just tell me what to apps to delete"; "Stay on CranL for now". Processed into ADR-810, Q-750 and `docs/agents/COORDINATOR_HANDOFF.md`.
+Dhia: "We do have this server ... Cloud VPS 12 (2026) ... 400 GB ... 12 ... 48 GB ... What if I moved your work into this server? ... And what if we also moved everything from CRANL". Then (AskUserQuestion): outside Saudi Arabia; "it is shared, yes, but we also have Claude Code is installed there. So maybe you just somehow hand off everything for him there, and he will have the access for the whole server. And he can build the application from there. ... a way to use cranl like you do now"; "lets keep cranl for now, just tell me what to apps to delete"; "Stay on CranL for now". Processed into ADR-810, Q-750 and `docs/archive/COORDINATOR_HANDOFF.md`.
 
 
 ## 2026-11-10 - T-803 player web build: build it now, phone browsers only, all features -> processed into `docs/plans/2026-11-10-t-803-player-web-build.md`
@@ -894,7 +926,7 @@ Dhia (AskUserQuestion): "Build it now". Scope: "When I say browser we mean here 
 
 ## 2026-11-12 - Phone demo, photo storage, over-the-air updates -> processed (STATE, RUNBOOK "Phone demo builds (EAS)", docs/demo/PHONE_DEMO.md, docs/plans/2026-11-12-photo-storage.md)
 
-Dhia: "tomorrow I would like to be able to try as much as the scope is possible from my Android and my iPhone device. I do have now an Apple developer account ... I will not be there for a few days, so take responsibility with the CTO cycle, work autonomously." iPhone route (AskUserQuestion): "TestFlight"; the App Store Connect key: "I'll do it later today". Photos (Q-149): "I have upgraded my plan with them, so I think we can create a second one". Over-the-air updates: "If this will not slow us down and it is the cost of it is small then it is fine no problem for now at least but for later for sure we must add it". Demo owner: xdhia7+demo@gmail.com (his own address already had a staging account); the sign-up code typed in chat.
+Dhia: "tomorrow I would like to be able to try as much as the scope is possible from my Android and my iPhone device. I do have now an Apple developer account ... I will not be there for a few days, so take responsibility with the CTO cycle, work autonomously." iPhone route (AskUserQuestion): "TestFlight"; the App Store Connect key: "I'll do it later today". Photos (Q-149): "I have upgraded my plan with them, so I think we can create a second one". Over-the-air updates: "If this will not slow us down and it is the cost of it is small then it is fine no problem for now at least but for later for sure we must add it". Demo owner: (the owner's address) (his own address already had a staging account); the sign-up code typed in chat.
 
 ## 2026-11-13 - The photo bucket, where it stores files, working while away -> processed (OPEN_QUESTIONS Q-768, STATE)
 
@@ -929,3 +961,27 @@ second, separate PostgreSQL database for photos in riyadh-1. Answer: "Second Pos
 - Data export lists the device checks: "Yes, include them (Recommended)" (Q-780).
 - Soft "no device check" flag: "Later, yes (Recommended)" (Q-779).
 - Processed: OPEN_QUESTIONS Q-773, Q-779, Q-780.
+
+## 2026-12-13 — Dhia approves the V3 design and implementation
+
+> Let's go ahead and use this as our theme and design system.
+>
+> I like it, so I approve you. You can take it forward, apply it to our application, and make it even better with all the animation, pages, and designs. The same design should also be reflected in the admin panel.
+
+> Create a proper plan for your recommendation, what are the next steps, and I want engineering, very focusing on user experience and user design, and our rules.
+
+The selected reference combines historic architecture and playful feedback, mostly beige surfaces with restrained accents. The large center Scan action is approved. The deck is inspiration. The master assignment limits execution to reversible development work. See ADR-843 and T-816.
+
+## 2026-12-24 — Owner: answers to the finish program's first list -> processed (Q-788, Q-789)
+
+- Make the code repository private: "don't make it private". It stays public; nothing is pushed without a yes.
+- Store accounts and the company's D-U-N-S number: "later".
+- Company details for the legal pages: "later".
+- Six places in the CranL account and a second backup place: "later, we will have it In another server". Production will run on another server (Q-789).
+- Test phones: "I have". One iPhone and one Android phone are ready.
+- Not answered yet: the bottom bar outside events in Arabic (Q-788).
+
+## 2026-12-24, evening — Owner: the bottom bars in Arabic -> processed (Q-788, ADR-884)
+
+> I think previously I told you for the mobile bar for the Arabic, do not flip from the right to left. I change my mind. Please remove this rule. If you needed to reverse the order of them. Yes, please do it. It's fine for me.
+

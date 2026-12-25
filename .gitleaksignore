@@ -10,3 +10,6 @@ a1669b80a9663a2e4ce7b88fe4e383b2000062b4:packages/shared/src/quests/meet-code.te
 # CranL app ids in the deploy scripts, not credentials (the rule reads "API =" as a key).
 2544d080b54ed932e83866d5ee3376fdbc9cb83c:scripts/cranl/deploy-staging.py:generic-api-key:6
 2544d080b54ed932e83866d5ee3376fdbc9cb83c:scripts/cranl/monitoring-setup.py:generic-api-key:17
+# A made-up sign-in link's token for the pictures of our emails (apps/api/test/support/every-email.ts); not a secret.
+d2c71f3ec0ca0ee1695357ec4f66fc93508b59fc:apps/api/test/support/every-email.ts:generic-api-key:37
+apps/api/test/support/every-email.ts:generic-api-key:45

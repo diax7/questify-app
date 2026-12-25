@@ -6,26 +6,29 @@ import {
   type Language,
   type SharedSurveyResults as Results,
 } from "@questify/shared";
-import { useEffect, useRef, useState } from "react";
-import { QuestionResult } from "#src/components/SurveyResults.tsx";
+import { useState } from "react";
+import { DeadLink, LinkWaits } from "#src/components/public/LinkStates.tsx";
 import { translatorFor } from "#src/lib/language.ts";
 import { requestJson } from "#src/lib/post-json.ts";
 import { textFor } from "#src/lib/quests.ts";
+import { waitIn } from "#src/lib/retry-after.ts";
 import { tokenFromHash } from "#src/lib/survey-links.ts";
-import { Muted, Notice } from "#src/ui/Feedback.tsx";
+import { useFocusNew } from "#src/lib/use-focus-new.ts";
+import { useFragmentLink, useReadLink, type FragmentLink } from "#src/lib/use-fragment-link.ts";
+import { BarRows } from "#src/ui/Charts.tsx";
+import { Failed } from "#src/ui/Failed.tsx";
+import { Muted } from "#src/ui/Feedback.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
-import { Stack } from "#src/ui/Section.tsx";
+import { BulletList, Section } from "#src/ui/Section.tsx";
+import { Skeleton } from "#src/ui/Skeleton.tsx";
+import { StateView } from "#src/ui/StateView.tsx";
 
 type State =
-  | Readonly<{ kind: "reading" | "missing" | "unavailable" | "throttled" | "failed" }>
+  | Readonly<{ kind: "reading" | "missing" | "unavailable" | "failed" }>
+  | Readonly<{ kind: "throttled"; wait: number | null }>
   | Readonly<{ kind: "found"; results: Results }>;
 
-const NOTES = {
-  missing: "surveyShared.missing",
-  unavailable: "surveyShared.unavailable",
-  throttled: "surveyShared.throttled",
-  failed: "surveyShared.failed",
-} as const;
+type Question = Results["questions"][number];
 
 function stateOf(result: Awaited<ReturnType<typeof requestJson>>): State {
   if (result.ok) {
@@ -33,8 +36,42 @@ function stateOf(result: Awaited<ReturnType<typeof requestJson>>): State {
     return parsed.success ? { kind: "found", results: parsed.data } : { kind: "failed" };
   }
   if (result.status === 404) return { kind: "unavailable" };
-  if (result.status === 429) return { kind: "throttled" };
+  if (result.status === 429) return { kind: "throttled", wait: waitIn(result.body) };
   return { kind: "failed" };
+}
+
+/** One question's answers: how many chose what, the average of a rating, or the texts people wrote. */
+function Answers({ language, question }: Readonly<{ language: Language; question: Question }>) {
+  const t = translatorFor(language);
+  return (
+    <Section title={<span dir="auto">{textFor(question.text, language)}</span>}>
+      <Muted>
+        {t("quests.survey.answeredCount", { count: formatNumber(question.answered, language) })}
+      </Muted>
+      {question.choices === null ? null : (
+        <BarRows
+          rows={question.choices.map((choice) => ({
+            key: choice.id,
+            label: <span dir="auto">{textFor(choice.text, language)}</span>,
+            value: formatNumber(choice.count, language),
+            share: question.answered === 0 ? 0 : choice.count / question.answered,
+          }))}
+        />
+      )}
+      {question.average === null ? null : (
+        <p>{t("quests.survey.average", { average: formatNumber(question.average, language) })}</p>
+      )}
+      {question.texts === null || question.texts.length === 0 ? null : (
+        <BulletList>
+          {question.texts.map((text, index) => (
+            <li key={`${question.id}-${index}`} dir="auto">
+              {text}
+            </li>
+          ))}
+        </BulletList>
+      )}
+    </Section>
+  );
 }
 
 function Found({ language, results }: Readonly<{ language: Language; results: Results }>) {
@@ -43,29 +80,30 @@ function Found({ language, results }: Readonly<{ language: Language; results: Re
   return (
     <>
       <PageHeader
-        titleId="shared-survey-title"
         title={
           <span dir="auto" data-testid="shared-survey-quest">
             {textFor(results.quest, language)}
           </span>
         }
+        meta={
+          <>
+            <span dir="auto">{textFor(results.event, language)}</span>
+            <span>
+              {t("quests.survey.total", { total: formatNumber(results.total, language) })}
+            </span>
+            <span>{t("quests.survey.namesNotShown")}</span>
+          </>
+        }
       />
-      <Muted dir="auto">{textFor(results.event, language)}</Muted>
-      <Muted>
-        {t("quests.survey.total", { total: formatNumber(results.total, language) })}{" "}
-        {t("quests.survey.namesNotShown")}
-      </Muted>
-      {results.total === 0 ? null : (
-        <ol>
-          {results.questions.map((question) => (
-            <QuestionResult key={question.id} language={language} question={question} />
-          ))}
-        </ol>
+      {results.total === 0 ? (
+        <StateView art="quest-survey" title={t("visit.noAnswers")} />
+      ) : (
+        results.questions.map((question) => (
+          <Answers key={question.id} language={language} question={question} />
+        ))
       )}
       {hidden === 0 ? null : (
-        <Notice tone="info" role="status">
-          {t("surveyShared.hidden", { count: formatNumber(hidden, language) })}
-        </Notice>
+        <Muted>{t("surveyShared.hidden", { count: formatNumber(hidden, language) })}</Muted>
       )}
     </>
   );
@@ -73,44 +111,71 @@ function Found({ language, results }: Readonly<{ language: Language; results: Re
 
 /**
  * The speaker's page (T-508, FR-1210, ADR-376 (5)): one survey quest's results, opened by a link whose token is in the
- * fragment, so no server log or `Referer` has it. The token is sent once in a body to the public door; the page keeps it
+ * fragment, so no server log or `Referer` has it. The token is sent in a body to the public door; the page keeps it
  * in the address so a reload works. It shows counts, averages and text answers, never a name.
  */
 export function SharedSurveyResults({ language }: Readonly<{ language: Language }>) {
-  const t = translatorFor(language);
-  const [state, setState] = useState<State>({ kind: "reading" });
-  const taken = useRef(false);
+  const link = useFragmentLink(tokenFromHash, "retain");
+  return link === null ? (
+    <Reading language={language} />
+  ) : (
+    <SurveyLink key={link.id} language={language} link={link} />
+  );
+}
 
-  // Once per page, also under Strict Mode's double effect: a second send would only be counted by the open's limit.
-  useEffect(() => {
-    if (taken.current) return;
-    taken.current = true;
-    const token = tokenFromHash(window.location.hash);
+const Reading = ({ language }: Readonly<{ language: Language }>) => (
+  <Skeleton label={translatorFor(language)("common.loading")} shape="list" />
+);
+
+/** What the link leads to, and the way to ask again when there was no answer. */
+function useResults(link: FragmentLink) {
+  const [state, setState] = useState<State>({ kind: "reading" });
+  const [busy, setBusy] = useState(false);
+  const read = async () => {
+    const { token } = link;
     if (token === undefined) {
       setState({ kind: "missing" });
       return;
     }
-    void requestJson("POST", "/v1/public/survey-results", { token }).then((result) => {
-      setState(stateOf(result));
-    });
-  }, []);
+    setBusy(true);
+    const result = await requestJson("POST", "/v1/public/survey-results", { token });
+    if (!link.isCurrent()) return;
+    setBusy(false);
+    setState(stateOf(result));
+  };
+  useReadLink(link, () => void read());
+  return { state, busy, again: () => void read() };
+}
 
-  return (
-    <Stack as="section" aria-labelledby="shared-survey-title">
-      {state.kind === "found" ? (
-        <Found language={language} results={state.results} />
-      ) : (
-        <>
-          <PageHeader titleId="shared-survey-title" title={t("surveyShared.title")} />
-          {state.kind === "reading" ? (
-            <Muted role="status">{t("common.loading")}</Muted>
-          ) : (
-            <Notice tone="danger" role="alert">
-              {t(NOTES[state.kind])}
-            </Notice>
-          )}
-        </>
-      )}
-    </Stack>
-  );
+function SurveyLink({ language, link }: Readonly<{ language: Language; link: FragmentLink }>) {
+  const t = translatorFor(language);
+  const { state, busy, again } = useResults(link);
+  useFocusNew(state.kind);
+  switch (state.kind) {
+    case "reading":
+      return <Reading language={language} />;
+    case "found":
+      return <Found language={language} results={state.results} />;
+    case "throttled":
+      return (
+        <LinkWaits
+          language={language}
+          why={t("surveyShared.throttled")}
+          wait={state.wait}
+          busy={busy}
+          again={again}
+        />
+      );
+    case "failed":
+      return <Failed size="page" language={language} retry={again} busy={busy} />;
+    case "missing":
+    case "unavailable":
+      return (
+        <DeadLink
+          language={language}
+          title={t("surveyShared.title")}
+          why={t(`surveyShared.${state.kind}`)}
+        />
+      );
+  }
 }

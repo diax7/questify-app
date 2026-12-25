@@ -68,8 +68,8 @@ describe("webAlert", () => {
 
   it("shows a message with no buttons with window.alert", () => {
     const e = env(true);
-    webAlert("The link could not be opened.", undefined, undefined, e);
-    expect(e.alert).toHaveBeenCalledExactlyOnceWith("The link could not be opened.");
+    webAlert("The link couldn't be opened.", undefined, undefined, e);
+    expect(e.alert).toHaveBeenCalledExactlyOnceWith("The link couldn't be opened.");
     expect(e.confirm).not.toHaveBeenCalled();
   });
 

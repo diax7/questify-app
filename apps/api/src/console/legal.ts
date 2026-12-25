@@ -1,4 +1,5 @@
 import {
+  fillLegalPlaces,
   helpAdminSchema,
   helpDocSchema,
   legalAdminListSchema,
@@ -27,6 +28,22 @@ export function listLegal(pool: Pool, admin: Admin): Promise<LegalAdminList> {
       documents: await answerOf(client, "SELECT admin_legal_list() AS r"),
     }),
   );
+}
+
+/**
+ * The two texts with the one value the code knows in its place: the account-deletion page (FR-127), in each text's own
+ * language. Filled before the version is stored and not when it is read: a published version never changes and is what
+ * a person accepts, so the stored text is the whole text (console spec (f) 5).
+ */
+export function completeLegal(
+  text: LegalPublish["text"],
+  dashboardOrigin: string,
+): LegalPublish["text"] {
+  const filled = (language: keyof LegalPublish["text"]): string =>
+    fillLegalPlaces(text[language], {
+      DELETION_PAGE_URL: `${dashboardOrigin}/${language}/delete-account`,
+    });
+  return { ar: filled("ar"), en: filled("en") };
 }
 
 /**

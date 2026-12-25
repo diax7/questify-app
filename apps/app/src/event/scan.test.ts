@@ -168,12 +168,17 @@ describe("readScan", () => {
     }
   });
 
-  it("reads a join link as a join, and never a bare word", () => {
+  it("reads a join link and the QR code of a rehearsal as a join, and never a bare word", () => {
     expect(readScan("https://questify.nafes.com/ar/e/NAJD1", null)).toEqual({
       kind: "join",
       code: "NAJD1",
     });
+    expect(readScan("questify://rehearsal/K7PM-2QXA", null)).toEqual({
+      kind: "join",
+      code: "K7PM-2QXA",
+    });
     expect(readScan("NAJD1", null)).toEqual({ kind: "other" });
+    expect(readScan("K7PM-2QXA", null)).toEqual({ kind: "other" });
     expect(readScan("hello world", null)).toEqual({ kind: "other" });
     expect(readScan("", null)).toEqual({ kind: "other" });
   });

@@ -10,7 +10,7 @@ export const UNKNOWN_TEMPLATE = "ET404";
 export const NOT_EMPTY = "ED409";
 
 /** Where a template row that fails the schema is reported. */
-export type TemplateLog = (level: "warn", fields: Readonly<Record<string, string>>) => void;
+export type EventLog = (level: "warn", fields: Readonly<Record<string, string | number>>) => void;
 
 async function storedTemplates(client: PoolClient): Promise<unknown[]> {
   const { rows } = await client.query<{ list: unknown[] }>("SELECT event_templates() AS list");
@@ -35,7 +35,7 @@ function problemOf(stored: unknown, error: ZodError): { key: string; problem: st
  * The enabled templates, in order. Every body is checked against the shared schema here; a template the Questify console
  * saved badly is left out of the list and logged with its key named, so one bad row never hides the others.
  */
-export async function readTemplates(client: PoolClient, log: TemplateLog): Promise<TemplateRow[]> {
+export async function readTemplates(client: PoolClient, log: EventLog): Promise<TemplateRow[]> {
   const templates: TemplateRow[] = [];
   for (const stored of await storedTemplates(client)) {
     const parsed = templateRowSchema.safeParse(stored);

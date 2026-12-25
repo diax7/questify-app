@@ -74,7 +74,7 @@ then by who reached them first, without banned, removed or excluded players and 
   border and a "you" label. No new colour roles.
 - **m4:** one bilingual label key, "Rank {rank}, @{username}, {score} points" plus "you", with Western grouped digits
   (`formatNumber`). The points wording avoids an Arabic plural form by using «النقاط: {score}».
-- **m5:** the cap is recorded as a Proposed decision (ADR-121), and a question is added (Q-104: a detail view for players
+- **m5:** the cap is recorded as a Proposed decision (ADR-121), and a question is added (a detail view for players
   who need very large text).
 - **Nits:**
   - The username gets `writingDirection: "ltr"` in its style.
@@ -85,5 +85,5 @@ then by who reached them first, without banned, removed or excluded players and 
 
 Dhia decided that the app has one font at one size for every player (ADR-121, Accepted). `AppText` and every text
 field set `allowFontScaling={false}`, so nothing grows with the phone's text size, and the per-row cap
-(`maxFontSizeMultiplier`), the capped title and Q-104 are no longer needed. The rows still shrink to fit
+(`maxFontSizeMultiplier`), the capped title and that question are no longer needed. The rows still shrink to fit
 (`adjustsFontSizeToFit`), for long usernames.

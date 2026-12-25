@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OrganizerPrincipal } from "#src/organizers/store";
-import { routeKeyOf, supportMayUse, viewGrantOf } from "#src/organizers/support-seat";
+import { grantOf, routeKeyOf, supportMayUse, viewGrantOf } from "#src/organizers/support-seat";
 import { ORGANIZER_PREFIX } from "#src/route-access";
 
 const EVENT = "11111111-1111-4111-8111-111111111111";
@@ -89,6 +89,15 @@ describe("the view kind (T-712, ADR-521, ADR-524)", () => {
     expect(
       viewGrantOf({ eventId: EVENT }, { id: seat.id, role: "editor", eventScope: null }),
     ).toBeUndefined();
+  });
+
+  it("finds the grant a request runs under, of either kind; where several fit, the view", () => {
+    expect(grantOf({ eventId: EVENT }, view)?.grantId).toBe("v");
+    expect(grantOf({ eventId: OTHER }, view)?.grantId).toBe("e");
+    expect(grantOf({}, { ...view, support: view.support?.toReversed() ?? [] })?.grantId).toBe("v");
+    expect(grantOf({}, seat)?.grantId).toBe("g");
+    expect(grantOf({ eventId: OTHER }, seat)).toBeUndefined();
+    expect(grantOf({}, { id: seat.id, role: "owner", eventScope: null })).toBeUndefined();
   });
 
   it("keys a route by its method (HEAD as GET) and pattern below the prefix", () => {

@@ -6,15 +6,17 @@
 -- ================================================================ helpers (not executable by questify_app)
 -- The moment an event day starts.
 CREATE FUNCTION event_day_start(ev event, day date) RETURNS timestamptz
-  LANGUAGE sql STABLE SET search_path = public, pg_temp
-  RETURN (day + make_interval(hours => ev.day_start_hour)) AT TIME ZONE ev.timezone;
+  LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  SELECT (day + make_interval(hours => ev.day_start_hour)) AT TIME ZONE ev.timezone
+$$;
 REVOKE ALL ON FUNCTION event_day_start(event, date) FROM PUBLIC;
 
 -- Whether the event spans more than one event day. An end exactly at a day start belongs to the day before.
 CREATE FUNCTION event_multi_day(ev event) RETURNS boolean
-  LANGUAGE sql STABLE SET search_path = public, pg_temp
-  RETURN ev.starts_at IS NOT NULL AND ev.ends_at IS NOT NULL
-    AND event_day(ev.starts_at, ev) <> event_day(ev.ends_at - interval '1 microsecond', ev);
+  LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  SELECT ev.starts_at IS NOT NULL AND ev.ends_at IS NOT NULL
+    AND event_day(ev.starts_at, ev) <> event_day(ev.ends_at - interval '1 microsecond', ev)
+$$;
 REVOKE ALL ON FUNCTION event_multi_day(event) FROM PUBLIC;
 
 -- Every enrollment with points overall and ledger entries that moved its points on the given day: its points that day,

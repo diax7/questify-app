@@ -125,7 +125,7 @@ const rowOf = (row: QueueRow): ConsoleTicketRow => ({
   escalation: row.escalated_at === null ? null : { at: row.escalated_at, by: row.escalated_by },
 });
 
-export type ConsoleCounts = Readonly<{
+type ConsoleCounts = Readonly<{
   open: number;
   closed: number;
   openDirect: number;
@@ -171,23 +171,6 @@ export function consoleTickets(
         openDirect: counts.open_direct,
         openEscalated: counts.open_escalated,
       },
-    };
-  });
-}
-
-/** The queue's counts only (the console home's badge): numbers, so not audited. */
-export function consoleTicketCounts(
-  deps: TicketDeps,
-  adminId: string,
-): Promise<Done<ConsoleCounts>> {
-  return run(deps, adminSeat(adminId), async (client) => {
-    const { rows } = await client.query<CountsRow>("SELECT * FROM console_ticket_counts()");
-    const counts = rows[0] as CountsRow;
-    return {
-      open: counts.open,
-      closed: counts.closed,
-      openDirect: counts.open_direct,
-      openEscalated: counts.open_escalated,
     };
   });
 }

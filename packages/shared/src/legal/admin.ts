@@ -17,6 +17,11 @@ export const LEGAL_NOTE_MAX = 300;
 export const HELP_QUESTION_MAX = 200;
 export const HELP_ANSWER_MAX = 4000;
 export const HELP_ID = /^[a-z][a-z0-9-]{0,63}$/;
+/** The topics the help page is ordered by, in its order; each has its picture, `help-` and this name. */
+export const HELP_GROUPS = ["question", "problem", "prize", "report", "app"] as const;
+export type HelpGroup = (typeof HELP_GROUPS)[number];
+/** Null for none. */
+const helpGroup = z.enum(HELP_GROUPS).nullable().optional();
 
 /** A text that may be empty: trimmed, at most `max` characters, Western digits, no control or direction character. */
 export const adminText = (max: number) =>
@@ -104,6 +109,8 @@ export const helpDocSchema = z
     answer: pair(HELP_ANSWER_MAX),
     position: z.number().int().min(1).max(1000),
     published: z.boolean(),
+    /** Left out, the article keeps the one it has. */
+    group: helpGroup,
   })
   .superRefine((doc, context) => {
     for (const language of ["ar", "en"] as const) {
@@ -121,6 +128,15 @@ export const helpDocSchema = z
   });
 export type HelpDoc = z.infer<typeof helpDocSchema>;
 
+/**
+ * What a save sends: the article, and the `updatedAt` it had when the admin read it (null for one that is not there
+ * yet). When somebody else saved in between, the answer is 409 `stale`; a save without it wins over what is there.
+ */
+export const helpSaveSchema = helpDocSchema.safeExtend({
+  updatedAt: z.iso.datetime({ offset: true }).nullable().optional(),
+});
+export type HelpSave = z.infer<typeof helpSaveSchema>;
+
 const stored = z.strictObject({ ar: z.string(), en: z.string() });
 
 export const helpAdminSchema = z.strictObject({
@@ -129,16 +145,24 @@ export const helpAdminSchema = z.strictObject({
   answer: stored,
   position: z.number().int().min(1),
   published: z.boolean(),
+  group: helpGroup,
   updatedAt: instant,
   revertible: z.boolean(),
 });
 export type HelpAdmin = z.infer<typeof helpAdminSchema>;
 export const helpAdminListSchema = z.strictObject({ articles: z.array(helpAdminSchema) });
 
-/** `GET /v1/help`: the published articles in order. */
-export const helpPublicSchema = z.strictObject({
+const publishedText = z.object(stored.shape);
+
+/** `GET /v1/help`: the published articles in order, each with its topic; one this reader is too old to know is none. */
+export const helpPublicSchema = z.object({
   articles: z.array(
-    z.strictObject({ id: z.string().regex(HELP_ID), question: stored, answer: stored }),
+    z.object({
+      id: z.string().regex(HELP_ID),
+      group: helpGroup.catch(null),
+      question: publishedText,
+      answer: publishedText,
+    }),
   ),
 });
 export type HelpPublic = z.infer<typeof helpPublicSchema>;

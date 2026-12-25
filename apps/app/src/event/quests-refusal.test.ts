@@ -98,8 +98,9 @@ describe("a refused completion, branch by branch", () => {
     ["not_found", 404, { kind: "reload" }],
     ["not_found", 400, { kind: "reload" }],
     ["other", 404, { kind: "reload" }],
-    ["other", 500, { kind: "failed" }],
-    ["other", 422, { kind: "failed" }],
+    ["other", 500, { kind: "failed", problem: message }],
+    ["other", 422, { kind: "failed", problem: message }],
+    ["maintenance", 503, { kind: "paused", problem: message }],
   ])("%s with status %i", (code, status, expected) => {
     expect(completionAnswer(error(status, code))).toEqual(expected);
   });

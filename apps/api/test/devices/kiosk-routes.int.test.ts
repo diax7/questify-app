@@ -304,7 +304,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("kiosks over HTTP", () => {
     expect(paid.headers["cache-control"]).toBe("no-store");
     expect(paid.json()).toEqual({
       result: "completed",
-      player: { username: who.username, avatar: expect.any(String) },
+      player: { username: who.username, avatar: expect.any(String), frame: null },
       points: 10,
       boosted: false,
       replayed: false,
@@ -314,7 +314,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("kiosks over HTTP", () => {
     const orange = await send(cookie, code);
     expect(orange.json()).toEqual({
       result: "already_completed",
-      player: { username: who.username, avatar: expect.any(String) },
+      player: { username: who.username, avatar: expect.any(String), frame: null },
     });
     const [row] = await owner<{ method: string; n: number }>(
       "SELECT method, count(*) OVER ()::int AS n FROM quest_completion WHERE quest_id = $1",

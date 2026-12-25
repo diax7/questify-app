@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { ApiRequest, ApiResult, Client } from "#src/api/client.ts";
-import type { AuthedResult } from "#src/api/session.ts";
+import type { Api } from "#src/api/ask-public.ts";
+import type { ApiRequest, ApiResult } from "#src/api/client.ts";
+import type { AuthedResult, Session } from "#src/api/session.ts";
 import { routeForIncoming } from "#src/join/deep-link.ts";
 import {
-  fetchCard,
+  askCard,
   fetchInvitations,
-  joinEvent,
-  joinInvitation,
+  joinByCode,
+  joinInvited,
+  noCard,
   readCard,
   readJoinCard,
   readRules,
+  type Consent,
 } from "#src/join/join-api.ts";
 
 const headers = new Headers();
@@ -60,15 +63,19 @@ const fail = (status: number, code: string, details: Record<string, unknown> = {
   headers,
 });
 
-const clientAnswering = (answer: ApiResult) => {
+/** The API as a person meets it who is not signed in. */
+const guestAnswering = (answer: ApiResult) => {
   const calls: ApiRequest[] = [];
-  const client: Client = {
-    request: async (request) => {
-      calls.push(request);
-      return answer;
+  const api: Api = {
+    session: { request: async () => ({ kind: "signed_out" }) },
+    client: {
+      request: async (request) => {
+        calls.push(request);
+        return answer;
+      },
     },
   };
-  return { client, calls };
+  return { api, calls };
 };
 
 const sessionAnswering = (answer: AuthedResult) => {
@@ -86,14 +93,14 @@ const sessionAnswering = (answer: AuthedResult) => {
 
 describe("the join card", () => {
   it("reads a card, and refuses one of the wrong shape", async () => {
-    const { client, calls } = clientAnswering({
+    const { api, calls } = guestAnswering({
       kind: "ok",
       status: 200,
       body: { event: EVENT, card: CARD },
       headers,
     });
     // An API from before T-212 sends no join rules: the card asks nothing and locks nothing.
-    expect(await fetchCard(client, "abc 234")).toEqual({
+    expect(await askCard(api, "abc 234")).toEqual({
       kind: "card",
       event: { ...EVENT, join: NO_RULES },
       card: CARD,
@@ -131,7 +138,7 @@ describe("the join card", () => {
       expect(readCard(body), JSON.stringify(body)).toBeUndefined();
     }
     expect(
-      await fetchCard(clientAnswering({ kind: "ok", status: 200, body: {}, headers }).client, "X"),
+      await askCard(guestAnswering({ kind: "ok", status: 200, body: {}, headers }).api, "X"),
     ).toEqual({
       kind: "network",
     });
@@ -213,23 +220,51 @@ describe("the join card", () => {
   });
 
   it("maps a missing code, a busy network and an outage", async () => {
-    expect(await fetchCard(clientAnswering(fail(404, "not_found")).client, "X")).toEqual({
+    expect(await askCard(guestAnswering(fail(404, "not_found")).api, "X")).toEqual({
       kind: "not_found",
     });
-    expect(await fetchCard(clientAnswering(fail(429, "too_many_attempts")).client, "X")).toEqual({
+    expect(await askCard(guestAnswering(fail(429, "too_many_attempts")).api, "X")).toEqual({
       kind: "throttled",
+      seconds: 60,
     });
-    expect(await fetchCard(clientAnswering(fail(500, "internal_error")).client, "X")).toEqual({
+    expect(await askCard(guestAnswering(fail(500, "internal_error")).api, "X")).toEqual({
       kind: "network",
     });
-    expect(await fetchCard(clientAnswering({ kind: "network" }).client, "X")).toEqual({
+    expect(await askCard(guestAnswering({ kind: "network" }).api, "X")).toEqual({
       kind: "network",
     });
   });
 });
 
+const busy = (details: Record<string, unknown>) => noCard({ status: 429, details });
+
+describe("a card that could not be read", () => {
+  it("is held back for as long as the server asks, and for a minute when it does not say", () => {
+    expect(busy({ retryAfterSeconds: 25 })).toEqual({ kind: "throttled", seconds: 25 });
+    for (const details of [{}, { retryAfterSeconds: "25" }, { retryAfterSeconds: 0 }])
+      expect(busy(details)).toEqual({ kind: "throttled", seconds: 60 });
+  });
+
+  it("tells a code nobody has from a call that did not work", () => {
+    expect(noCard({ status: 404, details: {} })).toEqual({ kind: "not_found" });
+    for (const status of [400, 500, 503])
+      expect(noCard({ status, details: {} })).toEqual({ kind: "network" });
+  });
+});
+
+const CONSENT: Consent = {
+  cardVersion: "0.1",
+  nameNotice: undefined,
+  answers: {},
+  waitlist: false,
+};
+const join = (session: Pick<Session, "request">, over: Partial<Consent> = {}) =>
+  joinByCode(session, { code: "ABC234", via: "public_list" }, { ...CONSENT, ...over });
+/** The answer to a join whose card is not the one in force. */
+const onOldCard = (card: unknown) =>
+  join(sessionAnswering(fail(422, "card_version_stale", { card })).session);
+
 describe("joining", () => {
-  const JOIN = { code: "ABC234", via: "public_list", cardVersion: "0.1" } as const;
   const JOIN_BODY = { joinCode: "ABC234", via: "public_list", cardVersion: "0.1" };
 
   it("joins with the card the person saw, and reads a pending or repeated join", async () => {
@@ -239,7 +274,7 @@ describe("joining", () => {
       body: { enrollmentId: "n", eventId: "e1", status: "pending", alreadyMember: true },
       headers,
     });
-    expect(await joinEvent(session, JOIN)).toEqual({
+    expect(await join(session)).toEqual({
       kind: "joined",
       eventId: "e1",
       status: "pending",
@@ -253,14 +288,13 @@ describe("joining", () => {
       body: { joinCode: "ABC234", via: "public_list", cardVersion: "0.1" },
     });
     expect(
-      await joinEvent(
+      await join(
         sessionAnswering({
           kind: "ok",
           status: 200,
           body: { eventId: "e1", status: "active", welcome: 40 },
           headers,
         }).session,
-        JOIN,
       ),
     ).toEqual({
       kind: "joined",
@@ -271,18 +305,14 @@ describe("joining", () => {
       waitlisted: false,
     });
     for (const welcome of [-5, 0, "40", null]) {
-      const read = await joinEvent(
+      const read = await join(
         sessionAnswering({ kind: "ok", status: 200, body: { eventId: "e1", welcome }, headers })
           .session,
-        JOIN,
       );
       expect(read, String(welcome)).toMatchObject({ kind: "joined", welcome: 0 });
     }
     expect(
-      await joinEvent(
-        sessionAnswering({ kind: "ok", status: 200, body: {}, headers }).session,
-        JOIN,
-      ),
+      await join(sessionAnswering({ kind: "ok", status: 200, body: {}, headers }).session),
     ).toEqual({
       kind: "network",
     });
@@ -295,27 +325,28 @@ describe("joining", () => {
       body: { eventId: "e1", status: "pending", waitlisted: true },
       headers,
     });
-    expect(await joinEvent(session, JOIN, true)).toMatchObject({
+    expect(await join(session, { waitlist: true })).toMatchObject({
       kind: "joined",
       status: "pending",
       waitlisted: true,
     });
     expect(calls[0]?.body).toEqual({ ...JOIN_BODY, waitlist: true });
     expect(
-      await joinEvent(
+      await join(
         sessionAnswering({
           kind: "ok",
           status: 200,
           body: { eventId: "e1", status: "active", waitlisted: true },
           headers,
         }).session,
-        JOIN,
       ),
     ).toMatchObject({ status: "active", waitlisted: false });
     const invited = sessionAnswering(fail(409, "event_full", { waitlist: true }));
-    expect(
-      await joinInvitation(invited.session, { eventId: "e9", cardVersion: "0.1" }, true),
-    ).toEqual({ kind: "refused", code: "event_full", problem: MESSAGE });
+    expect(await joinInvited(invited.session, "e9", { ...CONSENT, waitlist: true })).toEqual({
+      kind: "refused",
+      code: "event_full",
+      problem: MESSAGE,
+    });
     expect(invited.calls[0]?.body).toEqual({
       eventId: "e9",
       via: "invite",
@@ -326,17 +357,19 @@ describe("joining", () => {
 
   it("sends the answers only when there are some, and points at the field the API names", async () => {
     const { session, calls } = sessionAnswering(fail(422, "invalid_join_answers", { field: "f1" }));
-    expect(await joinEvent(session, { ...JOIN, answers: { f1: "Acme" } })).toEqual({
+    expect(await join(session, { answers: { f1: "Acme" } })).toEqual({
       kind: "invalid_answers",
       field: "f1",
       problem: MESSAGE,
     });
     expect(calls[0]?.body).toEqual({ ...JOIN_BODY, answers: { f1: "Acme" } });
-    await joinEvent(session, { ...JOIN, answers: {} });
+    await join(session);
     expect(calls[1]?.body).toEqual(JOIN_BODY);
-    expect(
-      await joinEvent(sessionAnswering(fail(422, "invalid_join_answers")).session, JOIN),
-    ).toEqual({ kind: "invalid_answers", field: null, problem: MESSAGE });
+    expect(await join(sessionAnswering(fail(422, "invalid_join_answers")).session)).toEqual({
+      kind: "invalid_answers",
+      field: null,
+      problem: MESSAGE,
+    });
   });
 
   it("joins an invitation by its event, without a code", async () => {
@@ -347,7 +380,7 @@ describe("joining", () => {
       headers,
     });
     expect(
-      await joinInvitation(session, { eventId: "e9", cardVersion: "0.2", answers: { f1: "A" } }),
+      await joinInvited(session, "e9", { ...CONSENT, cardVersion: "0.2", answers: { f1: "A" } }),
     ).toMatchObject({ kind: "joined", eventId: "e9", welcome: 10 });
     expect(calls[0]).toEqual({
       method: "POST",
@@ -388,21 +421,12 @@ describe("joining", () => {
 
   it("shows a changed card instead of joining on it", async () => {
     const NEW = { ...CARD, version: "0.2" };
-    expect(
-      await joinEvent(
-        sessionAnswering(fail(422, "card_version_stale", { card: NEW })).session,
-        JOIN,
-      ),
-    ).toEqual({
-      kind: "stale",
-      card: NEW,
+    expect(await onOldCard(NEW)).toEqual({ kind: "stale", card: NEW });
+    expect(await onOldCard({ version: "0.2" })).toEqual({
+      kind: "refused",
+      code: "card_version_stale",
+      problem: MESSAGE,
     });
-    expect(
-      await joinEvent(
-        sessionAnswering(fail(422, "card_version_stale", { card: { version: "0.2" } })).session,
-        JOIN,
-      ),
-    ).toEqual({ kind: "refused", code: "card_version_stale", problem: MESSAGE });
   });
 
   it("reads who the card says will see the full name, and nothing from an older API (T-615)", () => {
@@ -425,29 +449,20 @@ describe("joining", () => {
   it("sends back the audience the card showed, and nothing when it showed none (T-615)", async () => {
     const answer = { kind: "ok", status: 200, body: { eventId: "e1", status: "active" }, headers };
     const first = sessionAnswering(answer as never);
-    await joinEvent(first.session, { ...JOIN, nameNotice: "everyone" });
+    await join(first.session, { nameNotice: "everyone" });
     expect(first.calls[0]).toMatchObject({ body: { cardVersion: "0.1", nameNotice: "everyone" } });
     const none = sessionAnswering(answer as never);
-    await joinEvent(none.session, JOIN);
+    await join(none.session);
     expect(Object.keys((none.calls[0] as { body: object }).body)).not.toContain("nameNotice");
     const invited = sessionAnswering(answer as never);
-    await joinInvitation(invited.session, {
-      eventId: "e9",
-      cardVersion: "0.2",
-      nameNotice: "staff",
-    });
+    await joinInvited(invited.session, "e9", { ...CONSENT, nameNotice: "staff" });
     expect(invited.calls[0]).toMatchObject({ body: { via: "invite", nameNotice: "staff" } });
   });
 
   it("shows the card with the notice a join was refused on", async () => {
     const text = { ar: "يرى الفريق اسمك", en: "Staff see your name" };
     const NEW = { ...CARD, nameNotice: { audience: "staff", text } };
-    expect(
-      await joinEvent(
-        sessionAnswering(fail(422, "card_version_stale", { card: NEW })).session,
-        JOIN,
-      ),
-    ).toEqual({ kind: "stale", card: NEW });
+    expect(await onOldCard(NEW)).toEqual({ kind: "stale", card: NEW });
   });
 
   it("passes refusals, a lost session and the network on", async () => {
@@ -459,16 +474,16 @@ describe("joining", () => {
       "not_found",
       "too_many_attempts",
     ]) {
-      expect(await joinEvent(sessionAnswering(fail(403, code)).session, JOIN)).toEqual({
+      expect(await join(sessionAnswering(fail(403, code)).session)).toEqual({
         kind: "refused",
         code,
         problem: MESSAGE,
       });
     }
-    expect(await joinEvent(sessionAnswering({ kind: "signed_out" }).session, JOIN)).toEqual({
+    expect(await join(sessionAnswering({ kind: "signed_out" }).session)).toEqual({
       kind: "signed_out",
     });
-    expect(await joinEvent(sessionAnswering({ kind: "network" }).session, JOIN)).toEqual({
+    expect(await join(sessionAnswering({ kind: "network" }).session)).toEqual({
       kind: "network",
     });
   });

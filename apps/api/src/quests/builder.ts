@@ -8,6 +8,8 @@ import {
   toInstant,
   unavailableSubmissionKind,
   type FirstBonusInput,
+  type QuestDifficulty,
+  type QuestFacts,
   type QuestType,
 } from "@questify/shared";
 import type { Pool, PoolClient } from "pg";
@@ -16,6 +18,7 @@ import type { Caller } from "#src/auth/sign-in";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 import type { Actor } from "#src/events/events";
+import { NO_FACTS, factsAudit, wordsOf } from "#src/quests/facts";
 import { builderBonusOf, readFirstBonuses, type BuilderFirstBonus } from "#src/quests/first-bonus";
 import { sentOrKept } from "#src/quests/kept";
 import {
@@ -73,6 +76,12 @@ export type QuestInput = Readonly<{
   flash?: boolean | undefined;
   /** The first-N bonus (T-313): set, stop or switch off (null); left out, it stays as it is. */
   firstBonus?: FirstBonusInput | undefined;
+  /** Its place in words (0216; `place` is the pin), as every fact: null clears it, left out it stays. */
+  placeName?: Text | null | undefined;
+  /** About how many minutes it takes. */
+  minutes?: number | null | undefined;
+  difficulty?: QuestDifficulty | null | undefined;
+  tip?: Text | null | undefined;
 }>;
 
 export type QuestField =
@@ -461,6 +470,23 @@ function repeatCapOf(
   return type === "meet" && Number(config["dailyCap"]) > repeatCap ? "dailyCap" : repeatCap;
 }
 
+/** A text a quest may lack: left out it stays, null or a blank in both languages clears it. */
+function optionalWords(sent: Text | null | undefined, kept: Bilingual | null): Bilingual | null {
+  const { ar, en } = bilingual(sent ?? undefined, sent === null ? NO_TEXT : (kept ?? NO_TEXT));
+  return wordsOf(ar, en);
+}
+
+/** The four facts after this input: one left out stays, null clears it. */
+const factsAfter = (
+  input: QuestInput,
+  current: Readonly<QuestFacts> = NO_FACTS,
+): Readonly<QuestFacts> => ({
+  placeName: optionalWords(input.placeName, current.placeName),
+  minutes: sentOrKept(input.minutes, current.minutes),
+  difficulty: sentOrKept(input.difficulty, current.difficulty),
+  tip: optionalWords(input.tip, current.tip),
+});
+
 /** The fields no rule checks: the category, the description and the quest item, each kept when left out. */
 function plainOf(
   current: QuestRecord | undefined,
@@ -517,6 +543,7 @@ export function mergeQuest(
     itemId: plain.itemId,
     place: settings.place,
     flash: play.flash,
+    ...factsAfter(input, current),
   };
 }
 
@@ -551,6 +578,7 @@ export function auditView(
     itemId: quest.itemId,
     place: quest.place,
     flash: quest.flash,
+    ...factsAudit(quest),
     ...(code === undefined ? {} : { entryCode: "set" }),
     ...(quest.type === "passport"
       ? {

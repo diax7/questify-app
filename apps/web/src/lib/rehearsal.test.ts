@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { erasedLine, holdsData, readRehearsal, type RehearsalView } from "#src/lib/rehearsal.ts";
+import {
+  holdsData,
+  readRehearsal,
+  rehearsalActionPath,
+  type RehearsalView,
+} from "#src/lib/rehearsal.ts";
 
 const EMPTY = { accounts: 0, completions: 0, points: 0, reservations: 0, flags: 0 };
 const VIEW: RehearsalView = {
@@ -64,16 +69,9 @@ describe("holdsData", () => {
   });
 });
 
-describe("erasedLine", () => {
-  it("says nothing before any erase, the team's erase, or the go-live wipe", () => {
-    expect(erasedLine(VIEW)).toBeUndefined();
-    const erased = { ...EMPTY, accounts: 3, completions: 7, reservations: 2 };
-    expect(erasedLine({ ...VIEW, erased })).toEqual({
-      key: "rehearsal.erased",
-      params: { accounts: 3, completions: 7, reservations: 2 },
-    });
-    expect(erasedLine({ ...VIEW, erased, wipedAtGoLive: "2026-10-24T08:00:00Z" })?.key).toBe(
-      "rehearsal.wiped",
-    );
+describe("where a confirmed action goes", () => {
+  it("is the address of the new code, or of the clean start", () => {
+    expect(rehearsalActionPath("/rehearsal", "rotate")).toBe("/rehearsal/code");
+    expect(rehearsalActionPath("/rehearsal", "erase")).toBe("/rehearsal/erase");
   });
 });

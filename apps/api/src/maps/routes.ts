@@ -1,4 +1,10 @@
-import { mapBodySchema, mapOrderSchema, mapPinBodySchema, type TeamMap } from "@questify/shared";
+import {
+  mapBodySchema,
+  mapOrderSchema,
+  mapPinBodySchema,
+  questValue,
+  type TeamMap,
+} from "@questify/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { unauthenticated } from "#src/auth/http-errors";
@@ -127,7 +133,12 @@ async function listedQuests(
   const entries = view.categories.flatMap((category) =>
     category.quests.map((quest): readonly [string, PinQuest] => [
       quest.id,
-      { id: quest.id, title: quest.title, points: quest.points, state: quest.state },
+      {
+        id: quest.id,
+        title: quest.title,
+        state: quest.state,
+        points: quest.type === "quiz" && quest.state === "done" ? quest.earned : questValue(quest),
+      },
     ]),
   );
   return new Map(entries);

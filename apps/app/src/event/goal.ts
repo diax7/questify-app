@@ -1,18 +1,14 @@
 import type { Goal } from "#src/event/home-api.ts";
 
-/**
- * The line under the goal's name: sold out first, then "you have enough" once nothing is left, else what is left.
- * Null once the event has ended with points still to earn: no more can be earned, so nothing to count down.
- */
-export function goalMessage(
-  goal: Goal,
-  ended: boolean,
-): "goal.soldOut" | "goal.ready" | "goal.left" | null {
-  if (goal.soldOut) {
-    return "goal.soldOut";
-  }
-  if (goal.left <= 0) {
-    return "goal.ready";
-  }
-  return ended ? null : "goal.left";
+/** Where the reward a player saves for stands: none left, held back by a community goal, payable now, or still ahead. */
+export type GoalState = "gone" | "locked" | "ready" | "ahead";
+
+export function goalState(goal: Goal): GoalState {
+  if (goal.soldOut) return "gone";
+  if (goal.communityLock !== null) return "locked";
+  return goal.left <= 0 ? "ready" : "ahead";
 }
+
+/** After the event nothing more can be earned, so a reward that is still ahead is not one to save for any more. */
+export const goalStands = (goal: Goal, ended: boolean): boolean =>
+  !ended || goalState(goal) === "ready";

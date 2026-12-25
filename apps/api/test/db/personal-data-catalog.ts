@@ -28,6 +28,8 @@ const COMPLETIONS = `completion_id IN (SELECT c.id FROM quest_completion c JOIN 
   WHERE n.player_id = $1)`;
 const ASSIGNMENTS = (column: string): string =>
   `${column} IN (SELECT id FROM staff_assignment WHERE player_id = $1)`;
+const PLAYER_PICTURE = (column: string): string =>
+  `${column} IN (SELECT id FROM media_object WHERE uploaded_by_player = $1)`;
 const PIDS = "pseudonymous: ids only, nothing maps the tombstone back to a person";
 const STAFF_WORK =
   "a work record of the player acting as an organizer's staff; the role itself is in staffRoles";
@@ -98,7 +100,7 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     why: PIDS,
   },
   community_payout: {
-    links: ["enrollment_id", "entry_id"],
+    links: ["enrollment_id", "entry_id", "step_id"],
     export: "events[].communityRewards",
     erasure: "keep",
     rows: E("enrollment_id"),
@@ -155,7 +157,7 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     why: PIDS,
   },
   desk_sale: {
-    links: ["enrollment_id", "operator_id", "redemption_id"],
+    links: ["enrollment_id", "operator_id", "redemption_id", "reward_id"],
     export: "events[].deskSales",
     erasure: "delete",
     rows: E("enrollment_id"),
@@ -169,7 +171,7 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     rows: P("player_id"),
   },
   enrollment: {
-    links: ["player_id"],
+    links: ["player_id", "goal_reward_id"],
     export: "events",
     erasure: "keep",
     rows: P("player_id"),
@@ -220,7 +222,14 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     why: PIDS,
   },
   ledger_entry: {
-    links: ["enrollment_id", "operator_id", "completion_id", "redemption_id", "reverses"],
+    links: [
+      "enrollment_id",
+      "operator_id",
+      "completion_id",
+      "redemption_id",
+      "reverses",
+      "community_step_id",
+    ],
     export: "events[].ledger",
     erasure: "keep",
     rows: `${E("enrollment_id")} OR operator_id = $1`,
@@ -346,6 +355,15 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
   player_contact_challenge: {
     links: ["player_id"],
     export: { excluded: "a contact-change code, minutes long (a security secret)" },
+    erasure: "delete",
+    rows: P("player_id"),
+  },
+  player_contact_return: {
+    links: ["player_id", "action_id"],
+    export: {
+      excluded:
+        "an open way back for an earlier contact, 24 hours long: it says that support was asked, so it stays out while it is open; the action is in questifyActions once it is used or over",
+    },
     erasure: "delete",
     rows: P("player_id"),
   },
@@ -540,7 +558,7 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     why: PIDS,
   },
   redemption: {
-    links: ["enrollment_id", "offer_by", "operator_id", "source_completion_id"],
+    links: ["enrollment_id", "offer_by", "operator_id", "source_completion_id", "reward_id"],
     export: "events[].redemptions",
     erasure: "keep",
     rows: `${E("enrollment_id")} OR offer_by = $1 OR operator_id = $1`,
@@ -556,7 +574,7 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     why: PIDS,
   },
   reward_code: {
-    links: ["redemption_id"],
+    links: ["redemption_id", "reward_id"],
     export: { excluded: "the prize code, ciphered; the app shows it while the prize is valid" },
     erasure: "keep",
     rows: "redemption_id IN (SELECT d.id FROM redemption d JOIN enrollment n ON n.id = d.enrollment_id WHERE n.player_id = $1)",
@@ -606,7 +624,7 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     export: "events[].submissions",
     erasure: "clear",
     rows: `${E("enrollment_id")} AND body IS NOT NULL`,
-    why: "body cleared, a reviewer's reason kept only when the system wrote it; reviews the player made keep the id",
+    why: "body cleared, a reason kept only when the system wrote it (a reviewer's goes with its key, 0247); reviews the player made keep the id",
   },
   photo_wall: {
     links: ["submission_id"],
@@ -632,9 +650,10 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     rows: P("uploaded_by_player"),
     why: "no image and no text: an attached photo goes with its submission or ticket at erasure (triggers, 0193), an unattached upload within 30 minutes (the sweep), and the bucket object after the worker's next run",
   },
-  // Organizer images (0194): a map's picture and a sponsor's logo and banner are foreign keys to `media_object`, which
-  // also holds player photos, so the closure reaches these organizer tables. Their image is never a player's photo
-  // (media_images_use takes organizer kinds only), so no row is about a player.
+  // Organizer images (0194, 0210): a map's picture, a sponsor's logo and banner and a prize's picture are foreign keys to
+  // `media_object`, which also holds player photos, so the closure reaches these organizer tables, and through a prize the
+  // community goal steps that unlock one. Their image is never a player's photo (media_images_use takes organizer kinds
+  // only), so no row is about a player.
   event_map: {
     links: ["image"],
     export: {
@@ -651,6 +670,28 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     rows: "map_id IN (SELECT m.id FROM event_map m JOIN media_object o ON o.id = m.image WHERE o.uploaded_by_player = $1)",
     why: "organizer content: no row names a player",
   },
+  reward: {
+    links: ["image"],
+    export: { excluded: "the organizer's prize; its picture is an organizer image" },
+    erasure: "keep",
+    rows: PLAYER_PICTURE("image"),
+    why: "organizer content: no row names a player",
+  },
+  community_step: {
+    links: ["unlock_reward_id"],
+    export: { excluded: "the organizer's community goal steps" },
+    erasure: "keep",
+    rows: `unlock_reward_id IN (SELECT id FROM reward WHERE ${PLAYER_PICTURE("image")})`,
+    why: "organizer content: no row names a player",
+  },
+  community_reach: {
+    links: ["step_id"],
+    export: { excluded: "when the event as a whole reached a step" },
+    erasure: "keep",
+    rows: `step_id IN (SELECT s.id FROM community_step s JOIN reward r ON r.id = s.unlock_reward_id
+      WHERE ${PLAYER_PICTURE("r.image")})`,
+    why: "a step and a time: no row names a player",
+  },
   sponsor: {
     links: ["logo", "banner"],
     export: {
@@ -661,7 +702,7 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     why: "organizer content: no row names a player",
   },
   sponsor_tag: {
-    links: ["sponsor_id"],
+    links: ["sponsor_id", "reward_id"],
     export: { excluded: "the organizer's tags" },
     erasure: "keep",
     rows: "sponsor_id IN (SELECT s.id FROM sponsor s JOIN media_object o ON o.id IN (s.logo, s.banner) WHERE o.uploaded_by_player = $1)",
@@ -728,6 +769,13 @@ export const CATALOG: Readonly<Record<string, CatalogEntry>> = {
     why: PIDS,
   },
   // By name: no link column.
+  // Reached by the contact it holds, not by a key: the organizer's own list may name a person who has no account.
+  event_guest: {
+    links: [],
+    export: { excluded: "the organizer's guest list; it holds a contact, never who it belongs to" },
+    erasure: "delete",
+    rows: "value IN ($2, $3)",
+  },
   player_login_challenge: {
     links: [],
     export: { excluded: "a sign-in code, minutes long; it holds the contact in clear" },
@@ -774,6 +822,7 @@ export const NOT_PLAYER: Readonly<Record<string, string>> = {
   "change_set_item.body": "the organizer's content after a change",
   "change_set_item.error": "a change's error codes",
   "change_set_item.target_id": "the organizer's quest, reward or category",
+  "cheers_moment.counted": "how many of each reaction a cheers moment got",
   "content_hold.target_id": "the organizer's content Questify holds",
   "content_report.snapshot":
     "what was reported; a username report is deleted with the reported account",

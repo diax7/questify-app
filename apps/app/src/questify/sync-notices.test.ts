@@ -15,6 +15,12 @@ const tIn =
   (language: Language): Translate =>
   (key, params) =>
     translate(key, language, params);
+/** What the lines say. */
+const linesOf = (
+  sync: QuestifySync,
+  achievements: readonly Achievement[] | null,
+  language: Language,
+): string[] => syncNotices(sync, achievements, tIn(language), language).map(({ text }) => text);
 
 const catalog: Achievement[] = [
   {
@@ -34,9 +40,15 @@ const none: QuestifySync = {
   dailyStreak: null,
 };
 
+const given = (kind: "frame" | "character" | "title", visualKey: string | null) => ({
+  achievementId: "top-ten",
+  tier: "silver" as const,
+  item: { id: visualKey ?? kind, kind, name: { ar: "ا", en: "A" }, visualKey },
+});
+
 describe("syncNotices", () => {
   it("makes no toast for a sync that wrote nothing", () => {
-    expect(syncNotices(none, catalog, tIn("en"), "en")).toEqual([]);
+    expect(linesOf(none, catalog, "en")).toEqual([]);
     expect(wroteSomething(none)).toBe(false);
   });
 
@@ -45,12 +57,8 @@ describe("syncNotices", () => {
       ...none,
       achievements: [{ id: "events-attended", tier: "bronze" as const, xp: 50 }],
     };
-    expect(syncNotices(sync, catalog, tIn("en"), "en")).toEqual([
-      "New achievement: Wanderer (Bronze), +50 XP",
-    ]);
-    expect(syncNotices(sync, catalog, tIn("ar"), "ar")).toEqual([
-      "إنجاز جديد: رحّالة (برونزي)، ‎+50 XP",
-    ]);
+    expect(linesOf(sync, catalog, "en")).toEqual(["New achievement: Wanderer (Bronze), +50 XP"]);
+    expect(linesOf(sync, catalog, "ar")).toEqual(["إنجاز جديد: رحّالة (برونزي)، ‎+50 XP"]);
   });
 
   it("leaves the XP out when the tier paid none (the amount set to 0)", () => {
@@ -58,10 +66,8 @@ describe("syncNotices", () => {
       ...none,
       achievements: [{ id: "events-attended", tier: "bronze" as const, xp: 0 }],
     };
-    expect(syncNotices(sync, catalog, tIn("en"), "en")).toEqual([
-      "New achievement: Wanderer (Bronze)",
-    ]);
-    expect(syncNotices(sync, null, tIn("en"), "en")).toEqual(["You unlocked a new achievement."]);
+    expect(linesOf(sync, catalog, "en")).toEqual(["New achievement: Wanderer (Bronze)"]);
+    expect(linesOf(sync, null, "en")).toEqual(["You unlocked a new achievement."]);
   });
 
   it("shows one toast for an achievement that jumped several tiers, at the highest", () => {
@@ -73,9 +79,7 @@ describe("syncNotices", () => {
         { id: "events-attended", tier: "silver" as const, xp: 150 },
       ],
     };
-    expect(syncNotices(sync, catalog, tIn("en"), "en")).toEqual([
-      "New achievement: Wanderer (Gold), +500 XP",
-    ]);
+    expect(linesOf(sync, catalog, "en")).toEqual(["New achievement: Wanderer (Gold), +500 XP"]);
   });
 
   it("still tells the player when the catalog did not load or does not know the achievement", () => {
@@ -83,10 +87,8 @@ describe("syncNotices", () => {
       ...none,
       achievements: [{ id: "events-attended", tier: "silver" as const, xp: 150 }],
     };
-    expect(syncNotices(sync, null, tIn("en"), "en")).toEqual([
-      "You unlocked a new achievement, +150 XP",
-    ]);
-    expect(syncNotices(sync, [], tIn("ar"), "ar")).toEqual(["فتحت إنجازًا جديدًا، ‎+150 XP"]);
+    expect(linesOf(sync, null, "en")).toEqual(["You unlocked a new achievement, +150 XP"]);
+    expect(linesOf(sync, [], "ar")).toEqual(["فتحت إنجازًا جديدًا، ‎+150 XP"]);
   });
 
   it("says each Questify quest with its XP, in Western digits", () => {
@@ -100,12 +102,8 @@ describe("syncNotices", () => {
         },
       ],
     };
-    expect(syncNotices(sync, catalog, tIn("en"), "en")).toEqual([
-      "Quest done: Play in 2 cities (+300 XP)",
-    ]);
-    expect(syncNotices(sync, catalog, tIn("ar"), "ar")).toEqual([
-      "أنجزت مهمة: العب في مدينتين (+300 XP)",
-    ]);
+    expect(linesOf(sync, catalog, "en")).toEqual(["Quest done: Play in 2 cities (+300 XP)"]);
+    expect(linesOf(sync, catalog, "ar")).toEqual(["أنجزت مهمة: العب في مدينتين (\u200e+300 XP)"]);
   });
 
   it("counts a level-up alone as something written, with no toast of its own", () => {
@@ -114,7 +112,7 @@ describe("syncNotices", () => {
       levelUp: { level: 3, title: { ar: "مستكشف", en: "Explorer" }, items: [] },
     };
     expect(wroteSomething(sync)).toBe(true);
-    expect(syncNotices(sync, catalog, tIn("en"), "en")).toEqual([]);
+    expect(linesOf(sync, catalog, "en")).toEqual([]);
   });
 
   it("adds one toast for each daily streak milestone, after the quests (T-405b)", () => {
@@ -130,16 +128,16 @@ describe("syncNotices", () => {
         ],
       },
     };
-    expect(syncNotices(sync, catalog, tIn("en"), "en")).toEqual([
+    expect(linesOf(sync, catalog, "en")).toEqual([
       "Streak of 3 days! +50 XP",
       "Streak of 7 days! +100 XP",
     ]);
-    expect(syncNotices(sync, catalog, tIn("ar"), "ar")[0]).toBe("سلسلة 3 أيام! ‎+50 XP");
+    expect(linesOf(sync, catalog, "ar")[0]).toBe("سلسلة 3 أيام! ‎+50 XP");
   });
 
   it("makes no streak toast when nothing was paid or the streak is off, and counts a paid milestone as written", () => {
     const counted = { days: 2, today: true, next: { days: 3, xp: 50 }, rewards: [] };
-    expect(syncNotices({ ...none, dailyStreak: counted }, catalog, tIn("en"), "en")).toEqual([]);
+    expect(linesOf({ ...none, dailyStreak: counted }, catalog, "en")).toEqual([]);
     expect(wroteSomething({ ...none, dailyStreak: counted })).toBe(false);
     const paid = { ...counted, days: 3, rewards: [{ days: 3, xp: 50 }] };
     expect(wroteSomething({ ...none, dailyStreak: paid })).toBe(true);
@@ -165,12 +163,12 @@ describe("syncNotices", () => {
         },
       ],
     };
-    expect(syncNotices(sync, catalog, tIn("en"), "en")).toEqual([
+    expect(linesOf(sync, catalog, "en")).toEqual([
       "New achievement: Wanderer (Gold), +300 XP",
       "New reward: Whale ring",
       "Quest done: A quest (+10 XP)",
     ]);
-    expect(syncNotices(sync, catalog, tIn("ar"), "ar")[1]).toBe("مكافأة جديدة: إطار الحوت");
+    expect(linesOf(sync, catalog, "ar")[1]).toBe("مكافأة جديدة: إطار الحوت");
   });
 
   it("tells the player about an item given when no achievement moved up", () => {
@@ -184,7 +182,25 @@ describe("syncNotices", () => {
       ...none,
       items: [{ achievementId: "top-ten", tier: "gold" as const, item: ring }],
     };
-    expect(syncNotices(sync, catalog, tIn("en"), "en")).toEqual(["New reward: A ring"]);
+    expect(linesOf(sync, catalog, "en")).toEqual(["New reward: A ring"]);
+  });
+
+  it("shows what each line is about: the medal, the thing itself, the XP or the flame", () => {
+    const sync = {
+      ...none,
+      achievements: [{ id: "events-attended", tier: "gold" as const, xp: 300 }],
+      items: [given("frame", "frame-16"), given("character", "oryx"), given("title", null)],
+      quests: [{ id: "q", title: { ar: "مهمة", en: "A quest" }, xp: 10 }],
+      dailyStreak: { days: 3, today: true, next: null, rewards: [{ days: 3, xp: 50 }] },
+    };
+    expect(syncNotices(sync, catalog, tIn("en"), "en").map(({ art }) => art)).toEqual([
+      "medal-gold",
+      "frame-16",
+      "avatar-oryx",
+      "medal-silver",
+      "xp",
+      "flame",
+    ]);
   });
 
   it("counts a sync that only gave an achievement item as something written (T-404c)", () => {
@@ -194,7 +210,7 @@ describe("syncNotices", () => {
       name: { ar: "ا", en: "A" },
       visualKey: "frame-16",
     };
-    const given = { achievementId: "top-ten", tier: "gold" as const, item };
-    expect(wroteSomething({ ...none, items: [given] })).toBe(true);
+    const reward = { achievementId: "top-ten", tier: "gold" as const, item };
+    expect(wroteSomething({ ...none, items: [reward] })).toBe(true);
   });
 });

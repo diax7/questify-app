@@ -182,6 +182,36 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rewards over HTTP (T-201, T-20
     const saved = await call("PUT", `${base}/features/shop`, { enabled });
     expect(saved.json()).toEqual({ shop: enabled });
   };
+  /** Reserve, with what the player's button showed. */
+  const tap = (token: string, rewardId: string, payload?: object, same = key(), at = test) =>
+    at.app.inject({
+      method: "POST",
+      url: `/v1/rewards/${rewardId}/reserve`,
+      headers: { authorization: `Bearer ${token}`, ...same },
+      ...(payload === undefined ? {} : { payload }),
+    });
+  const costs = async (rewardId: string, price: number) => {
+    const edited = await call("PATCH", `${base}/rewards/${rewardId}`, { price });
+    expect(edited.statusCode).toBe(200);
+  };
+  /** A print of every table's rows: what a call has written shows here, wherever it was, a message in a queue as well. */
+  const everything = async (): Promise<Readonly<Record<string, string>>> => {
+    const tables = await owner<{ name: string }>(
+      `SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables
+         WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`,
+    );
+    const prints = tables.map(
+      ({ name }) => `SELECT '${name}' AS name,
+           md5(coalesce(string_agg(t::text, ' ' ORDER BY t::text), '')) AS print FROM ${name} t`,
+    );
+    const rows = await owner<{ name: string; print: string }>(prints.join(" UNION ALL "));
+    return Object.fromEntries(rows.map(({ name, print }) => [name, print]));
+  };
+  /** How many messages have gone out. */
+  const told = () => test.mail.sent.length + test.sms.sent.length;
+  const balanceOf = async (token: string) =>
+    (await asPlayer(token, "GET", `/v1/events/${eventId}/shop`)).json<{ balance: number }>()
+      .balance;
 
   describe("the dashboard", () => {
     it("creates, lists, edits and removes a reward, audited", async () => {
@@ -334,6 +364,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rewards over HTTP (T-201, T-20
         closesAt: "2030-01-02T07:00:00.000Z",
         section: "food",
         tags: { new: true, limited: true },
+        image: null,
         position: expect.any(Number),
         lowCodes: false,
       });
@@ -717,6 +748,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rewards over HTTP (T-201, T-20
         section: "merch",
         tags: { new: true, limited: false, popular: false },
         communityLock: null,
+        image: null,
       });
     });
 
@@ -741,6 +773,83 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rewards over HTTP (T-201, T-20
       expect(refused.json()).toMatchObject({
         code: "enrollment_inactive",
         details: { reason: "pending" },
+      });
+    });
+
+    describe("the price on the button (FR-506)", () => {
+      it("is the only one ever taken: at another, dearer or cheaper, nothing is written anywhere", async () => {
+        const once = { price: 40, perPlayerLimit: 1 };
+        const item = await newReward({ ...once, stock: 1 });
+        const digital = await newReward({ ...once, kind: "digital", stock: undefined });
+        await call("POST", `${base}/rewards/${digital.id}/codes`, { codes: ["LAST-1"] }, key());
+        const token = await newPlayer(100);
+        await owner("UPDATE event SET spend_lowers_rank = true WHERE id = $1", [eventId]);
+        try {
+          for (const { id } of [item, digital]) {
+            for (const price of [60, 20]) {
+              await costs(id, price);
+              const before = [await everything(), told()];
+              const refused = await tap(token, id, { price: 40 });
+              expect(refused.statusCode).toBe(409);
+              expect(refused.json()).toEqual({
+                code: "price_changed",
+                message: { ar: expect.any(String), en: expect.any(String) },
+                details: {},
+              });
+              expect([await everything(), told()]).toEqual(before);
+            }
+            // So the only unit, the only code and the limit of one are all still there for the price of now.
+            const before = await everything();
+            const made = await tap(token, id, { price: 20 });
+            expect(made.json()).toMatchObject({ redemption: { price: 20 }, stockLeft: 0 });
+            const after = await everything();
+            const written = Object.keys(after).filter((name) => after[name] !== before[name]);
+            expect(written).toEqual(
+              expect.arrayContaining(
+                ["enrollment", "ledger_entry", "ranking_repair", "redemption", "reward"].map(
+                  (name) => `public.${name}`,
+                ),
+              ),
+            );
+          }
+          expect(await balanceOf(token)).toBe(60);
+        } finally {
+          await owner("UPDATE event SET spend_lowers_rank = false WHERE id = $1", [eventId]);
+        }
+      });
+
+      it("counts for a new reservation only: the same request gets its first answer, whatever the reward costs since", async () => {
+        const reward = await newReward({ price: 40 });
+        const token = await newPlayer(100);
+        const same = key();
+        const first = await tap(token, reward.id, { price: 40 }, same);
+        expect(first.statusCode).toBe(201);
+        await costs(reward.id, 60);
+        const again = await tap(token, reward.id, { price: 40 }, same);
+        expect([again.statusCode, again.json()]).toEqual([201, first.json()]);
+        // The stored answer is gone after a day; then the reservation itself tells.
+        const later = await startApp(db);
+        try {
+          const retold = await tap(token, reward.id, { price: 40 }, same, later);
+          expect(retold.statusCode).toBe(200);
+          expect(retold.json()).toEqual({ ...first.json<object>(), replayed: true });
+        } finally {
+          await later.close();
+        }
+        expect(await balanceOf(token)).toBe(60);
+      });
+
+      it("is a whole number, and an older app that does not say it pays what the reward costs", async () => {
+        const reward = await newReward({ price: 40 });
+        const token = await newPlayer(100);
+        for (const payload of [{ price: 39.5 }, { price: -1 }, { price: "40" }, { cost: 40 }]) {
+          expect((await tap(token, reward.id, payload)).statusCode).toBe(400);
+        }
+        expect(await balanceOf(token)).toBe(100);
+        for (const payload of [undefined, {}]) {
+          expect((await tap(token, reward.id, payload)).statusCode).toBe(201);
+        }
+        expect(await balanceOf(token)).toBe(20);
       });
     });
 

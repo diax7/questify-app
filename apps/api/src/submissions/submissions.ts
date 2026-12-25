@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from "pg";
-import { playerDocuments, type StreakBonus } from "@questify/shared";
+import { playerDocuments, type RejectionReason, type StreakBonus } from "@questify/shared";
 import { removedItemOf, type RemovedItem } from "#src/awards/awards";
 import {
   boostApplied,
@@ -19,10 +19,10 @@ import { withRequestContext, type RequestContext } from "#src/db/context";
 import type { OrganizerContext } from "#src/organizers/store";
 import { teamSeat } from "#src/organizers/store";
 import type { ObjectStore } from "#src/storage/client";
-import { signedPhoto } from "#src/storage/signed";
+import { signedPhotos } from "#src/storage/signed";
 import { wallOn } from "#src/screen/photo-wall";
 
-/** The pool, and the photo bucket when this server has one (T-301b): queue rows with a photo get a short signed URL. */
+/** The pool, and the photo bucket when this server has one (T-301b): rows with a photo get short signed URLs. */
 export type SubmissionDeps = Readonly<{ pool: Pool; storage?: ObjectStore | undefined }>;
 
 /** Why a submission, a review or a removal was refused; each maps to one HTTP answer in the routes. */
@@ -232,12 +232,21 @@ export type OwnSubmission = Readonly<{
   kind: SubmissionKind;
   /** A photo submission's caption, or a text submission's text. */
   text: string | null;
+  /**
+   * Signed reads of the player's own photo and of its small copy, for 5 minutes; null for text, once the photo is gone
+   * and while Questify holds it back.
+   */
+  photoUrl: string | null;
+  photoSmallUrl: string | null;
+  photoExpiresAt: Date | null;
   /** The photo was deleted (a rejection, a removal, the retention purge): the history says so. */
   photoGone: boolean;
   /** The player allows this photo on the big screen and the event's photo wall (T-504b); false for text. */
   onScreen: boolean;
   /** The reviewer's words, or a code when the system closed it (`left_event`). */
   reason: string | null;
+  /** Which of the usual reasons those words are, so the player reads it in their own language; null for any other. */
+  reasonKey: RejectionReason | null;
   reasonSystem: boolean;
   /** The quest takes another submission after a rejection (FR-1709). */
   resubmit: boolean;
@@ -252,11 +261,13 @@ type OwnRow = {
   points: number;
   body: string | null;
   reason: string | null;
+  reason_key: RejectionReason | null;
   reason_system: boolean;
   resubmit: boolean;
   created_at: Date;
   reviewed_at: Date | null;
   kind: SubmissionKind;
+  photo_key: string | null;
   photo_gone: boolean;
   on_screen: boolean;
 };
@@ -271,7 +282,8 @@ export async function readPendingPoints(client: PoolClient, eventId: string): Pr
 }
 
 /** The calling player's own submissions in an event, newest first (FR-205: never anyone else's). */
-export async function readOwnSubmissions(
+async function readOwnSubmissions(
+  deps: SubmissionDeps,
   client: PoolClient,
   eventId: string,
 ): Promise<OwnSubmission[]> {
@@ -283,9 +295,11 @@ export async function readOwnSubmissions(
     points: row.points,
     kind: row.kind,
     text: row.body,
+    ...signedPhotos(deps.storage, row.photo_key),
     photoGone: row.photo_gone,
     onScreen: row.on_screen,
     reason: row.reason,
+    reasonKey: row.reason_key,
     reasonSystem: row.reason_system,
     resubmit: row.resubmit,
     createdAt: row.created_at,
@@ -301,7 +315,7 @@ export function ownSubmissions(
 ): Promise<Readonly<{ submissions: OwnSubmission[]; pendingPoints: number; photoWall: boolean }>> {
   return withConnection(deps.pool, (client) =>
     withRequestContext(client, { playerId }, async () => ({
-      submissions: await readOwnSubmissions(client, eventId),
+      submissions: await readOwnSubmissions(deps, client, eventId),
       pendingPoints: await readPendingPoints(client, eventId),
       // T-504b: the send form offers "show on screen" only while the event's wall runs (never without a bucket).
       photoWall: await wallOn(deps, client, eventId),
@@ -318,12 +332,16 @@ export type QueueItem = Readonly<{
   enrollmentId: string;
   /** Null for a deleted account. */
   username: string | null;
+  /** What the player wears: the key of an earned character, or one of the free pictures. */
   avatar: string;
+  /** The frame around it, null when none is worn. */
+  frame: string | null;
   kind: SubmissionKind;
   /** Null once the account is deleted, and for a photo sent without a caption. */
   text: string | null;
-  /** A signed read of the photo on the bucket's host, for 5 minutes; null without a photo (or once it is gone). */
+  /** Signed reads of the photo and of its small copy, for 5 minutes; null without a photo (or once it is gone). */
   photoUrl: string | null;
+  photoSmallUrl: string | null;
   photoExpiresAt: Date | null;
   photoGone: boolean;
   /** The player allowed this photo on the event's screen (T-504b); false for text. */
@@ -333,7 +351,10 @@ export type QueueItem = Readonly<{
   auto: boolean;
   marked: boolean;
   reason: string | null;
+  reasonKey: RejectionReason | null;
   reasonSystem: boolean;
+  /** The quest lets the player send again after a rejection (ADR-085); if not, a rejection is final. */
+  resubmit: boolean;
   createdAt: Date;
   reviewedAt: Date | null;
   seenAt: Date | null;
@@ -353,7 +374,9 @@ type QueueRow = {
   auto: boolean;
   marked: boolean;
   reason: string | null;
+  reason_key: RejectionReason | null;
   reason_system: boolean;
+  resubmit: boolean;
   created_at: Date;
   reviewed_at: Date | null;
   seen_at: Date | null;
@@ -361,9 +384,10 @@ type QueueRow = {
   photo_key: string | null;
   photo_gone: boolean;
   on_screen: boolean;
+  frame: string | null;
 };
 
-/** One queue row; its photo URL is signed here, only for the key the seat-checked reader returned. */
+/** One queue row; its photo's URLs are signed here, only for the key the seat-checked reader returned. */
 const itemOf = async (deps: SubmissionDeps, row: QueueRow): Promise<QueueItem> => ({
   id: row.id,
   questId: row.quest_id,
@@ -371,9 +395,10 @@ const itemOf = async (deps: SubmissionDeps, row: QueueRow): Promise<QueueItem> =
   enrollmentId: row.enrollment_id,
   username: row.username,
   avatar: row.avatar,
+  frame: row.frame,
   kind: row.kind,
   text: row.body,
-  ...signedPhoto(deps.storage, row.photo_key),
+  ...signedPhotos(deps.storage, row.photo_key),
   photoGone: row.photo_gone,
   onScreen: row.on_screen,
   points: row.points,
@@ -381,7 +406,9 @@ const itemOf = async (deps: SubmissionDeps, row: QueueRow): Promise<QueueItem> =
   auto: row.auto,
   marked: row.marked,
   reason: row.reason,
+  reasonKey: row.reason_key,
   reasonSystem: row.reason_system,
+  resubmit: row.resubmit,
   createdAt: row.created_at,
   reviewedAt: row.reviewed_at,
   seenAt: row.seen_at,
@@ -424,6 +451,8 @@ export type ReviewRequest = Readonly<{
   submissionId: string;
   decision: "approve" | "reject";
   reason: string | null;
+  /** Which usual reason a rejection's words are; null for free text and for an approval. */
+  reasonKey: RejectionReason | null;
   idempotencyKey: string;
 }>;
 
@@ -473,7 +502,7 @@ export function staffReview(
 ): Promise<Done<ReviewOutcome>> {
   return run(deps, staffSeat(context), async (client) => {
     const { rows } = await client.query<ReviewedRow>(
-      "SELECT * FROM staff_review_submission($1, $2, $3, $4, $5, $6)",
+      "SELECT * FROM staff_review_submission($1, $2, $3, $4, $5, $6, $7)",
       [
         request.eventId,
         request.submissionId,
@@ -481,6 +510,7 @@ export function staffReview(
         request.reason,
         request.idempotencyKey,
         request.requestId,
+        request.reasonKey,
       ],
     );
     return reviewedOf(rows);
@@ -495,13 +525,14 @@ export function operatorReview(
 ): Promise<Done<ReviewOutcome>> {
   return run(deps, { playerId }, async (client) => {
     const { rows } = await client.query<ReviewedRow>(
-      "SELECT * FROM operator_review_submission($1, $2, $3, $4, $5)",
+      "SELECT * FROM operator_review_submission($1, $2, $3, $4, $5, $6)",
       [
         request.eventId,
         request.submissionId,
         request.decision,
         request.reason,
         request.idempotencyKey,
+        request.reasonKey,
       ],
     );
     return reviewedOf(rows);

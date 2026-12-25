@@ -7,7 +7,6 @@ import {
   countdownView,
   featuredView,
   localIn,
-  nextSlide,
   showDots,
   slideLabel,
   swipeStep,
@@ -54,14 +53,6 @@ describe("tapOutcome", () => {
 });
 
 describe("the banner slider", () => {
-  it("wraps round in both directions, and a single slide stays put", () => {
-    expect(nextSlide(0, 3, 1)).toBe(1);
-    expect(nextSlide(2, 3, 1)).toBe(0);
-    expect(nextSlide(0, 3, -1)).toBe(2);
-    expect(nextSlide(0, 1, 1)).toBe(0);
-    expect(nextSlide(0, 0, -1)).toBe(0);
-  });
-
   it("tells a screen reader the slide's place, then its title and subtitle, in the screen's language", () => {
     const slide = {
       title: { ar: "أهلًا", en: "Welcome" },
@@ -175,14 +166,16 @@ describe("countdownView", () => {
   });
 });
 
-const quests = (state: string, id = QUEST): QuestsView =>
+const quests = (state: string, waiting = 0, id = QUEST): QuestsView =>
   ({
     event: { statusNow: "live", timezone: "Asia/Riyadh" },
     categories: [
       {
         id: "c1",
         name: { ar: null, en: "C" },
-        quests: [{ id, title: { ar: null, en: "Find it" }, points: 50, state }],
+        quests: [
+          { id, type: "treasure", title: { ar: null, en: "Find it" }, points: 50, state, waiting },
+        ],
       },
     ],
   }) as unknown as QuestsView;
@@ -191,14 +184,19 @@ const shop = (stockLeft: number): ShopView =>
     rewards: [{ id: QUEST, name: { ar: null, en: "Mug" }, price: 120, stockLeft }],
   }) as unknown as ShopView;
 
-const note = (state: string) =>
-  (featuredView({ kind: "quest", id: QUEST }, quests(state), undefined) as { note: unknown }).note;
+const note = (state: string, waiting = 0) =>
+  (
+    featuredView({ kind: "quest", id: QUEST }, quests(state, waiting), undefined) as {
+      note: unknown;
+    }
+  ).note;
 
 describe("featuredView", () => {
   it("finds the quest in the player's own list", () => {
     expect(featuredView({ kind: "quest", id: QUEST }, quests("open"), undefined)).toEqual({
       kind: "quest",
       id: QUEST,
+      type: "treasure",
       title: { ar: null, en: "Find it" },
       points: 50,
       note: null,
@@ -211,6 +209,10 @@ describe("featuredView", () => {
     expect(note("closed")).toBe("questsTab.notLive");
     expect(note("open")).toBeNull();
     expect(note("a_state_from_a_newer_server")).toBeNull();
+  });
+
+  it("says that an answer is being checked, although the quest is still open", () => {
+    expect(note("open", 1)).toBe("town.inReview");
   });
 
   it("draws nothing for a finished quest, a quest that is not in the list, or no list yet", () => {

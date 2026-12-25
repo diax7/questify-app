@@ -5,8 +5,12 @@ import {
   type MessageKey,
   type TicketKind,
 } from "@questify/shared";
+import type { WebArtName } from "#src/lib/art-names.ts";
+import { isRecord } from "#src/lib/is-record.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { handleIn } from "#src/lib/players.ts";
 import { staffShown } from "#src/lib/support-label.ts";
+import type { Page } from "#src/lib/use-pages.ts";
 
 export type TicketTab = "open" | "with_questify" | "closed";
 
@@ -14,9 +18,9 @@ export type TicketTab = "open" | "with_questify" | "closed";
 export const TABS: readonly TicketTab[] = ["open", "with_questify", "closed"];
 
 export const TAB_KEYS: Readonly<Record<TicketTab, MessageKey>> = {
-  open: "tickets.open",
-  with_questify: "tickets.withQuestify",
-  closed: "tickets.closed",
+  open: "studio.list.open",
+  with_questify: "inbox.withQuestify",
+  closed: "flags.closed",
 };
 
 /** One request of `GET …/events/{id}/tickets` (T-310, T-312). */
@@ -29,7 +33,10 @@ export type TeamTicket = Readonly<{
   enrollmentId: string | null;
   /** Null for a deleted account. */
   username: string | null;
+  /** The character they wear. */
   avatar: string;
+  /** The frame around it, null when none is worn; an API from before 0256 leaves it out. */
+  frame?: string | null;
   text: string;
   marked: boolean;
   status: "open" | "closed";
@@ -60,9 +67,25 @@ export type TicketPage = Readonly<{
   }>;
 }>;
 
+/** Whether the event's own team can still answer it: open, and not passed on to Questify. */
+export const isWaiting = (ticket: Pick<TeamTicket, "status" | "queue">): boolean =>
+  ticket.status === "open" && ticket.queue === "event";
+
 /** A tab's count from the page's counts. */
 export const tabCount = (counts: TicketPage["counts"] | null, tab: TicketTab): number =>
   counts === null ? 0 : tab === "with_questify" ? counts.withQuestify : counts[tab];
+
+const KIND_ART: Readonly<Record<TicketKind, WebArtName>> = {
+  question: "help-question",
+  problem: "help-problem",
+  prize: "help-prize",
+  report_player: "help-report",
+  app_problem: "help-app",
+  suggestion: "help-question",
+};
+
+/** The app's own picture of a kind of request. */
+export const kindArt = (kind: TicketKind): WebArtName => KIND_ART[kind];
 
 const KIND_KEYS: Readonly<Record<TicketKind, MessageKey>> = {
   question: "help.kind.question",
@@ -105,7 +128,7 @@ export function answeredByLine(
     by.deleted || by.name === null
       ? t("tickets.deletedAccount")
       : by.kind === "operator"
-        ? `@${by.name}`
+        ? handleIn(by.name, language)
         : staffShown(by.name, language);
   return t(ticket.outcome === "solved" ? "tickets.closedBy" : "tickets.answeredBy", { name });
 }
@@ -121,7 +144,7 @@ export function reportedLine(
   const t = translatorFor(language);
   return ticket.reported.username === null
     ? t("tickets.reportedDeleted")
-    : t("tickets.reported", { username: ticket.reported.username });
+    : t("liveOps.reported", { name: handleIn(ticket.reported.username, language) });
 }
 
 /** A reply of 1 to 1000 characters after trimming, as the server checks. */
@@ -129,6 +152,15 @@ export const canReply = (reply: string): boolean => {
   const length = reply.trim().length;
   return length >= 1 && length <= TICKET_TEXT_MAX;
 };
+
+/** One answer of the list, as a page of it; undefined for another shape. */
+export function readTickets(body: unknown): Page<TeamTicket, TicketPage["counts"]> | undefined {
+  if (!isRecord(body) || !Array.isArray(body["tickets"]) || !isRecord(body["counts"])) {
+    return undefined;
+  }
+  const page = body as TicketPage;
+  return { rows: page.tickets, next: page.nextCursor, extra: page.counts };
+}
 
 /** The page's query: one tab, one kind or all, from a cursor. */
 export function ticketQuery(

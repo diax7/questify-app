@@ -1,4 +1,4 @@
-import type { LocalizedText, MessageKey } from "@questify/shared";
+import type { MessageKey } from "@questify/shared";
 import type { PlayerState } from "#src/auth/player-state.ts";
 import type { SubmissionStep } from "#src/event/submissions.ts";
 
@@ -21,14 +21,3 @@ export const showsClosedNote = (step: SubmissionStep): boolean =>
 /** The box is labelled "send again" after a rejection. */
 export const fieldLabelKey = (step: SubmissionStep): MessageKey =>
   step.kind === "rejected" ? "submission.sendAgain" : "submission.label";
-
-/** What a send said, split into the line read out as an alert and the API's own problem words. */
-export function saidParts(said: string | LocalizedText | null): Readonly<{
-  alert: string | null;
-  problem: LocalizedText | null;
-}> {
-  return {
-    alert: typeof said === "string" ? said : null,
-    problem: typeof said === "string" ? null : said,
-  };
-}

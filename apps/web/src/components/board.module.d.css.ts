@@ -1,0 +1,36 @@
+/** The class names in board.module.css, so a misspelt class fails the type check. Keep in step with the file. */
+declare const styles: {
+  readonly board: string;
+  readonly both: string;
+  readonly card: string;
+  readonly champion: string;
+  readonly change: string;
+  readonly crowned: string;
+  readonly down: string;
+  readonly few: string;
+  readonly first: string;
+  readonly handle: string;
+  readonly inLine: string;
+  readonly lines: string;
+  readonly long: string;
+  readonly medal: string;
+  readonly medalist: string;
+  readonly name: string;
+  readonly number: string;
+  readonly place: string;
+  readonly podium: string;
+  readonly portrait: string;
+  readonly revealed: string;
+  readonly row: string;
+  readonly runner: string;
+  readonly score: string;
+  readonly slot: string;
+  readonly under: string;
+  readonly up: string;
+  readonly waiting: string;
+  readonly waits: string;
+  readonly who: string;
+  readonly winner: string;
+  readonly winners: string;
+};
+export default styles;

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
@@ -12,6 +13,7 @@ import {
   PASSWORD,
   createStaff,
   startApp,
+  withSession,
   type TestApp,
 } from "#test/support/auth-app";
 import { TEST_DATABASE_URL, createTestDatabase, type TestDatabase } from "#test/support/test-db";
@@ -58,6 +60,30 @@ type Sponsor = { id: string; tags: { kind: string; targetId: string }[] };
 type Api = Readonly<{
   call: (...args: unknown[]) => Promise<{ status: number; body: unknown }>;
 }>;
+
+/**
+ * What stands in the places of a dashboard read's address: a thing of the event, looked up or made for it. The rest of the
+ * places take an id that names nothing.
+ */
+const THINGS: Readonly<Record<string, string>> = {
+  ":sponsorId": "SELECT id FROM sponsor WHERE event_id = $1 LIMIT 1",
+  ":categoryId": "SELECT id FROM category WHERE event_id = $1 AND hidden LIMIT 1",
+  ":enrollmentId": "SELECT id FROM enrollment WHERE event_id = $1 LIMIT 1",
+  ":questId/survey": "SELECT id FROM quest WHERE event_id = $1 AND type = 'survey' LIMIT 1",
+  ":questId/votes": "SELECT id FROM quest WHERE event_id = $1 AND type = 'vote' LIMIT 1",
+  ":questId": "SELECT id FROM quest WHERE event_id = $1 AND type = 'scan_qr' LIMIT 1",
+  ":itemId":
+    "INSERT INTO quest_item (event_id, name_en, stock_total) VALUES ($1, 'Lantern', 5) RETURNING id",
+  ":setId": `INSERT INTO change_set (organizer_id, event_id, created_by)
+    SELECT e.organizer_id, e.id, m.staff_user_id FROM event e JOIN organizer_member m USING (organizer_id)
+    WHERE e.id = $1 LIMIT 1 RETURNING id`,
+  ":flagId": `INSERT INTO flag (organizer_id, event_id, enrollment_id, kind)
+    SELECT organizer_id, event_id, id, 'burst' FROM enrollment WHERE event_id = $1 LIMIT 1 RETURNING id`,
+};
+/** The reads that need a query. */
+const QUERIES: Readonly<Record<string, string>> = { "/quests/:questId/impact": "?points=10" };
+/** A picture is sent as bytes, not as an answer to compare: test/storage/image-routes asks for it. */
+const PICTURE = "/images/:imageId";
 
 /**
  * The full phone demo (scripts/demo): the script builds the demo event over real HTTP on a real listening API, the way it
@@ -157,6 +183,35 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the full phone demo script", (
     expect(again.log.filter((line) => !line.startsWith("activation"))).toEqual([]);
   });
 
+  /** Every read of the dashboard under one event, as a path to ask, with things of `event` in the places of its parts. */
+  const dashboardReads = async (event: string) => {
+    const things: [string, string][] = [[":panel", "participation"]];
+    for (const [part, sql] of Object.entries(THINGS)) {
+      const { rows } = await db.owner.query<{ id: string }>(sql, [event]);
+      things.push([part, part.replace(/^:[a-zA-Z]+/, rows[0]?.id ?? "")]);
+    }
+    const root = "/v1/organizers/:organizerId/events/:eventId";
+    return test.app.routeInventory
+      .filter(({ method, url }) => method === "GET" && url.startsWith(root))
+      .map(({ url }) => url.slice(root.length))
+      .filter((route) => route !== PICTURE)
+      .map((route) => {
+        const path = things
+          .reduce((filled, [part, thing]) => filled.replace(part, thing), route)
+          .replace(/:[a-zA-Z]+/g, () => randomUUID());
+        return { route, path: `${path}${QUERIES[route] ?? ""}` };
+      });
+  };
+  /** What the dashboard is told on one path of an event, without the id of the request. */
+  const readAs = async (cookie: string, organizer: string, event: string, path: string) => {
+    const response = await test.app.inject({
+      url: `/v1/organizers/${organizer}/events/${event}${path}`,
+      headers: withSession(cookie),
+    });
+    const { requestId: _requestId, ...body } = response.json<Record<string, unknown>>();
+    return { status: response.statusCode, body };
+  };
+
   const owner = (built: Built, method: string, path: string, body?: unknown) =>
     api.call(method, `/v1/organizers/${built.organizerId}/events/${built.eventId}${path}`, {
       cookie: ownerCookie,
@@ -225,6 +280,32 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the full phone demo script", (
     );
     expect(played.balance).toBeGreaterThan(0);
   });
+
+  it("tells another organizer's owner on every dashboard read what it tells of an event that does not exist", async () => {
+    // The hardest case: a public live event, whose row the database shows to everybody.
+    await db.owner.query(
+      "UPDATE event SET access = 'public', player_limit_mode = 'soft', player_limit = 5000 WHERE id = $1",
+      [first.eventId],
+    );
+    const { rows } = await db.owner.query<{ id: string }>(
+      "INSERT INTO organizer (name, slug) VALUES ('Next Door', 'next-door') RETURNING id",
+    );
+    const nextDoor = rows[0]?.id ?? "";
+    await db.owner.query(
+      "INSERT INTO organizer_member (organizer_id, staff_user_id, role) VALUES ($1, $2, 'owner')",
+      [nextDoor, await createStaff(db.owner, { email: "owner@next-door.test" })],
+    );
+    const neighbour = await signIn("owner@next-door.test");
+    const reads = await dashboardReads(first.eventId);
+    expect(reads.length).toBeGreaterThan(50);
+    for (const { route, path } of reads) {
+      const own = await readAs(ownerCookie, first.organizerId, first.eventId, path);
+      expect(own.status, `${route} for its own owner`).toBe(200);
+      const theirs = await readAs(neighbour, nextDoor, first.eventId, path);
+      const none = await readAs(neighbour, nextDoor, randomUUID(), path);
+      expect(theirs, route).toEqual(none);
+    }
+  }, 120_000);
 
   it("prints a QR sheet with the join code and every printed code", () => {
     const html = demo.qrSheet(first, { web: DASHBOARD_ORIGIN }) as string;

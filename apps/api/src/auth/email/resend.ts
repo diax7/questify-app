@@ -29,6 +29,7 @@ export function createResendSender(options: ResendOptions): EmailSender {
             to: [message.to],
             subject: message.subject,
             text: message.text,
+            ...(message.html === undefined ? {} : { html: message.html }),
           }),
           redirect: "error",
           signal: AbortSignal.timeout(SEND_TIMEOUT_MS),

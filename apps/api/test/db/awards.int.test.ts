@@ -487,6 +487,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("manual awards (database)", () 
           username: found.username,
           avatar: expect.any(String),
           active: true,
+          full_name: null,
         },
       ]);
       expect((await find(null, "+966500000101"))[0]?.["enrollment_id"]).toBe(found.enrollment);
@@ -503,6 +504,72 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("manual awards (database)", () 
           ]),
         ),
       ).toMatchObject({ code: "OA403" });
+    });
+
+    it("names the member in full only while the event shows full names to its team, as a scan does", async () => {
+      const event = await newEvent();
+      const operator = await newOperator(event);
+      const sara = await newPlayer(event);
+      await owner(
+        `WITH field AS (
+           INSERT INTO event_join_field (organizer_id, event_id, kind, position) VALUES ($1, $2, 'full_name', 0)
+           RETURNING id)
+         INSERT INTO join_answer (enrollment_id, field_id, organizer_id, event_id, value)
+         SELECT $3, id, $1, $2, 'Sara Ahmed' FROM field`,
+        [ids.orgA, event, sara.enrollment],
+      );
+      const named = async () =>
+        (
+          await query<Row>(
+            { playerId: operator },
+            "SELECT * FROM operator_find_player($1, $2, NULL)",
+            [event, sara.username],
+          )
+        )[0]?.["full_name"];
+      expect(await named()).toBeNull();
+      await owner("UPDATE event SET name_display = 'both', name_audience = 'staff' WHERE id = $1", [
+        event,
+      ]);
+      expect(await named()).toBe("Sara Ahmed");
+      // A banned member is found, but not named (staff_full_name).
+      await owner("UPDATE enrollment SET status = 'banned' WHERE id = $1", [sara.enrollment]);
+      expect(await named()).toBeNull();
+    });
+
+    it("records a search by phone number with whether it named a member, and nobody's number or name", async () => {
+      const event = await newEvent();
+      const operator = await newOperator(event);
+      const sara = await newPlayer(event, "+966500000102");
+      const request = randomUUID();
+      const find = (name: string | null, phone: string | null) =>
+        query<Row>({ playerId: operator }, "SELECT * FROM operator_find_player($1, $2, $3, $4)", [
+          event,
+          name,
+          phone,
+          request,
+        ]);
+      await find(null, "+966500000102");
+      await find(null, "+966500000103");
+      await find(sara.username, null);
+      await find("nobody_at_all", null);
+      const rows = await owner<Row>(
+        `SELECT a.actor_type, a.actor_id, a.organizer_id, a.event_id, a.target_type, a.request_id, a.before, a.after
+         FROM audit_log a JOIN staff_assignment sa ON sa.id::text = a.target_id AND sa.player_id = $1
+         WHERE a.action = 'operator.player_search' ORDER BY a.id`,
+        [operator],
+      );
+      const row = (found: boolean) => ({
+        actor_type: "system",
+        actor_id: null,
+        organizer_id: ids.orgA,
+        event_id: event,
+        target_type: "staff_assignment",
+        request_id: request,
+        before: null,
+        after: { player: operator, door: "award", by: "phone", found },
+      });
+      expect(rows).toEqual([row(true), row(false)]);
+      expect(JSON.stringify(rows)).not.toContain(sara.enrollment);
     });
   });
 

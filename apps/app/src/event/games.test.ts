@@ -11,32 +11,38 @@ import {
   type Language,
   type MessageKey,
 } from "@questify/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ApiRequest } from "#src/api/client.ts";
 import type { AuthedResult } from "#src/api/session.ts";
 import {
-  actionLine,
   attemptsLine,
+  isNotNow,
   levelLine,
-  resendable,
-  resultLine,
+  notNowOf,
+  overLine,
+  type RoundOver,
 } from "#src/event/game-words.ts";
 import {
   clockOffset,
-  gameMemory,
   gameSheetOf,
+  issuedRounds,
   pendingResultOf,
   resultAnswerOf,
   roundAnswerOf,
   sendGameResult,
   sheetAction,
   startGameRound,
+  unplayedRound,
+  wasLast,
   windowOpen,
   type GameSheet,
   type IssuedRound,
-  type PendingResult,
+  type NotNow,
 } from "#src/event/games.ts";
+import { paidExtrasOf } from "#src/event/quests-api.ts";
+import { drawable, faceUp, gateTap, limitOf, secondsLeftOf } from "#src/games/round.ts";
 import { withWords } from "#src/i18n/words.ts";
-import { drawable, faceUp, gateTap, secondsLeftOf } from "#src/games/round.ts";
+import { answered, refused } from "#src/testing/answers.ts";
 
 const translate = createTranslator(MESSAGES);
 const tIn = (language: Language) =>
@@ -46,20 +52,8 @@ const tIn = (language: Language) =>
     DEFAULT_TERMS,
     language,
   );
-const headers = new Headers();
-const ok = (body: unknown, status = 200): AuthedResult => ({ kind: "ok", status, body, headers });
-const refused = (
-  status: number,
-  code: string,
-  details: Record<string, unknown> = {},
-): AuthedResult => ({
-  kind: "error",
-  status,
-  code,
-  message: null,
-  details,
-  headers,
-});
+const en = tIn("en");
+const ar = tIn("ar");
 
 const NOW = Date.parse("2030-01-01T10:00:00Z");
 const SHEET_BODY = {
@@ -78,184 +72,192 @@ const SHEET_BODY = {
   last: null,
   serverNow: "2030-01-01T10:00:05Z",
 };
-const sheet = (fields: Partial<GameSheet> = {}): GameSheet => ({
-  ...(gameSheetOf(SHEET_BODY, NOW) as GameSheet),
-  ...fields,
-});
-const PENDING: PendingResult = {
+const SHEET = gameSheetOf(SHEET_BODY) as GameSheet;
+
+const ROUND: IssuedRound = {
   questId: "q1",
   roundId: "7",
-  key: "k1",
-  inputs: [{ t: 120, card: 3 }],
-  claimed: { pairs: 0, moves: 0, ms: 120, lucky: 0 },
-  deadlineAt: "2030-01-01T10:12:00Z",
+  game: "slide_puzzle",
+  level: "easy",
+  seed: -44,
+  params: LEVELS.slide_puzzle.easy,
+  engineVersion: 1,
+  deadlineAt: "2030-01-01T10:13:00Z",
   offsetMs: 0,
 };
+const DONE = { inputs: [{ t: 120, tile: 3 }], claimed: { moves: 1 } };
 
-/** A short round's answer for the result lines. */
-const short = (result: unknown, target: GameTarget) =>
-  ({ kind: "short", result, target, attemptsLeft: 1 }) as const;
+/** A session that writes down what it is asked and answers this. */
+const writing = (answer: AuthedResult) => {
+  const sent: Omit<ApiRequest, "accessToken">[] = [];
+  const request = async (asked: Omit<ApiRequest, "accessToken">) => {
+    sent.push(asked);
+    return answer;
+  };
+  return { sent, session: { request } };
+};
 
-describe("the game sheet", () => {
-  it("reads the sheet with the server's clock offset, and nothing malformed", () => {
-    expect(gameSheetOf(SHEET_BODY, NOW)).toMatchObject({
+describe("the game's sheet", () => {
+  it("reads what the game is, and nothing malformed", () => {
+    expect(SHEET).toMatchObject({
       game: "memory_match",
       level: "medium",
       attempts: 3,
       attemptsLeft: 2,
       target: { pairs: 8, maxMoves: 20 },
-      offsetMs: 5000,
     });
-    expect(gameSheetOf({ ...SHEET_BODY, target: undefined }, NOW)).toMatchObject({
+    expect(gameSheetOf({ ...SHEET_BODY, target: undefined })).toMatchObject({
       target: { game: "memory_match", pairs: 8, maxMoves: 20 },
     });
-    expect(gameSheetOf({ ...SHEET_BODY, game: 7 }, NOW)).toBeUndefined();
-    expect(gameSheetOf(null, NOW)).toBeUndefined();
+    expect(gameSheetOf({ ...SHEET_BODY, game: 7 })).toBeUndefined();
+    expect(gameSheetOf(null)).toBeUndefined();
   });
 
-  it("reads each field of the sheet, with its default when missing or of the wrong type", () => {
-    expect(
-      gameSheetOf(
-        {
-          ...SHEET_BODY,
-          attempts: null,
-          used: 4,
-          attemptsLeft: null,
-          passed: true,
-          done: true,
-          retryAt: "2030-01-01T10:30:00Z",
-        },
-        NOW,
-      ),
-    ).toMatchObject({
+  it("reads each field, with its default when missing or of the wrong type", () => {
+    const full = {
       attempts: null,
       used: 4,
       attemptsLeft: null,
       passed: true,
       done: true,
       retryAt: "2030-01-01T10:30:00Z",
-    });
+    };
+    expect(gameSheetOf({ ...SHEET_BODY, ...full })).toMatchObject(full);
     expect(
-      gameSheetOf({ ...SHEET_BODY, used: "4", passed: "yes", done: 1, retryAt: 5 }, NOW),
+      gameSheetOf({ ...SHEET_BODY, used: "4", passed: "yes", done: 1, retryAt: 5 }),
     ).toMatchObject({ used: 0, passed: false, done: false, retryAt: null });
-    expect(gameSheetOf({ ...SHEET_BODY, level: 3 }, NOW)).toMatchObject({ level: "3" });
-    expect(gameSheetOf({ ...SHEET_BODY, engineVersion: "2" }, NOW)).toMatchObject({
+    expect(gameSheetOf({ ...SHEET_BODY, level: 3 })).toMatchObject({ level: "3" });
+    expect(gameSheetOf({ ...SHEET_BODY, engineVersion: "2" })).toMatchObject({
       game: "memory_match",
     });
-    expect(gameSheetOf({ ...SHEET_BODY, serverNow: 5 }, NOW)).toBeUndefined();
-    expect(gameSheetOf({ ...SHEET_BODY, serverNow: undefined }, NOW)).toBeUndefined();
   });
 
-  it("shows the update line, never 'failed', for a game this build cannot draw (CTO 3)", () => {
-    expect(gameSheetOf({ ...SHEET_BODY, game: "snake", params: {} }, NOW)).toBe("update");
-    expect(gameSheetOf({ ...SHEET_BODY, engineVersion: 2 }, NOW)).toBe("update");
-    expect(gameSheetOf({ ...SHEET_BODY, engineVersion: 1 }, NOW)).toMatchObject({
-      game: "memory_match",
-    });
+  it("asks for a newer app, and never says 'failed', for a game this build cannot draw (CTO 3)", () => {
+    expect(gameSheetOf({ ...SHEET_BODY, game: "snake", params: {} })).toBe("update");
+    expect(gameSheetOf({ ...SHEET_BODY, engineVersion: 2 })).toBe("update");
     expect(
-      gameSheetOf(
-        { ...SHEET_BODY, game: "catch", params: LEVELS.catch.easy, target: undefined },
-        NOW,
-      ),
+      gameSheetOf({ ...SHEET_BODY, game: "catch", params: LEVELS.catch.easy, target: undefined }),
     ).toMatchObject({ game: "catch", target: { game: "catch", caught: 20, items: 30 } });
     expect(
-      gameSheetOf({ ...SHEET_BODY, game: "tap_rush", params: LEVELS.tap_rush.hard }, NOW),
+      gameSheetOf({ ...SHEET_BODY, game: "tap_rush", params: LEVELS.tap_rush.hard }),
     ).toMatchObject({ game: "tap_rush" });
-    expect(clockOffset("2030-01-01T10:00:00Z", NOW + 2000)).toBe(-2000);
+    expect(
+      [
+        ["memory_match", 1],
+        ["slide_puzzle", 2],
+        ["catch", 1],
+        ["tap_rush", 1],
+        ["snake", 1],
+        ["constructor", 1],
+      ].map(([game, version]) => drawable(String(game), Number(version))),
+    ).toEqual([true, false, true, true, false, false]);
   });
 
-  it("offers Retry instead of Play while a result waits, then Play, Passed, the attempts' end or the next try", () => {
-    expect(sheetAction(sheet(), PENDING, NOW)).toEqual({ kind: "retry", pending: PENDING });
-    expect(sheetAction(sheet(), undefined, NOW)).toEqual({ kind: "play" });
-    expect(sheetAction(sheet({ passed: true }), undefined, NOW)).toEqual({ kind: "passed" });
-    expect(sheetAction(sheet({ attempts: 1, attemptsLeft: 0 }), undefined, NOW)).toEqual({
+  it("offers Play, or says that it is passed, has no attempts left, or when the next try is", () => {
+    expect(sheetAction(SHEET, NOW)).toEqual({ kind: "play" });
+    expect(sheetAction({ ...SHEET, passed: true }, NOW)).toEqual({ kind: "passed" });
+    expect(sheetAction({ ...SHEET, attempts: 1, attemptsLeft: 0 }, NOW)).toEqual({
       kind: "already_played",
     });
-    expect(sheetAction(sheet({ attemptsLeft: 0 }), undefined, NOW)).toEqual({
-      kind: "no_attempts",
-    });
-    const cooling = sheet({ attempts: null, attemptsLeft: null, retryAt: "2030-01-01T10:05:00Z" });
-    expect(sheetAction(cooling, undefined, NOW)).toEqual({
-      kind: "cooldown",
-      retryAt: "2030-01-01T10:05:00Z",
-    });
-    // The server's clock decides: 5 minutes later on the server, the cooldown is over.
-    expect(sheetAction({ ...cooling, offsetMs: 300_001 }, undefined, NOW)).toEqual({
-      kind: "play",
-    });
-  });
-
-  it("says the level, the attempts and why there is no Play, in both languages with Western digits", () => {
-    const en = tIn("en");
-    const ar = tIn("ar");
-    expect(levelLine(en, "medium")).toBe("Level: Medium");
-    expect(levelLine(ar, "hard")).toBe("المستوى: صعب");
-    expect(levelLine(en, "legendary")).toBe("Level: legendary");
-    expect(attemptsLine(en, sheet(), "en")).toBe("2 of 3 attempts left");
-    expect(attemptsLine(ar, sheet(), "ar")).toBe("المحاولات المتبقية: 2 من 3");
-    expect(attemptsLine(en, sheet({ attempts: null, attemptsLeft: null }), "en")).toBe(
-      "Unlimited attempts",
-    );
-    expect(actionLine(en, { kind: "passed" }, "en", "Asia/Riyadh")).toBe("Passed");
-    expect(actionLine(en, { kind: "already_played" }, "en", "Asia/Riyadh")).toBe("Already played");
-    expect(actionLine(ar, { kind: "no_attempts" }, "ar", "Asia/Riyadh")).toBe("لم تتبقَّ محاولات");
-    expect(
-      actionLine(en, { kind: "cooldown", retryAt: "2030-01-01T11:05:00Z" }, "en", "Asia/Riyadh"),
-    ).toContain("14:05");
-    expect(actionLine(en, { kind: "play" }, "en", "Asia/Riyadh")).toBeNull();
+    expect(sheetAction({ ...SHEET, attemptsLeft: 0 }, NOW)).toEqual({ kind: "no_attempts" });
+    const retryAt = "2030-01-01T10:05:00Z";
+    const cooling = { ...SHEET, attempts: null, attemptsLeft: null, retryAt };
+    expect(sheetAction(cooling, NOW)).toEqual({ kind: "cooldown", retryAt });
+    expect(sheetAction(cooling, Date.parse(retryAt))).toEqual({ kind: "play" });
   });
 });
 
-describe("issuing a round", () => {
-  it("reads the round, the update answer and the refusals", () => {
-    const round = ok(
-      {
-        roundId: "9",
-        game: "slide_puzzle",
-        level: "easy",
-        seed: -44,
-        params: LEVELS.slide_puzzle.easy,
-        engineVersion: 1,
-        deadlineAt: "2030-01-01T10:13:00Z",
-        serverNow: "2030-01-01T10:00:00Z",
-      },
-      201,
+const notNow = (reason: NotNow, language: Language = "en") =>
+  notNowOf(tIn(language), reason, language, NOW).text;
+
+const short = (
+  result: unknown,
+  target: GameTarget,
+  attemptsLeft: number | null = 1,
+): RoundOver => ({
+  kind: "short",
+  result,
+  target,
+  attemptsLeft,
+  ...paidExtrasOf({}),
+});
+
+describe("the words of a game", () => {
+  it("say the level and the attempts, in both languages with Western digits", () => {
+    expect(levelLine(en, "medium")).toBe("Level: Medium");
+    expect(levelLine(ar, "hard")).toBe("المستوى: صعب");
+    expect(levelLine(en, "legendary")).toBe("Level: legendary");
+    expect(attemptsLine(en, SHEET, "en")).toBe("2 of 3 attempts left");
+    expect(attemptsLine(ar, SHEET, "ar")).toBe("المحاولات المتبقية: 2 من 3");
+    expect(attemptsLine(en, { attempts: null, attemptsLeft: null }, "en")).toBe(
+      "Unlimited attempts",
     );
-    expect(roundAnswerOf(round, "q1", NOW + 1000)).toEqual({
-      kind: "round",
-      round: {
-        questId: "q1",
-        roundId: "9",
-        game: "slide_puzzle",
-        level: "easy",
-        seed: -44,
-        params: LEVELS.slide_puzzle.easy,
-        engineVersion: 1,
-        deadlineAt: "2030-01-01T10:13:00Z",
-        offsetMs: -1000,
-      },
-    });
-    expect(roundAnswerOf(ok({ roundId: "9" }), "q1", NOW)).toEqual({ kind: "failed" });
-    expect(roundAnswerOf(refused(426, "update_required"), "q1", NOW)).toEqual({ kind: "update" });
-    expect(
-      roundAnswerOf(refused(409, "game_refused", { reason: "cooldown", retryAt: "x" }), "q1", NOW),
-    ).toEqual({ kind: "game_refused", reason: "cooldown", retryAt: "x" });
-    expect(roundAnswerOf(refused(409, "already_completed"), "q1", NOW)).toEqual({ kind: "limit" });
-    expect(roundAnswerOf({ kind: "network" }, "q1", NOW)).toEqual({ kind: "network" });
   });
 
-  it("names the engine versions this build carries and keeps the key it is given", async () => {
-    const sent: unknown[] = [];
-    await startGameRound(
-      {
-        request: async (request) => {
-          sent.push(request);
-          return { kind: "network" };
-        },
-      },
-      "q 1",
-      "key-1",
+  it("say why there is no Play, and how long it still is until the next try", () => {
+    expect(notNow({ kind: "passed" })).toBe("Passed");
+    expect(notNow({ kind: "already_played" })).toBe("Already played");
+    expect(notNow({ kind: "no_attempts" }, "ar")).toBe("لم تتبقَّ محاولات");
+    const cooldown = { kind: "cooldown", retryAt: "2030-01-01T10:05:00Z" } as const;
+    expect(notNow(cooldown)).toBe("Next try in 5 minutes");
+    expect(notNow(cooldown, "ar")).toBe("المحاولة التالية بعد 5 دقائق");
+    expect(isNotNow(cooldown)).toBe(true);
+    expect(isNotNow({ kind: "network" })).toBe(false);
+  });
+
+  it("put a round that paid nothing in words, what was reached beside what was asked", () => {
+    const memory = { game: "memory_match", pairs: 8, maxMoves: 20 } as const;
+    expect(overLine(en, short({ pairs: 8, moves: 24 }, memory), "en")).toBe(
+      "So close. You found 8 of 8 pairs in 24 moves. Target: Find all 8 pairs in 20 moves or fewer.",
     );
+    const slide = { game: "slide_puzzle", seconds: 180 } as const;
+    expect(overLine(ar, short({ moves: 31 }, slide), "ar")).toBe(
+      "اقتربت! لم تكتمل الصورة بعد. الحركات: 31. المطلوب: أعد ترتيب الصورة خلال 180 ثانية.",
+    );
+    const caught = short({ caught: 17 }, { game: "catch", caught: 20, items: 30 });
+    expect(overLine(en, caught, "en")).toBe("So close. You needed 20; you caught 17.");
+    expect(overLine(ar, caught, "ar")).toBe("اقتربت! المطلوب 20 والتقطت 17.");
+    const scored = short({ score: 25 }, { game: "tap_rush", score: 28, seconds: 30 });
+    expect(overLine(en, scored, "en")).toBe("So close. You needed 28; you scored 25.");
+    expect(overLine(ar, scored, "ar")).toBe("اقتربت! المطلوب 28 وجمعت 25.");
+    expect(overLine(en, { kind: "done" }, "en")).toBe("Passed. This quest was already complete.");
+    expect(overLine(en, { kind: "refused" }, "en")).toBe("This round couldn't be counted.");
+    expect(overLine(en, { kind: "expired" }, "en")).toBe("This round counted as played.");
+  });
+});
+
+const roundSaid = (answer: AuthedResult) => roundAnswerOf(answer, "q1", NOW);
+
+describe("a new round", () => {
+  it("is read with the server's clock beside the phone's", () => {
+    const { questId, offsetMs, ...body } = ROUND;
+    expect(offsetMs).toBe(0);
+    expect(
+      roundAnswerOf(answered({ ...body, serverNow: "2030-01-01T10:00:00Z" }), questId, NOW + 1000),
+    ).toEqual({ kind: "round", round: { ...ROUND, offsetMs: -1000 } });
+    expect(roundAnswerOf(answered({ roundId: "9" }), "q1", NOW)).toEqual({ kind: "failed" });
+    expect(clockOffset("2030-01-01T10:00:00Z", NOW + 2000)).toBe(-2000);
+  });
+
+  it("is not given for a reason of the game's own, or for one any quest can have", () => {
+    expect(roundSaid(refused(426, "update_required"))).toEqual({ kind: "update" });
+    expect(roundSaid(refused(409, "game_refused", { reason: "attempts_used" }))).toEqual({
+      kind: "no_attempts",
+    });
+    expect(roundSaid(refused(409, "game_refused", { reason: "cooldown", retryAt: "x" }))).toEqual({
+      kind: "cooldown",
+      retryAt: "x",
+    });
+    expect(roundSaid(refused(409, "game_refused", { reason: "new_reason" }))).toEqual({
+      kind: "failed",
+    });
+    expect(roundSaid(refused(409, "already_completed"))).toEqual({ kind: "limit" });
+    expect(roundSaid({ kind: "network" })).toEqual({ kind: "network" });
+  });
+
+  it("is asked for with the engines this build carries and the key it is given", async () => {
+    const { sent, session } = writing({ kind: "network" });
+    await startGameRound(session, "q 1", "key-1");
     expect(sent).toEqual([
       {
         method: "POST",
@@ -264,227 +266,122 @@ describe("issuing a round", () => {
         headers: { "idempotency-key": "key-1" },
       },
     ]);
-    expect(drawable("memory_match", 1)).toBe(true);
-    expect(drawable("slide_puzzle", 2)).toBe(false);
-    expect(drawable("catch", 1)).toBe(true);
-    expect(drawable("tap_rush", 1)).toBe(true);
-    expect(drawable("snake", 1)).toBe(false);
-    expect(drawable("constructor", 1)).toBe(false);
+  });
+});
+
+describe("a round that was opened and never begun", () => {
+  afterEach(() => issuedRounds.clear());
+
+  it("is played before another one is asked for, while all of its time still fits in its window", () => {
+    const round = { ...ROUND, sheet: SHEET };
+    issuedRounds.set(round.roundId, round);
+    const last = Date.parse(ROUND.deadlineAt) - limitOf(ROUND) * 1000;
+    expect(unplayedRound("q1", last - 1)).toBe(round);
+    expect(unplayedRound("q1", last)).toBeUndefined();
+    expect(unplayedRound("q2", NOW)).toBeUndefined();
+    // Begun: its board is on the screen, and it cannot be opened a second time.
+    issuedRounds.delete(round.roundId);
+    expect(unplayedRound("q1", NOW)).toBeUndefined();
   });
 });
 
 describe("a round's result", () => {
-  it("reads every answer: paid, done, short with its target, not counted, counted as played, and retryable", () => {
-    expect(resultAnswerOf(ok({ verdict: "passed", points: 40, result: {} }))).toMatchObject({
+  const paid = { verdict: "passed", points: 40, result: {} };
+
+  it("is paid, with everything that came with it", () => {
+    expect(resultAnswerOf(answered(paid))).toMatchObject({
       kind: "passed",
       points: 40,
+      replayed: false,
       levelUp: null,
       bonus: null,
       item: null,
-    });
-    expect(
-      resultAnswerOf(
-        ok({ verdict: "passed", points: 40, result: {}, streakBonus: { points: 10, days: 2 } }),
-      ),
-    ).toMatchObject({ kind: "passed", streakBonus: { points: 10, days: 2 } });
-    expect(resultAnswerOf(ok({ verdict: "passed", points: 40, result: {} }))).toMatchObject({
       streakBonus: null,
     });
     expect(
-      resultAnswerOf(ok({ verdict: "passed", points: 0, replayed: true, result: {} })),
-    ).toMatchObject({ kind: "passed", points: 0, replayed: true });
-    expect(resultAnswerOf(ok({ verdict: "passed", points: 40, result: {} }))).toMatchObject({
-      replayed: false,
+      resultAnswerOf(answered({ ...paid, streakBonus: { points: 10, days: 2 } })),
+    ).toMatchObject({ streakBonus: { points: 10, days: 2 } });
+    expect(resultAnswerOf(answered({ ...paid, points: 0, replayed: true }))).toMatchObject({
+      points: 0,
+      replayed: true,
     });
-    expect(resultAnswerOf(ok({ verdict: "done" }))).toEqual({ kind: "done" });
+  });
+
+  it("or it is over without points: done before, short of its target, not counted, or too late", () => {
+    const target = { game: "memory_match" };
+    expect(resultAnswerOf(answered({ verdict: "done" }))).toEqual({ kind: "done" });
     expect(
-      resultAnswerOf(
-        ok({
-          verdict: "short",
-          result: { pairs: 3 },
-          target: { game: "memory_match" },
-          attemptsLeft: 1,
-        }),
-      ),
-    ).toMatchObject({ kind: "short", attemptsLeft: 1 });
-    expect(resultAnswerOf(ok({ verdict: "short" }))).toEqual({ kind: "failed" });
-    expect(resultAnswerOf(ok({ verdict: "new" }))).toEqual({ kind: "failed" });
+      resultAnswerOf(answered({ verdict: "short", result: { pairs: 3 }, target, attemptsLeft: 1 })),
+    ).toMatchObject({ kind: "short", attemptsLeft: 1, bonus: null, balance: null });
     expect(resultAnswerOf(refused(422, "game_refused", { reason: "impossible" }))).toEqual({
       kind: "refused",
     });
     expect(resultAnswerOf(refused(409, "game_refused", { reason: "expired" }))).toEqual({
       kind: "expired",
     });
-    expect(resultAnswerOf(refused(503, "busy"))).toEqual({ kind: "network" });
-    expect(resultAnswerOf(refused(404, "not_found"))).toEqual({ kind: "failed" });
-    expect(resultAnswerOf({ kind: "network" })).toEqual({ kind: "network" });
-    expect(resultAnswerOf({ kind: "signed_out" })).toEqual({ kind: "signed_out" });
-    expect(resendable({ kind: "network" })).toBe(true);
-    expect(resendable({ kind: "refused" })).toBe(false);
+    // The server has never heard of it.
+    expect(resultAnswerOf(refused(404, "not_found"))).toEqual({ kind: "expired" });
   });
 
-  it("sends the inputs and the claim with the round's own key", async () => {
-    const sent: unknown[] = [];
-    await sendGameResult(
-      {
-        request: async (request) => {
-          sent.push(request);
-          return ok({ verdict: "done" });
-        },
-      },
-      PENDING,
-    );
+  it.each<[string, AuthedResult, unknown]>([
+    ["the connection", { kind: "network" }, { kind: "network" }],
+    ["a server that is down", refused(503, "busy", {}, null), { kind: "network" }],
+    [
+      "everybody's goal",
+      refused(403, "quest_not_open", { reason: "community_locked" }),
+      { kind: "not_open", reason: "community_locked" },
+    ],
+    [
+      "a membership that rests, in the server's own words",
+      refused(403, "enrollment_inactive"),
+      { kind: "refused", message: { en: "Error" } },
+    ],
+    ["too many tries", refused(429, "too_many_attempts"), { kind: "wait" }],
+    ["a pause", refused(503, "maintenance"), { kind: "paused" }],
+    ["an answer nobody can read", answered({ verdict: "new" }), { kind: "failed" }],
+    ["a short one without its target", answered({ verdict: "short" }), { kind: "failed" }],
+    ["a sign-in that has ended", { kind: "signed_out" }, { kind: "signed_out" }],
+  ])("waits for %s, because the round can still count (Q-180)", (_for, answer, why) => {
+    expect(resultAnswerOf(answer)).toMatchObject({ kind: "waits", why });
+  });
+
+  it("was the last try when a short one says so, and after any other when the game's sheet does", async () => {
+    const target = { game: "memory_match", pairs: 8, maxMoves: 20 } as const;
+    const nobody = writing({ kind: "network" });
+    const left = (attemptsLeft: number | null) =>
+      wasLast(nobody.session, "q1", short({}, target, attemptsLeft));
+    expect([await left(0), await left(1), await left(null)]).toEqual([true, false, false]);
+    expect(await wasLast(nobody.session, "q1", { kind: "done" })).toBe(false);
+    expect(nobody.sent).toEqual([]);
+
+    const sheet = (more: object) => writing(answered({ ...SHEET_BODY, ...more })).session;
+    const expired = { kind: "expired" } as const;
+    expect(await wasLast(sheet({ attemptsLeft: 0 }), "q1", expired)).toBe(true);
+    expect(await wasLast(sheet({ attemptsLeft: 0 }), "q1", { kind: "refused" })).toBe(true);
+    expect(await wasLast(sheet({ attemptsLeft: 1 }), "q1", expired)).toBe(false);
+    expect(await wasLast(sheet({ attemptsLeft: 0, passed: true }), "q1", expired)).toBe(false);
+    expect(await wasLast(nobody.session, "q1", expired)).toBe(false);
+  });
+
+  it("is sent with the inputs and the claim under the round's own key", async () => {
+    const { sent, session } = writing(answered({ verdict: "done" }));
+    await sendGameResult(session, pendingResultOf(ROUND, DONE, "event", "key-1"));
     expect(sent).toEqual([
       {
         method: "POST",
         path: "/v1/game-rounds/7/result",
-        body: { inputs: PENDING.inputs, claimed: PENDING.claimed },
-        headers: { "idempotency-key": "k1" },
+        body: DONE,
+        headers: { "idempotency-key": "key-1" },
       },
     ]);
   });
 
-  it("puts every result in words, a short one beside its target", () => {
-    const en = tIn("en");
-    expect(
-      resultLine(
-        en,
-        {
-          kind: "passed",
-          result: {},
-          points: 40,
-          replayed: false,
-          levelUp: null,
-          bonus: null,
-          item: null,
-          boost: null,
-          firstBonus: null,
-          streakBonus: null,
-        },
-        DEFAULT_TERMS,
-        "en",
-      ),
-    ).toContain("40");
-    const passed = {
-      kind: "passed" as const,
-      result: {},
-      points: 0,
-      replayed: true,
-      levelUp: null,
-      bonus: null,
-      item: null,
-      boost: null,
-      firstBonus: null,
-      streakBonus: null,
-    };
-    expect(resultLine(en, passed, DEFAULT_TERMS, "en")).toBe("Already recorded");
-    expect(resultLine(tIn("ar"), passed, DEFAULT_TERMS, "ar")).toBe("سجّلنا هذا من قبل");
-    expect(resultLine(en, { ...passed, points: 40 }, DEFAULT_TERMS, "en")).toBe("+40 points");
-    expect(resultLine(en, { ...passed, replayed: false }, DEFAULT_TERMS, "en")).toBe("+0 points");
-    expect(resultLine(en, { kind: "done" }, DEFAULT_TERMS, "en")).toBe(
-      "Passed. This quest was already complete.",
-    );
-    expect(
-      resultLine(
-        en,
-        {
-          kind: "short",
-          result: { pairs: 8, moves: 24 },
-          target: { game: "memory_match", pairs: 8, maxMoves: 20 },
-          attemptsLeft: 0,
-        },
-        DEFAULT_TERMS,
-        "en",
-      ),
-    ).toBe(
-      "So close. You found 8 of 8 pairs in 24 moves. Target: Find all 8 pairs in 20 moves or fewer.",
-    );
-    expect(
-      resultLine(
-        tIn("ar"),
-        {
-          kind: "short",
-          result: { moves: 31 },
-          target: { game: "slide_puzzle", seconds: 180 },
-          attemptsLeft: 1,
-        },
-        DEFAULT_TERMS,
-        "ar",
-      ),
-    ).toBe("اقتربت! حرّكت القطع 31 مرة ولم تكتمل الصورة. المطلوب: أعد ترتيب الصورة خلال 180 ثانية.");
-    expect(
-      resultLine(
-        en,
-        short({ caught: 17 }, { game: "catch", caught: 20, items: 30 }),
-        DEFAULT_TERMS,
-        "en",
-      ),
-    ).toBe("So close. You needed 20; you caught 17.");
-    expect(
-      resultLine(
-        tIn("ar"),
-        short({ caught: 17 }, { game: "catch", caught: 20, items: 30 }),
-        DEFAULT_TERMS,
-        "ar",
-      ),
-    ).toBe("اقتربت! المطلوب 20 والتقطت 17.");
-    expect(
-      resultLine(
-        en,
-        short({ score: 25 }, { game: "tap_rush", score: 28, seconds: 30 }),
-        DEFAULT_TERMS,
-        "en",
-      ),
-    ).toBe("So close. You needed 28; you scored 25.");
-    expect(
-      resultLine(
-        tIn("ar"),
-        short({ score: 25 }, { game: "tap_rush", score: 28, seconds: 30 }),
-        DEFAULT_TERMS,
-        "ar",
-      ),
-    ).toBe("اقتربت! المطلوب 28 وجمعت 25.");
-    expect(resultLine(en, { kind: "refused" }, DEFAULT_TERMS, "en")).toBe(
-      "This round couldn't be counted.",
-    );
-    expect(resultLine(en, { kind: "expired" }, DEFAULT_TERMS, "en")).toBe(
-      "This round counted as played.",
-    );
-    expect(resultLine(en, { kind: "network" }, DEFAULT_TERMS, "en")).toBe(
-      "Couldn't send your result.",
-    );
-  });
-});
-
-describe("the result window", () => {
-  it("is read on the server's clock, so a phone clock running behind does not stretch it", () => {
-    expect(windowOpen(PENDING, Date.parse("2030-01-01T10:11:59Z"))).toBe(true);
-    expect(windowOpen(PENDING, Date.parse("2030-01-01T10:12:00Z"))).toBe(false);
-    expect(windowOpen({ ...PENDING, offsetMs: 60_000 }, Date.parse("2030-01-01T10:11:00Z"))).toBe(
-      false,
-    );
-  });
-
-  it("keeps a result in memory until it is sent or its window ends", () => {
-    const memory = gameMemory();
-    memory.keepResult(PENDING);
-    expect(memory.result("q1", Date.parse("2030-01-01T10:05:00Z"))).toBe(PENDING);
-    expect(memory.result("q2", Date.parse("2030-01-01T10:05:00Z"))).toBeUndefined();
-    expect(memory.result("q1", Date.parse("2030-01-01T10:12:00Z"))).toBeUndefined();
-    expect(memory.result("q1", Date.parse("2030-01-01T10:05:00Z"))).toBeUndefined();
-    memory.keepResult(PENDING);
-    memory.dropResult("q1");
-    expect(memory.result("q1", NOW)).toBeUndefined();
-    memory.keepRound({
-      ...PENDING,
-      game: "memory_match",
-      level: "easy",
-      seed: 1,
-      params: {},
-      engineVersion: 1,
-    });
-    expect(memory.round("7")?.seed).toBe(1);
-    expect(memory.round("8")).toBeUndefined();
+  it("can count until its window ends, on the server's clock and not on the phone's", () => {
+    const result = pendingResultOf(ROUND, DONE, "event", "key-1");
+    const end = Date.parse(ROUND.deadlineAt);
+    expect(windowOpen(result, end - 1)).toBe(true);
+    expect(windowOpen(result, end)).toBe(false);
+    expect(windowOpen({ ...result, offsetMs: 60_000 }, end - 60_000)).toBe(false);
   });
 });
 
@@ -537,31 +434,5 @@ describe("the board's gate", () => {
     expect(secondsLeftOf(120, 1000)).toBe(119);
     expect(secondsLeftOf(120, 120_000)).toBe(0);
     expect(secondsLeftOf(120, 200_000)).toBe(0);
-  });
-});
-
-describe("pendingResultOf", () => {
-  const round: IssuedRound = {
-    questId: "q1",
-    roundId: "r1",
-    game: "catch",
-    level: "L1",
-    seed: 7,
-    params: {},
-    engineVersion: 1,
-    deadlineAt: "2026-11-09T10:00:00.000Z",
-    offsetMs: -250,
-  };
-
-  it("carries the round's identity and window with the finished inputs and the given key", () => {
-    expect(pendingResultOf(round, { inputs: [1, 2], claimed: { score: 3 } }, "key-1")).toEqual({
-      questId: "q1",
-      roundId: "r1",
-      key: "key-1",
-      inputs: [1, 2],
-      claimed: { score: 3 },
-      deadlineAt: "2026-11-09T10:00:00.000Z",
-      offsetMs: -250,
-    });
   });
 });

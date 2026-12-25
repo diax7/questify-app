@@ -1,7 +1,8 @@
 import { expect, type Page } from "@playwright/test";
-import { LAYOUT_ORGANIZER, type LayoutIds } from "#e2e/layout.ts";
-import { codeFor } from "#e2e/mail.ts";
-import { CONTROL_PORT } from "#e2e/paths.ts";
+import { LAYOUT_ORGANIZER, type LayoutIds } from "#e2e/pages/index.ts";
+import { signUp } from "#e2e/mail.ts";
+import { makeEvent, makeQuest, send, type Event } from "#e2e/new-event.ts";
+import { API_ORIGIN, CONTROL_PORT } from "#e2e/paths.ts";
 
 /**
  * The run that fills an event for the page-by-page checks (layout.spec.ts and a11y.spec.ts): a new organizer's owner
@@ -11,8 +12,7 @@ import { CONTROL_PORT } from "#e2e/paths.ts";
 const PASSWORD = "an organizer's own pass phrase";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
-const API = "http://127.0.0.1:4100";
-const WEB = "http://localhost:3100";
+const API = API_ORIGIN;
 
 /** One call to the test control (the server's back door for what only the platform does). */
 export async function control(page: Page, path: string, data: object = {}): Promise<unknown> {
@@ -21,53 +21,14 @@ export async function control(page: Page, path: string, data: object = {}): Prom
   return response.status() === 204 ? undefined : response.json();
 }
 
-/** One call to the API as the signed-in owner, from the dashboard's own origin. */
-export async function send(page: Page, method: "POST" | "PUT", path: string, data: object) {
-  const response = await page.request.fetch(path, {
-    method,
-    data,
-    headers: { origin: WEB, "idempotency-key": crypto.randomUUID() },
-  });
-  expect(response.status(), `${method} ${path}: ${await response.text()}`).toBeLessThan(300);
-  return response;
-}
-
-export type Event = Readonly<{ organizerId: string; eventId: string }>;
-
 /** A new organizer's owner with one draft event that has one quest; returns where they live. */
 export async function createEvent(page: Page, project: string): Promise<Event> {
   const email = `layout.${project}.${Date.now()}.${Math.floor(Math.random() * 1e6)}@riyadh.test`;
-  await page.goto("/en/sign-up");
-  await page.getByLabel("Organizer name", { exact: true }).fill(LAYOUT_ORGANIZER);
-  await page.getByLabel("Email", { exact: true }).fill(email);
-  await page.getByLabel("New password", { exact: true }).fill(PASSWORD);
-  await page.getByLabel("Type the new password again", { exact: true }).fill(PASSWORD);
-  await page.getByLabel("I accept the organizer terms").check();
-  await page.getByLabel("I accept the data processing agreement").check();
-  await page.getByLabel("I accept the content rules").check();
-  await page.getByRole("button", { name: "Create the account" }).click();
-  await page.getByRole("textbox", { name: "Sign-in code" }).fill(await codeFor(email));
-  await page.getByRole("button", { name: "Create the account" }).click();
-  await expect(page).toHaveURL(/\/en$/);
+  await signUp(page, LAYOUT_ORGANIZER, email, PASSWORD);
 
-  await page.getByRole("link", { name: "Events" }).click();
-  await page.getByRole("link", { name: "New event" }).click();
-  await page.getByLabel("Name in Arabic", { exact: true }).fill("مهرجان التخطيط");
-  await page.getByLabel("Name in English", { exact: true }).fill("Layout Fest");
-  await page.getByLabel("Starts", { exact: true }).fill("2030-11-01T09:00");
-  await page.getByLabel("Ends", { exact: true }).fill("2030-11-01T17:00");
-  await page.getByRole("button", { name: "Create event" }).click();
-  await expect(page.getByRole("button", { name: "Save changes" })).toBeVisible();
-  const match = /\/organizers\/([^/]+)\/events\/([^/?#]+)/.exec(page.url());
-  const ids = { organizerId: match?.[1] ?? "", eventId: match?.[2] ?? "" };
-
-  await page.goto(`/en/organizers/${ids.organizerId}/events/${ids.eventId}/quests`);
-  await page.getByRole("button", { name: "Add quest" }).first().click();
-  await page.getByLabel("Title in Arabic", { exact: true }).fill("ابحث عن المسرح");
-  await page.getByLabel("Title in English", { exact: true }).fill("Find the stage");
-  await page.getByRole("button", { name: "Add the quest" }).click();
-  await expect(page.getByText("Find the stage", { exact: true })).toBeVisible();
-  return ids;
+  const event = await makeEvent(page, { ar: "مهرجان التخطيط", en: "Layout Fest" });
+  await makeQuest(page, event, { ar: "ابحث عن المسرح", en: "Find the stage" });
+  return event;
 }
 
 /** An item reward picked up at the prize desk. */

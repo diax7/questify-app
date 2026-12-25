@@ -1,15 +1,15 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
-import { openMenu } from "#e2e/nav.ts";
-import { CONTROL_PORT } from "#e2e/paths.ts";
+import { openFromMenu, pickFilter } from "#e2e/nav.ts";
+import { CONTROL_PORT, WEB_ORIGIN } from "#e2e/paths.ts";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
-const WEB = "http://localhost:3100";
 
 /**
- * The console's App texts (T-702, FR-1765, FR-1766, FR-1757), desktop and phone, English and Arabic. The database is
- * shared by the runs, so each project edits its own key and every test leaves it as shipped. The key's shipped texts are
- * the ones in `MESSAGES`; the app downloads an edit as `GET /v1/translations`.
+ * The console's App texts (T-702, FR-1765, FR-1766, FR-1757), desktop and phone, English and Arabic: every text by where
+ * it shows, found by its key or its words, and changed in its row. The database is shared by the runs, so each project
+ * edits its own key and every test leaves it as shipped. The key's shipped texts are the ones in `MESSAGES`; the app
+ * downloads a change as `GET /v1/translations`.
  */
 const OWN = {
   desktop: { key: "common.retry", en: "Try again", ar: "إعادة المحاولة" },
@@ -33,8 +33,18 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-const rowOf = (page: Page, key: string): Locator =>
-  page.locator(`[data-testid="translation-row"][data-key="${key}"]`);
+const rowOf = (page: Page, key: string): Locator => page.locator(`[id="text-${key}"]`);
+
+/** One language of a text in its row, while the row is closed. */
+const cellOf = (page: Page, key: string, language: "ar" | "en"): Locator =>
+  rowOf(page, key).locator(`div[lang="${language}"]`);
+
+const finderOf = (page: Page): Locator => page.getByRole("main").getByRole("searchbox");
+
+const placeOf = (page: Page, name: RegExp): Locator =>
+  page
+    .getByRole("navigation", { name: /^(Where it shows|مكان الظهور)$/ })
+    .getByRole("button", { name });
 
 /** What the app would download right now for a key. */
 async function downloaded(page: Page, language: "ar" | "en", key: string): Promise<unknown> {
@@ -43,20 +53,16 @@ async function downloaded(page: Page, language: "ar" | "en", key: string): Promi
   return bundle[language]?.[key];
 }
 
-async function search(page: Page, text: string): Promise<void> {
-  await page.getByLabel(/^(Search keys and texts|ابحث في المفاتيح والنصوص)$/).fill(text);
-}
-
 /** Puts the key back to the shipped text through the API, whatever state a failed test left it in. */
 test.afterEach(async ({ page }, info) => {
   const { key } = ownOf(info.project.name);
   await page.request.put(`/v1/admin/translations/${key}`, {
     data: { ar: "", en: "" },
-    headers: { origin: WEB },
+    headers: { origin: WEB_ORIGIN },
   });
 });
 
-test("in English an admin finds a text, edits it, sees the shipped text kept, and reverts it", async ({
+test("in English an admin finds a text by its words, changes it in its row and goes back to the shipped one", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
@@ -64,67 +70,91 @@ test("in English an admin finds a text, edits it, sees the shipped text kept, an
   const { key, en, ar } = ownOf(info.project.name);
   await page.goto("/en/console/translations");
   await expect(page.getByRole("heading", { name: "App texts", level: 1 })).toBeVisible();
-  await search(page, key);
+  await finderOf(page).fill(en);
   const row = rowOf(page, key);
-  await expect(row).toBeVisible();
-  await expect(row.getByTestId("cell-en")).toContainText(en);
-  await expect(row.getByTestId("cell-ar")).toContainText(ar);
+  const edit = row.getByRole("button", { name: `Edit ${key}` });
+  await expect(cellOf(page, key, "en")).toHaveText(en);
+  await expect(cellOf(page, key, "ar")).toHaveText(ar);
 
-  await row.getByRole("button", { name: `Edit ${key}` }).click();
-  await row.getByTestId("box-en").getByRole("textbox").fill("Retry now");
+  // The keyboard opens it into its first box, Escape closes it, and the focus is on the row again.
+  await edit.press("Enter");
+  const box = row.getByRole("textbox", { name: "English" });
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue(en);
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+
+  await edit.click();
+  await expect(row.getByRole("button", { name: "Back to the shipped text" })).toHaveCount(0);
+  await box.fill("Retry now");
   await row.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(`Saved ${key}.`)).toBeVisible();
-  await expect(row.getByTestId("cell-en")).toContainText("Retry now");
-  await expect(row.getByTestId("cell-en")).toContainText(`Shipped text: ${en}`);
-  await expect(row.getByTestId("cell-en").getByText("Changed", { exact: true })).toBeVisible();
-  await expect(row.getByTestId("cell-ar")).toContainText(ar);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(cellOf(page, key, "en")).toContainText("Retry now");
+  await expect(cellOf(page, key, "en")).toContainText(`Shipped text: ${en}`);
+  await expect(cellOf(page, key, "ar")).toHaveText(ar);
+  await expect(row.getByText("Changed", { exact: true })).toBeVisible();
+  await expect(edit).toBeFocused();
   expect(await downloaded(page, "en", key)).toBe("Retry now");
   expect(await downloaded(page, "ar", key)).toBeUndefined();
 
-  await page.getByRole("button", { name: "Changed", exact: true }).click();
+  // It is found by what it says now, and it leaves the list of changed texts when it goes back.
+  await finderOf(page).fill("retry now");
+  await pickFilter(page, "Changed");
   await expect(row).toBeVisible();
-
-  await row.getByRole("button", { name: `Revert ${key} to the shipped text` }).click();
-  await expect(page.getByText(`${key} is back to the shipped text.`)).toBeVisible();
-  await expect(row.getByTestId("cell-en")).not.toContainText("Retry now");
+  await edit.click();
+  await row.getByRole("button", { name: "Back to the shipped text" }).click();
+  await expect(row).toHaveCount(0);
   expect(await downloaded(page, "en", key)).toBeUndefined();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(finderOf(page)).toHaveValue("");
   await expectNoSidewaysScroll(page);
 });
 
-test("a placeholder cannot be lost: the chip flags it, the save waits, and a click puts it back", async ({
+test("a place that is filled in later goes whole or stays, and Save waits until it is back", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
   await page.goto("/en/console/translations");
-  await search(page, "console.seasons.xp");
-  const row = rowOf(page, "console.seasons.xp");
-  await row.getByRole("button", { name: "Edit console.seasons.xp" }).click();
-  const box = row.getByTestId("box-en");
-  const save = row.getByRole("button", { name: "Save", exact: true });
-  const chip = box.getByRole("button", { name: "Insert {xp}" });
-  await expect(chip).toHaveAttribute("data-state", "present");
+  const key = "quests.pointsShort";
+  await finderOf(page).fill(key);
+  const row = rowOf(page, key);
+  await row.getByRole("button", { name: `Edit ${key}` }).click();
+  const box = row.getByRole("textbox", { name: "English" });
+  await expect(box).toHaveValue("{currency}: {points}");
 
-  await box.getByRole("textbox").fill("XP in the month");
-  await expect(chip).toHaveAttribute("data-state", "missing");
-  await expect(save).toBeDisabled();
-  await expect(box).toContainText("Keep every name in braces");
-  await chip.click();
-  await expect(box.getByRole("textbox")).toHaveValue(/\{xp\}/);
-  await expect(chip).toHaveAttribute("data-state", "present");
-  await expect(save).toBeEnabled();
+  // Typed in the middle of it, a letter lands behind it.
+  await box.press("End");
+  await box.press("ArrowLeft");
+  await box.press("ArrowLeft");
+  await box.pressSequentially("!");
+  await expect(box).toHaveValue("{currency}: {points}!");
+  await box.press("Backspace");
+  await box.press("Backspace");
+  await expect(box).toHaveValue("{currency}: ");
 
-  await box.getByRole("textbox").fill("{xp} XP in the month, {oops}");
-  await expect(box.getByText("{oops} Not allowed")).toBeVisible();
-  await expect(save).toBeDisabled();
+  const back = row.getByRole("button", { name: "Put back {points}" });
+  await expect(back).toBeVisible();
+  await row.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(row.getByText("Put back what is missing.")).toBeVisible();
+  await expect(box).toBeFocused();
+  await back.click();
+  await expect(box).toHaveValue("{currency}: {points}");
+  await expect(back).toHaveCount(0);
 
-  await row.getByRole("button", { name: "Discard edit" }).click();
-  await expect(row.getByTestId("cell-en")).toContainText("{xp} XP in the month");
-  await expect(row.getByTestId("cell-en").getByText("Changed", { exact: true })).toHaveCount(0);
+  // A brace of one's own is no place, so it is not taken.
+  await box.pressSequentially(" {oops}");
+  await expect(box).toHaveValue("{currency}: {points} oops");
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("alertdialog", { name: "Discard unsaved changes?" })
+    .getByRole("button", { name: "Discard" })
+    .click();
+  await expect(cellOf(page, key, "en")).toHaveText("{currency}: {points}");
   await expectNoSidewaysScroll(page);
 });
 
-test("in Arabic the page reads right to left and an Arabic text is edited in a right-to-left box", async ({
+test("in Arabic the page reads right to left, each box as its own language does, and Undo takes a change back", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
@@ -133,93 +163,108 @@ test("in Arabic the page reads right to left and an Arabic text is edited in a r
   await page.goto("/ar/console/translations");
   await expect(page.getByRole("heading", { name: "نصوص التطبيق", level: 1 })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await search(page, key);
+  await finderOf(page).fill(ar);
   const row = rowOf(page, key);
-  await expect(row.getByTestId("cell-ar").locator("[dir]").first()).toHaveAttribute("dir", "rtl");
-  await expect(row.getByTestId("cell-en").locator("[dir]").first()).toHaveAttribute("dir", "ltr");
-  await expect(row.getByTestId("cell-ar")).toContainText(ar);
+  await expect(cellOf(page, key, "ar")).toHaveAttribute("dir", "rtl");
+  await expect(cellOf(page, key, "en")).toHaveAttribute("dir", "ltr");
+  await expect(cellOf(page, key, "ar")).toHaveText(ar);
 
   await row.getByRole("button", { name: `تعديل ${key}` }).click();
-  await expect(row.getByTestId("box-ar").getByRole("textbox")).toHaveAttribute("dir", "rtl");
-  await expect(row.getByTestId("box-en").getByRole("textbox")).toHaveAttribute("dir", "ltr");
-  await row.getByTestId("box-ar").getByRole("textbox").fill("أعد المحاولة الآن");
+  const box = row.getByRole("textbox", { name: "العربية" });
+  await expect(box).toBeFocused();
+  await expect(box).toHaveAttribute("dir", "rtl");
+  await expect(row.getByRole("textbox", { name: "الإنجليزية" })).toHaveAttribute("dir", "ltr");
+  await box.fill("أعد المحاولة الآن");
   await row.getByRole("button", { name: "حفظ", exact: true }).click();
-  await expect(page.getByText(`حُفظ ${key}.`)).toBeVisible();
-  await expect(row.getByTestId("cell-ar")).toContainText("أعد المحاولة الآن");
-  await expect(row.getByTestId("cell-ar")).toContainText(`النص الأصلي: ${ar}`);
-  await expect(row.getByTestId("cell-en")).toContainText(en);
+  await expect(cellOf(page, key, "ar")).toContainText("أعد المحاولة الآن");
+  await expect(cellOf(page, key, "ar")).toContainText(`النص الأصلي: ${ar}`);
+  await expect(cellOf(page, key, "en")).toHaveText(en);
   expect(await downloaded(page, "ar", key)).toBe("أعد المحاولة الآن");
 
-  await row.getByRole("button", { name: `إرجاع ${key} إلى النص الأصلي` }).click();
-  await expect(page.getByText(`عاد ${key} إلى النص الأصلي.`)).toBeVisible();
+  await page.getByRole("button", { name: "تراجع", exact: true }).click();
+  await expect(cellOf(page, key, "ar")).toHaveText(ar);
   expect(await downloaded(page, "ar", key)).toBeUndefined();
   await expectNoSidewaysScroll(page);
 });
 
-test("a legal text is shown but cannot be edited", async ({ page }, info) => {
+test("what no player would read has a lock where others have a pencil", async ({ page }, info) => {
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
   await page.goto("/en/console/translations");
-  await search(page, "signIn.consentBody");
-  const row = rowOf(page, "signIn.consentBody");
-  await expect(row).toBeVisible();
-  await expect(row.getByText("Read-only", { exact: true })).toBeVisible();
-  await expect(row.getByTestId("cell-en")).not.toBeEmpty();
-  await expect(row.getByRole("button", { name: /^(Edit|Revert) / })).toHaveCount(0);
+  await finderOf(page).fill("signIn.consentBody");
+  const legal = rowOf(page, "signIn.consentBody");
+  await expect(legal.getByRole("img", { name: "Read-only" })).toBeVisible();
+  await expect(cellOf(page, "signIn.consentBody", "en")).not.toBeEmpty();
+  await expect(legal.getByRole("button")).toHaveCount(0);
+
+  // Found in another place only: the page says where, and leads there.
+  await finderOf(page).fill("studio.save.save");
+  await expect(page.getByRole("heading", { name: "No matches" })).toBeVisible();
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /^Dashboard/ })
+    .last()
+    .click();
+  await expect(page).toHaveURL(/tab=dashboard/);
+  const button = rowOf(page, "studio.save.save");
+  await expect(button.getByRole("img", { name: "Not shown in the app" })).toBeVisible();
+  await expect(button.getByRole("button")).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 });
 
-test("leaving with an edit that is not saved asks whether to keep, discard or save it", async ({
+test("what is typed stays while the list is narrowed, and a way out that would lose it asks", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
   const { key, en } = ownOf(info.project.name);
   await page.goto("/en/console/translations");
-  await search(page, key);
+  await finderOf(page).fill(key);
   const row = rowOf(page, key);
   await row.getByRole("button", { name: `Edit ${key}` }).click();
-  const box = row.getByTestId("box-en").getByRole("textbox");
-  const dialog = page.getByRole("alertdialog", { name: "Save your edit?" });
+  const box = row.getByRole("textbox", { name: "English" });
   await box.fill("Unsaved wording");
-
-  // A step inside the page (the filter) asks first; keeping the edit leaves everything as it was.
-  await page.getByRole("button", { name: "Changed", exact: true }).click();
-  await expect(dialog).toContainText(`${key} has an edit that is not saved.`);
-  await dialog.getByRole("button", { name: "Keep editing" }).click();
-  await expect(dialog).toHaveCount(0);
+  await finderOf(page).fill("nav.home");
+  await expect(rowOf(page, "nav.home")).toBeVisible();
   await expect(box).toHaveValue("Unsaved wording");
-  await page.getByRole("button", { name: "Changed", exact: true }).click();
-  await dialog.getByRole("button", { name: "Discard", exact: true }).click();
+
+  const question = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
+  await placeOf(page, /^Dashboard/).click();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(box).toHaveValue("Unsaved wording");
+  await rowOf(page, "nav.home").getByRole("button").click();
+  await question.getByRole("button", { name: "Discard" }).click();
   await expect(row).toHaveCount(0);
-  await page.getByRole("button", { name: "All", exact: true }).click();
-  await expect(rowOf(page, key).getByTestId("cell-en")).toContainText(en);
+  await expect(rowOf(page, "nav.home").getByRole("textbox", { name: "English" })).toBeFocused();
+  await page.keyboard.press("Escape");
   expect(await downloaded(page, "en", key)).toBeUndefined();
 
-  // A link to another console page asks too, and discarding carries on to it.
+  // A link to another page of the console asks too, and Discard goes on to it.
+  await finderOf(page).fill(key);
+  await expect(cellOf(page, key, "en")).toHaveText(en);
   await row.getByRole("button", { name: `Edit ${key}` }).click();
   await box.fill("Unsaved again");
-  await openMenu(page);
-  await page.locator('a[href="/en/console/usage"]').click();
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Keep editing" }).click();
-  await expect(page).toHaveURL(/\/console\/translations/);
-  await expect(box).toHaveValue("Unsaved again");
-  await page.locator('a[href="/en/console/usage"]').click();
-  await dialog.getByRole("button", { name: "Discard", exact: true }).click();
+  await openFromMenu(page, "Usage");
+  await question.getByRole("button", { name: "Discard" }).click();
   await expect(page).toHaveURL(/\/console\/usage/);
 });
 
-test("narrowing by screen lists only that screen's texts", async ({ page }, info) => {
+test("a place shows its own texts, the next ones come while it scrolls, and the search stays in sight", async ({
+  page,
+}, info) => {
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
   await page.goto("/en/console/translations");
-  await page.getByLabel("Screen", { exact: true }).selectOption("nav");
-  await expect(rowOf(page, "nav.home")).toBeVisible();
-  const keys = await page
-    .getByTestId("translation-row")
-    .evaluateAll((rows) => rows.map((element) => element.getAttribute("data-key") ?? ""));
-  expect(keys.length).toBeGreaterThan(3);
-  expect(keys.every((entry) => entry.startsWith("nav."))).toBe(true);
+  const rows = page.locator('[id^="text-"]');
+  await expect(rows.first()).toBeVisible();
+  const first = await rows.first().getAttribute("id");
+  await placeOf(page, /^Operator mode/).click();
+  await expect(page).toHaveURL(/tab=operator/);
+  await expect(rows.first()).not.toHaveAttribute("id", first ?? "");
+  const drawn = await rows.count();
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect.poll(() => rows.count()).toBeGreaterThan(drawn);
+  await expect(finderOf(page)).toBeInViewport();
   await expectNoSidewaysScroll(page);
 });

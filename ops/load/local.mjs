@@ -1,7 +1,7 @@
 // What the load test (run.mjs) and the one-at-a-time profile (profile.mjs) share on this PC: the bundle of the load API
 // and its seeding script, the seeding script's commands, one load API process, and the disk check.
 import { spawn, spawnSync } from "node:child_process";
-import { statfsSync } from "node:fs";
+import { readFileSync, statfsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
@@ -10,6 +10,12 @@ const BUNDLE = join(ROOT, "apps", "api", "test", "load-bundle");
 const MIN_FREE_GB = 8;
 export const CODE_PORT_OFFSET = 100;
 export const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/** The API's database connections in production (ADR-851), so a run measures what production has. */
+export const PRODUCTION_POOL_SIZE = String(
+  JSON.parse(readFileSync(join(ROOT, "ops", "cranl", "production.json"), "utf8")).apps.api.env
+    .DATABASE_POOL_SIZE,
+);
 
 export const say = (/** @type {string} */ line) => process.stdout.write(`${line}\n`);
 
@@ -61,6 +67,9 @@ export function runSync(command, args, env = {}) {
 export const prepare = (args, settings) =>
   runSync(process.execPath, [join(BUNDLE, "prepare.mjs"), ...args], settings);
 
+/** Packages the bundle loads from node_modules: what the API's own build leaves out, and what must exist only once. */
+export const EXTERNAL = ["pg", "fastify", "@node-rs/argon2", "zod", "redis", "sharp"];
+
 /** Bundles the load API and the seeding script from this checkout with the API's own esbuild. */
 export function build() {
   const api = join(ROOT, "apps", "api");
@@ -72,7 +81,7 @@ export function build() {
     platform: "node",
     target: "node22",
     format: "esm",
-    external: ["pg", "fastify", "@node-rs/argon2", "zod", "redis"],
+    external: EXTERNAL,
     outdir: BUNDLE,
     outExtension: { ".js": ".mjs" },
     logLevel: "warning",

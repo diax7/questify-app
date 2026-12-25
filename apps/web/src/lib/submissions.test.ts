@@ -1,14 +1,17 @@
 import { MESSAGES } from "@questify/shared";
 import { describe, expect, it } from "vitest";
+import { translatorFor } from "#src/lib/language.ts";
 import {
   FILTERS,
-  PHOTO_REFRESH,
-  canGiveReason,
-  photoRefreshDelay,
-  showsEmpty,
-  showsMarkSeen,
+  filterFrom,
+  filterKey,
+  isUnread,
+  photoRanOut,
+  readSubmissions,
+  reasonIn,
+  rejectionOf,
   statusKey,
-  withoutItems,
+  usualReasons,
   type QueueItem,
 } from "#src/lib/submissions.ts";
 
@@ -38,70 +41,86 @@ describe("the submissions queue", () => {
     }
     expect(statusKey("removed")).toBe("submissions.status.removed");
     for (const filter of FILTERS) {
-      expect(MESSAGES[`submissions.filter.${filter}`].ar).not.toBe("");
+      expect(MESSAGES[filterKey(filter)].ar).not.toBe("");
     }
     expect(FILTERS).toEqual(["pending", "unseen", "marked", "done"]);
+    expect(new Set(FILTERS.map(filterKey)).size).toBe(4);
   });
 
-  it("needs a reason of 1 to 300 characters", () => {
-    expect(canGiveReason("   ")).toBe(false);
-    expect(canGiveReason("Off topic")).toBe(true);
-    expect(canGiveReason("x".repeat(300))).toBe(true);
-    expect(canGiveReason("x".repeat(301))).toBe(false);
+  it("opens the queue an address names, and the waiting ones for anything else", () => {
+    expect(filterFrom("unseen")).toBe("unseen");
+    expect(filterFrom("all")).toBe("pending");
+    expect(filterFrom("nonsense")).toBe("pending");
   });
 
-  it("says nothing is here only once a read mark is no longer waiting", () => {
-    expect(showsEmpty([], false)).toBe(true);
-    expect(showsEmpty([], true)).toBe(false);
-    expect(showsEmpty(null, false)).toBe(false);
-    expect(showsEmpty([item("a")], false)).toBe(false);
+  it("calls only an auto-approved one that nobody has opened unread", () => {
+    expect(isUnread(item("a"))).toBe(true);
+    expect(isUnread({ ...item("a"), seenAt: "2026-11-07T10:05:00Z" })).toBe(false);
+    expect(isUnread({ ...item("a"), auto: false })).toBe(false);
+    expect(isUnread({ ...item("a"), status: "removed" })).toBe(false);
   });
 
-  it("offers the read mark on the unseen tab while there are rows or one is waiting", () => {
-    expect(showsMarkSeen("unseen", [item("a")], false)).toBe(true);
-    expect(showsMarkSeen("unseen", [], true)).toBe(true);
-    expect(showsMarkSeen("unseen", [], false)).toBe(false);
-    expect(showsMarkSeen("unseen", null, false)).toBe(false);
-    expect(showsMarkSeen("pending", [item("a")], false)).toBe(false);
-  });
-
-  it("drops only the items named, keeping the order of the rest", () => {
-    const items = [item("a"), item("b"), item("c")];
-    expect(withoutItems(items, ["a", "c"]).map(({ id }) => id)).toEqual(["b"]);
-    expect(withoutItems(items, []).map(({ id }) => id)).toEqual(["a", "b", "c"]);
-    expect(withoutItems(items, ["zzz"])).toHaveLength(3);
+  it("reads one answer of the queue, and nothing from another shape", () => {
+    expect(readSubmissions({ submissions: [item("a")], nextCursor: "a" })).toEqual({
+      rows: [item("a")],
+      next: "a",
+      extra: null,
+    });
+    expect(readSubmissions({ nextCursor: null })).toBeUndefined();
+    expect(readSubmissions(undefined)).toBeUndefined();
   });
 });
 
-const photo = (id: string, photoExpiresAt: string | null): QueueItem => ({
-  ...item(id),
-  kind: "photo",
-  photoExpiresAt,
+describe("why an answer is rejected", () => {
+  const [en, ar] = [translatorFor("en"), translatorFor("ar")];
+
+  it("is mostly one of four reasons in the words of the page, and those are sent with their key", () => {
+    expect(usualReasons(en)).toEqual([
+      "Not clear",
+      "Not what was asked",
+      "Duplicate",
+      "Breaks the rules",
+    ]);
+    const [unclear = ""] = usualReasons(ar);
+    expect(rejectionOf(unclear, ar)).toEqual({
+      decision: "reject",
+      reason: unclear,
+      reasonKey: "unclear",
+    });
+  });
+
+  it("goes without a key in words of the team's own", () => {
+    const reason = "The lantern is not lit";
+    expect(rejectionOf(reason, en)).toEqual({ decision: "reject", reason });
+  });
+
+  it("is read in the language of the page when it is a usual one, and as it was written otherwise", () => {
+    const [, , repeat = ""] = usualReasons(ar);
+    expect(reasonIn({ reason: repeat, reasonKey: "repeat" }, en)).toBe("Duplicate");
+    expect(reasonIn({ reason: "قصيرة جدًا", reasonKey: null }, en)).toBe("قصيرة جدًا");
+    // A server that sends no key yet, and one that knows more of them than this page.
+    expect(reasonIn({ reason: "قصيرة جدًا" }, en)).toBe("قصيرة جدًا");
+    expect(reasonIn({ reason: "قصيرة جدًا", reasonKey: "short" }, en)).toBe("قصيرة جدًا");
+    expect(reasonIn({ reason: null }, en)).toBeNull();
+  });
 });
 
-describe("photoRefreshDelay", () => {
+const photo = (photoExpiresAt: string | null) => ({ photoUrl: "/m/a", photoExpiresAt });
+
+describe("a photo's link", () => {
   const NOW = Date.parse("2026-11-12T10:00:00Z");
 
-  it("reads the list again 15 s before the soonest link runs out", () => {
-    const items = [
-      photo("a", "2026-11-12T10:05:00Z"),
-      photo("b", "2026-11-12T10:03:00Z"),
-      photo("c", null),
-    ];
-    expect(photoRefreshDelay(items, NOW)).toBe(3 * 60_000 - PHOTO_REFRESH.aheadMs);
+  it("has run out once its time is over, or so close to it that the photo would not load", () => {
+    expect(photoRanOut(photo("2026-11-12T10:05:00Z"), NOW)).toBe(false);
+    expect(photoRanOut(photo("2026-11-12T10:00:10Z"), NOW)).toBe(true);
+    expect(photoRanOut(photo("2026-11-12T09:00:00Z"), NOW)).toBe(true);
   });
 
-  it("waits at least 30 s, so a link already run out cannot make it read in a loop", () => {
-    expect(photoRefreshDelay([photo("a", "2026-11-12T09:00:00Z")], NOW)).toBe(
-      PHOTO_REFRESH.leastMs,
+  it("is never read again for a photo without a link, or with a time nobody can read", () => {
+    expect(photoRanOut({ photoUrl: null, photoExpiresAt: "2026-11-12T09:00:00Z" }, NOW)).toBe(
+      false,
     );
-    expect(photoRefreshDelay([photo("a", "2026-11-12T10:00:40Z")], NOW)).toBe(
-      PHOTO_REFRESH.leastMs,
-    );
-  });
-
-  it("is null with no list, no photo link, or a time it cannot read", () => {
-    expect(photoRefreshDelay(null, NOW)).toBeNull();
-    expect(photoRefreshDelay([item("a"), photo("c", "soon")], NOW)).toBeNull();
+    expect(photoRanOut(photo(null), NOW)).toBe(false);
+    expect(photoRanOut(photo("soon"), NOW)).toBe(false);
   });
 });

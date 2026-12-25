@@ -74,7 +74,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("my profile", () => {
       username: "shown_name",
       avatar: "falcon",
       equipment: { character: null, frame: null, title: null },
-      usernameChange: { allowed: true, nextChangeAt: null },
+      usernameChange: { allowed: true, nextChangeAt: null, days: 30 },
       legal: { toAccept: ["terms_of_use", "privacy_policy"], guidelinesAccepted: false },
       identifiers: { phone: null, email: "p•••@najd.sa" },
       questify: {
@@ -179,7 +179,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("my profile", () => {
       expect(refused.statusCode).toBe(403);
       expect(refused.json()).toMatchObject({ code: "username_changes_off" });
       expect((await me(player.token)).json()).toMatchObject({
-        usernameChange: { allowed: false, nextChangeAt: null },
+        usernameChange: { allowed: false, nextChangeAt: null, days: 30 },
       });
       expect((await patch(player.token, { avatar: "owl" })).statusCode).toBe(200);
     } finally {

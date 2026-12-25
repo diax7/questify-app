@@ -1,13 +1,13 @@
-import { CommunityPanel } from "#src/components/CommunityPanel.tsx";
+import { CommunityPage } from "#src/components/community/CommunityPage.tsx";
 import { organizerPage } from "#src/lib/organizer-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string; organizerId: string; eventId: string }> }>;
 
-/** An event's community quests (T-306b): the goals, their progress and payouts, and the form. */
-export default async function CommunityPage({ params }: Props) {
+/** An event's community goals (T-306b): what runs, what comes next and what is over, and the form of each. */
+export default async function EventCommunityPage({ params }: Props) {
   const { lang, organizerId, eventId } = await params;
   const page = await organizerPage(lang, organizerId);
   return page.kind === "member" ? (
-    <CommunityPanel language={page.language} organizerId={organizerId} eventId={eventId} />
+    <CommunityPage language={page.language} organizerId={organizerId} eventId={eventId} />
   ) : null;
 }

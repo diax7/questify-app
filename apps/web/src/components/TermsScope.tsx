@@ -7,8 +7,8 @@ import { translatorFor, type Translate } from "#src/lib/language.ts";
 const TermsContext = createContext<EventTerms>(DEFAULT_TERMS);
 
 /**
- * Inside an event's pages, every text that names the quest, category or player word shows the event's (FR-942), so a
- * panel never passes them. Outside it, and on the console, Questify's own words stay.
+ * Inside an event's pages, every text that names a quest, a category, a player or an operator says it with the event's own
+ * word (FR-941, FR-942), so a panel never passes them. Outside it, and on the console, Questify's own words stay.
  */
 export function TermsScope({
   terms,

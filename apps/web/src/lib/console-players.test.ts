@@ -3,6 +3,7 @@ import {
   camel,
   codeLabel,
   ledgerPath,
+  playerQuestion,
   readLedger,
   readEraseAnswer,
   readPending,
@@ -21,6 +22,16 @@ describe("console player paths and readers", () => {
     expect(ledgerPath(ID, { eventId: EVENT, before: 120 })).toBe(
       `/v1/admin/players/${ID}/ledger?eventId=${EVENT}&before=120`,
     );
+  });
+
+  it("hears from the one field whether it holds a username, a mobile or an email", () => {
+    expect(playerQuestion(" layla ")).toEqual({ by: "username", q: "layla" });
+    expect(playerQuestion("@lay")).toEqual({ by: "username", q: "lay" });
+    expect(playerQuestion("@")).toEqual({ by: "username", q: "" });
+    expect(playerQuestion("layla@example.com")).toEqual({ by: "email", q: "layla@example.com" });
+    expect(playerQuestion("٠٥٠ ١٢٣ ٤٥٦٧")).toEqual({ by: "phone", q: "0501234567" });
+    expect(playerQuestion("+971 50 123 4567")).toEqual({ by: "phone", q: "+971501234567" });
+    expect(playerQuestion("layla 2026")).toEqual({ by: "username", q: "layla 2026" });
   });
 
   it("reads a search answer and refuses any other shape", () => {

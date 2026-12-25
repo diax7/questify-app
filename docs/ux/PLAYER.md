@@ -1,469 +1,102 @@
-# UX — Player app
+# Player app
 
-> The player's experience at planning level: flows, screens, wireframes, states.
-> **Theme-agnostic.** No colors, fonts, illustration style or brand visuals appear here; the visual
-> theme may change completely (user, 2026-10-17). Wireframes show structure only.
-> Draft 2026-10-17 (Stage 4). Layout choices below were made by the user from alternatives.
+> What a player can do on each screen, in which order, and the rules behind it. Looks, moments and parts: [`LANTERN_TRAIL.md`](../design/LANTERN_TRAIL.md) and
+> [`APP_PARTS.md`](../design/APP_PARTS.md). Requirements: [`SRS.md`](../SRS.md).
 
-## 1. Layout decisions (user, 2026-10-17)
+## 1. The two worlds
 
-| Screen | Decision | Alternatives not chosen |
-|---|---|---|
-| Event Home | **One vertical stack, "Up next" first**, then progress, ranking card, happening now, announcements | Progress-hero first; card feed |
-| Quests tab | **Accordion list** of categories (collapsed = points and counts) with a List / Map toggle | Category tiles then list |
-| Quest details | **Bottom sheet** over the quest list | Full screen |
-| Ranking | **Card on Home, full screen on tap**; 11 rows, no scroll (ADR-052) | Mini top-3 on Home |
-| Center button | **Camera full screen**, with a Scan | My QR toggle | A two-choice menu first |
-| Rewards tab | **Balance on top, grid of rewards** | Big-row list |
-| Profile tab | **Identity on top, sections as rows** | Segmented tabs |
-| Joining | **Browse first; sign-in at the Join tap** on the join card (ADR-089, refines ADR-031) | Sign in before the preview; sign-in at the first quest |
+| | Bar | At the top |
+| --- | --- | --- |
+| Questify, outside events | Home, Explore, **Scan**, Journey, Profile. In Arabic every bar reads from the right | |
+| Inside an event | Home, Quests, Map, **Scan**, Rewards, in the organizer's order with Scan in the middle. Map and Rewards go when the event has them switched off | The event (a tap lists the player's other events and the way out), what can be spent, notices, the player's own picture, which opens Profile |
 
-Bottom bar inside an event: Home, Quests, ● (center), Rewards, Profile (ADR-053). Outside an event
-(Questify home): Home, Explore, ●, Shop, Profile.
+The app opens the player's most recent live event on this phone, else Questify home (FR-624, FR-1610).
 
-The quest-details bottom sheet has less room than a full screen. It therefore shows only the
-essentials (title, reward, how to complete it, the one action) and a "Details" row that expands
-steps, tips and the map pin inside the same sheet.
+## 2. From a poster to the first points
 
-## 2. Primary flow — from a poster to the first coin
+Target: under 3 minutes, installation included (`METRICS.md`).
 
-Target: under 3 minutes from the first scan to the first coin, install included (the activation metric, `METRICS.md`; ADR-098).
+1. The player scans the event's QR code, opens a link, or types the code.
+2. **The invitation** shows what the event is, its quests, how to join, and what the organizer will see. Nothing is asked yet (ADR-031).
+3. **Join** asks for an account only now (ADR-089): phone or email, then the code. Accepting the terms and asking for the code are one step (ADR-845). A new player then chooses a username, a character and
+   gives the year of birth; under 13 no account is made.
+4. **The gate opens** when the server has said yes, and the welcome points arrive. A short story follows, once on a phone, and every card of it leads into the event (FR-1801).
+5. **Home** names the next quest, and the first scan pays.
 
-```mermaid
-flowchart TD
-  Start([Player scans the event's join QR]) --> Inst{App installed?}
-  Inst -->|no| Store[Store page, install]
-  Store --> Land[App opens on the event]
-  Inst -->|yes| Land
-  Land --> Prev[Event preview: browse quests and prizes]
-  Prev --> Join[Join card: rules + what the organizer sees]
-  Join -->|Join| Auth{Signed in?}
-  Auth -->|no| Code[Phone or email + one-time code]
-  Code --> Prof[Username + avatar + birth year]
-  Prof --> Intro[First-time intro, skippable]
-  Intro --> Home[Event Home: Up next]
-  Auth -->|yes| Home
-  Home --> Go[Tap Go on Up next]
-  Go --> Scan[Scanner opens]
-  Scan --> Beat[Scanned, checking]
-  Beat --> Coin([First coin: celebration])
-```
+A first start without an invitation plays the language choice and the story first (ADR-096). It asks for no permission. The question about offers comes at a later start (ADR-845).
 
-Steps:
-1. The player scans the join QR (or opens an invite link or types the code).
-2. If the app is missing, the store opens; after install the app opens on the event (Q-070 covers
-   the iPhone path).
-3. The event preview shows banner, quests and prizes. Nothing is asked yet (ADR-031).
-4. The join card shows the rules and what the organizer will receive, with one Join button.
-5. Tapping Join asks for an account, because the consent on the join card needs one: phone or
-   email code, then username, avatar and birth year (returning players skip the last part).
-6. The first-time intro plays (four cards, Skip), only if it hasn't been shown on this install
-   (ADR-096). Then Home opens with **Up next**: one suggested quest and a Go button.
-7. Go opens the scanner, the player scans, the first coin lands.
+A private event ends in a request that waits for the organizer. A full one offers the waiting list. Every refusal has a way on.
 
-Steps 4 to 7 are the only ones between the preview and the value moment: well under the guide's
-five-to-seven limit. The account form comes after the player has seen the event and decided to
-join, not before (ADR-089). **Up next** is the quest the organizer pinned as the current focus;
-otherwise the open quest with the best points for the time it takes.
+## 3. Rules that hold everywhere
 
-## 3. Secondary flows
+- **One next quest** (ADR-845). Home, the trail and the celebration name the same one: the one the organizer pinned, else the open flash quest that ends first, else the first open stop. The server decides.
+- **One ending for every quest** (ADR-881): the seal, the points into the purse, what else was won, the way on. It looks the same whether the player, staff, a kiosk or a reviewer finished it.
+- **Nothing is shown before the server confirms it.** A finished game and an answer on a lost connection are sent again with the same key, so nothing is lost and nothing counts twice.
+- **One thing at a time** (ADR-877). What opens by itself waits for a calm screen: no camera, no game, no open sheet.
+- **No connection:** the page says so, keeps what it last knew, and goes on by itself. Pages without data say what failed and offer "Try again".
+- **Every state has a way on:** loading, empty, failed, locked, ended and not allowed are designed screens with a picture, a short title and one action (ADR-370).
 
-### 3.1 Sign-in and recovery
-1. Enter a +966 phone or an email address.
-2. Receive a code (SMS with autofill, or email); enter it.
-3. Returning player: signed in (no username step). New player: username, avatar, birth year.
-4. A wrong code three times asks for a new one. A lost number or email: sign in with the second
-   identifier if one was added (FR-139); otherwise the contact page (WhatsApp, email, phone).
+## 4. The screens of an event
 
-### 3.2 Completing each quest type (shared pattern)
-Every quest opens the same bottom sheet: title, reward, "how", **one primary action** named after
-its verification method.
+| Screen | What it is for | Rules |
+| --- | --- | --- |
+| Home | Where am I, what do I do next, what have I won | The next quest, the player's points and place, and the prizes that wait stand first in every event. The organizer orders the rest. A block with nothing true to say is not there (ADR-873) |
+| Quests | The trail, and a list one tap away (ADR-858) | Finished stops keep their seal; locked ones say what opens them. A quest type that is switched off is not shown (ADR-876) |
+| A quest | What to do, what it is worth, one main action | See section 5 |
+| Scan | The camera, or My QR to show to staff | The same camera reads quest codes, and NFC tags where the phone can. A code that is not for this event says so |
+| Map | The event's boards with quests, booths and services | A reference without routes and without the phone's position (FR-825). "You are here" is the last station scanned (FR-827) |
+| Ranking | The first ten and the player's own row (ADR-052) | A second view for today in an event of several days. It never shows how far away the next player is (ADR-845) |
+| Rewards | What the balance can buy, and what waits at the desk | See section 6 |
+| Agenda | Sessions, registration, a place at the door | A place is given back until the session starts |
+| Announcements, event information, sponsors, help | Practical matters | Help keeps one conversation per request |
+| Points history | Every line of the player's own points in this event | Newest first (FR-410) |
+| Recap | The story after the event, made to be shared | Rank only after the results are out |
 
-| Quest type | Primary action in the sheet | Result |
-|---|---|---|
-| Scan QR | Open scanner | Scan, beat, celebration |
-| Tap NFC | Open scanner (NFC ready) | Tap, beat, celebration |
-| Challenge | Show My QR to staff | Staff scan, celebration |
-| Photo or text | Take photo / write | Pending: "waiting for review" |
-| Quiz | Start quiz | Question screens, then result |
-| Vote | Choose an option | Vote recorded |
-| Enter a code | Enter code | Beat, celebration |
-| Meet someone | Open scanner (My QR on the other phone) | Both players celebrate |
-| Survey | Start | Thanks screen |
-| Location check-in | Check in here | Location asked first time, with an explanation |
-| Mini-game | Play | Result vs target |
-| Share | Share | Share sheet, then reward |
+## 5. Quests by type
 
-### 3.3 Redeeming a reward
-1. Rewards tab → tap a reward → confirmation sheet (price, stock, pickup desk and hours).
-2. Confirm → points leave the balance, the stock is held.
-3. A reservation appears in "My reservations" with a countdown.
-4. At the desk (ADR-150, the owner's choice): **Collect first**: tap Collect on the reservation, which opens My QR
-   ("Collecting: Hoodie · 4:59"); the operator scans and hands it over. **Desk offer**: open My QR; the operator scans
-   and taps Hand over; tap Accept on My QR. Either way the reservation then reads "Picked up" ("Confirmed" for an
-   experience). The reservation and the confirmation sheet show the desk's place and hours (FR-1716).
-5. Digital reward: the code appears in the app at once and stays in history.
+| Type | What the player does | What follows |
+| --- | --- | --- |
+| Scan or NFC | Scans the code at the place, or taps the tag | The seal |
+| Shown to staff | Opens My QR, staff scan it | The seal, on the player's own phone too |
+| Photo or text | Sends an answer | It waits for the team, or counts at once when the organizer chose that. A refusal says why |
+| Quiz | Answers question by question | The result with what was earned |
+| Vote or survey | Chooses, or fills in | The bars of a vote after the seal |
+| Code | Types the word or code | A wrong one stays in the field |
+| Meet someone | Two players scan each other | Both get the seal |
+| Stamp card | Collects the stamps in any order | The seal after the last one |
+| Location | Checks in at the place | The phone asks for the position the first time, with the reason |
+| Mini-game | Plays a round | The server checks the round. Going back before "Start" costs no try |
+| Share | Opens the phone's share menu | The seal |
 
-### 3.4 After the event
-Event ended → shop window (default 3 days) → balance closes. Score, rank, passport stamp and a
-shareable recap stay. A banner on Home says when the shop closes (a date and time in the event's zone, never a
-countdown) and, when the prize desk's hours end first, when items and experiences stop (digital rewards stay until
-the close). Once closed the balance reads "Closed", the goal card goes, and the Rewards tab says when the shop closed
-and what stays (the points, the rank and the stamp); My rewards stays, and cancelling a hold warns that returned
-points can't be redeemed. "Your recap" on Home opens the card (the event, rank, quests done, up to 3 souvenirs;
-"Thanks for joining" for none; the rank says it comes with the results until they are revealed). Share makes an image
-on the phone and opens the share sheet, with no link and no text, or sends one fixed line on a build without the
-sharing modules (T-410b).
+## 6. Rewards
 
-### 3.5 Leaving an event, deleting an account
-Profile → Settings → Leave event (confirmation explains what stays with the organizer) or Delete
-account (confirmation lists what is deleted and what is anonymized). Both use the confirmation
-pattern (ADR-063).
+1. The shop shows what is within reach, what is not yet, and what is gone. A player can choose one reward as a goal.
+2. Reserving says the price and asks once. The points leave the balance, one piece is held, and a pass with the pickup time appears.
+3. At the desk the player confirms in the app before anything is handed over (ADR-137, ADR-150). See [`OPERATOR_MODE.md`](OPERATOR_MODE.md), section 3.3.
+4. A digital reward gives its code at once and keeps it.
+5. Spending never lowers the rank, unless the organizer switched that on.
+6. When reservations are off, the prize is chosen at the desk (ADR-397).
+7. After the event the shop stays open for the days the organizer chose. Home says the date and the hour it closes. Then the balance rests; points, place and stamp stay.
 
-## 4. Screens, one primary action each
+## 7. Outside events
 
-| # | Screen | Purpose | Primary action |
-|---|---|---|---|
-| P1 | Event preview | See what the event offers before joining | Join |
-| P2 | Join card | Understand the rules and the data shared | Join |
-| P3 | Sign-in | Prove the phone or email | Continue |
-| P4 | Profile setup | Choose username, avatar, birth year | Done |
-| P5 | Event Home | Know what to do next | Go (Up next) |
-| P6 | Quests (list) | Find a quest | Open a quest |
-| P7 | Quests (map) | Find where things are | Open a pin |
-| P8 | Quest sheet | Understand and start one quest | The quest's action |
-| P9 | Scanner / My QR | Prove presence | Scan |
-| P10 | Celebration | Feel the reward | Claim / continue |
-| P11 | Ranking | See where I stand | (view; back) |
-| P12 | Rewards | Spend points | Redeem |
-| P13 | Reservation | Collect a prize | Show My QR |
-| P14 | Profile | See my identity and progress | Open a section |
-| P15 | Passport / Achievements / Locker | Browse and equip | Equip |
-| P16 | Notifications | Read what I missed | Open an item |
-| P17 | Settings and legal | Change language, mutes, privacy, leave, delete | Change a setting |
-| P18 | Event info / agenda / announcements | Practical information | (view) |
-| P19 | Help desk | Report a problem or ask a question | Send |
-| P20 | Questify Home | My events, daily challenge, streak | Open an event |
-| P21 | Explore | Find public events | Open an event |
-| P22 | Journey | See the level and every level and achievement item, unlocked or locked (T-404d, built) | Open an item (opens the locker on its tab) |
-| P23 | Update required | Update the app to continue | Update |
-| P24 | Wallet pass | Keep the event pass in my wallet | Add to Wallet |
-| P25 | First-time intro | Understand Questify in about 15 seconds | Next / Skip |
+| Screen | What it holds |
+| --- | --- |
+| Questify home | The player's events, invitations, a field for a code, the daily challenge and word, the streak, Questify's own quests, and the events a person works at. The Questify team orders the blocks (T-713) |
+| Explore | Public events, with filters by city and interest |
+| Journey | The level, every level reward and every achievement, open or locked |
+| Profile | The character in its frame, title and level; below it the way to the locker, the event history, requests for help, contacts, signed-in devices, notifications, blocked players, a copy of the data, deletion |
+| Another player's profile | What they show publicly. From here a player can be reported or blocked |
 
-Screens that look like they do two jobs and were split: Quests list and map (P6, P7, one toggle),
-and Passport / Achievements / Locker (P15, three rows from Profile, one screen each).
+Deleting the account says what is lost and what stays, then asks once (ADR-063).
 
-## 5. Wireframes
+## 8. Language
 
-Drawn at phone width. `[ ]` is a button, `▸` opens something, `●` is the center button.
+- Arabic and English have equal weight. The whole page mirrors, except maps, codes, logos and the camera.
+- Digits are 0 to 9 (ADR-018). In Arabic a number stands after its noun (ADR-858).
+- An event can rename its currency, player, operator, quest and category (ADR-058). The words of the app follow [`ARABIC_GLOSSARY.md`](../design/ARABIC_GLOSSARY.md).
 
-### P1 Event preview
-```
-┌──────────────────────────┐
-│ ‹            [share]     │
-│ EVENT BANNER             │
-│ Name · dates · place     │
-│ 8,420 players            │
-├──────────────────────────┤
-│ What you can do          │
-│ ▸ Quests (24)  ▸ Prizes  │
-│ Top prizes: [img][img]   │
-├──────────────────────────┤
-│ [        Join         ]  │
-└──────────────────────────┘
-```
+## 9. Not built
 
-### P2 Join card
-```
-┌──────────────────────────┐
-│ ‹  Join "Event name"     │
-├──────────────────────────┤
-│ How it works             │
-│ · Earn points by quests  │
-│ · Prizes from organizer  │
-│ Rules ▸ (full text)      │
-├──────────────────────────┤
-│ The organizer will see   │
-│ · your username, points  │
-│ · answers you submit     │
-│ · Company (asked below)  │
-│ Company: [__________]    │
-├──────────────────────────┤
-│ [        Join         ]  │
-└──────────────────────────┘
-```
-
-### P5 Event Home (chosen: option A)
-```
-┌──────────────────────────┐
-│ [Event pill ▾]   [@me]   │
-├──────────────────────────┤
-│ EVENT BANNER      ⏱ 2h   │
-├──────────────────────────┤
-│ UP NEXT                  │
-│ Scan booth 7  +50   [Go] │
-├──────────────────────────┤
-│ YOUR PROGRESS            │
-│ 1,250 pts  ▓▓▓▓░░ L3     │
-│ Goal: hoodie 120 to go   │
-├──────────────────────────┤
-│ RANKING   you #14      ▸ │
-├──────────────────────────┤
-│ HAPPENING NOW   ▸ ▸ ▸    │
-│ ANNOUNCEMENTS            │
-├──────────────────────────┤
-│Home Quests ● Rewards Prof│
-└──────────────────────────┘
-```
-
-### P6 Quests list (chosen: accordion)
-```
-┌──────────────────────────┐
-│ Quests      [List|Map]   │
-├──────────────────────────┤
-│ ▾ Heritage Zone          │
-│   2,000/10,000 · 3/10    │
-│   ○ Scan fort gate   +50 │
-│   ● Quiz: history    +80 │
-│   ◌ Locked: chapter 2    │
-├──────────────────────────┤
-│ ▸ Food Court             │
-│   0/3,000 · 0/6          │
-├──────────────────────────┤
-│ ▸ Sponsor Lounge         │
-│   500/2,500 · 1/5        │
-├──────────────────────────┤
-│Home Quests ● Rewards Prof│
-└──────────────────────────┘
-```
-Legend: ○ open, ● done, ◌ locked. A locked quest says what unlocks it. A category with an
-in-order rule shows numbers 1, 2, 3. A category with a completion bonus shows "+500 bonus".
-
-### P8 Quest sheet (chosen: bottom sheet)
-```
-┌──────────────────────────┐
-│ Quests list (dimmed)     │
-│ ▾ Heritage Zone          │
-├══════════════════════════┤
-│ Scan fort gate      +50  │
-│ East gate · 2 min · XP   │
-│ [    Open scanner     ]  │
-│ Details ▾                │
-│  Steps ● ○ ○             │
-│  Tip: look near the sign │
-│  [map pin: East gate]    │
-└──────────────────────────┘
-```
-For a staffed challenge the button reads "Show My QR to staff". When several methods are enabled,
-the other one is a text link under the button.
-
-### P9 Scanner / My QR (chosen: camera first)
-```
-┌──────────────────────────┐
-│ ✕            [flash]     │
-│     ┌─────────────┐      │
-│     │  viewfinder │      │
-│     └─────────────┘      │
-│  Point at a quest QR     │
-│  or tap an NFC tag       │
-│                          │
-│   [ Scan | My QR ]       │
-└──────────────────────────┘
-```
-My QR view: a large code, a ring showing the 30-second refresh, "Show this to staff", and the
-username below.
-
-### P10 Celebration
-```
-Step 1 (≤ 300 ms)          Step 2 (on confirmation)
-┌───────────────────┐      ┌───────────────────┐
-│   Scanned!        │      │      +50          │
-│   checking…       │  →   │  Fort gate done   │
-│                   │      │  Heritage 4/10    │
-└───────────────────┘      │  [   Continue   ] │
-                           └───────────────────┘
-```
-Bigger moments (category complete, level up, community goal) reuse the same frame with more
-content; rules for scale are in ADR-083 and FR-407.
-
-### P11 Ranking (chosen: card on Home, full screen on tap)
-```
-┌──────────────────────────┐
-│ ‹ Ranking [Overall|Today]│
-├──────────────────────────┤
-│ 1  @falcon        4,100  │
-│ 2  @noura         3,980  │
-│ 3  @sami          3,720  │
-│ …                        │
-│ 10 @layla         2,310  │
-├──────────────────────────┤
-│▶14 @you (highlighted)    │
-│        1,250             │
-└──────────────────────────┘
-```
-Eleven rows, no scrolling. The Today tab appears only on multi-day events.
-
-### P12 Rewards (chosen: balance + grid)
-```
-┌──────────────────────────┐
-│ Rewards   Balance 1,250  │
-│ Goal: hoodie 120 to go   │
-│ [All][Merch][Food][Exp.] │
-├──────────────────────────┤
-│ ┌────────┐  ┌────────┐   │
-│ │ Hoodie │  │ Coffee │   │
-│ │ 1,370  │  │  300   │   │
-│ │12 left │  │ Redeem │   │
-│ └────────┘  └────────┘   │
-├──────────────────────────┤
-│ My reservations (2)    ▸ │
-└──────────────────────────┘
-```
-
-### P13 Reservation
-```
-┌──────────────────────────┐
-│ ‹ Hoodie (M)             │
-│ Reserved · expires 6:40pm│
-│ Collect at: Prize desk,  │
-│ Hall B · open 4–10 pm    │
-│ [    Show My QR       ]  │
-│ Cancel reservation       │
-└──────────────────────────┘
-```
-
-### P14 Profile (chosen: identity + rows)
-```
-┌──────────────────────────┐
-│   (avatar + frame)       │
-│   @falcon · Pathfinder   │
-│   Level 7  ▓▓▓░░         │
-│   Streak 3               │
-├──────────────────────────┤
-│ Event Passport         ▸ │
-│ Achievements           ▸ │
-│ Locker (frames, titles)▸ │
-│ Activity history       ▸ │
-│ Notifications          ▸ │
-│ Settings & legal       ▸ │
-└──────────────────────────┘
-```
-
-### P20 Questify Home
-```
-┌──────────────────────────┐
-│ [@me]   Streak 3         │
-├──────────────────────────┤
-│ MY EVENTS                │
-│ ● Live: Event name     ▸ │
-│ ◌ Soon: Expo, 14 Mar   ▸ │
-│ ✓ Past: Campus day     ▸ │
-├──────────────────────────┤
-│ DAILY CHALLENGE          │
-│ 3 questions     [Start]  │
-├──────────────────────────┤
-│ QUESTIFY QUESTS          │
-│ Attend 3 events  1/3     │
-├──────────────────────────┤
-│Home Explore ● Shop Prof  │
-└──────────────────────────┘
-```
-
-### P25 First-time intro (added 2026-10-17, ADR-096)
-```
-Language                     Card 1 of 4
-┌────────────────────────┐   ┌────────────────────────┐
-│ Choose your language   │   │ [scene: poster → scan] │
-│ [ العربية ] [ English ]│   │ Join an event          │
-│                        │   │ Scan its QR and you're │
-│ [ Continue ]           │   │ in.                    │
-└────────────────────────┘   │ ● ○ ○ ○        [Skip]  │
-                             └────────────────────────┘
-Cards 2–4: do quests · earn points and climb · win prizes and grow.
-Last card: [ Scan an event QR ]  [ Explore events ]
-```
-Full-screen scenes with the mascot and motion; the style is decided in the design stage. It asks
-for no permission. A player who arrives from a join QR sees the event preview and joins first, then
-this intro, then Home (ADR-096).
-
-### P24 Wallet pass (added 2026-10-17, ADR-091)
-```
-In the app (Profile / after join)     The pass in the wallet
-┌──────────────────────────┐          ┌──────────────────────────┐
-│ Your event pass          │          │ [event logo]  Event name │
-│ Keep it in your wallet.  │          │ 20–22 Oct                │
-│ It is stored in your     │          │ @falcon   Level 7        │
-│ Apple/Google account and │          │ Score 4,100   Rank #14   │
-│ holds no phone or email. │          │ Balance 1,250            │
-│ [ Add to Wallet ]        │          │ [  QR  (fixed code)  ]   │
-└──────────────────────────┘          │ Updated 14:02            │
-                                      └──────────────────────────┘
-```
-Questify's frame, with the event's logo and name filled in. The code identifies the player to
-operators; the numbers refresh when the phone allows it.
-
-## 6. Required states per screen
-
-"Empty" and "Error" are written out; the app is online-only (ADR-029), so every error has a retry
-and says why.
-
-| Screen | Loading | Empty | Error | Success | Populated |
-|---|---|---|---|---|---|
-| P1 Preview | Banner placeholder, rows fill in | Event has no quests yet: "The organizer is still setting this up. Check back soon." with the event info and the Join button still available | Can't load: "We couldn't open this event. Check your connection." [Retry] | – | Normal view |
-| P2 Join card | Rules text placeholder | No rules written: the generated rules still show | Join failed: "You're not connected. Tap Join again." Hard limit reached: "This event is full." with the organizer's contact | Home opens with Up next | Normal view |
-| P3 Sign-in | Sending code spinner | – | Wrong code: "That code isn't right. 2 tries left." Too many: "Request a new code." No signal: "No connection. Try again." | Signed in | – |
-| P4 Profile | – | – | Username taken: "@falcon is taken. Try @falcon_7." Under 13: a kind refusal, no account created | Home | – |
-| P5 Home | Section placeholders | Nothing open yet: "No quests are open right now. Next one opens at 4 pm." with the countdown | Can't refresh: "Showing the last update from 2 min ago." [Retry] | Pull-to-refresh done | Normal view |
-| P6 Quests | Category rows placeholders | No categories: "No quests yet. Check Announcements." | "Couldn't load quests." [Retry] | – | Normal view |
-| P7 Map | Map picture placeholder | No map: the toggle is hidden | "Couldn't load the map." [Retry] | – | Map with pins |
-| P8 Quest sheet | Sheet skeleton | – | Quest closed: "This quest ended at 3 pm." Already done: "You already earned this." | – | Normal view |
-| P9 Scanner | Camera starting | – | Camera denied: "Allow the camera to scan, or ask staff to scan your My QR." [Open My QR]. Unreadable: "Couldn't read that code. Move closer." Wrong event: "This code is for another event." No NFC: "This phone can't read NFC. Use the QR code." | Beat then P10 | Live viewfinder |
-| P10 Celebration | "Scanned, checking…" | – | Server rejected: "That scan didn't count: <reason>." No celebration shown | Full celebration | – |
-| P11 Ranking | Row placeholders | Nobody has points yet: "Be the first on the board." | "Couldn't load the ranking." [Retry] | – | 11 rows |
-| P12 Rewards | Grid placeholders | No rewards: "The shop opens soon." | Out of stock: "Just ran out." Not enough points: "You need 120 more points." [Earn points → Quests] | Reservation made (P13) | Grid |
-| P13 Reservation | – | – | Expired: "Your reservation expired; the points came back." Paused: "Redemption is paused for your account. Ask staff." | Handed over: "Collected" | Normal view |
-| P14 Profile | Skeleton | New player: level 1, empty passport: "Join your first event to earn a stamp." | "Couldn't load your profile." [Retry] | Equipped item | Normal view |
-| P16 Notifications | – | "Nothing new." | Retry | – | List |
-| P17 Settings | – | – | Change failed: retry | Setting saved | Normal view |
-| P19 Help desk | – | No tickets: "Report a problem or ask a question." | Send failed: draft kept, [Retry] | "Sent. We'll reply here and notify you." | Ticket list |
-| P20 Questify Home | Placeholders | No events: "Scan an event's QR or browse Explore." | Retry | – | Normal view |
-| P21 Explore | Placeholders | "No public events yet." | Retry | – | List |
-| P22 Journey | Placeholders | (never empty: the curve always has levels) | Retry on a failed read | Item unlocked | Plaque (level, bar), next reward, trail, achievement rewards |
-| P23 Update | – | – | – | – | "A newer version is needed to play this event." [Update] |
-| P25 Intro | Scenes loading: the first card shows at once | – | – | Last card: Scan / Explore | Four cards |
-| P24 Wallet pass | Button shows a spinner | – | "Couldn't add the pass. Try again." Wallet unavailable on this phone: the button is hidden | "In your wallet" | Pass in the wallet; numbers may be a few minutes old ("Updated 14:02") |
-
-## 7. Edge cases to design
-
-- **Weak signal:** every screen has the same banner ("No connection") and keeps the last data;
-  actions stay disabled until the connection returns (no offline queue).
-- **Two events live:** the app opens the most recently used (FR-1610); the event pill switches.
-- **Operator who may also play:** the pill offers "Switch to Operator mode".
-- **Banned or paused player:** actions show the reason and the contact page.
-- **Hidden category, locked quest, time-limited quest:** each shows what unlocks or when it opens.
-- **Renamed words:** "quest", "category", "player" can be renamed per event (ADR-058); wireframes
-  use the defaults.
-
-## 8. Right-to-left and Arabic
-
-- The whole layout mirrors: the bottom bar order, back arrows, progress bars, swipe directions and
-  the "fly to balance" path.
-- Numbers stay Western digits (ADR-018).
-- Icons with direction (arrows, ▸) flip; icons without (camera, QR) do not.
-- Copy is written for Arabic first, then English (PD-25).
-
-## 9. Hand-off
-
-Visual design (colors, type, components, illustration, motion) is a separate, later step and the
-current adventure theme may be replaced. This plan has no dependency on it. Components that must
-exist whatever the theme: bottom bar with center button, accordion, bottom sheet, grid card,
-progress bar, ranking row, coin counter, celebration frame, banner, toggle, chip.
-
-### T-502 Home additions (2026-10-29; Proposed ADR-358)
-
-Active event Home adds Happening now for current flash quests and boosts from the Quests read, lasting to their real
-end, with a tap to Quests. No strip when none run. Existing poll/community cards remain; categories stay Quests and
-sessions T-505. Announcements shows the newest three, full text in the player's language, with See all opening
-/event/[eventId]/announcements (50 newest). The standalone list has loading/empty/error/retry and visible Back;
-foreground focus refreshes it, Home rereads at 30-second intervals while focused. Muting announcements does not hide
-these in-app rows. A push opens event Home. Arabic mirrors through shared screen/theme controls, Western digits.
+What section 5 of [`SRS.md`](../SRS.md) calls partly built or not built. On these screens above all: the prizes on the app's invitation (FR-111; the web page shows
+them), leaving an event (FR-1703), and a pass for Apple or Google Wallet (FR-1758 to FR-1763; My QR does the same work).

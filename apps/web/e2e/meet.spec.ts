@@ -1,9 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import {
+  MORE_OPTIONS,
+  addQuest,
+  newQuest,
+  openFold,
+  openForm,
+  pressAdd,
+  questRow,
+} from "#e2e/quest-form.ts";
 
 /**
  * Meet-someone in the dashboard (T-303c), in Arabic, right to left, on the desktop and the phone screen: a meet quest
- * with its daily cap (refused above the repeat cap, before anything is sent), and the event's meet-someone switch.
+ * with its daily cap (refused above the cap for the whole event), and the event's meet-someone switch.
  */
 
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
@@ -13,56 +22,47 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-test("builds a meet quest with its daily cap, refusing a cap above the repeat cap", async ({
+test("builds a meet quest with its daily cap, refusing one above the cap for the whole event", async ({
   page,
 }, info) => {
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
 
-  await page.getByRole("button", { name: "إضافة مهمة" }).click();
-  await page.getByRole("combobox", { name: /^نوع مهمة/ }).selectOption("meet");
-  await page.getByLabel("العنوان بالعربية", { exact: true }).fill("تعرّف على لاعب");
-  await expect(page.getByText(/يتجدد كل دقيقة، فلا تنفع لقطات الشاشة/)).toBeAttached();
-  await expect(page.getByRole("group", { name: "طريقة التحقق" })).toHaveCount(0);
-  const dailyCap = page.getByLabel("الحد اليومي لكل لاعب (1 إلى 50)");
+  const form = await newQuest(page, "meet", "تعرّف على لاعب");
+  await expect(form.getByText(/يتجدد كل دقيقة، فلا تنفع لقطات الشاشة/)).toBeAttached();
+  await openFold(form, MORE_OPTIONS);
+  await expect(form.getByRole("checkbox", { name: "الظهور في التطبيق" })).toBeVisible();
+  await expect(form.getByRole("group", { name: "طريقة التحقق" })).toHaveCount(0);
+  const dailyCap = form.getByRole("textbox", { name: "أقصى عدد في اليوم" });
   await expect(dailyCap).toHaveValue("5");
-  await expect(page.getByLabel("أقصى عدد مرات لكل لاعب")).toHaveValue("10");
+  await expect(form.getByRole("textbox", { name: "أقصى عدد في الفعالية" })).toHaveValue("10");
 
   await dailyCap.fill("12");
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  await expect(page.locator("p[role=alert]")).toContainText("ولا يزيد على حد التكرار");
+  await pressAdd(form);
+  await expect(form.getByText("لا يقل عن الحد اليومي.")).toBeVisible();
 
   await dailyCap.fill("3");
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  const quest = page.getByRole("listitem").filter({ hasText: "تعرّف على لاعب" });
-  await expect(quest).toBeVisible();
-  await quest.getByRole("button", { name: "تعديل" }).click();
-  await expect(page.getByLabel("الحد اليومي لكل لاعب (1 إلى 50)")).toHaveValue("3");
+  await addQuest(form);
+  await expect(questRow(page, "تعرّف على لاعب")).toBeVisible();
+  const saved = await openForm(page, "تعرّف على لاعب");
+  await expect(saved.getByRole("textbox", { name: "أقصى عدد في اليوم" })).toHaveValue("3");
   await expectNoSidewaysScroll(page);
 });
 
 test("the owner switches meet-someone quests off and on for the event", async ({ page }, info) => {
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
-  await page.goto(page.url().replace(/\/quests$/, ""));
+  await page.goto(page.url().replace(/\/quests$/, "/features"));
 
-  const card = page.getByRole("region", { name: "مهام التعارف" });
-  const box = card.getByLabel("إظهار مهام التعارف للاعبين");
+  const box = page.getByLabel("إظهار مهام التعارف في التطبيق");
   await expect(box).toBeChecked();
   await box.uncheck();
   await expect(box).not.toBeChecked();
   await expect(box).toHaveAttribute("aria-busy", "false");
   await page.reload();
-  await expect(
-    page.getByRole("region", { name: "مهام التعارف" }).getByLabel(/مهام التعارف/),
-  ).not.toBeChecked();
-  await page
-    .getByRole("region", { name: "مهام التعارف" })
-    .getByLabel(/مهام التعارف/)
-    .check();
-  await expect(
-    page.getByRole("region", { name: "مهام التعارف" }).getByLabel(/مهام التعارف/),
-  ).toBeChecked();
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await expect(box).toBeChecked();
   await expectNoSidewaysScroll(page);
 });

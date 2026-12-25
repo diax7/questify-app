@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { helpDocSchema, legalPublishSchema, shownHelp } from "#src/legal/admin";
+import {
+  HELP_GROUPS,
+  helpDocSchema,
+  helpPublicSchema,
+  legalPublishSchema,
+  shownHelp,
+} from "#src/legal/admin";
 
 const article = {
   question: { ar: "كيف أنضم؟", en: "How do I join?" },
@@ -55,6 +61,10 @@ describe("helpDocSchema", () => {
     expect(helpDocSchema.safeParse(english).success).toBe(true);
   });
 
+  it.each([...HELP_GROUPS, null, undefined])("takes the topic %s", (group) => {
+    expect(helpDocSchema.safeParse({ ...article, group }).success).toBe(true);
+  });
+
   it.each([
     ["a question without its answer", { ...article, answer: { ar: "", en: "A" } }],
     ["an answer without its question", { ...article, question: { ar: "", en: "Q" } }],
@@ -65,10 +75,27 @@ describe("helpDocSchema", () => {
     ["English in the Arabic box", { ...article, question: { ar: "Join", en: "Q" } }],
     ["Arabic in the English box", { ...article, question: { ar: "س", en: "سؤال" } }],
     ["an answer over 4,000 characters", { ...article, answer: { ar: "ج", en: "a".repeat(4001) } }],
+    ["a topic it does not know", { ...article, group: "food" }],
     ["position zero", { ...article, position: 0 }],
     ["a fractional position", { ...article, position: 1.5 }],
   ])("refuses %s", (_name, body) => {
     expect(helpDocSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("helpPublicSchema", () => {
+  it("reads each article with its topic, one this reader does not know as none, and an older answer", () => {
+    const { question, answer } = article;
+    const topicsOf = (...articles: readonly object[]) =>
+      helpPublicSchema
+        .parse({ articles: articles.map((one) => ({ id: "join", question, answer, ...one })) })
+        .articles.map(({ group }) => group ?? null);
+    expect(topicsOf({ group: "prize" }, { group: null }, { group: "food" }, {})).toEqual([
+      "prize",
+      null,
+      null,
+      null,
+    ]);
   });
 });
 

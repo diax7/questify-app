@@ -54,4 +54,11 @@ describe("images in the event's content", () => {
     expect(checkHomeContent(page({ ...good, alt: { ar: "", en: "" } })).ok).toBe(false);
     expect(readHomeContent(page({ ...good, image: "nope" })).page?.blocks).toHaveLength(1);
   });
+
+  it("asks for the picture of an image part before its words", () => {
+    const empty = { kind: "image", image: "", alt: { ar: "", en: "" } };
+    expect(checkHomeContent(page(empty))).toMatchObject({
+      issues: [{ path: "content.page.blocks.1.image", message: "must be an image of the event" }],
+    });
+  });
 });

@@ -9,7 +9,17 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { createClient, playerHeaders } from "./http.mjs";
-import { build, checkDisk, pg, prepare, requireLoopback, ROOT, say, startApi } from "./local.mjs";
+import {
+  build,
+  checkDisk,
+  pg,
+  prepare,
+  PRODUCTION_POOL_SIZE,
+  requireLoopback,
+  ROOT,
+  say,
+  startApi,
+} from "./local.mjs";
 import { functionsPerCompletion, parseExplain, statementsPerCompletion } from "./profile-stats.mjs";
 import { summarize } from "./stats.mjs";
 
@@ -27,7 +37,7 @@ const { values: opt } = parseArgs({
     "gap-ms": { type: "string", default: "0" },
     "explain-warmup": { type: "string", default: "30" },
     explain: { type: "string", default: "200" },
-    "pool-size": { type: "string", default: "10" },
+    "pool-size": { type: "string", default: PRODUCTION_POOL_SIZE },
     port: { type: "string", default: "4830" },
     "admin-url": {
       type: "string",

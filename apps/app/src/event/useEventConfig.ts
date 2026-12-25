@@ -11,6 +11,7 @@ import {
 } from "@questify/shared";
 import { useCallback, useEffect, useState } from "react";
 import { api, keyValueStore } from "#src/api/app-session.ts";
+import { useReturn } from "#src/api/use-fresh.ts";
 import { helpDeskOn, loadEventConfig, locationQuestsOn, nfcTagsOn } from "#src/config/remote.ts";
 import { livePollSecondsOf } from "#src/event/polls.ts";
 
@@ -44,8 +45,8 @@ export type EventSettings = Readonly<{
 
 /**
  * The event's configuration for the screens (its words, FR-404, FR-940; its switches; its accent): the event's cached copy
- * first, so nothing flashes, then the fresh one. With neither, the screens keep Questify's defaults (every switch read as
- * off where off is the safe side, such as location).
+ * first, so nothing flashes, then the fresh one, read again when the app is in front again or the connection is back.
+ * With neither, the screens keep Questify's defaults (every switch read as off where off is the safe side, such as location).
  */
 export function useEventConfig(eventId: string): EventSettings {
   const [terms, setTerms] = useState<EventTerms>(DEFAULT_TERMS);
@@ -55,12 +56,16 @@ export function useEventConfig(eventId: string): EventSettings {
   const [livePollSeconds, setLivePollSeconds] = useState(() => livePollSecondsOf(undefined));
   const [config, setConfig] = useState<ComposedConfig | undefined>(undefined);
   const [maintenance, setMaintenance] = useState<LocalizedText | null>(null);
+  const [reads, setReads] = useState(0);
+  useReturn(() => setReads((count) => count + 1));
   useEffect(() => {
     // Another event never keeps the last one's words, even for the moment before its own load.
     setTerms(DEFAULT_TERMS);
     setLocationOn(false);
     setConfig(undefined);
     setMaintenance(null);
+  }, [eventId]);
+  useEffect(() => {
     let current = true;
     void loadEventConfig({ client: api.session, store: keyValueStore }, eventId, (loaded) => {
       if (current) {
@@ -76,7 +81,7 @@ export function useEventConfig(eventId: string): EventSettings {
     return () => {
       current = false;
     };
-  }, [eventId]);
+  }, [eventId, reads]);
   const featureOn = useCallback(
     (feature: string) => config?.features[feature]?.enabled !== false,
     [config],

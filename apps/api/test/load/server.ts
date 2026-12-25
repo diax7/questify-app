@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { Pool } from "pg";
 import { buildApp } from "#src/app";
+import { guardPool } from "#src/db/connection";
 import { poolOptions } from "#src/db/pool-options";
 import { MemoryIdempotencyStore } from "#src/idempotency-store";
 import { createFakeProvider } from "#src/push/fake";
@@ -22,7 +23,7 @@ import { testConfig } from "#test/support/auth-app";
  */
 const REDIS_COMMAND_TIMEOUT_MS = 250;
 const REDIS_CONNECT_TIMEOUT_MS = 2000;
-const PRODUCTION_POOL_SIZE = 10;
+const PRODUCTION_POOL_SIZE = 20;
 const PUSH_POOL_SIZE = 3;
 
 function createRedis(url: string, prefix: string): RankingRedis {
@@ -38,6 +39,8 @@ function createRedis(url: string, prefix: string): RankingRedis {
   });
   return client;
 }
+
+const lost = (code: string) => process.stderr.write(`database connection lost: ${code}\n`);
 
 /** The last sign-in code the stubs "sent" to each contact, for the rush driver (test code only, never in `src/`). */
 const lastCodes = new Map<string, string>();
@@ -70,8 +73,8 @@ async function main(): Promise<void> {
     port: Number(required("LOAD_PORT")),
     databasePoolSize: poolSize,
   };
-  const pool = new Pool(poolOptions(config));
-  const pushPool = new Pool({ ...poolOptions(config), max: PUSH_POOL_SIZE });
+  const pool = guardPool(new Pool(poolOptions(config)), lost);
+  const pushPool = guardPool(new Pool({ ...poolOptions(config), max: PUSH_POOL_SIZE }), lost);
   const redis = createRedis(required("LOAD_REDIS_URL"), required("LOAD_REDIS_PREFIX"));
   await redis.connect();
   const sent = {

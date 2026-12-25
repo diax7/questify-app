@@ -1,7 +1,6 @@
 /**
  * What each platform the player app runs on offers (T-803, FR-1816). A pure table: no import of a native module, so it
- * runs in tests and decides what a screen shows before anything native is touched. The browser is a phone browser; there
- * is no desktop layout.
+ * runs in tests and decides what a screen shows before anything native is touched. Phone and desktop browsers share the same web capabilities.
  */
 export type PlatformName = "ios" | "android" | "web";
 

@@ -9,8 +9,16 @@ import type { Bilingual } from "#src/quests/store";
 import { verifyMyCode, type MyCodeKey } from "#src/quests/qr";
 import { mySales, type MySale } from "#src/desk/sale";
 import { pinOf, windowsOf, type DeskPin, type DeskWindow } from "#src/rewards/builder";
+import type { ObjectStore } from "#src/storage/client";
+import { signedSmall, type SignedPhoto } from "#src/storage/signed";
 
-export type DeskDeps = Readonly<{ pool: Pool; myKey: MyCodeKey; keys: AuthKeys }>;
+export type DeskDeps = Readonly<{
+  pool: Pool;
+  myKey: MyCodeKey;
+  keys: AuthKeys;
+  /** Signs the photos of the prizes; without it every prize comes without one. */
+  storage?: ObjectStore | undefined;
+}>;
 
 /** What the desk is told about a player it may not serve now: never why (a flag and a ban read the same). */
 export type DeskHold = "held" | "paused";
@@ -143,7 +151,9 @@ export type DeskItem = Readonly<{
   rank: number | null;
   /** Where it comes from: the shop, a rank prize or a quest's reward (T-304d). */
   source: RedemptionSource;
-}>;
+}> &
+  /** A five-minute link to the prize's photo, small; null for a prize without one. */
+  SignedPhoto;
 
 /** Where a desk item comes from (migration 0047's redemption_source). */
 export type RedemptionSource = "shop" | "rank" | "quest";
@@ -173,34 +183,64 @@ async function withFullName(client: PoolClient, eventId: string, found: Found): 
   return { ...found, player: { ...found.player, fullName: rows[0]?.name ?? null } };
 }
 
+type Row = Readonly<Record<string, unknown>>;
+
+/** Whose items they are and whether the desk may serve them now: the same words in every answer of the desk. */
+const standingOf = (row: Row): Pick<Found, "player" | "active" | "hold"> => {
+  const hold = row["hold"];
+  return {
+    player: {
+      username: String(row["username"]),
+      avatar: String(row["avatar"]),
+      fullName: typeof row["full_name"] === "string" ? row["full_name"] : null,
+    },
+    active: row["active"] === true,
+    hold: hold === "held" || hold === "paused" ? hold : null,
+  };
+};
+
+const itemOf = (row: Row, storage: ObjectStore | undefined): DeskItem => ({
+  id: String(row["redemption_id"]),
+  kind: row["kind"] as DeskItem["kind"],
+  name: text(row["name_ar"], row["name_en"]),
+  reservedAt: iso(row["reserved_at"]),
+  reservedUntil: iso(row["reserved_until"]),
+  ready: row["ready"] === true,
+  offered: row["offered"] === true,
+  offerUntil: iso(row["offer_until"]),
+  rank: typeof row["rank"] === "number" ? row["rank"] : null,
+  source: sourceOf(row["source"]),
+  ...signedSmall(storage, typeof row["picture"] === "string" ? row["picture"] : null),
+});
+
 /** The player and their waiting items, as desk_lookup and desk_find answer them (one row even when none wait). */
-export function foundOf(rows: readonly Readonly<Record<string, unknown>>[]): Found {
-  const first = rows[0] ?? {};
-  const hold = first["hold"];
+export function foundOf(rows: readonly Row[], storage?: ObjectStore): Found {
   return {
     kind: "found",
-    player: {
-      username: String(first["username"]),
-      avatar: String(first["avatar"]),
-      fullName: null,
-    },
-    active: first["active"] === true,
-    hold: hold === "held" || hold === "paused" ? hold : null,
-    items: rows
-      .filter((row) => row["redemption_id"] !== null)
-      .map((row) => ({
-        id: String(row["redemption_id"]),
-        kind: row["kind"] as DeskItem["kind"],
-        name: text(row["name_ar"], row["name_en"]),
-        reservedAt: iso(row["reserved_at"]),
-        reservedUntil: iso(row["reserved_until"]),
-        ready: row["ready"] === true,
-        offered: row["offered"] === true,
-        offerUntil: iso(row["offer_until"]),
-        rank: typeof row["rank"] === "number" ? row["rank"] : null,
-        source: sourceOf(row["source"]),
-      })),
+    ...standingOf(rows[0] ?? {}),
+    items: rows.filter((row) => row["redemption_id"] !== null).map((row) => itemOf(row, storage)),
   };
+}
+
+/** One prize that waits at the desk, with whose it is: what a scan of that player would show of it. */
+export type WaitingItem = DeskItem & Pick<Found, "player" | "active" | "hold">;
+
+/**
+ * Everything that waits at the event's desk, oldest first (the desk's list), for whoever may scan there. The operator's own
+ * prizes and those whose pickup time is over are not in it: this desk could not hand them over.
+ */
+export function waitingAtDesk(
+  deps: DeskDeps,
+  request: Readonly<{ operatorId: string; eventId: string; afterId: string | null; limit: number }>,
+): Promise<DeskDone<WaitingItem[]>> {
+  return as(deps, request.operatorId, async (client) => {
+    const { rows } = await client.query<Row>("SELECT * FROM desk_waiting($1, $2, $3)", [
+      request.eventId,
+      request.afterId,
+      request.limit,
+    ]);
+    return rows.map((row) => ({ ...itemOf(row, deps.storage), ...standingOf(row) }));
+  });
 }
 
 /**
@@ -224,7 +264,7 @@ export async function lookUp(
       opened.playerId,
       opened.version,
     ]);
-    return withFullName(client, request.eventId, foundOf(rows));
+    return withFullName(client, request.eventId, foundOf(rows, deps.storage));
   });
 }
 
@@ -232,8 +272,9 @@ export type Throttled = Readonly<{ kind: "throttled"; retryAfterSeconds: number 
 
 /**
  * The desk finds a member by exact username or exact Saudi mobile when My QR will not scan (FR-1848, ADR-156). Each
- * find can read a phone number's owner, so an operator has 30 in 10 minutes. Null when nobody matches. The username
- * and phone never reach a log line.
+ * find can read a phone number's owner, so an operator has 30 in 10 minutes, and one by phone leaves an audit row
+ * (`operator.player_search`): who, the event and whether it named a member. Null when nobody matches. The username and
+ * phone never reach a log line or that row.
  */
 export async function findAtDesk(
   deps: DeskDeps,
@@ -242,6 +283,7 @@ export async function findAtDesk(
     eventId: string;
     username: string | null;
     phone: string | null;
+    requestId: string;
   }>,
 ): Promise<DeskDone<Found | null> | Throttled> {
   const key = deps.keys.playerKey(request.operatorId);
@@ -263,12 +305,15 @@ export async function findAtDesk(
     return { kind: "throttled", retryAfterSeconds: window.retryAfterSeconds };
   }
   return as(deps, request.operatorId, async (client) => {
-    const { rows } = await client.query("SELECT * FROM desk_find($1, $2, $3)", [
+    const { rows } = await client.query("SELECT * FROM desk_find($1, $2, $3, $4)", [
       request.eventId,
       request.username,
       request.phone,
+      request.requestId,
     ]);
-    return rows.length === 0 ? null : withFullName(client, request.eventId, foundOf(rows));
+    return rows.length === 0
+      ? null
+      : withFullName(client, request.eventId, foundOf(rows, deps.storage));
   });
 }
 

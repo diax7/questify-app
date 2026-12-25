@@ -5,6 +5,8 @@ import { randomUuid } from "#src/api/uuid.ts";
 export type WallPhoto = Readonly<{
   mediaId: string;
   url: string;
+  /** Its small copy, for the strip; absent in an older API's answer. */
+  smallUrl?: string;
   username: string | null;
   /** When the link stops working (ISO time); absent in an older API's answer. */
   expiresAt?: string;
@@ -19,20 +21,21 @@ export type WallRead =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
+const isLink = (value: unknown): value is string =>
+  typeof value === "string" && value.startsWith("https://");
+
 /** The photos in an answer: only those with an id and an https URL; anything else is left out. */
 export function wallPhotosOf(body: unknown): readonly WallPhoto[] | undefined {
   if (!isRecord(body) || !Array.isArray(body["photos"])) return undefined;
   return body["photos"]
     .filter(
       (one): one is Record<string, unknown> =>
-        isRecord(one) &&
-        typeof one["mediaId"] === "string" &&
-        typeof one["url"] === "string" &&
-        one["url"].startsWith("https://"),
+        isRecord(one) && typeof one["mediaId"] === "string" && isLink(one["url"]),
     )
     .map((one) => ({
       mediaId: one["mediaId"] as string,
       url: one["url"] as string,
+      ...(isLink(one["smallUrl"]) ? { smallUrl: one["smallUrl"] } : {}),
       username: typeof one["username"] === "string" ? one["username"] : null,
       ...(typeof one["expiresAt"] === "string" ? { expiresAt: one["expiresAt"] } : {}),
     }));

@@ -302,6 +302,43 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("account deletion (database)", 
       ]);
     });
 
+    it("leaves every guest list it was on, takes its join answers along, and leaves the other guests", async () => {
+      const event = await newEvent();
+      const gone = await newPlayer();
+      const stays = await newPlayer();
+      const guests = await owner<{ event_id: string; value: string }>(
+        `INSERT INTO event_guest (event_id, kind, value, tag)
+         SELECT e, CASE WHEN v LIKE '+%' THEN 'phone' ELSE 'email' END, v, 'VIP'
+         FROM unnest($1::uuid[]) e, unnest($2::text[]) v RETURNING event_id, value`,
+        [
+          [event.id, ids.eventA, ids.eventB],
+          [gone.phone, gone.email, stays.phone, stays.email],
+        ],
+      );
+      expect(guests).toHaveLength(12);
+      await join(gone.id, event);
+      const enrollment = await enrollmentOf(gone.id, event);
+      await owner(
+        `WITH field AS (INSERT INTO event_join_field (event_id, kind, label_en, position)
+                        VALUES ($1, 'custom', 'City', 1) RETURNING id, organizer_id)
+         INSERT INTO join_answer (enrollment_id, field_id, organizer_id, event_id, value)
+         SELECT $2, field.id, field.organizer_id, $1, 'Riyadh' FROM field`,
+        [event.id, enrollment],
+      );
+      expect((await deleteAccount(gone))?.outcome).toBe("erased");
+      const left = await owner<{ event_id: string; value: string }>(
+        "SELECT event_id, value FROM event_guest",
+      );
+      expect(left).toHaveLength(6);
+      expect(new Set(left.map((guest) => guest.value))).toEqual(
+        new Set([stays.phone, stays.email]),
+      );
+      expect(new Set(left.map((guest) => guest.event_id))).toEqual(
+        new Set([event.id, ids.eventA, ids.eventB]),
+      );
+      expect(await count("join_answer WHERE enrollment_id = $1", [enrollment])).toBe(0);
+    });
+
     it("cannot sign in, refresh, or be found by name, and a repeat of the token answers replayed", async () => {
       const event = await newEvent();
       const gone = await newPlayer();

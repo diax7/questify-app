@@ -3,12 +3,13 @@ import { EMPTY_EQUIPMENT, MESSAGES, NO_OVERRIDES, createTranslator } from "@ques
 import type { Session } from "#src/api/session.ts";
 import {
   equipmentOf,
+  findPlayer,
   lockerPage,
   publicProfileSchema,
   saveProfile,
   seeItems,
+  seePlayer,
 } from "#src/questify/profile-api.ts";
-import { frameDesign } from "@questify/shared";
 import { levelUpMessage, levelUpOf } from "#src/questify/level.ts";
 
 const title = { ar: "مستكشف", en: "Explorer" };
@@ -20,6 +21,8 @@ const item = {
 };
 const session = (body: unknown, kind = "ok") =>
   ({ request: vi.fn().mockResolvedValue({ kind, body }) }) as unknown as Session;
+const refused = (status: number) =>
+  ({ request: async () => ({ kind: "error", status, message: null }) }) as unknown as Session;
 describe("profile client contracts", () => {
   it("strips private fields from public DTOs and tolerates unknown shipped visuals", () => {
     const parsed = publicProfileSchema.parse({
@@ -48,14 +51,39 @@ describe("profile client contracts", () => {
     ).toBe("future-frame");
     expect(equipmentOf({ frame: 123 })).toEqual(EMPTY_EQUIPMENT);
   });
-  it("uses a finite twenty-frame vocabulary and safely ignores unknown keys", () => {
-    const designs = Array.from({ length: 20 }, (_, i) =>
-      frameDesign(`frame-${String(i + 1).padStart(2, "0")}`),
-    );
-    expect(designs.every(Boolean)).toBe(true);
-    expect(new Set(designs.map((x) => JSON.stringify(x))).size).toBe(20);
-    for (const key of [null, undefined, "frame-00", "frame-21", "toString"])
-      expect(frameDesign(key)).toBeNull();
+  it("tells a player who is not there from one who could not be read", async () => {
+    const sara = {
+      username: "sara",
+      character: { starter: "falcon" },
+      frame: null,
+      title: null,
+      level: { number: 2, title },
+      achievements: [],
+      passport: [],
+    };
+    const answers = session(sara);
+    expect(await findPlayer(answers, "sara k/..")).toEqual(sara);
+    expect(answers.request).toHaveBeenCalledWith({
+      method: "GET",
+      path: "/v1/players/sara%20k%2F..",
+    });
+    expect(await findPlayer(refused(404), "sara")).toBe("gone");
+    expect(await findPlayer(refused(500), "sara")).toBeNull();
+    expect(await findPlayer(session(null, "network"), "sara")).toBeNull();
+    expect(await findPlayer(session({ username: "sara" }), "sara")).toBeNull();
+  });
+  it("tells whom the reader has blocked from one who is not there, by the reader's own list alone", async () => {
+    const blocks = [{ username: "Sara", avatar: "fox", blockedAt: "2026-11-02T10:00:00Z" }];
+    const nobody = { kind: "error", status: 404, message: null };
+    const list = (answer: unknown) =>
+      ({
+        request: async ({ path }: { path: string }) => (path === "/v1/me/blocks" ? answer : nobody),
+      }) as unknown as Session;
+    const known = list({ kind: "ok", body: { blocks } });
+    expect(await seePlayer(known, "sara")).toBe("blocked");
+    expect(await seePlayer(known, "omar")).toBe("gone");
+    expect(await seePlayer(list({ kind: "network" }), "sara")).toBe("gone");
+    expect(await seePlayer(refused(500), "sara")).toBeNull();
   });
   it("never presents an unvalidated locker or acknowledges a failed request", async () => {
     expect(await lockerPage(session({ items: [{ item }], nextCursor: null }))).toBeNull();

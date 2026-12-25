@@ -34,6 +34,10 @@ export function HoldsScope({
   return <Holds value={holds}>{children}</Holds>;
 }
 
+/** What Questify unpublished about this item; undefined while nothing is held. */
+export const useHold = (kind: HoldKind, targetId: string): TeamHold | undefined =>
+  useContext(Holds).find((one) => one.kind === kind && one.targetId === targetId);
+
 /** A list card that opens with the notice when Questify unpublished its item. */
 export function HeldCard({
   language,
@@ -56,7 +60,7 @@ export function HeldNotice({
   targetId,
 }: Readonly<{ language: Language; kind: HoldKind; targetId: string }>) {
   const t = useTranslator(language);
-  const hold = useContext(Holds).find((one) => one.kind === kind && one.targetId === targetId);
+  const hold = useHold(kind, targetId);
   return hold === undefined ? null : (
     <Notice tone="warning" as="div">
       <p>{t("holds.notice", { reason: t(`reports.reason.${hold.reasonCode}`) })}</p>

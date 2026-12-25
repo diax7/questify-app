@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
 
 const IMPORT_FILE = [
@@ -7,7 +7,15 @@ const IMPORT_FILE = [
   "talk,,,2030-11-01 12:00,2030-11-01 13:00,,,,,,,",
 ].join("\r\n");
 
-test("adds, edits, closes, imports, exports and deletes sessions, in English and in Arabic", async ({
+const row = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
+
+/** Presses one of the lines behind the "⋯" of an open drawer. */
+async function choose(drawer: Locator, item: string) {
+  await drawer.getByRole("button", { name: "More actions" }).click();
+  await drawer.getByRole("menuitem", { name: item }).click();
+}
+
+test("adds, edits, closes, duplicates, imports, exports and deletes sessions, in English and in Arabic", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
@@ -15,48 +23,70 @@ test("adds, edits, closes, imports, exports and deletes sessions, in English and
   const base = page.url().replace("/quests", "").replace("/ar/", "/en/");
   await page.goto(base + "/sessions");
   await expect(page.getByRole("heading", { name: "Agenda", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Add a session" }).click();
-  await page.getByLabel("Title in English").fill("Opening talk");
-  await page.getByLabel(/^Starts/).fill("2030-11-01T10:00");
-  await page.getByLabel(/^Ends/).fill("2030-11-01T11:00");
-  await page.getByLabel("Attendance").selectOption("registration");
-  await page.getByLabel("Seats").fill("2");
-  await page.getByRole("button", { name: "Save" }).click();
-  const row = page.getByRole("listitem").filter({ hasText: "Opening talk" });
-  await expect(row).toContainText("Registered: 0 of 2");
+  await expect(page.getByText("No sessions yet")).toBeVisible();
 
-  await row.getByRole("button", { name: "Close registration" }).click();
-  await expect(row).toContainText("Registration closed");
-  await row.getByRole("button", { name: "Reopen registration" }).click();
-  await expect(row).not.toContainText("Registration closed");
+  await page.getByRole("button", { name: "Add a session" }).first().click();
+  const added = page.getByRole("dialog", { name: "Add a session" });
+  await added.getByRole("button", { name: "Add a session" }).click();
+  await expect(added.getByText("Write a title in at least one language.")).toBeVisible();
+  await expect(added.getByLabel("Title in English")).toBeFocused();
+  await added.getByLabel("Title in English").fill("Opening talk");
+  await added.getByLabel("Starts").fill("2030-11-01T10:00");
+  await expect(added.getByLabel("Ends")).toHaveValue("2030-11-01T11:00");
+  await added.getByText("Registration required", { exact: true }).click();
+  await added.getByLabel("Seats").fill("2");
+  await added.getByRole("button", { name: "Add a session" }).click();
+  await expect(added).toBeHidden();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(row(page, "Opening talk")).toContainText("Registered: 0 of 2");
 
-  await row.getByRole("button", { name: "Edit" }).click();
-  await page.getByLabel("Starts (Asia/Riyadh)").fill("2030-11-01T20:00");
-  await page.getByLabel("Ends (Asia/Riyadh)").fill("2030-11-01T21:00");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("outside the event")).toBeVisible();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("link", { name: "Opening talk" }).click();
+  const drawer = page.getByRole("dialog", { name: "Opening talk" });
+  await choose(drawer, "Close registration");
+  await expect(row(page, "Opening talk")).toContainText("Registration closed");
+  await choose(drawer, "Reopen registration");
+  await expect(row(page, "Opening talk")).not.toContainText("Registration closed");
+  await drawer.getByLabel("Starts").fill("2030-11-01T20:00");
+  await drawer.getByRole("button", { name: "Save" }).click();
+  await expect(drawer.getByText("outside the event")).toHaveCount(1);
+  await expect(drawer.getByLabel("Starts")).toBeFocused();
+  await drawer.getByLabel("Starts").fill("2030-11-01T10:30");
+  await drawer.getByRole("button", { name: "Save" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(row(page, "Opening talk")).toContainText("10:30");
 
-  await page.getByLabel("Sessions file", { exact: true }).setInputFiles({
+  await page.getByRole("button", { name: "More actions: Agenda" }).click();
+  await page.getByRole("menuitem", { name: "Paste or import a list" }).click();
+  const list = page.getByRole("dialog", { name: "Paste or import a list" });
+  await list.getByLabel("Sessions file", { exact: true }).setInputFiles({
     name: "sessions.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(IMPORT_FILE),
   });
-  await expect(page.getByText("Row 3:")).toContainText("Write a title");
-  await page.getByRole("button", { name: "Import 1 sessions" }).click();
-  await expect(page.getByRole("status")).toContainText("1 sessions imported.");
-  await expect(page.getByRole("listitem").filter({ hasText: "Imported workshop" })).toBeVisible();
+  await expect(list.getByText("Row 3:")).toContainText("Write a title");
+  await list.getByRole("button", { name: "Import 1 sessions" }).click();
+  await expect(page.getByText("1 sessions imported.")).toBeVisible();
+  await expect(row(page, "Imported workshop")).toBeVisible();
 
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export report" }).click();
+  await page.getByRole("button", { name: "More actions: Agenda" }).click();
+  await page.getByRole("menuitem", { name: "Export report" }).click();
   expect((await download).suggestedFilename()).toBe("sessions.csv");
 
-  await row.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("link", { name: "Opening talk" }).click();
+  await choose(drawer, "Duplicate");
+  await expect(added.getByLabel("Starts")).toHaveValue("2030-11-01T11:30");
+  await added.getByLabel("Title in English").fill("Closing talk");
+  await added.getByRole("button", { name: "Add a session" }).click();
+  await expect(row(page, "Closing talk")).toBeVisible();
+
+  await page.getByRole("link", { name: "Opening talk" }).click();
+  await choose(drawer, "Delete");
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-  await expect(row).toHaveCount(0);
+  await expect(row(page, "Opening talk")).toHaveCount(0);
 
   await page.goto(base.replace("/en/", "/ar/") + "/sessions");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("heading", { name: "الجدول", level: 1 })).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "ورشة مستوردة" })).toBeVisible();
+  await expect(row(page, "ورشة مستوردة")).toBeVisible();
 });

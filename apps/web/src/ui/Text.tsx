@@ -24,7 +24,13 @@ export function Prose({
   lang,
   children,
   ...rest
-}: Readonly<{ dir?: "ltr" | "rtl" | "auto"; lang?: string; children: ReactNode }>) {
+}: Readonly<{
+  /** For a control that is described by this text (`aria-describedby`). */
+  id?: string;
+  dir?: "ltr" | "rtl" | "auto";
+  lang?: string;
+  children: ReactNode;
+}>) {
   return (
     <p className={styles.prose} dir={dir} lang={lang} {...rest}>
       {children}
@@ -41,5 +47,19 @@ export function CodeText({
     <p className={styles.code} dir={dir}>
       {children}
     </p>
+  );
+}
+
+/**
+ * One line that is cut with dots when it does not fit: a long name in a row, a file's name. Hiding what overflows a tight
+ * line also cuts the two dots under a last «ي», which turns it into «ى», another letter; the room this line keeps above
+ * and below saves them. Use it, or its class, wherever a line is shortened. The whole text stays there for a screen
+ * reader and as the tooltip.
+ */
+export function ShortLine({ children }: Readonly<{ children: string }>) {
+  return (
+    <bdi className={styles.shortLine} title={children}>
+      {children}
+    </bdi>
   );
 }

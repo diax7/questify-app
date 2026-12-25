@@ -1,111 +1,192 @@
-import type { Language } from "@questify/shared";
+import { openLegalPlaces, type Language, type LegalText } from "@questify/shared";
+import { otherLanguage } from "#src/lib/language.ts";
 
 export type LegalBlock =
-  | Readonly<{ kind: "heading"; level: 2 | 3; text: string }>
+  | Readonly<{ kind: "heading"; level: number; text: string }>
   | Readonly<{ kind: "paragraph"; text: string }>
-  | Readonly<{ kind: "list"; items: readonly string[] }>;
+  | Readonly<{ kind: "list"; items: readonly string[] }>
+  | Readonly<{ kind: "table"; head: readonly string[]; rows: readonly (readonly string[])[] }>;
 
-const AR_START = '<div dir="rtl" lang="ar">';
-const AR_END = "</div>";
+export type LegalSection = Readonly<{
+  /** The place a link in the contents list goes to. */
+  id: string;
+  title: string;
+  blocks: readonly LegalBlock[];
+}>;
 
-/** Takes the one language's half of a legal draft: the Arabic block, or everything after it. */
-function halfFor(markdown: string, language: Language): string[] {
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
-  const start = lines.indexOf(AR_START);
-  const end = lines.indexOf(AR_END, start + 1);
-  if (start < 0 || end < 0) {
-    return [];
+/** A document as its page shows it: what stands before the first section, then the sections. */
+export type LegalParts = Readonly<{
+  lead: readonly LegalBlock[];
+  sections: readonly LegalSection[];
+}>;
+
+/** A text as a reader gets it, and the language it is in. */
+export type ShownLegal = Readonly<{ language: Language; text: string }>;
+
+/** The day a version was published: "24 December 2026", «24 ديسمبر 2026». */
+export const publishedDay = (publishedAt: string, language: Language): string =>
+  new Intl.DateTimeFormat(language === "ar" ? "ar-u-ca-gregory-nu-latn" : "en-GB", {
+    timeZone: "Asia/Riyadh",
+    dateStyle: "long",
+  }).format(new Date(publishedAt));
+
+/**
+ * The published text a reader gets: the page's language, else the other one. Null when there is none, and as a last
+ * guard when it still has an open place ("{{CR_NUMBER}}"): such a text cannot be published (console spec (f) 5).
+ */
+export function shownLegal(text: LegalText, language: Language): ShownLegal | null {
+  for (const shown of [language, otherLanguage(language)]) {
+    const words = text[shown];
+    if (words !== null && openLegalPlaces(words).length === 0) {
+      return { language: shown, text: words };
+    }
   }
-  return language === "ar" ? lines.slice(start + 1, end) : lines.slice(end + 1);
+  return null;
 }
 
 /** Plain text: emphasis markers and link syntax are dropped, so nothing but text reaches the page. */
 const plain = (text: string): string =>
   text
     .replace(/\*\*|__/g, "")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^[\]]+)\]\([^()]*\)/g, "$1")
     .trim();
 
-/**
- * Turns one language of a legal draft (`docs/legal/*.md`: Arabic first inside a right-to-left block, then English) into
- * headings, paragraphs and lists. Deliberately small: the drafts use only these, and no HTML from the file is ever
- * rendered.
- */
-export function legalBlocks(markdown: string, language: Language): LegalBlock[] {
-  return blocksOf(halfFor(markdown, language));
-}
+const HEADING = /^(#{1,6})\s+(.*)$/;
+const LIST_ITEM = /^[-*•]\s+/;
+/** A clause that carries its own number ("3.", "3.2"): it starts a paragraph and keeps the number other clauses name. */
+const CLAUSE = /^(?:\d{1,3}[.)]|\d{1,3}(?:\.\d{1,3})+[.)]?)\s/;
 
-/** The same small markdown for a text an admin published, which holds one language (FR-1781). */
-export function legalTextBlocks(text: string): LegalBlock[] {
-  return blocksOf(text.replace(/\r\n/g, "\n").split("\n"));
-}
+/** A block while its lines are read. */
+type Draft =
+  | { kind: "heading"; level: number; text: string }
+  | { kind: "paragraph"; lines: string[] }
+  | { kind: "list"; items: string[] }
+  | { kind: "table"; rows: string[][] };
 
-const HEADING = /^(#{2,3})\s+(.*)$/;
-const LIST_ITEM = /^[-*]\s+/;
 const isBreak = (line: string): boolean => line === "" || line === "---" || line.startsWith("<");
 
-function blocksOf(lines: readonly string[]): LegalBlock[] {
-  const blocks: LegalBlock[] = [];
-  let paragraph: string[] = [];
-  let list: string[] = [];
-  const closeParagraph = (): void => {
-    if (paragraph.length > 0) {
-      blocks.push({ kind: "paragraph", text: plain(paragraph.join(" ")) });
-      paragraph = [];
-    }
-  };
-  const closeList = (): void => {
-    if (list.length > 0) {
-      blocks.push({ kind: "list", items: list.map(plain) });
-      list = [];
-    }
-  };
-  for (const raw of lines) {
-    const line = raw.trim();
-    const heading = HEADING.exec(line);
-    if (heading !== null) {
-      closeParagraph();
-      closeList();
-      blocks.push({
-        kind: "heading",
-        level: heading[1] === "##" ? 2 : 3,
-        text: plain(heading[2] ?? ""),
-      });
-    } else if (LIST_ITEM.test(line)) {
-      closeParagraph();
-      list.push(line.replace(LIST_ITEM, ""));
-    } else if (isBreak(line)) {
-      closeParagraph();
-      closeList();
-    } else {
-      closeList();
-      paragraph.push(line);
-    }
+/** The line under a table's column names: "|---|:---:|". */
+const isRuler = (line: string): boolean => /^\|[\s|:-]+$/.test(line) && line.includes("-");
+
+const cellsOf = (line: string): string[] =>
+  line
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((cell) => cell.trim());
+
+/** What a line begins when it stands alone. */
+function begins(line: string): Draft {
+  const heading = HEADING.exec(line);
+  if (heading !== null) {
+    return { kind: "heading", level: heading[1]?.length ?? 1, text: heading[2] ?? "" };
   }
-  closeParagraph();
-  closeList();
-  return blocks;
+  if (LIST_ITEM.test(line)) {
+    return { kind: "list", items: [line.replace(LIST_ITEM, "")] };
+  }
+  return line.startsWith("|")
+    ? { kind: "table", rows: [cellsOf(line)] }
+    : { kind: "paragraph", lines: [line] };
 }
 
-/** The placeholders of a legal draft that the support contact fills (T-706); the others wait for counsel (T-807). */
-const CONTACT_PLACEHOLDERS = /\{\{(?:CONTACT_EMAIL|PRIVACY_CONTACT)\}\}/g;
+/** The next item, or an indented line: the rest of the item above it. */
+function joinsList(items: string[], next: Draft, indented: boolean): boolean {
+  if (next.kind === "list") {
+    items.push(...next.items);
+    return true;
+  }
+  if (next.kind !== "paragraph" || !indented) return false;
+  items.push([items.pop(), ...next.lines].join(" "));
+  return true;
+}
+
+function joinsTable(rows: string[][], next: Draft, line: string): boolean {
+  if (next.kind !== "table") return false;
+  if (!isRuler(line)) rows.push(...next.rows);
+  return true;
+}
+
+function joinsParagraph(lines: string[], next: Draft, line: string): boolean {
+  if (next.kind !== "paragraph" || CLAUSE.test(line)) return false;
+  lines.push(...next.lines);
+  return true;
+}
+
+/** Adds a line to the block before it when it goes on there: a wrapped line, the next item, the next row. */
+function goesOn(open: Draft, next: Draft, raw: string): boolean {
+  switch (open.kind) {
+    case "list":
+      return joinsList(open.items, next, /^\s/.test(raw));
+    case "table":
+      return joinsTable(open.rows, next, raw.trim());
+    case "paragraph":
+      return joinsParagraph(open.lines, next, raw.trim());
+    case "heading":
+      return false;
+  }
+}
+
+function finished(draft: Draft): LegalBlock {
+  switch (draft.kind) {
+    case "heading":
+      return { ...draft, text: plain(draft.text) };
+    case "paragraph":
+      return { kind: "paragraph", text: plain(draft.lines.join(" ")) };
+    case "list":
+      return { kind: "list", items: draft.items.map(plain) };
+    case "table": {
+      const [head = [], ...rows] = draft.rows.map((row) => row.map(plain));
+      return { kind: "table", head, rows };
+    }
+  }
+}
 
 /**
- * Puts the support email in place of the draft's contact placeholders. Without an email the placeholders stay, so a
- * reader sees that the detail is not there yet rather than a blank.
+ * Turns the small markdown an admin publishes (FR-1781) into headings, paragraphs, lists and tables. No HTML from the
+ * text is ever rendered.
  */
-export function fillContactPlaceholders(
-  blocks: readonly LegalBlock[],
-  email: string | null,
-): LegalBlock[] {
-  if (email === null) {
-    return [...blocks];
-  }
-  const fill = (text: string): string => text.replace(CONTACT_PLACEHOLDERS, () => email);
-  return blocks.map((block) => {
-    if (block.kind === "list") {
-      return { kind: "list", items: block.items.map(fill) };
+export function legalBlocks(text: string): LegalBlock[] {
+  const drafts: Draft[] = [];
+  let open: Draft | undefined;
+  for (const raw of text.replace(/\r\n/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (isBreak(line)) {
+      // Items with an empty line between them are still one list.
+      open = open?.kind === "list" && line === "" ? open : undefined;
+      continue;
     }
-    return { ...block, text: fill(block.text) };
-  });
+    const next = begins(line);
+    if (open === undefined || !goesOn(open, next, raw)) {
+      drafts.push(next);
+      open = next;
+    }
+  }
+  return drafts.map(finished);
+}
+
+const levelOf = (block: LegalBlock): number =>
+  block.kind === "heading" ? block.level : Number.POSITIVE_INFINITY;
+
+/** The text without its own title: the page's heading already names the document. */
+function withoutTitle(blocks: readonly LegalBlock[]): readonly LegalBlock[] {
+  const [first, ...rest] = blocks;
+  return first?.kind === "heading" && rest.every((block) => levelOf(block) > first.level)
+    ? rest
+    : blocks;
+}
+
+/** The parts of a published text: its highest headings are the sections, a deeper one stays inside its section. */
+export function legalParts(text: string): LegalParts {
+  const blocks = withoutTitle(legalBlocks(text));
+  const top = Math.min(...blocks.map(levelOf));
+  const lead: LegalBlock[] = [];
+  const sections: { id: string; title: string; blocks: LegalBlock[] }[] = [];
+  for (const block of blocks) {
+    if (block.kind === "heading" && block.level === top) {
+      sections.push({ id: `part-${sections.length + 1}`, title: block.text, blocks: [] });
+    } else {
+      (sections.at(-1)?.blocks ?? lead).push(block);
+    }
+  }
+  return { lead, sections };
 }

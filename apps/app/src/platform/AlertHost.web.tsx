@@ -15,7 +15,7 @@ import { useThemedStyles } from "#src/theme/theme.tsx";
  * root layout.
  */
 export function AlertHost() {
-  const { t, rtl } = useI18n();
+  const { t } = useI18n();
   const styles = useThemedStyles(makeStyles);
   useEffect(() => dialogs.mountHost(), []);
   const request = useSyncExternalStore(dialogs.subscribe, dialogs.current, dialogs.current);
@@ -36,10 +36,7 @@ export function AlertHost() {
           onPress={() => close(dismiss)}
           style={styles.shade}
         />
-        <View
-          accessibilityLabel={request.title}
-          style={[styles.dialog, { direction: rtl ? "rtl" : "ltr" }]}
-        >
+        <View accessibilityLabel={request.title} style={styles.dialog}>
           <AppText variant="title" accessibilityRole="header">
             {request.title}
           </AppText>
@@ -49,7 +46,13 @@ export function AlertHost() {
           {buttons.map((button, index) => (
             <Button
               key={`${index}-${button.text}`}
-              kind={button.style === "cancel" ? "quiet" : "primary"}
+              kind={
+                button.style === "destructive"
+                  ? "danger"
+                  : button.style === "cancel"
+                    ? "quiet"
+                    : "primary"
+              }
               label={button.text}
               onPress={() => close(button)}
             />
@@ -72,6 +75,9 @@ const makeStyles = (theme: Theme) => ({
     opacity: 0.4,
   },
   dialog: {
+    maxWidth: 480,
+    width: "100%" as const,
+    alignSelf: "center" as const,
     gap: theme.spacing.md,
     padding: theme.spacing.xl,
     borderRadius: theme.radius.lg,

@@ -129,8 +129,9 @@ CREATE POLICY ledger_note_read ON ledger_note FOR SELECT TO questify_app
 -- ================================================================ helpers (not executable by questify_app)
 -- The event's day (FR-1714) a moment falls in.
 CREATE FUNCTION event_day(at timestamptz, ev event) RETURNS date
-  LANGUAGE sql STABLE SET search_path = public, pg_temp
-  RETURN ((at AT TIME ZONE ev.timezone) - make_interval(hours => ev.day_start_hour))::date;
+  LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  SELECT ((at AT TIME ZONE ev.timezone) - make_interval(hours => ev.day_start_hour))::date
+$$;
 REVOKE ALL ON FUNCTION event_day(timestamptz, event) FROM PUBLIC;
 
 -- What one operator (or one staff user) awarded by hand today, toward the daily cap. Removals do not refund it; bulk

@@ -1,14 +1,15 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
-import { expectModal, openMenu } from "#e2e/nav.ts";
+import { expectModal, openFromMenu } from "#e2e/nav.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 
 /**
- * The console's Questify quests (T-403c, FR-710, FR-711), in Arabic: the seeded always-on quests show; an admin makes
- * a campaign, is told in words why a start in the past cannot be published, moves the start, publishes, adds a quest,
- * is told which field a bad number is, and retires the quest after a confirmation. Desktop and phone.
+ * The console's Questify quests (T-403c, FR-710, FR-711): the seeded quests show as players meet them; an admin makes a
+ * campaign, is told in words why a start in the past cannot be published, moves the start, publishes, adds a quest, sees
+ * every wrong number at once, and retires the quest after one question, which moves it to the past ones. The database is
+ * shared by the desktop and phone runs, so each run makes campaigns of its own. Desktop and phone.
  */
 
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
@@ -18,185 +19,183 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+async function asAdmin(page: Page, project: string): Promise<void> {
+  await openBuilder(page, project);
+  const eventId = page.url().split("/").at(-2) ?? "";
+  expect((await page.request.post(`${CONTROL}/make-admin`, { data: { eventId } })).status()).toBe(
+    204,
+  );
+}
+
 /** A time `days` from now as a date-time field's value (read as Saudi time by the page). */
 const inDays = (days: number): string =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 16);
+
+const row = (where: Page | Locator, title: string): Locator =>
+  where.getByRole("listitem").filter({ hasText: title });
+
+/** Every publish the page asks for, so a question that is left can be shown to have sent none. */
+function publishCalls(page: Page): string[] {
+  const calls: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.method() === "POST" && sent.url().endsWith("/publish")) {
+      calls.push(sent.url());
+    }
+  });
+  return calls;
+}
+
+/** Makes a campaign on the English page and gives its part of the page. */
+async function newCampaign(page: Page, name: string): Promise<Locator> {
+  await page.getByRole("button", { name: "New campaign" }).click();
+  await page.getByLabel("Campaign name in Arabic", { exact: true }).fill(`${name} ع`);
+  await page.getByLabel("Campaign name in English", { exact: true }).fill(name);
+  await page.getByLabel("Starts (Saudi time)", { exact: true }).fill(inDays(1));
+  await page.getByLabel("Ends (Saudi time)", { exact: true }).fill(inDays(30));
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  return page.getByRole("region", { name });
+}
 
 test("an admin builds a campaign, hears why it cannot publish yet, publishes it and retires a quest", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
-  await openBuilder(page, info.project.name);
-  const eventId = page.url().split("/").at(-2) ?? "";
-  expect((await page.request.post(`${CONTROL}/make-admin`, { data: { eventId } })).status()).toBe(
-    204,
-  );
-
+  await asAdmin(page, info.project.name);
   await page.goto("/ar/console");
-  await openMenu(page);
-  await page.getByRole("link", { name: "مهام Questify" }).click();
+  await openFromMenu(page, "مهام Questify");
   await expect(page.getByRole("heading", { name: "مهام Questify", level: 1 })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(
-    page.getByTestId("questify-quest").filter({ hasText: "العب في مدينتين" }),
-  ).toBeVisible();
-  await expect(
-    page.getByTestId("questify-quest").filter({ hasText: "شارك في 3 فعاليات" }),
-  ).toBeVisible();
-  await expectNoSidewaysScroll(page);
+  const always = page.getByRole("region", { name: "المهام الدائمة" });
+  const drawer = page.getByRole("dialog");
 
-  // A seeded quest shows the XP it pays, and nothing else (T-404c).
-  const seeded = page.getByTestId("questify-quest").filter({ hasText: "شارك في 3 فعاليات" });
-  await expect(seeded).toContainText("الخبرة");
-  await expect(seeded).not.toContainText("الجواهر");
-  await seeded.getByRole("button", { name: "عدّل المهمة" }).click();
+  // A seeded quest says what it takes and what it pays. Players have it, so what it counts is only said.
+  const seeded = row(always, "شارك في 3 فعاليات");
+  await expect(row(always, "العب في مدينتين")).toContainText("المدن: 2");
+  await expect(seeded).toContainText("الفعاليات: 3");
+  await expect(seeded).toContainText("+300 XP");
   await expectNoSidewaysScroll(page);
-  await page.getByRole("button", { name: "إلغاء", exact: true }).click();
+  await seeded.getByRole("link").click();
+  await expect(drawer.getByRole("heading", { name: "تعديل المهمة" })).toBeVisible();
+  await expect(drawer.getByRole("group", { name: "في التطبيق" })).toContainText("0 من 3");
+  await expect(drawer.getByRole("combobox")).toHaveCount(0);
+  await expect(drawer.getByLabel("الهدف", { exact: true })).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
 
-  // "Set your interests" (T-407c): seeded always-on, met or not, so its target is fixed at 1.
-  const interests = page.getByTestId("questify-quest").filter({ hasText: "اختر اهتماماتك" });
-  await expect(interests).toContainText("اختيار الاهتمامات: 1، الخبرة 100");
-  await interests.getByRole("button", { name: "عدّل المهمة" }).click();
-  await expect(page.getByLabel("ما تحسبه المهمة")).toHaveValue("interests_set");
-  await expect(page.getByLabel("الهدف (من 1 إلى 1000)")).toBeDisabled();
-  await expect(page.getByLabel("الهدف (من 1 إلى 1000)")).toHaveValue("1");
-  await expect(page.getByText("هدف هذه المهمة 1", { exact: false })).toBeVisible();
-  await expect(page.getByText("توجد مهمة أخرى لاختيار الاهتمامات", { exact: false })).toHaveCount(0);
-  await expectNoSidewaysScroll(page);
-  await page.getByRole("button", { name: "إلغاء", exact: true }).click();
+  // "Set your interests" (T-407c) is met or not: it has no number to reach.
+  await expect(row(always, "اختر اهتماماتك")).toContainText("اختيار الاهتمامات");
 
   // A draft may start in the past, but it cannot be published like that.
-  await page.getByRole("button", { name: "موسم جديد" }).click();
+  await page.getByRole("button", { name: "حملة جديدة" }).click();
   const name = `موسم الشتاء ${info.project.name}`;
-  await page.getByLabel("اسم الموسم بالعربية", { exact: true }).fill(name);
-  await page.getByLabel("اسم الموسم بالإنجليزية", { exact: true }).fill("Winter season");
-  await page.getByLabel("يبدأ (بتوقيت السعودية)", { exact: true }).fill(inDays(-2));
-  await page.getByLabel("ينتهي (بتوقيت السعودية)", { exact: true }).fill(inDays(30));
-  await page.getByRole("button", { name: "احفظ", exact: true }).click();
-  await expect(page.getByText("حُفظت التغييرات.")).toBeVisible();
-  const campaign = page.getByTestId("questify-campaign").filter({ hasText: name });
-  await expect(campaign.getByText("مسودة", { exact: true }).first()).toBeVisible();
-  const publishCalls: string[] = [];
-  page.on("request", (sent) => {
-    if (sent.method() === "POST" && sent.url().endsWith("/publish")) {
-      publishCalls.push(sent.url());
-    }
-  });
+  await drawer.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(drawer.getByLabel("اسم الحملة بالعربية", { exact: true })).toBeFocused();
+  await expect(drawer.getByText("أدخل وقت بداية صحيحًا.")).toBeVisible();
+  await drawer.getByLabel("اسم الحملة بالعربية", { exact: true }).fill(name);
+  await drawer.getByLabel("اسم الحملة بالإنجليزية", { exact: true }).fill("Winter season");
+  await drawer.getByLabel("(بتوقيت السعودية)").first().fill(inDays(-2));
+  await drawer.getByLabel("(بتوقيت السعودية)").last().fill(inDays(30));
+  await drawer.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  const campaign = page.getByRole("region", { name });
+  await expect(campaign.getByText("مسودة", { exact: true })).toBeVisible();
+  const calls = publishCalls(page);
   // Publishing asks first: cancel sends nothing, the confirm button sends the one call.
-  await campaign.getByRole("button", { name: "انشر الموسم" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("نشر الموسم؟");
-  await expect(page.getByRole("alertdialog")).toContainText("لا يمكن التراجع عن النشر.");
-  await page.getByRole("alertdialog").getByRole("button", { name: "إلغاء" }).click();
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  expect(publishCalls).toHaveLength(0);
-  await campaign.getByRole("button", { name: "انشر الموسم" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "انشر الموسم" }).click();
+  const question = page.getByRole("alertdialog");
+  await campaign.getByRole("button", { name: "نشر الحملة" }).click();
+  await expect(question).toContainText(`نشر «${name}»؟`);
+  await expect(question).toContainText("لا يمكن التراجع عن النشر.");
+  await question.getByRole("button", { name: "إلغاء" }).click();
+  await expect(question).toHaveCount(0);
+  expect(calls).toHaveLength(0);
+  await campaign.getByRole("button", { name: "نشر الحملة" }).click();
+  await question.getByRole("button", { name: "نشر الحملة" }).click();
   await expect(
     page.getByText("مضى وقت البداية. اختر وقتًا مستقبليًا ثم انشر.", { exact: true }),
   ).toBeVisible();
 
-  await campaign.getByRole("button", { name: "عدّل الموسم" }).click();
-  await page.getByLabel("يبدأ (بتوقيت السعودية)", { exact: true }).fill(inDays(1));
-  await page.getByRole("button", { name: "احفظ", exact: true }).click();
-  await expect(page.getByText("حُفظت التغييرات.")).toBeVisible();
-  await campaign.getByRole("button", { name: "انشر الموسم" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "انشر الموسم" }).click();
-  await expect(page.getByText("نُشر الموسم.")).toBeVisible();
-  await expect(campaign.getByText("منشور", { exact: true })).toBeVisible();
-  expect(publishCalls).toHaveLength(2);
+  await campaign.getByRole("button", { name: `إجراءات أخرى: ${name}` }).click();
+  await page.getByRole("menuitem", { name: "تعديل الحملة" }).click();
+  await drawer.getByLabel("(بتوقيت السعودية)").first().fill(inDays(1));
+  await drawer.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await campaign.getByRole("button", { name: "نشر الحملة" }).click();
+  await question.getByRole("button", { name: "نشر الحملة" }).click();
+  await expect(page.getByText("نُشرت الحملة.")).toBeVisible();
+  await expect(campaign.getByText("مجدولة", { exact: true })).toBeVisible();
+  expect(calls).toHaveLength(2);
 
-  // A quest for the campaign: a bad target is named before anything is sent.
+  // A quest for the campaign: every wrong number is named at once, before anything is sent.
   await campaign.getByRole("button", { name: "مهمة جديدة" }).click();
-  await page.getByLabel("عنوان المهمة بالعربية", { exact: true }).fill("العب في 4 مدن");
-  await page.getByLabel("عنوان المهمة بالإنجليزية", { exact: true }).fill("Play in 4 cities");
-  await expect(
-    page.getByLabel("ما تحسبه المهمة").locator('option[value="interests_set"]'),
-  ).toHaveCount(0);
-  await page.getByLabel("ما تحسبه المهمة").selectOption("cities");
-  await page.getByLabel("الهدف (من 1 إلى 1000)").fill("0");
-  await page.getByLabel("الخبرة (XP، من 1 إلى 10000)").fill("50");
-  await page.getByRole("button", { name: "احفظ", exact: true }).click();
-  await expect(page.getByText("الهدف عدد صحيح من 1 إلى 1000.", { exact: true })).toBeVisible();
-  await page.getByLabel("الهدف (من 1 إلى 1000)").fill("4");
-  await page.getByLabel("الخبرة (XP، من 1 إلى 10000)").fill("10001");
-  await page.getByRole("button", { name: "احفظ", exact: true }).click();
-  await expect(page.getByText("الخبرة عدد صحيح من 1 إلى 10000.", { exact: true })).toBeVisible();
-  await page.getByLabel("الخبرة (XP، من 1 إلى 10000)").fill("50");
-  await page.getByRole("button", { name: "احفظ", exact: true }).click();
-  await expect(page.getByText("حُفظت التغييرات.")).toBeVisible();
-  const quest = campaign.getByTestId("questify-quest").filter({ hasText: "العب في 4 مدن" });
-  await expect(quest).toContainText("المدن التي لعب فيها: 4، الخبرة 50");
+  await drawer.getByLabel("عنوان المهمة بالعربية", { exact: true }).fill("العب في 4 مدن");
+  await drawer.getByLabel("عنوان المهمة بالإنجليزية", { exact: true }).fill("Play in 4 cities");
+  await expect(drawer.locator('option[value="interests_set"]')).toHaveCount(0);
+  await drawer.getByLabel("ما تحسبه المهمة").selectOption("cities");
+  await drawer.getByLabel("الهدف", { exact: true }).fill("0");
+  await drawer.getByLabel("الخبرة (XP)", { exact: true }).fill("10001");
+  await drawer.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(drawer.getByText("الهدف عدد صحيح من 1 إلى 1,000.")).toBeVisible();
+  await expect(drawer.getByText("الخبرة عدد صحيح من 1 إلى 10,000.")).toBeVisible();
+  await drawer.getByLabel("الهدف", { exact: true }).fill("4");
+  await drawer.getByLabel("الخبرة (XP)", { exact: true }).fill("50");
+  await expect(drawer.getByRole("group", { name: "في التطبيق" })).toContainText("+50 XP");
+  // Its campaign is published, so players get it for good: that is asked once.
+  await drawer.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(question).toContainText("إظهار «العب في 4 مدن» للاعبين؟");
+  await question.getByRole("button", { name: "حفظ وإظهار" }).click();
+  await expect(drawer).toHaveCount(0);
+  const quest = row(campaign, "العب في 4 مدن");
+  await expect(quest).toContainText("المدن: 4");
+  await expect(quest).toContainText("+50 XP");
   await expectNoSidewaysScroll(page);
 
-  // Retiring asks first and is permanent.
-  await quest.getByRole("button", { name: "أوقف المهمة" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("إيقاف نهائي؟");
-  await page.getByRole("alertdialog").getByRole("button", { name: "أوقف المهمة" }).click();
+  // Retiring asks first and is permanent: the quest is among the past ones, and only to be read.
+  await quest.getByRole("button", { name: "إجراءات أخرى: العب في 4 مدن" }).click();
+  await page.getByRole("menuitem", { name: "إيقاف المهمة" }).click();
+  await expect(question).toContainText("إيقاف «العب في 4 مدن» نهائيًا؟");
+  await question.getByRole("button", { name: "إيقاف المهمة" }).click();
   await expect(page.getByText("أُوقفت المهمة.")).toBeVisible();
-  await expect(quest.getByText("متوقفة", { exact: true })).toBeVisible();
-  await expect(quest.getByRole("button", { name: "عدّل المهمة" })).toHaveCount(0);
+  await expect(quest).toHaveCount(0);
+  await page.getByRole("button", { name: "السابقة" }).click();
+  const retired = row(page, "العب في 4 مدن").filter({ hasText: name });
+  await expect(retired).toBeVisible();
+  await expect(retired.getByRole("button")).toHaveCount(0);
+  await expect(retired.getByRole("link")).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
 });
 
-test("in English the publish dialog says it cannot be undone and starts paying XP", async ({
+test("in English the publish dialog says from when players see it and that it cannot be undone", async ({
   page,
 }, info) => {
-  await openBuilder(page, info.project.name);
-  const eventId = page.url().split("/").at(-2) ?? "";
-  expect((await page.request.post(`${CONTROL}/make-admin`, { data: { eventId } })).status()).toBe(
-    204,
-  );
+  await asAdmin(page, info.project.name);
   await page.goto("/en/console/questify");
-  await page.getByRole("button", { name: "New campaign" }).click();
-  await page.getByLabel("Campaign name in Arabic", { exact: true }).fill("موسم الربيع");
-  await page
-    .getByLabel("Campaign name in English", { exact: true })
-    .fill(`Spring ${info.project.name}`);
-  await page.getByLabel("Starts (Saudi time)", { exact: true }).fill(inDays(1));
-  await page.getByLabel("Ends (Saudi time)", { exact: true }).fill(inDays(30));
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  const campaign = page
-    .getByTestId("questify-campaign")
-    .filter({ hasText: `Spring ${info.project.name}` });
+  const name = `Spring ${info.project.name}`;
+  const campaign = await newCampaign(page, name);
   await campaign.getByRole("button", { name: "Publish campaign" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("Publish this campaign?");
-  await expect(page.getByRole("alertdialog")).toContainText(
-    "Publishing can't be undone. From then on the campaign starts paying XP to players.",
-  );
-  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText(`Publish “${name}”?`);
+  await expect(question).toContainText("This can't be undone.");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
 
-  // A new quest asks for its XP; there is no gems field any more.
+  // A new quest asks for its XP; there is no gems field any more. What was typed is not lost by mistake.
   await campaign.getByRole("button", { name: "New quest" }).click();
-  await expect(page.getByLabel("XP paid (1 to 10000)")).toBeVisible();
-  await expect(page.getByLabel(/gems/i)).toHaveCount(0);
+  const drawer = page.getByRole("dialog");
+  await drawer.getByLabel("XP", { exact: true }).fill("50");
+  await expect(drawer.getByLabel(/gems/i)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog")).toBeVisible();
 });
 
 test("Escape closes the publish dialog, sends nothing, and the page cannot take focus while it is open", async ({
   page,
 }, info) => {
-  await openBuilder(page, info.project.name);
-  const eventId = page.url().split("/").at(-2) ?? "";
-  expect((await page.request.post(`${CONTROL}/make-admin`, { data: { eventId } })).status()).toBe(
-    204,
-  );
+  await asAdmin(page, info.project.name);
   await page.goto("/en/console/questify");
-  await page.getByRole("button", { name: "New campaign" }).click();
-  await page.getByLabel("Campaign name in Arabic", { exact: true }).fill("موسم الصيف");
-  await page
-    .getByLabel("Campaign name in English", { exact: true })
-    .fill(`Summer ${info.project.name}`);
-  await page.getByLabel("Starts (Saudi time)", { exact: true }).fill(inDays(1));
-  await page.getByLabel("Ends (Saudi time)", { exact: true }).fill(inDays(30));
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  const campaign = page
-    .getByTestId("questify-campaign")
-    .filter({ hasText: `Summer ${info.project.name}` });
-  const publishCalls: string[] = [];
-  page.on("request", (sent) => {
-    if (sent.method() === "POST" && sent.url().endsWith("/publish")) {
-      publishCalls.push(sent.url());
-    }
-  });
+  const campaign = await newCampaign(page, `Summer ${info.project.name}`);
+  const calls = publishCalls(page);
   const publish = campaign.getByRole("button", { name: "Publish campaign" });
   await publish.click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
@@ -204,7 +203,7 @@ test("Escape closes the publish dialog, sends nothing, and the page cannot take 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(publish).toBeFocused();
-  expect(publishCalls).toHaveLength(0);
+  expect(calls).toHaveLength(0);
 });
 
 test("an organizer who is not a Questify admin does not find the page", async ({ page }, info) => {

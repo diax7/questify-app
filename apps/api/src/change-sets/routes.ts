@@ -9,6 +9,7 @@ import {
   notFound,
 } from "#src/auth/http-errors";
 import { callerOf, parse } from "#src/auth/request";
+import { listEventHistory } from "#src/change-sets/event-history";
 import {
   SET_LIMITS,
   applyChangeSet,
@@ -42,6 +43,7 @@ const applyBody = z.strictObject({ itemIds: z.array(z.uuid()).min(1).max(SET_LIM
 const emptyBody = z.union([z.strictObject({}), z.undefined(), z.null()]);
 
 const eventParams = z.object({ eventId: z.uuid() });
+const historyQuery = z.strictObject({ cursor: z.string().max(200).optional() });
 const setParams = z.object({ eventId: z.uuid(), setId: z.uuid() });
 
 const member = { config: { access: "member" }, bodyLimit: 1024 } as const;
@@ -88,6 +90,12 @@ const summaryView = (set: SetSummary) => ({
  * `stale`), and `POST …/:setId/close` closes it without applying the rest. Owners and editors within their event limit.
  */
 export function registerChangeSetRoutes(scope: FastifyInstance, deps: ChangeSetDeps): void {
+  scope.get("/events/:eventId/history", member, async (request) => {
+    const { eventId } = parse(eventParams, request.params);
+    const { cursor } = parse(historyQuery, request.query);
+    return valueOf(await listEventHistory(deps.pool, organizerContextOf(request), eventId, cursor));
+  });
+
   scope.get("/events/:eventId/change-sets", member, async (request) => {
     const { eventId } = parse(eventParams, request.params);
     const sets = valueOf(await listChangeSets(deps, organizerContextOf(request), eventId));

@@ -118,7 +118,7 @@ export const adminCampaignSchema = z.object({
   createdAt: stamp,
   updatedAt: stamp,
 });
-/** A quest in the console. */
+/** A quest in the console; `rhythm` and `finished` stand in the list alone, not in the answer to a change. */
 export const adminQuestSchema = z.object({
   id: z.uuid(),
   campaignId: z.uuid().nullable(),
@@ -130,6 +130,10 @@ export const adminQuestSchema = z.object({
   status: z.enum(["draft", "active", "retired"]),
   createdAt: stamp,
   updatedAt: stamp,
+  /** How often it pays a player: an always-on quest once, a campaign's once in its season. */
+  rhythm: z.enum(["once", "season"]).optional(),
+  /** How many players finished it, at most a minute old; absent while it could not be counted. */
+  finished: z.number().int().nonnegative().optional(),
 });
 /** `GET /v1/admin/questify`: every always-on quest and the 100 latest-starting campaigns with their quests. */
 export const adminQuestifySchema = z.object({

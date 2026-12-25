@@ -1,16 +1,20 @@
 import type { MessageKey } from "@questify/shared";
+import type { WebArtName } from "#src/lib/art-names.ts";
 import type { PostResult } from "#src/lib/post-json.ts";
 import { errorCodeOf } from "#src/lib/sign-in-errors.ts";
 
 /** The decoder's wasm, self-hosted with its version in the name so a long cache never serves a stale one (ADR-245). */
-export const ZXING_WASM_PATH = "/zxing/zxing_reader-3.1.6.wasm";
-/** How long a result card stays up. */
+export const ZXING_WASM_PATH = "/zxing/zxing_reader-3.1.9.wasm";
+/** How long a card stays up that has something to read, and how long one that says it with a number and a face. */
 export const KIOSK_CARD_MS = 4000;
+export const KIOSK_PAID_MS = 3000;
 /** A code just sent is not sent again for this long: one held-up phone is one scan. */
 export const KIOSK_DROP_MS = 5000;
 /** Frames decoded a second, and the longest side a frame is scaled to before decoding. */
 export const KIOSK_FRAME_MS = 250;
 export const KIOSK_FRAME_MAX_PX = 640;
+/** How long after the code reader could not be loaded, or the camera was lost, it is tried again. */
+export const KIOSK_RETRY_MS = 10_000;
 /** How long "Paused for a moment" stays after a 429 when the answer names no wait. */
 const SLOWED_MS = 5000;
 /** How long a send waits when the API is still answering the same key (409 request_in_progress), before asking again. */
@@ -19,12 +23,17 @@ export const KIOSK_IN_PROGRESS_WAIT_MS = 1000;
 /** Whether a decoded string looks like a Questify code (43 to 60 base64url characters); anything else is never sent. */
 export const looksLikeQuestifyCode = (text: string): boolean => /^[A-Za-z0-9_-]{43,60}$/.test(text);
 
-export type KioskPlayer = Readonly<{ username: string; avatar: string }>;
+/** `avatar` is the character they wear, `frame` the frame around it: null when they wear none (0256). */
+export type KioskPlayer = Readonly<{ username: string; avatar: string; frame: string | null }>;
 
-/** What the kiosk shows for 4 seconds after a scan: green, orange, or red with the reason and no one named. */
-export type KioskCard =
+/** A card about a player: what they just earned, or that they had finished this before. */
+export type KioskPlayerCard =
   | Readonly<{ kind: "paid"; player: KioskPlayer | null; points: number; boosted: boolean }>
-  | Readonly<{ kind: "already"; player: KioskPlayer | null }>
+  | Readonly<{ kind: "already"; player: KioskPlayer | null }>;
+
+/** What the kiosk shows for a moment after a scan; a refusal says why and names no one. */
+export type KioskCard =
+  | KioskPlayerCard
   | Readonly<{ kind: "refused"; reason: string }>
   /** The API took the scan but had not answered it yet: neutral, never "Reconnecting…" for a player maybe paid. */
   | Readonly<{ kind: "received" }>;
@@ -45,6 +54,7 @@ const playerOf = (value: unknown): KioskPlayer | null =>
     ? {
         username: value["username"],
         avatar: typeof value["avatar"] === "string" ? value["avatar"] : "",
+        frame: typeof value["frame"] === "string" ? value["frame"] : null,
       }
     : null;
 
@@ -79,8 +89,8 @@ export function kioskCardOf(body: unknown): KioskCard | undefined {
 }
 
 const REASON_KEYS: Readonly<Record<string, MessageKey>> = {
-  invalid_code: "kiosk.invalid",
-  needs_live_code: "kiosk.needsLive",
+  invalid_code: "venue.wrongCode",
+  needs_live_code: "venue.wrongCode",
   expired: "kiosk.expired",
   method_off: "kiosk.methodOff",
   not_in_event: "kiosk.notInEvent",
@@ -101,13 +111,71 @@ const KIOSK_SHUT_KEYS: Readonly<Record<string, MessageKey>> = {
 /** The sentence a shut kiosk shows instead of the camera, or undefined for the station's shared ones. */
 export const kioskShutKey = (shut: string): MessageKey | undefined => KIOSK_SHUT_KEYS[shut];
 
-/** The line under the camera for a banner; offline with no banner reads as reconnecting. */
-export const bannerKey = (banner: "slowed" | "reconnecting" | "off" | null): MessageKey =>
-  banner === "slowed"
-    ? "kiosk.slowDown"
-    : banner === "off"
-      ? "device.notAvailable"
-      : "device.reconnecting";
+/** How long the card of a scan stays up. */
+export const cardMsOf = (card: KioskCard): number =>
+  card.kind === "paid" ? KIOSK_PAID_MS : KIOSK_CARD_MS;
+
+/** Why a kiosk reads no one for a moment, besides being offline. */
+export type KioskBanner = "slowed" | "reconnecting" | "off";
+
+/** What stands over the whole kiosk for a moment: a player's own card, or a picture with one sentence. */
+export type KioskCover =
+  | Readonly<{ kind: "player"; card: KioskPlayerCard }>
+  | Readonly<{
+      kind: "saying";
+      picture: WebArtName;
+      key: MessageKey;
+      /** Where the code is that works here. */
+      next?: MessageKey;
+    }>;
+
+const says = (picture: WebArtName, key: MessageKey): KioskCover => ({
+  kind: "saying",
+  picture,
+  key,
+});
+
+/** A card for a code that is not the player's live one says where that one is; every other reason says it all. */
+function refusal(reason: string): KioskCover {
+  const key = reasonKey(reason);
+  const cover = { kind: "saying", picture: "guide-guard", key } as const;
+  return key === "venue.wrongCode" ? { ...cover, next: "kiosk.howTo" } : cover;
+}
+
+const BANNERS: Readonly<Record<KioskBanner, KioskCover>> = {
+  slowed: says("guide-wait", "kiosk.slowDown"),
+  reconnecting: says("guide-offline", "device.reconnecting"),
+  off: says("gate-closed", "device.notAvailable"),
+};
+
+function cardCover(card: KioskCard): KioskCover {
+  switch (card.kind) {
+    case "refused":
+      return refusal(card.reason);
+    case "received":
+      return says("guide-wait", "kiosk.received");
+    default:
+      return { kind: "player", card };
+  }
+}
+
+/**
+ * What covers the kiosk now, or null while it waits for the next player: the card of the last scan first, then why it
+ * reads no one. Offline it says so for as long as that lasts.
+ */
+export function coverOf(
+  card: KioskCard | null,
+  banner: KioskBanner | null,
+  offline: boolean,
+): KioskCover | null {
+  if (card !== null) {
+    return cardCover(card);
+  }
+  if (offline) {
+    return BANNERS.reconnecting;
+  }
+  return banner === null ? null : BANNERS[banner];
+}
 
 const retryAfterMs = (body: unknown): number => {
   const details = isRecord(body) && isRecord(body["details"]) ? body["details"] : {};
@@ -137,13 +205,15 @@ export type KioskReaderDeps = Readonly<{
   newKey: () => string;
   now: () => number;
   wait: (ms: number) => Promise<void>;
+  /** A Questify code was caught and is on its way; its outcome follows. */
+  onCaught: () => void;
   onOutcome: (outcome: KioskOutcome) => void;
 }>;
 
 /**
  * What the kiosk does with each string its decoder reads (T-309b): anything not shaped like a Questify code shows
- * "This isn't a Questify code" and is never sent; a string just read is dropped for 5 seconds; one scan is in flight at a
- * time, and the newest string read meanwhile waits for it. A send that fails on the network is retried once with the
+ * "This isn't a Questify code" and is never sent; a string just read or answered is dropped for 5 seconds; one scan is in
+ * flight at a time, and the newest string read meanwhile waits for it. A send that fails on the network is retried once with the
  * same key, then the page says "Reconnecting…". An answer still in progress for that key (the first try reached the API)
  * is asked once more after a second with the same key, then shown as a neutral "Scan received" card. Nothing is ever
  * queued past that: a scan not sent is dropped.
@@ -178,12 +248,16 @@ export function createKioskReader(
     if (errorCodeOf(result.body) === "request_in_progress") {
       await deps.wait(KIOSK_IN_PROGRESS_WAIT_MS);
       result = await deps.send(text, key);
-      if (errorCodeOf(result.body) === "request_in_progress") {
-        deps.onOutcome({ kind: "card", card: { kind: "received" } });
-        return;
-      }
     }
-    deps.onOutcome(outcomeOf(result));
+    const outcome: KioskOutcome =
+      errorCodeOf(result.body) === "request_in_progress"
+        ? { kind: "card", card: { kind: "received" } }
+        : outcomeOf(result);
+    if (outcome.kind === "card") {
+      // On a slow network the phone is still held up when the card comes: that is the same scan.
+      recent.set(text, deps.now());
+    }
+    deps.onOutcome(outcome);
   };
 
   const read = (text: string): void => {
@@ -199,6 +273,7 @@ export function createKioskReader(
       return;
     }
     inFlight = true;
+    deps.onCaught();
     void sendOne(text).finally(() => {
       inFlight = false;
       const next = waiting;
@@ -214,21 +289,31 @@ export function createKioskReader(
 
 type Decoded = ReadonlyArray<Readonly<{ text: string; isValid: boolean }>>;
 
+/** Reads the codes in one frame of the camera. */
+export type ReadFrame = (image: ImageData) => Promise<Decoded>;
+
 /**
  * The frame decoder (ADR-245): `load` brings up the reader and its wasm once. A load that fails is reported once
- * (`onFailed`) and every later frame is skipped, so a live camera never silently stops scanning; a frame the reader
- * cannot read is just no code.
+ * (`onFailed`) and every later frame is skipped, so a live camera never silently stops scanning; `onReady` says that the
+ * reader is up. A frame the reader cannot read is just no code.
  */
 export function createDecoder<I>(
   load: () => Promise<(image: I) => Promise<Decoded>>,
   onFailed: (error: unknown) => void,
+  onReady: () => void = () => undefined,
 ): Readonly<{ failed: () => boolean; read: (image: I) => Promise<string | undefined> }> {
   let failed = false;
-  const reader = load().catch((error: unknown) => {
-    failed = true;
-    onFailed(error);
-    return undefined;
-  });
+  const reader = load().then(
+    (read) => {
+      onReady();
+      return read;
+    },
+    (error: unknown) => {
+      failed = true;
+      onFailed(error);
+      return undefined;
+    },
+  );
   return {
     failed: () => failed,
     read: async (image) => {

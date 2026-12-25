@@ -3,18 +3,28 @@ import { MESSAGES, type AdminCampaign, type AdminQuest } from "@questify/shared"
 import {
   BLANK_CAMPAIGN,
   BLANK_QUEST,
+  METRIC_ART,
   campaignBodyOf,
   campaignDraftOf,
-  invalidKey,
+  currentOf,
+  goalOf,
+  goesLive,
+  isFixed,
   metricKey,
   metricsFor,
+  newQuestDraft,
+  newQuestIn,
+  openedBy,
+  pastOf,
+  phaseOf,
   questBodyOf,
   questDraftOf,
   questPatchOf,
   readAdminQuestify,
-  refusalKey,
+  refusalOf,
   saudiStamp,
   secondInterestsQuest,
+  takesQuests,
   targetFixed,
   withMetric,
 } from "#src/lib/console-questify.ts";
@@ -48,23 +58,34 @@ describe("campaignBodyOf", () => {
   });
 
   it.each([
-    ["a missing Arabic name", { nameAr: "  " }, "label"],
-    ["a name past 80 characters", { nameEn: "x".repeat(81) }, "label"],
-    ["a name with a direction-override character", { nameEn: "Win‮ter" }, "label"],
+    ["a missing Arabic name", { nameAr: "  " }, "ar"],
+    ["a name past 80 characters", { nameEn: "x".repeat(81) }, "en"],
+    ["a name with a direction-override character", { nameEn: "Win‮ter" }, "en"],
     ["no start", { startsAt: "" }, "startsAt"],
     ["no end", { endsAt: "" }, "endsAt"],
   ] as const)("refuses %s before sending", (_name, patch, field) => {
-    expect(campaignBodyOf({ ...campaignDraft, ...patch })).toEqual({ ok: false, field });
+    expect(campaignBodyOf({ ...campaignDraft, ...patch })).toEqual({ ok: false, fields: [field] });
   });
 
   it("refuses a window that ends when or before it starts", () => {
     expect(campaignBodyOf({ ...campaignDraft, endsAt: campaignDraft.startsAt })).toEqual({
       ok: false,
-      field: "endsAt",
+      fields: ["endsAt"],
     });
     expect(campaignBodyOf({ ...campaignDraft, endsAt: "2026-11-30T09:00" })).toEqual({
       ok: false,
-      field: "endsAt",
+      fields: ["endsAt"],
+    });
+  });
+
+  it("names every field that is wrong, so all are marked at once", () => {
+    expect(campaignBodyOf(BLANK_CAMPAIGN)).toEqual({
+      ok: false,
+      fields: ["ar", "en", "startsAt", "endsAt"],
+    });
+    expect(questBodyOf(BLANK_QUEST, null)).toEqual({
+      ok: false,
+      fields: ["target", "ar", "en", "xp"],
     });
   });
 
@@ -155,11 +176,11 @@ describe("questBodyOf and questPatchOf", () => {
     ["no XP", { xp: "" }, "xp"],
     ["XP past 10000", { xp: "10001" }, "xp"],
     ["a position of 0", { position: "0" }, "position"],
-    ["no Arabic title", { titleAr: "" }, "label"],
-    ["a title past 80 characters", { titleEn: "x".repeat(81) }, "label"],
+    ["no Arabic title", { titleAr: "" }, "ar"],
+    ["a title past 80 characters", { titleEn: "x".repeat(81) }, "en"],
   ] as const)("refuses %s before sending", (_name, patch, field) => {
-    expect(questBodyOf({ ...questDraft, ...patch }, null)).toEqual({ ok: false, field });
-    expect(questPatchOf({ ...questDraft, ...patch })).toEqual({ ok: false, field });
+    expect(questBodyOf({ ...questDraft, ...patch }, null)).toEqual({ ok: false, fields: [field] });
+    expect(questPatchOf({ ...questDraft, ...patch })).toEqual({ ok: false, fields: [field] });
   });
 
   it("shows an active quest as active and a draft or retired one as a draft in the form", () => {
@@ -170,8 +191,9 @@ describe("questBodyOf and questPatchOf", () => {
 });
 
 const refused = (code: string, details: unknown) => ({ code, message: {}, details });
+const fieldOf = (reason: string) => refusalOf(refused("questify_conflict", { reason }))?.field;
 
-describe("refusalKey", () => {
+describe("refusalOf", () => {
   it.each([
     "retired",
     "start_passed",
@@ -182,44 +204,52 @@ describe("refusalKey", () => {
     "too_many",
     "campaign_closed",
   ])("words the 409 questify_conflict reason %s", (reason) => {
-    const key = refusalKey(refused("questify_conflict", { reason }));
+    const key = refusalOf(refused("questify_conflict", { reason }))?.key;
     expect(key).toMatch(/^console\.questify\.conflict\./);
     expect(key).not.toBe("console.questify.conflict.other");
     expect(key && key in MESSAGES).toBe(true);
   });
 
-  it("gives a reason it does not know the general conflict text", () => {
-    expect(refusalKey(refused("questify_conflict", { reason: "new_one" }))).toBe(
-      "console.questify.conflict.other",
-    );
-    expect(refusalKey(refused("questify_conflict", {}))).toBe("console.questify.conflict.other");
+  it("puts a refused time under its field", () => {
+    expect(["start_passed", "ends_earlier", "frozen"].map(fieldOf)).toEqual([
+      "startsAt",
+      "endsAt",
+      undefined,
+    ]);
   });
+
+  it("gives a reason it does not know the general conflict text", () => {
+    const other = { key: "console.questify.conflict.other" };
+    expect(refusalOf(refused("questify_conflict", { reason: "new_one" }))).toEqual(other);
+    expect(refusalOf(refused("questify_conflict", {}))).toEqual(other);
+  });
+
+  it.each(["startsAt", "endsAt", "metric", "target", "xp", "position"])(
+    "says a 422 about %s under that field",
+    (field) => {
+      expect(refusalOf(refused("invalid_questify", { field }))).toEqual({
+        key: `console.questify.invalid.${field}`,
+        field,
+      });
+    },
+  );
 
   it.each([
     ["name", "label"],
     ["title", "label"],
-    ["startsAt", "startsAt"],
-    ["endsAt", "endsAt"],
-    ["metric", "metric"],
-    ["target", "target"],
-    ["xp", "xp"],
-    ["position", "position"],
     ["campaignId", "other"],
     ["status", "other"],
-  ])("words the 422 invalid_questify field %s", (field, expected) => {
-    expect(refusalKey(refused("invalid_questify", { field }))).toBe(
-      invalidKey(expected as "other"),
-    );
-  });
-
-  it("says the general invalid text for a 422 with no field", () => {
-    expect(refusalKey(refused("invalid_questify", {}))).toBe("console.questify.invalid.other");
+    [undefined, "other"],
+  ])("has no field to mark for a 422 about %s", (field, says) => {
+    expect(refusalOf(refused("invalid_questify", { field }))).toEqual({
+      key: `console.questify.invalid.${says}`,
+    });
   });
 
   it("leaves every other answer to the API's own message", () => {
-    expect(refusalKey(refused("forbidden", {}))).toBeUndefined();
-    expect(refusalKey(undefined)).toBeUndefined();
-    expect(refusalKey("oops")).toBeUndefined();
+    expect(refusalOf(refused("forbidden", {}))).toBeUndefined();
+    expect(refusalOf(undefined)).toBeUndefined();
+    expect(refusalOf("oops")).toBeUndefined();
   });
 
   it("has a message in both languages for every key it can answer", () => {
@@ -263,6 +293,19 @@ const interests = (id: string, status: AdminQuest["status"]): AdminQuest => ({
 });
 const view = (alwaysOn: AdminQuest[]) => ({ alwaysOn, campaigns: [] });
 
+describe("what a quest counts, as a row says it", () => {
+  it("has a picture of its own", () => {
+    expect(new Set(metricsFor(null).map((metric) => METRIC_ART[metric])).size).toBe(4);
+  });
+
+  it("is a name and a number, and only a name where a player does it or not", () => {
+    expect(goalOf({ metric: "events", target: 6 }, "en")).toBe("Events: 6");
+    expect(goalOf({ metric: "quests", target: 1000 }, "en")).toBe("Quests: 1,000");
+    expect(goalOf({ metric: "cities", target: 3 }, "ar")).toBe("المدن: 3");
+    expect(goalOf({ metric: "interests_set", target: 1 }, "en")).toBe("Interests chosen");
+  });
+});
+
 describe('"set your interests" in the form (T-407c, ADR-320)', () => {
   it("names every metric in both languages", () => {
     for (const metric of metricsFor(null)) {
@@ -300,5 +343,136 @@ describe('"set your interests" in the form (T-407c, ADR-320)', () => {
     expect(secondInterestsQuest(view([quest("active")]), draft, null)).toBe(false);
     expect(secondInterestsQuest(view([live]), questDraft, null)).toBe(false);
     expect(secondInterestsQuest(null, draft, null)).toBe(false);
+  });
+});
+
+const NOW = Date.parse("2026-12-24T18:00:00.000Z");
+const campaign = (
+  name: string,
+  status: AdminCampaign["status"],
+  startsAt: string,
+  endsAt: string,
+  quests: readonly AdminQuest[] = [],
+) => ({
+  id: `7f1c7a0e-0000-4000-8000-${name.padStart(12, "0")}`,
+  name: { ar: name, en: name },
+  startsAt: `${startsAt}T06:00:00.000Z`,
+  endsAt: `${endsAt}T06:00:00.000Z`,
+  status,
+  createdAt: "2026-11-01T00:00:00.000Z",
+  updatedAt: "2026-11-01T00:00:00.000Z",
+  quests: [...quests],
+});
+const RUNNING = campaign("1", "published", "2026-12-01", "2027-01-31", [quest("active")]);
+const NEXT = campaign("2", "published", "2027-02-01", "2027-02-28");
+const LATER = campaign("3", "published", "2027-05-01", "2027-05-31");
+const DRAFT = campaign("4", "draft", "2027-01-01", "2027-01-31");
+const ENDED = campaign("5", "published", "2026-10-01", "2026-10-31", [quest("retired")]);
+const RETIRED = campaign("6", "retired", "2027-01-01", "2027-01-31");
+const namesOf = (list: readonly { name: { en: string } }[]) => list.map(({ name }) => name.en);
+
+describe("where a campaign stands", () => {
+  it("follows its state and the clock", () => {
+    const all = [RUNNING, NEXT, DRAFT, ENDED, RETIRED].map((one) => phaseOf(one, NOW));
+    expect(all).toEqual(["running", "upcoming", "draft", "ended", "retired"]);
+  });
+
+  it("starts and ends with its own minute", () => {
+    expect(phaseOf(NEXT, Date.parse(NEXT.startsAt) - 1)).toBe("upcoming");
+    expect(phaseOf(NEXT, Date.parse(NEXT.startsAt))).toBe("running");
+    expect(phaseOf(NEXT, Date.parse(NEXT.endsAt))).toBe("ended");
+  });
+});
+
+describe("the two tabs", () => {
+  const all = {
+    alwaysOn: [quest("active"), quest("retired"), quest("draft")],
+    campaigns: [LATER, DRAFT, RETIRED, NEXT, ENDED, RUNNING],
+  };
+
+  it("shows what players have first, then what starts next, then the drafts", () => {
+    const { alwaysOn, campaigns } = currentOf(all, NOW);
+    expect(alwaysOn.map(({ status }) => status)).toEqual(["active", "draft"]);
+    expect(namesOf(campaigns)).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("puts what is over on the other one, the latest first", () => {
+    const { campaigns, quests } = pastOf(all, NOW);
+    expect(namesOf(campaigns)).toEqual(["6", "5"]);
+    expect(campaigns[1]?.quests).toHaveLength(1);
+    expect(quests).toEqual([{ quest: quest("retired"), campaign: null }]);
+  });
+
+  it("keeps a retired quest of a running campaign apart from those players have", () => {
+    const mixed = { ...RUNNING, quests: [quest("active"), quest("retired")] };
+    const mixedView = { alwaysOn: [], campaigns: [mixed] };
+    expect(currentOf(mixedView, NOW).campaigns[0]?.quests.map(({ status }) => status)).toEqual([
+      "active",
+    ]);
+    expect(pastOf(mixedView, NOW)).toEqual({
+      campaigns: [],
+      quests: [{ quest: quest("retired"), campaign: mixed }],
+    });
+  });
+});
+
+describe("what the address opens", () => {
+  const all = {
+    alwaysOn: [quest("active"), interests("6f1c7a0e-0000-4000-8000-000000000009", "retired")],
+    campaigns: [NEXT, RUNNING, ENDED],
+  };
+  const opened = (address: string) => openedBy(all, address, NOW);
+
+  it("is a campaign or a quest that can still be changed", () => {
+    expect(opened(NEXT.id)).toEqual({ kind: "campaign", campaign: NEXT });
+    expect(opened(QUEST_ID)).toEqual({ kind: "quest", quest: quest("active"), campaign: null });
+    expect(opened(ENDED.id)).toBeNull();
+    expect(opened("6f1c7a0e-0000-4000-8000-000000000009")).toBeNull();
+    expect(opened("nothing")).toBeNull();
+  });
+
+  it("is a new quest where one can still be added", () => {
+    expect(opened(newQuestIn(null))).toEqual({ kind: "quest", quest: null, campaign: null });
+    expect(opened(newQuestIn(NEXT.id))).toEqual({ kind: "quest", quest: null, campaign: NEXT });
+    expect(opened(newQuestIn(RUNNING.id))).toBeNull();
+  });
+});
+
+describe("what a quest still lets change", () => {
+  it("takes new quests until the campaign begins", () => {
+    expect([null, NEXT, DRAFT].map((home) => takesQuests(home, NOW))).toEqual([true, true, true]);
+    expect([RUNNING, ENDED, RETIRED].map((home) => takesQuests(home, NOW))).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(takesQuests(DRAFT, Date.parse(DRAFT.endsAt))).toBe(false);
+  });
+
+  it("fixes what it counts once it can pay", () => {
+    expect(isFixed(quest("active"), null)).toBe(true);
+    expect(isFixed(quest("draft"), null)).toBe(false);
+    expect(isFixed(quest("draft"), NEXT)).toBe(true);
+    expect(isFixed(quest("active"), DRAFT)).toBe(false);
+    expect(isFixed(null, null)).toBe(false);
+  });
+
+  it("knows a save that shows it to players for good", () => {
+    const shown = { ...questDraft, status: "active" as const };
+    expect(goesLive(shown, null, null)).toBe(true);
+    expect(goesLive(shown, quest("draft"), RUNNING)).toBe(true);
+    expect(goesLive(shown, quest("active"), null)).toBe(false);
+    expect(goesLive(shown, null, DRAFT)).toBe(false);
+    expect(goesLive(questDraft, null, null)).toBe(false);
+  });
+
+  it("puts a new one after the last, and shows it with its campaign", () => {
+    expect(newQuestDraft([], false)).toMatchObject({ position: "1", status: "draft" });
+    const last = { ...quest("active"), position: 7 };
+    expect(newQuestDraft([quest("active"), last], true)).toMatchObject({
+      position: "8",
+      status: "active",
+    });
+    expect(newQuestDraft([{ ...last, position: 1000 }], false).position).toBe("1000");
   });
 });

@@ -56,6 +56,11 @@ export type DeviceState =
       quest: Readonly<{ title: Bilingual; points: number }> | null;
       /** A big screen's running scenes, in order (T-504); null for a station, a kiosk or a shut screen. */
       scenes: readonly string[] | null;
+      /**
+       * The event's code, which a big screen prints beside every scene (ADR-855); null for any other device, while the
+       * screen is shut, and while nobody can join by typing it.
+       */
+      join: string | null;
       /** The event's own words as stored (a big screen shows its currency, FR-942); null for any other device. */
       terms: unknown;
     }>;
@@ -185,6 +190,7 @@ type View = {
   event: { nameAr: string | null; nameEn: string | null };
   quest: { titleAr: string | null; titleEn: string | null; points: number } | null;
   scenes: string[] | null;
+  join: string | null;
   terms: unknown;
 };
 
@@ -216,6 +222,7 @@ export async function deviceState(deps: DeviceDeps, device: DeviceIdentity): Pro
         ? null
         : { title: { ar: view.quest.titleAr, en: view.quest.titleEn }, points: view.quest.points },
     scenes: view.scenes,
+    join: view.join,
     terms: view.terms,
   };
 }

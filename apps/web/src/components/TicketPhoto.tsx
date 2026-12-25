@@ -8,8 +8,14 @@ import { RemotePhoto } from "#src/ui/RemotePhoto.tsx";
 export function TicketPhoto({
   language,
   url,
-}: Readonly<{ language: Language; url: string | null | undefined }>) {
+  id,
+}: Readonly<{
+  language: Language;
+  url: string | null | undefined;
+  /** The request's own id, where it is read again while it is open: a newly signed link does not load the photo again. */
+  id?: string;
+}>) {
   const t = translatorFor(language);
   if (typeof url !== "string") return null;
-  return <RemotePhoto src={url} alt={t("photo.alt")} expired={t("photo.expired")} />;
+  return <RemotePhoto src={url} photoId={id} alt={t("photo.alt")} expired={t("photo.expired")} />;
 }

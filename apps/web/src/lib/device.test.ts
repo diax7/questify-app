@@ -1,6 +1,7 @@
 import { DEFAULT_TERMS } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
+  codeEndsInMs,
   codeGraceMs,
   deviceAnswerOf,
   devicePagePath,
@@ -45,6 +46,7 @@ describe("the device's answers (T-309)", () => {
         event: { name: { ar: "ملتقى", en: null } },
         quest: { title: { ar: null, en: "Hall B" }, points: 10 },
         scenes: null,
+        join: null,
         terms: DEFAULT_TERMS,
       },
     });
@@ -79,6 +81,18 @@ describe("the device's answers (T-309)", () => {
     ).toMatchObject({ view: { terms: { currency: { icon: "gem", en: { many: "gems" } } } } });
     expect(deviceAnswerOf(null)).toBeUndefined();
     expect(deviceAnswerOf({ state: "gone" })).toBeUndefined();
+  });
+
+  it.each([
+    ["a code people may type", "lantern", "LANTERN"],
+    ["null where they may not", null, null],
+    ["nothing from an older server", undefined, null],
+    ["something that is not a code", "A B", null],
+    ["another kind of value", 1234, null],
+  ])("gives a screen %s", (_, join, expected) => {
+    expect(
+      deviceAnswerOf({ state: "paired", activated: true, kind: "screen", join }),
+    ).toMatchObject({ view: { join: expected } });
   });
 
   it("reads a screen code, or why there is none", () => {
@@ -188,6 +202,24 @@ describe("the station's step for one screen-code answer (FR-314)", () => {
     expect(screenStepOf({ ok: true, body: { nonsense: 1 } }, undefined, 2000, 0)).toMatchObject({
       shown: { kind: "reconnecting" },
     });
+  });
+
+  it("is not disconnected when it only asked too often: it keeps its code, and asks later", () => {
+    const slowed = { ok: false, body: { code: "too_many_attempts" } };
+    expect(screenStepOf(slowed, held, 2000, 0)).toEqual({
+      restart: false,
+      shown: held,
+      held,
+      delayMs: 10_000,
+    });
+    expect(screenStepOf(slowed, undefined, 2000, 0)).toMatchObject({ shown: { kind: "loading" } });
+    expect(screenStepOf(slowed, held, 26_000, 0)).toMatchObject({ shown: { kind: "loading" } });
+  });
+
+  it("knows when a code that is up must go, whatever the network does", () => {
+    expect(codeEndsInMs(held, 1000)).toBe(25_000);
+    expect(codeEndsInMs(held, 20_000)).toBe(6000);
+    expect(codeEndsInMs(held, 99_000)).toBe(0);
   });
 
   it("shows a shut reason and drops the held code", () => {

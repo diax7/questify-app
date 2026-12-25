@@ -1,0 +1,89 @@
+/* One of several that a form holds, folded to a line of its own. */
+.card {
+  position: relative;
+  background: var(--color-surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+}
+
+.card summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-block-size: 3.25rem;
+  padding-inline: var(--space-lg) 3.5rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.card summary::-webkit-details-marker {
+  display: none;
+}
+
+.card summary > strong {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+/* The same arrow a folded part of a form has (`Fold`). */
+.card summary > strong::after {
+  content: "";
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-block-start: -0.25rem;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+[dir="rtl"] .card summary > strong::after {
+  transform: rotate(-45deg);
+}
+
+.card details[open] summary > strong::after {
+  margin-block-start: 0.25rem;
+  transform: rotate(-135deg);
+}
+
+[dir="rtl"] .card details[open] summary > strong::after {
+  transform: rotate(135deg);
+}
+
+.card summary > span {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card details[open] summary > span {
+  visibility: hidden;
+}
+
+.card summary:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+  border-radius: var(--radius-md);
+}
+
+.card > button {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.25rem;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: var(--space-sm) var(--space-lg) var(--space-lg);
+}
+
+@media (max-width: 45rem) {
+  .body {
+    padding-inline: var(--space-md);
+  }
+}

@@ -168,12 +168,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("submission quests (database)",
     decision: "approve" | "reject",
     reason: string | null = null,
     key = randomUUID(),
+    usual: string | null = null,
   ) =>
     (
       await query<Reviewed>(
         teamA(),
-        "SELECT * FROM staff_review_submission($1, $2, $3, $4, $5, $6)",
-        [event, submission, decision, reason, key, randomUUID()],
+        "SELECT * FROM staff_review_submission($1, $2, $3, $4, $5, $6, $7)",
+        [event, submission, decision, reason, key, randomUUID(), usual],
       )
     )[0] as Reviewed;
   const standing = async (enrollment: string) =>
@@ -190,6 +191,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("submission quests (database)",
         [submission],
       )
     )[0];
+  /** The quests the caller's own answers hold in an event: whether each waits, and its points. */
+  const held = async (player: string, event: string) =>
+    (
+      await query<{ quest_id: string; points: string; waiting: boolean }>(
+        { playerId: player },
+        "SELECT * FROM own_held_answers($1)",
+        [event],
+      )
+    ).map((row) => [row.quest_id, row.waiting, row.points]);
   const xpOf = async (player: string) =>
     (await owner<{ xp: string }>("SELECT xp FROM player_xp WHERE player_id = $1", [player]))[0]?.xp;
   const operator = async (event: string, abilities = ["review"]) => {
@@ -399,6 +409,78 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("submission quests (database)",
       expect(await send(player, openQuest)).toMatchObject({ status: "pending" });
     });
 
+    it("keeps which usual reason a rejection gave, and none for free words or an approval", async () => {
+      const event = await newEvent();
+      const { player } = await member(event);
+      const decided = async (
+        decision: "approve" | "reject",
+        reason: string | null,
+        usual: string | null,
+      ) => {
+        const sent = await send(player, await newQuest(event));
+        await review(event, sent.submission_id, decision, reason, randomUUID(), usual);
+        return sent.submission_id;
+      };
+      const unclear = await decided("reject", "Not clear enough", "unclear");
+      const free = await decided("reject", "Show the whole stand", null);
+      const paid = await decided("approve", null, "rules");
+      const operated = (await send(player, await newQuest(event))).submission_id;
+      await query(
+        { playerId: await operator(event) },
+        "SELECT * FROM operator_review_submission($1, $2, 'reject', 'Against the rules', $3, 'rules')",
+        [event, operated, randomUUID()],
+      );
+      const kept = [
+        { id: operated, reason: "Against the rules", reason_key: "rules" },
+        { id: paid, reason: null, reason_key: null },
+        { id: free, reason: "Show the whole stand", reason_key: null },
+        { id: unclear, reason: "Not clear enough", reason_key: "unclear" },
+      ];
+      expect(
+        await query(
+          { playerId: player },
+          "SELECT id, reason, reason_key FROM own_submissions($1)",
+          [event],
+        ),
+      ).toEqual(kept);
+      expect(
+        await query(
+          teamA(),
+          "SELECT id, reason, reason_key FROM event_submissions($1, 'done', NULL, 10)",
+          [event],
+        ),
+      ).toEqual(kept);
+      const waits = (await send(player, await newQuest(event))).submission_id;
+      await expect(
+        review(event, waits, "reject", "So", randomUUID(), "other"),
+      ).rejects.toMatchObject({ code: "23514" });
+    });
+
+    it("says in both queues whether the quest lets the player send again", async () => {
+      const event = await newEvent();
+      const { player } = await member(event);
+      const final = await send(player, await newQuest(event));
+      const again = await send(player, await newQuest(event, { resubmit: true }));
+      const waiting = [
+        { id: final.submission_id, resubmit: false },
+        { id: again.submission_id, resubmit: true },
+      ];
+      expect(
+        await query(
+          teamA(),
+          "SELECT id, resubmit FROM event_submissions($1, 'pending', NULL, 10)",
+          [event],
+        ),
+      ).toEqual(waiting);
+      expect(
+        await query(
+          { playerId: await operator(event) },
+          "SELECT id, resubmit FROM operator_submissions($1, NULL, 10)",
+          [event],
+        ),
+      ).toEqual(waiting);
+    });
+
     it("lets an operator with review approve inside their quests, never their own or with the ability off", async () => {
       const event = await newEvent();
       const quest = await newQuest(event);
@@ -533,18 +615,22 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("submission quests (database)",
       const event = await newEvent();
       const quest = await newQuest(event, { repeatCap: 2, autoApprove: false });
       const { player, enrollment } = await member(event);
+      const refused = await send(player, await newQuest(event), "Zero");
+      await review(event, refused.submission_id, "reject", "Sent before", randomUUID(), "repeat");
       const done = await send(player, quest, "First");
       await review(event, done.submission_id, "approve");
       const waiting = await send(player, quest, "Second");
       await owner("SELECT erase_rows($1, ARRAY[$2]::uuid[], NULL)", [player, enrollment]);
       expect(
         await owner(
-          "SELECT status, body, reason, erased_at IS NOT NULL AS erased FROM submission WHERE enrollment_id = $1 ORDER BY id",
+          `SELECT status, body, reason, reason_key, erased_at IS NOT NULL AS erased FROM submission
+           WHERE enrollment_id = $1 ORDER BY id`,
           [enrollment],
         ),
       ).toEqual([
-        { status: "approved", body: null, reason: null, erased: true },
-        { status: "rejected", body: null, reason: "left_event", erased: true },
+        { status: "rejected", body: null, reason: null, reason_key: null, erased: true },
+        { status: "approved", body: null, reason: null, reason_key: null, erased: true },
+        { status: "rejected", body: null, reason: "left_event", reason_key: null, erased: true },
       ]);
       expect(await statusOf(waiting.submission_id)).toMatchObject({ reason_system: true });
     });
@@ -766,6 +852,121 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("submission quests (database)",
       expect(await pending(me.player)).toBe("2500");
       expect(await pending(other.player)).toBe("7");
       expect(await pending(randomUUID())).toBe("0");
+    });
+
+    it("names the answers that hold a quest: those in review, then those refused with no second try (0212)", async () => {
+      const event = await newEvent();
+      const quest = {
+        waits: await newQuest(event, { points: 30 }),
+        shut: await newQuest(event, { points: 40 }),
+        again: await newQuest(event, { resubmit: true }),
+        resent: await newQuest(event, { resubmit: true, points: 50 }),
+        paid: await newQuest(event),
+        byPlatform: await newQuest(event),
+      };
+      const me = await member(event);
+      const other = await member(event);
+      const refused = async (target: string) => {
+        const sent = await send(me.player, target);
+        await review(event, sent.submission_id, "reject", "Off topic");
+        return sent.submission_id;
+      };
+      const waiting = await send(me.player, quest.waits, "Hall 3");
+      await refused(quest.shut);
+      await refused(quest.again);
+      await refused(quest.resent);
+      await send(me.player, quest.resent, "Better");
+      await review(event, (await send(me.player, quest.paid)).submission_id, "approve");
+      const closed = await refused(quest.byPlatform);
+      await owner("UPDATE submission SET reason_system = true WHERE id = $1", [closed]);
+      await send(other.player, quest.waits, "Theirs");
+      expect(await held(me.player, event)).toEqual([
+        [quest.resent, true, "50"],
+        [quest.waits, true, "30"],
+        [quest.shut, false, "40"],
+      ]);
+      const [row] = await query<Row>(
+        { playerId: me.player },
+        "SELECT * FROM own_held_answers($1) WHERE quest_id = $2",
+        [event, quest.waits],
+      );
+      expect(row).toEqual({
+        submission_id: waiting.submission_id,
+        quest_id: quest.waits,
+        title_ar: null,
+        title_en: "Tell us",
+        sent_at: expect.any(Date),
+        points: "30",
+        waiting: true,
+      });
+      // the door agrees with each: held, refused for good, open for another try
+      expect(await refusal(send(me.player, quest.waits))).toBe("SP409");
+      expect(await refusal(send(me.player, quest.shut))).toBe("QD409:closed");
+      expect(await send(me.player, quest.again)).toMatchObject({ status: "pending" });
+    });
+
+    it("keeps held answers to the caller's own active seat (0212)", async () => {
+      const event = await newEvent();
+      const quest = await newQuest(event);
+      const me = await member(event);
+      await send(me.player, quest);
+      const elsewhere = await newEvent();
+      await enroll(me.player, elsewhere);
+      expect(await held(me.player, event)).toHaveLength(1);
+      expect(await held(me.player, elsewhere)).toEqual([]);
+      expect(await held(randomUUID(), event)).toEqual([]);
+      expect(await query(teamA(), "SELECT * FROM own_held_answers($1)", [event])).toEqual([]);
+      expect(await query({}, "SELECT * FROM own_held_answers($1)", [event])).toEqual([]);
+      // Leaving closes what waits, so the answer is put back: the seat alone must be what shuts the reader.
+      const seat = async (status: string) => {
+        await owner("UPDATE enrollment SET status = $2 WHERE id = $1", [me.enrollment, status]);
+        await owner(
+          `UPDATE submission SET status = 'pending', reason = NULL, reason_system = false, reviewed_at = NULL
+           WHERE enrollment_id = $1`,
+          [me.enrollment],
+        );
+        return held(me.player, event);
+      };
+      for (const status of ["pending", "declined", "left", "removed", "banned"]) {
+        expect([status, await seat(status)]).toEqual([status, []]);
+      }
+      expect(await seat("active")).toHaveLength(1);
+      await owner("UPDATE player SET status = 'banned' WHERE id = $1", [me.player]);
+      expect(await held(me.player, event)).toEqual([]);
+    });
+
+    it("adds up to Home's waiting number, a boost and more than 200 answers included (0212)", async () => {
+      const event = await newEvent();
+      const boosted = await newQuest(event, { points: 40 });
+      await owner(
+        `INSERT INTO boost (organizer_id, event_id, category_id, multiplier, starts_at, ends_at)
+         SELECT $1, $2, category_id, 2, now() - interval '1 minute', now() + interval '1 hour' FROM quest WHERE id = $3`,
+        [ids.orgA, event, boosted],
+      );
+      const me = await member(event);
+      await send(me.player, boosted);
+      await owner(
+        `WITH made AS (
+           INSERT INTO quest (event_id, category_id, type, title_en, points, type_config)
+           SELECT $2, (SELECT id FROM category WHERE event_id = $2 AND id <> (SELECT category_id FROM quest WHERE id = $4)
+                       LIMIT 1), 'submission', 'Q' || i, 10,
+                  '{"accepts": ["text"], "autoApprove": false, "resubmit": false}'
+           FROM generate_series(1, 230) AS i RETURNING id)
+         INSERT INTO submission (organizer_id, event_id, quest_id, enrollment_id, kind, body, points, status,
+                                 idempotency_key)
+         SELECT $1, $2, made.id, $3, 'text', 'Hi', 10, 'pending', 'k-' || made.id FROM made`,
+        [ids.orgA, event, me.enrollment, boosted],
+      );
+      const lines = await held(me.player, event);
+      expect(lines).toHaveLength(231);
+      expect(lines).toContainEqual([boosted, true, "80"]);
+      const [home] = await query<{ points: string }>(
+        { playerId: me.player },
+        "SELECT own_pending_points($1) AS points",
+        [event],
+      );
+      expect(home?.points).toBe("2380");
+      expect(lines.reduce((sum, [, , points]) => sum + Number(points), 0)).toBe(2380);
     });
 
     it("pages the team's queue: pending oldest first, done newest first", async () => {

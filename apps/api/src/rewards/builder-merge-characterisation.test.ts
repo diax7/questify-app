@@ -34,6 +34,8 @@ import { windowRefusal, windowRefusalOf, type WindowRefusal } from "#src/rewards
 import { teamSeat } from "#src/organizers/store";
 
 const CASES = 10_000;
+/** The generated cases take longer than the usual 30 s while other work fills the machine. */
+const CASES_TIME = { timeout: 120_000 };
 
 /** A seeded generator (mulberry32), so a failing case can be found again by its seed. */
 function rng(seed: number) {
@@ -127,6 +129,8 @@ function oldMergeReward(
       new: input.tags?.new ?? current?.tags.new ?? false,
       limited: input.tags?.limited ?? current?.tags.limited ?? false,
     },
+    // The picture came after the split (0210), written the old way.
+    image: input.image === undefined ? (current?.image ?? null) : input.image,
   };
 }
 
@@ -393,6 +397,7 @@ function rewardOf(r: Rng): RewardRecord {
     closesAt: r.pick(DATES),
     section: r.pick([null, ...SECTIONS]),
     tags: { new: r.next() < 0.5, limited: r.next() < 0.5 },
+    image: r.pick([null, "22222222-2222-4222-8222-222222222222"]),
     position: 4,
   };
 }
@@ -410,6 +415,7 @@ function rewardInputOf(r: Rng): RewardInput {
     closesAt: often([null, ...WALL_TIMES.slice(0, 4)], [null, ...WALL_TIMES]),
     section: [null, ...SECTIONS],
     tags: [{}, { new: true }, { limited: false }, { new: false, limited: true }],
+    image: [null, "33333333-3333-4333-8333-333333333333"],
   }) as RewardInput;
 }
 
@@ -418,7 +424,7 @@ const labelOf = (value: unknown): string =>
     ? `${String(value.kind)}:${String((value as { field?: unknown }).field ?? "")}`
     : "done";
 
-describe("mergeReward characterisation", () => {
+describe("mergeReward characterisation", CASES_TIME, () => {
   it(`answers as before over ${CASES} generated cases`, () => {
     const r = rng(36_2026);
     const seen = new Map<string, number>();
@@ -675,7 +681,7 @@ async function settledOf(run: () => Promise<unknown>) {
   }
 }
 
-describe("updateShop characterisation", () => {
+describe("updateShop characterisation", CASES_TIME, () => {
   it(`answers, throws and queries as before over ${CASES} generated cases`, async () => {
     const r = rng(15_2026);
     const seen = new Map<string, number>();

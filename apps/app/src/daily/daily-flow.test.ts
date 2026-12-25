@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MoveOutcome } from "#src/daily/daily-api.ts";
-import { stepAfterMove } from "#src/daily/daily-flow.ts";
+import { refusesWord, stepAfterMove } from "#src/daily/daily-flow.ts";
 
 const step = (outcome: MoveOutcome<unknown>) => stepAfterMove(outcome, "challenge");
 
@@ -65,6 +65,17 @@ describe("stepAfterMove", () => {
     });
   });
 
+  it("says why play is paused in Questify's own words, and keeps the move for later", () => {
+    const message = { ar: "نعود قريبا", en: "Back soon" };
+    expect(step({ kind: "paused", message })).toEqual({
+      apply: false,
+      notice: message,
+      reread: false,
+      leave: false,
+    });
+    expect(step({ kind: "paused", message: null }).notice).toBe("error.generic");
+  });
+
   it("says what a lost connection keeps, in the words of each game", () => {
     expect(stepAfterMove({ kind: "network" }, "word")).toMatchObject({
       notice: "daily.word.networkFailed",
@@ -74,5 +85,17 @@ describe("stepAfterMove", () => {
 
   it("leaves for the start screen when signed out", () => {
     expect(step({ kind: "signed_out" })).toMatchObject({ leave: true, apply: false });
+  });
+});
+
+describe("the letters of a word that was not taken", () => {
+  it("are marked only when the refusal is about them", () => {
+    expect(refusesWord("daily.word.refusedNotAWord")).toBe(true);
+    expect(refusesWord("daily.word.refusedLetters")).toBe(true);
+    expect(refusesWord("daily.word.refusedLength")).toBe(false);
+    expect(refusesWord("daily.word.networkFailed")).toBe(false);
+    expect(refusesWord("error.generic")).toBe(false);
+    expect(refusesWord({ ar: "نعود قريبا", en: "Back soon" })).toBe(false);
+    expect(refusesWord(null)).toBe(false);
   });
 });

@@ -7,6 +7,19 @@ import styles from "#src/ui/icon.module.css";
  * a control that carries its own name; the 3D artwork of the brand deck is for the player app (ADR-013).
  */
 const SHAPES = {
+  scan: (
+    <>
+      <path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" />
+      <path d="M7 7h3v3H7zm7 0h3v3h-3zM7 14h3v3H7zm7 0h3v3h-3z" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.8" />
+      <path d="m15.6 15.6 5 5" />
+    </>
+  ),
+  next: <path d="M4 12h16m-7-7 7 7-7 7" />,
   overview: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -27,6 +40,12 @@ const SHAPES = {
       <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" />
       <circle cx="17.5" cy="9" r="2.5" />
       <path d="M17 14.2c2.6.3 4.5 2.2 4.5 5.8" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20.5c.4-4 3.4-6.5 7.5-6.5s7.1 2.5 7.5 6.5" />
     </>
   ),
   compass: (
@@ -64,6 +83,9 @@ const SHAPES = {
       <rect x="3" y="5" width="18" height="14" rx="2.5" />
       <path d="m3.5 7 8.5 6 8.5-6" />
     </>
+  ),
+  chat: (
+    <path d="M12 4c5 0 9 3.3 9 7.5S17 19 12 19c-1 0-2-.1-2.9-.4L4.5 21l1-3.9C3.9 15.7 3 13.7 3 11.5 3 7.3 7 4 12 4ZM8 11.5h.01M12 11.5h.01M16 11.5h.01" />
   ),
   shield: (
     <>
@@ -179,11 +201,24 @@ const SHAPES = {
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
+  key: (
+    <>
+      <circle cx="8" cy="16" r="4" />
+      <path d="m11 13 9-9M16.5 7.5l3 3M13.5 10.5l2 2" />
+    </>
+  ),
   sliders: (
     <>
       <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
       <circle cx="15" cy="7" r="2" />
       <circle cx="9" cy="17" r="2" />
+    </>
+  ),
+  toggles: (
+    <>
+      <rect x="3" y="4" width="18" height="7" rx="3.5" />
+      <rect x="3" y="13.5" width="18" height="7" rx="3.5" />
+      <path d="M17.5 7.5h.01M6.5 17h.01" strokeWidth="3.25" />
     </>
   ),
   layout: (
@@ -195,8 +230,17 @@ const SHAPES = {
   signOut: <path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M16 8l4 4-4 4M20 12H9" />,
   chart: <path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />,
+  /** Holding something for now, letting it go on, passing over it, keeping it first: what a team does with a quest live. */
+  pause: <path d="M8.5 5v14M15.5 5v14" />,
+  play: <path d="M7.5 4.5v15l11.5-7.5Z" />,
+  skip: <path d="M5.5 5v14l9.5-7Zm13 0v14" />,
+  pin: <path d="M9 3.5h6l-.8 5.7 3.3 3.3V14H6.5v-1.5l3.3-3.3ZM12 14v6.5" />,
   undo: <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />,
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />,
+  download: <path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M4.5 20h15" />,
+  printer: (
+    <path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 13.5h10V21H7z" />
+  ),
   check: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -209,17 +253,62 @@ const SHAPES = {
       <path d="m5.6 5.6 12.8 12.8" />
     </>
   ),
+  more: <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth="3.2" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  chevron: <path d="m9 5.5 6.5 6.5L9 18.5" />,
+  switch: <path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5.3l3.4 2" />
+    </>
+  ),
+  hourglass: <path d="M6 3h12L6 21h12z" />,
+  palette: (
+    <>
+      <path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.9 0-1.4-1.1-1.6-1.1-2.7 0-.9.7-1.5 1.7-1.5h2A4.4 4.4 0 0 0 21 10.5C21 6.2 17 3 12 3Z" />
+      <path d="M7.6 12.5h.01M9.3 8.4h.01M13.4 7.2h.01M16.9 9.6h.01" strokeWidth="2.4" />
+    </>
+  ),
+  share: (
+    <>
+      <circle cx="17.5" cy="5.5" r="2.6" />
+      <circle cx="6.5" cy="12" r="2.6" />
+      <circle cx="17.5" cy="18.5" r="2.6" />
+      <path d="m8.8 10.7 6.4-3.8M8.8 13.3l6.4 3.8" />
+    </>
+  ),
+  office: (
+    <>
+      <path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M15 10h3a2 2 0 0 1 2 2v9M2.5 21h19" />
+      <path d="M8 7.5h3M8 11.5h3M8 15.5h3" />
+    </>
+  ),
+  flag: <path d="M5 21V4M5 4.5c3.5-2.4 6.5 2.2 13 0v9.5c-6.5 2.2-9.5-2.4-13 0" />,
+  store: (
+    <>
+      <path d="M4.5 4h15L21 9a2.25 2.25 0 0 1-4.5 0 2.25 2.25 0 0 1-4.5 0 2.25 2.25 0 0 1-4.5 0A2.25 2.25 0 0 1 3 9Z" />
+      <path d="M5 11.2V20h14v-8.8M10 20v-5h4v5" />
+    </>
+  ),
+  tools: (
+    <path d="M14.7 6.6a4.2 4.2 0 0 1 5-1.1l-2.6 2.6 1.8 1.8 2.6-2.6a4.2 4.2 0 0 1-5.7 5.2L8.4 20a2.1 2.1 0 0 1-3-3l7.5-7.4a4.2 4.2 0 0 1 1.8-3Z" />
+  ),
 } as const satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof SHAPES;
 
+/** Pictures that always turn around in a right-to-left page: one points back to the start, the other onwards. */
+const MIRRORED: ReadonlySet<IconName> = new Set(["undo", "chevron"]);
+
 /**
  * One icon, 20px by default, in the surrounding text colour. `mirror` flips it in a right-to-left page, for a
- * picture with a direction (the arrow that leaves). The undo arrow always flips: it turns back toward the start.
+ * picture with a direction (the arrow that leaves). The undo arrow and the chevron always flip.
  */
 export function Icon({
   name,
-  mirror = name === "undo",
+  mirror = MIRRORED.has(name),
 }: Readonly<{ name: IconName; mirror?: boolean }>) {
   return (
     <svg
@@ -235,5 +324,17 @@ export function Icon({
     >
       {SHAPES[name]}
     </svg>
+  );
+}
+
+/**
+ * The sign for "look again": the triangle in the one amber that is dark enough for paper. On night ground, and in a
+ * message with a colour of its own, it is the plain `alert` icon.
+ */
+export function LookAgain() {
+  return (
+    <span className={styles.look}>
+      <Icon name="alert" />
+    </span>
   );
 }

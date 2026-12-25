@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -I
+"""Questify on our own server: one command to check, install, upgrade, go back, copy and restore (docs/SERVER.md)."""
+import os
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from kit.main import main  # noqa: E402  (the folder above must be known first)
+
+sys.exit(main(sys.argv[1:]))

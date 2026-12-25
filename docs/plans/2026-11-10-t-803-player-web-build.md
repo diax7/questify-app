@@ -69,7 +69,7 @@ Playable: `enter_code`, `quiz`, `vote`, `survey`, `submission` (text), `share`, 
 
 ## Questions for Dhia
 
-- Q1, scope: scan-free as the "Done when" says, with browser-camera scanning split into a T-803b; or FR-1816 whole?
+- Q1, scope: scan-free as the "Done when" says, with browser-camera scanning split into a task of its own; or FR-1816 whole?
 - Q2, web session length: the phone's 180-day refresh and 365-day end (ADR-706), or shorter on a possibly shared
   computer (30 days, or until the browser closes)?
 - Q3, address: `questify.nafes.com/play` (same origin, recommended) or a separate player subdomain (CORS, a second app)?

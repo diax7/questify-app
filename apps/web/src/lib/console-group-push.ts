@@ -3,13 +3,20 @@ import {
   groupPushAudienceSchema,
   groupPushListSchema,
   groupPushPreviewAnswerSchema,
+  joinList,
+  type City,
   type GroupPushBody,
   type GroupPushIssueCode,
   type GroupPushPreview,
   type GroupPushView,
+  type Interest,
+  type Language,
   type MessageKey,
   type MessageTemplateAdmin,
 } from "@questify/shared";
+import { cityName } from "#src/lib/cities.ts";
+import { interestName } from "#src/lib/interests.ts";
+import { translatorFor } from "#src/lib/language.ts";
 
 /** The console's push to a group (T-706b, FR-1777). */
 export const GROUP_PUSH_API = "/v1/admin/group-pushes";
@@ -41,6 +48,31 @@ export function readPushes(body: unknown): GroupPushView[] | undefined {
 export function readPreview(body: unknown): GroupPushPreview | undefined {
   const parsed = groupPushPreviewAnswerSchema.safeParse(body);
   return parsed.success ? parsed.data.preview : undefined;
+}
+
+/** The cities and interests there are; empty while they are not read. */
+export type Places = Readonly<{ cities: readonly City[]; interests: readonly Interest[] }>;
+
+/** Where players who said yes to offers get a push: a city, and what they like. "every city" when none is chosen. */
+export function whereText(
+  { cityId, interests }: Readonly<{ cityId: string | null; interests: readonly string[] }>,
+  language: Language,
+  places: Places,
+): string {
+  const city = places.cities.find((one) => one.id === cityId);
+  const liked = interests.map((id) => {
+    const known = places.interests.find((one) => one.id === id);
+    return known === undefined ? id : interestName(known, language);
+  });
+  const named = [
+    ...(cityId === null || cityId === ""
+      ? []
+      : [city === undefined ? cityId : cityName(city, language)]),
+    ...liked,
+  ];
+  return named.length === 0
+    ? translatorFor(language)("console.push.row.anywhere")
+    : joinList(named, language);
 }
 
 export type PushDraft = Readonly<{
@@ -100,7 +132,7 @@ export function checkPush(draft: PushDraft): PushCheck {
   const add = (field: string, key: MessageKey) =>
     problems.set(field, [...(problems.get(field) ?? []), key]);
   const audience = groupPushAudienceSchema.safeParse(audienceOf(draft));
-  if (!audience.success) add("joinCode", "console.catalog.invalid");
+  if (!audience.success) add("joinCode", "hq.push.needCode");
   const text = checkGroupPushText({
     title: { ar: draft.titleAr, en: draft.titleEn },
     body: { ar: draft.bodyAr, en: draft.bodyEn },
@@ -112,10 +144,11 @@ export function checkPush(draft: PushDraft): PushCheck {
   return { ok: true, body: { audience: audience.data, ...text.text } };
 }
 
-/** The saved promotional push, as the composer's starting text (the slot the promotional push is edited in). */
-export function savedPushText(
-  templates: readonly MessageTemplateAdmin[],
-): Pick<PushDraft, "titleAr" | "titleEn" | "bodyAr" | "bodyEn"> | undefined {
+/** What a push says, without whom it goes to. */
+export type SavedPush = Pick<PushDraft, "titleAr" | "titleEn" | "bodyAr" | "bodyEn">;
+
+/** The saved promotional push, as a new one's starting text (the slot the promotional push is edited in). */
+export function savedPushText(templates: readonly MessageTemplateAdmin[]): SavedPush | undefined {
   const slot = templates.find((row) => row.key === "promo_push");
   return slot?.title == null
     ? undefined

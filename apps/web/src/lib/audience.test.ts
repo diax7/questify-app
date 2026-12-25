@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   draftOf,
+  entriesOf,
   hasValue,
   nameIn,
   pickField,
   pickKind,
+  readAudience,
   ruleBody,
   ruleWords,
   toggleValue,
@@ -22,6 +24,31 @@ const FIELDS: ChoiceField[] = [
   },
   { id: "f2", label: { ar: null, en: "Team" }, options: [{ id: "a", ar: "أ", en: "A" }] },
 ];
+
+const item = (id: string) => ({
+  id,
+  name: { ar: null, en: id },
+  audience: null,
+  members: null,
+  removed: false,
+});
+
+describe("who sees what", () => {
+  const view = { fields: FIELDS, tags: [], categories: [item("c1")], rewards: [item("r1")] };
+
+  it("is read from the server's answer and from nothing else", () => {
+    expect(readAudience(view)).toBe(view);
+    expect(readAudience({ ...view, tags: undefined })).toBeUndefined();
+    expect(readAudience("")).toBeUndefined();
+  });
+
+  it("is one list of stages and rewards that knows which is which", () => {
+    expect(entriesOf(view)).toEqual([
+      { ...item("c1"), kind: "categories" },
+      { ...item("r1"), kind: "rewards" },
+    ]);
+  });
+});
 
 describe("the audience editor", () => {
   it("starts from the saved rule, or everyone on the first choice field", () => {

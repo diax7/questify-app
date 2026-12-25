@@ -369,9 +369,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the ticket center over HTTP", 
       401,
     );
     expect((await staff(ownerCookie, "GET", "/v1/admin/tickets")).statusCode).toBe(404);
-    expect((await staff(ownerCookie, "GET", "/v1/admin/tickets/counts")).statusCode).toBe(404);
-    const counts = await adminCall("GET", "/tickets/counts");
-    expect(counts.json()).toMatchObject({ counts: { open: expect.any(Number) } });
+    expect((await adminCall("GET", "/tickets")).json()).toMatchObject({
+      counts: { open: expect.any(Number) },
+    });
     const lines: string[] = [];
     const logged = await startApp(db, {
       ...loggerOptions(testConfig()),
@@ -383,7 +383,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the ticket center over HTTP", 
       const busy = await signInFully(logged, "busy@questify.test");
       let last = 0;
       for (let call = 0; call < 121; call += 1) {
-        last = (await staff(busy, "GET", "/v1/admin/tickets/counts", undefined, logged)).statusCode;
+        last = (await staff(busy, "GET", "/v1/admin/tickets?limit=1", undefined, logged))
+          .statusCode;
       }
       expect(last).toBe(429);
       const text = lines.join("\n");

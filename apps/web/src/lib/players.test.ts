@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { handleOf, nameOf } from "#src/lib/players.ts";
+import { handleIn, handleOf } from "#src/lib/players.ts";
 
 describe("a player's name on the dashboard", () => {
-  it("shows the username, with @ in lists", () => {
+  it("is the username with its @", () => {
     expect(handleOf("sara_k", "en")).toBe("@sara_k");
-    expect(nameOf("sara_k", "ar")).toBe("sara_k");
   });
 
-  it("shows a deleted account as Deleted player, in both languages and without @", () => {
-    expect(handleOf(null, "en")).toBe("Deleted player");
-    expect(handleOf(null, "ar")).toBe("لاعب محذوف");
-    expect(nameOf(null, "en")).toBe("Deleted player");
+  it("stays whole inside a sentence, so Arabic does not move the @ to its other end", () => {
+    expect(handleIn("sara_k", "ar")).toBe("\u2068@sara_k\u2069");
+  });
+
+  it("names a deleted account as one, in both languages and without @", () => {
+    expect(handleOf(null, "en")).toBe("Deleted account");
+    expect(handleOf(null, "ar")).toBe("حساب محذوف");
+    expect(handleIn(null, "ar")).toBe("\u2068حساب محذوف\u2069");
   });
 });

@@ -1,5 +1,6 @@
 import {
   MESSAGES,
+  TEMPLATE_KEY,
   XP_AMOUNTS,
   type AchievementAdmin,
   type AmountsAdmin,
@@ -20,10 +21,10 @@ import {
   checkAchievement,
   checkLevelTitles,
   checkTemplate,
+  freshKey,
   isAchievementDirty,
   isLevelTitlesDirty,
   isTemplateDirty,
-  isTemplateKey,
   levelTitlesDraftOf,
   newTemplateDraft,
   parseBody,
@@ -104,6 +105,37 @@ describe("the readers", () => {
   });
 });
 
+describe("the id of something new", () => {
+  const item = { spare: "item", join: "-" } as const;
+
+  it("comes from the English name, so nobody has to think of one", () => {
+    expect(freshKey("Dawn frame", [], item)).toBe("dawn-frame");
+    expect(freshKey("  Café & Friends 2027! ", [], item)).toBe("cafe-friends-2027");
+    expect(freshKey("National Day", [], { spare: "template", join: "_" })).toBe("national_day");
+  });
+
+  it("never is one that is taken: a save under that one would replace what stands there", () => {
+    expect(freshKey("Dawn frame", ["dawn-frame"], item)).toBe("dawn-frame-2");
+    expect(freshKey("Dawn frame", ["dawn-frame", "dawn-frame-2"], item)).toBe("dawn-frame-3");
+  });
+
+  it("begins with a letter, is long enough and is never an organizer's souvenir", () => {
+    expect(freshKey("2027 frame", [], item)).toBe("frame");
+    expect(freshKey("إطار الفجر", [], item)).toBe("item");
+    expect(freshKey("", ["item"], item)).toBe("item-2");
+    expect(freshKey("A", [], item)).toBe("item-a");
+    expect(freshKey("Souvenir of Riyadh", [], item)).toBe("item-souvenir-of-riyadh");
+  });
+
+  it("stays short enough for the API, also with a number at its end", () => {
+    const long = "The longest name that anybody could ever type into this field";
+    const first = freshKey(long, [], { spare: "template", join: "_" });
+    expect(first).toBe("the_longest_name_that_an");
+    expect(freshKey(long, [first], { spare: "template", join: "_" })).toMatch(TEMPLATE_KEY);
+    expect(freshKey("A name of exactly twenty 4", [], item)).not.toMatch(/-$/);
+  });
+});
+
 describe("a template draft", () => {
   it("round-trips a stored template into a valid edit document and is not dirty until changed", () => {
     const draft = templateDraftOf(template);
@@ -133,21 +165,18 @@ describe("a template draft", () => {
     expect(arabicDigit.ok).toBe(false);
   });
 
-  it("starts a new template switched off, from the setup of another, and checks its key", () => {
+  it("starts a new template switched off, from the setup of another", () => {
     const fresh = newTemplateDraft(template);
-    expect(fresh).toMatchObject({ key: "", enabled: false });
+    expect(fresh).toMatchObject({ name: { ar: "", en: "" }, enabled: false });
     expect(parseBody(fresh.body)).toEqual(body);
     expect(newTemplateDraft(undefined).body).toBe("{}");
-    expect(isTemplateKey("summit_2")).toBe(true);
-    for (const key of ["", "a", "Summit", "2summit", "sum-mit", "a".repeat(31)]) {
-      expect(isTemplateKey(key), key).toBe(false);
-    }
   });
 
   it("counts a stored setup and says why a broken one cannot be used", () => {
-    expect(templateCounts(template)).toEqual({ categories: 1, quests: 1, rewards: 0 });
+    expect(templateCounts(template.body)).toEqual({ quests: 1, rewards: 0 });
     const broken = { ...template, body: { categories: "no" } };
-    expect(templateCounts(broken)).toBeUndefined();
+    expect(templateCounts(broken.body)).toBeUndefined();
+    expect(templateCounts(undefined)).toBeUndefined();
     expect(storedBodyIssues(template)).toEqual([]);
     expect(storedBodyIssues(broken).length).toBeGreaterThan(0);
     expect(parseBody("nope")).toBeUndefined();

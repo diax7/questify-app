@@ -1,218 +1,250 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
-import type { DailyChallenge, MessageKey, Theme } from "@questify/shared";
-import { router } from "expo-router";
-import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import { api } from "#src/api/app-session.ts";
+import type { DailyChallenge, LocalizedText } from "@questify/shared";
+import { useEffect, useRef, useState } from "react";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { IDEA_ART } from "#src/art/meaning.ts";
 import { usePlayer } from "#src/auth/player.tsx";
 import { AppText } from "#src/components/AppText.tsx";
-import { BackButton } from "#src/components/BackButton.tsx";
-import { Button } from "#src/components/Controls.tsx";
-import { PopIn } from "#src/components/motion.tsx";
-import { Screen } from "#src/components/Screen.tsx";
-import { postAnswer } from "#src/daily/daily-api.ts";
-import { stepAfterMove } from "#src/daily/daily-flow.ts";
-import { nextLine } from "#src/daily/daily-lines.ts";
-import { nextQuestion, withAnswer } from "#src/daily/daily-state.ts";
-import { DailyGate } from "#src/daily/DailyGate.tsx";
-import {
-  useAfterFinish,
-  useCelebrateWhen,
-  useOwnDaily,
-  type DailyRead,
-} from "#src/daily/use-daily.ts";
+import { Card } from "#src/components/Card.tsx";
+import { Alarm, Button } from "#src/components/Controls.tsx";
+import { Note } from "#src/components/Note.tsx";
+import { useBring } from "#src/components/PageBody.tsx";
+import { OnTone } from "#src/components/Tone.tsx";
+import type { MoveNotice } from "#src/daily/daily-flow.ts";
+import { nextQuestion } from "#src/daily/daily-state.ts";
+import { noticeText, wayOn, type WayOn } from "#src/daily/daily-lines.ts";
+import { DailyResult } from "#src/daily/DailyResult.tsx";
+import { GamePage, NoGame } from "#src/daily/GamePage.tsx";
+import { Lanterns, type Flame } from "#src/daily/Lanterns.tsx";
+import { useAnswering, type Answering, type Question } from "#src/daily/use-answering.ts";
+import { useEnding, useOwnDaily, type DailyRead, type Ending } from "#src/daily/use-daily.ts";
+import { ChoiceList } from "#src/event/ChoiceList.tsx";
+import { usePause } from "#src/home/use-home-config.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
-import type { LevelUp } from "#src/questify/level.ts";
+import type { Translate } from "#src/i18n/words.ts";
+import { Enter } from "#src/motion/Enter.tsx";
+import { Nudge } from "#src/motion/Nudge.tsx";
+import { Bone, Loading } from "#src/motion/Skeleton.tsx";
+import { beat } from "#src/motion/timing.ts";
+import { useByHand } from "#src/onboarding/use-by-hand.ts";
+import * as Haptics from "#src/platform/haptics.ts";
+import { lookAt } from "#src/platform/look-at.ts";
+import { sounds } from "#src/platform/sound.ts";
 import { ProfileGate } from "#src/questify/ProfileGate.tsx";
-import { useTheme, useThemedStyles } from "#src/theme/theme.tsx";
+import { useAloud } from "#src/souk/aloud.ts";
 
-type Question = DailyChallenge["questions"][number];
+/** How long an answer is looked at: a right one is seen at a glance, the right one instead of ours is read. */
+const LOOK = { right: beat.count * 2, wrong: beat.story } as const;
 
-/** "Presented by {name}" under the title; a disclosed name only, no link and no logo (ADR-311). */
-export function SponsorLine({ sponsor }: Readonly<{ sponsor: DailyChallenge["sponsor"] }>) {
-  const { t, language } = useI18n();
-  if (sponsor === null) return null;
-  return <AppText muted>{t("daily.sponsor", { name: sponsor[language] })}</AppText>;
+const ALL_WAIT: readonly Flame[] = ["waits", "waits", "waits"];
+
+const flameOf = ({ answered }: Question): Flame =>
+  answered === null ? "waits" : answered.correct ? "lit" : "dark";
+
+/** What the server said about an answer: heard and felt as well, and read aloud. */
+function useVerdict(correct: boolean | undefined) {
+  const { t } = useI18n();
+  useEffect(() => {
+    if (correct === undefined) return;
+    sounds.cue(correct ? "light" : "turn");
+    const { Success, Warning } = Haptics.NotificationFeedbackType;
+    void Haptics.notificationAsync(correct ? Success : Warning).catch(() => undefined);
+  }, [correct]);
+  const words =
+    correct === undefined
+      ? null
+      : t(correct ? "daily.challenge.answerRight" : "daily.challenge.answerWrong");
+  useAloud(words);
+  return words;
 }
 
-type OptionState = "idle" | "right" | "yours";
+type Answered = Question["answered"];
 
-const OPTION_STATE_LABEL: Readonly<
-  Record<
-    Exclude<OptionState, "idle">,
-    "daily.challenge.optionRight" | "daily.challenge.optionYours"
-  >
-> = { right: "daily.challenge.optionRight", yours: "daily.challenge.optionYours" };
+/** The choices as the shared list draws them: which is taken, and once the answer is known which was right. */
+function choicesOf({ options, answered }: Question, sent: number | null) {
+  const taken = answered?.choice ?? sent;
+  return {
+    choices: options.map((text, index) => ({ id: String(index + 1), text })),
+    chosen: taken === null ? [] : [String(taken)],
+    ...(answered === null
+      ? {}
+      : {
+          marks: {
+            right: String(answered.right),
+            wrong: answered.correct ? null : String(answered.choice),
+          },
+        }),
+  };
+}
 
-/** The right option is marked by colour, a tick and a label; a wrong choice by a dashed border, a cross and a label. */
-function Option(
-  props: Readonly<{
-    text: string;
-    state: OptionState;
-    disabled: boolean;
-    onPress: () => void;
-  }>,
-) {
-  const { t } = useI18n();
-  const { theme } = useTheme();
-  const styles = useThemedStyles(makeStyles);
-  const stateLabel = props.state === "idle" ? null : t(OPTION_STATE_LABEL[props.state]);
+/** A long question may stand higher than a small phone: once its answer is known, every choice comes into view. */
+function useInView(known: boolean) {
+  const bring = useBring();
+  const part = useRef<View>(null);
+  useEffect(() => {
+    if (known) bring(part.current, "whole");
+  }, [known, bring]);
+  return part;
+}
+
+/** A screen reader goes to a question that has taken the place of another one. */
+function useHead(came: boolean) {
+  const head = useRef<View>(null);
+  useEffect(() => {
+    if (!came) return;
+    const timer = setTimeout(() => lookAt(head.current), beat.wait);
+    return () => clearTimeout(timer);
+  }, [came]);
+  return head;
+}
+
+/** One question. A tap settles it; then the right choice is marked, and ours when it was another. */
+function QuestionCard({
+  question,
+  came,
+  answering: { sent, choose },
+}: Readonly<{ question: Question; came: boolean; answering: Answering }>) {
+  const { language } = useI18n();
+  const verdict = useVerdict(question.answered?.correct);
+  const answers = useInView(question.answered !== null);
+  const head = useHead(came);
+  const prompt = question.prompt[language];
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        stateLabel === null
-          ? props.text
-          : t("daily.challenge.optionLabel", { text: props.text, state: stateLabel })
-      }
-      accessibilityState={{ disabled: props.disabled }}
-      disabled={props.disabled}
-      onPress={props.onPress}
-      style={[styles.option, props.state === "idle" ? null : styles[props.state]]}
-    >
-      <View style={styles.optionLine}>
-        <AppText style={styles.optionText}>{props.text}</AppText>
-        {props.state === "idle" ? null : (
-          <Ionicons
-            name={props.state === "right" ? "checkmark-circle" : "close-circle"}
-            size={26}
-            color={theme.colors.text}
-          />
-        )}
-      </View>
-      {stateLabel === null ? null : <AppText variant="label">{stateLabel}</AppText>}
-    </Pressable>
+    <Enter rise={26} style={s.wide}>
+      <OnTone tone="paper">
+        <Card style={s.card}>
+          <View
+            ref={head}
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={prompt}
+            tabIndex={-1}
+          >
+            <AppText variant="title" style={s.prompt}>
+              {prompt}
+            </AppText>
+          </View>
+          <View ref={answers} collapsable={false}>
+            <View accessibilityLiveRegion="polite" style={s.verdict}>
+              {verdict === null ? null : (
+                <AppText variant="label" style={s.said}>
+                  {verdict}
+                </AppText>
+              )}
+            </View>
+            <ChoiceList
+              label={prompt}
+              {...choicesOf(question, sent)}
+              disabled={sent !== null}
+              onChoose={(id) => void choose(question, Number(id))}
+            />
+          </View>
+        </Card>
+      </OnTone>
+    </Enter>
   );
 }
 
-/** One question with its options; once answered the right option is marked by colour, an icon and a label. */
-function QuestionView(
-  props: Readonly<{
-    question: Question;
-    total: number;
-    busy: boolean;
-    last: boolean;
-    onChoose: (choice: number) => void;
-    onNext: () => void;
-  }>,
-) {
+/** Over the question: why an answer was not taken, and while play is paused, why none can be. */
+function Refusal({
+  notice,
+  pause,
+}: Readonly<{ notice: MoveNotice | null; pause: LocalizedText | null }>) {
   const { t, language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const { question } = props;
-  const answered = question.answered;
+  const paused = pause?.[language] ?? null;
+  const refused = notice === null ? null : noticeText(notice, language, t);
+  useAloud(paused);
+  useAloud(refused);
+  useEffect(() => {
+    if (refused === null) return;
+    sounds.cue("warn");
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined);
+  }, [refused]);
+  const text = refused ?? paused;
+  if (text === null) return null;
   return (
-    <View style={styles.block}>
-      <AppText variant="label" muted>
-        {t("daily.challenge.question", { position: question.position, total: props.total })}
-      </AppText>
-      <AppText variant="title" accessibilityRole="header">
-        {question.prompt[language]}
-      </AppText>
-      {question.options.map((option, index) => {
-        const choice = index + 1;
-        const state: OptionState =
-          answered === null
-            ? "idle"
-            : choice === answered.right
-              ? "right"
-              : choice === answered.choice
-                ? "yours"
-                : "idle";
-        return (
-          <Option
-            key={choice}
-            text={option[language]}
-            state={state}
-            disabled={props.busy || answered !== null}
-            onPress={() => props.onChoose(choice)}
-          />
-        );
-      })}
-      {answered === null ? null : (
-        <View accessibilityLiveRegion="polite" style={styles.block}>
-          <AppText variant="label">
-            {t(answered.correct ? "daily.challenge.answerRight" : "daily.challenge.answerWrong")}
-          </AppText>
-          <Button
-            label={t(props.last ? "daily.seeResult" : "daily.challenge.nextQuestion")}
-            onPress={props.onNext}
-          />
+    <Nudge cue={refused !== null}>
+      {typeof notice === "string" ? (
+        <Alarm text={text} />
+      ) : (
+        <Note art={IDEA_ART.time} text={text} alert />
+      )}
+    </Nudge>
+  );
+}
+
+/** Goes on by itself once the answer has been looked at. Where nothing may do so, a button goes on: true then. */
+function useGoesOn(looked: Answered, next: () => void): boolean {
+  const byHand = useByHand();
+  const correct = looked?.correct;
+  useEffect(() => {
+    if (correct === undefined || byHand) return;
+    const timer = setTimeout(next, correct ? LOOK.right : LOOK.wrong);
+    return () => clearTimeout(timer);
+  }, [correct, byHand, next]);
+  return correct !== undefined && byHand;
+}
+
+type Seen = Readonly<{
+  challenge: DailyChallenge;
+  /** The question on the page: the open one, or the one whose answer is being looked at. None at the end. */
+  shown: Question | undefined;
+}>;
+
+/** What stands on the page, and whether it took the place of another question there. */
+function useShown(challenge: DailyChallenge, pending: number | null) {
+  const looked = challenge.questions.find(({ position }) => position === pending);
+  const shown = looked ?? nextQuestion(challenge);
+  const [opened] = useState(shown?.id);
+  return { looked: looked?.answered ?? null, shown, came: shown?.id !== opened };
+}
+
+const scoreOf = ({ questions, finished }: DailyChallenge, t: Translate) =>
+  t("daily.challenge.resultScore", { correct: finished?.correct ?? 0, total: questions.length });
+
+/** The three lanterns in the sky, and who presents the challenge: a disclosed name only, no link and no logo (ADR-311). */
+function Above({ challenge, shown }: Seen) {
+  const { t, language } = useI18n();
+  const { questions, sponsor } = challenge;
+  return (
+    <View style={s.sky}>
+      <Lanterns
+        flames={questions.map(flameOf)}
+        now={shown === undefined ? null : questions.indexOf(shown)}
+        over={shown === undefined}
+        label={
+          shown === undefined
+            ? scoreOf(challenge, t)
+            : t("daily.challenge.question", { position: shown.position, total: questions.length })
+        }
+      />
+      {sponsor === null ? null : (
+        <View style={s.sign}>
+          <AppText style={s.sponsor}>{t("daily.sponsor", { name: sponsor[language] })}</AppText>
         </View>
       )}
     </View>
   );
 }
 
-/** The end card: the score, the XP and when the next challenge comes. */
-function ResultCard({ challenge }: Readonly<{ challenge: DailyChallenge }>) {
+/** The score and the way on. On a tall phone they stand further up, nearer to the lanterns they belong to. */
+function End({
+  challenge,
+  ...end
+}: Readonly<{ challenge: DailyChallenge; on: WayOn; ending: Ending }>) {
   const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const finished = challenge.finished;
-  if (finished === null) return null;
-  return (
-    <View style={styles.card} accessibilityLiveRegion="polite">
-      <PopIn>
-        <AppText variant="title" accessibilityRole="header">
-          {t("daily.challenge.resultTitle")}
-        </AppText>
-        <AppText>
-          {t("daily.challenge.resultScore", {
-            correct: finished.correct,
-            total: challenge.questions.length,
-          })}
-        </AppText>
-        <AppText variant="display">{t("daily.xp", { xp: finished.xp })}</AppText>
-        <AppText muted>{nextLine("challenge", challenge.period, new Date(), t)}</AppText>
-      </PopIn>
+  const tall = useWindowDimensions().height >= 740;
+  const { finished, period } = challenge;
+  return finished === null ? null : (
+    <View style={tall && s.up}>
+      <DailyResult
+        kind="challenge"
+        title={scoreOf(challenge, t)}
+        xp={finished.xp}
+        endsOn={period.endsOn}
+        {...end}
+      />
     </View>
   );
-}
-
-/** Answering, the reveal that waits for "Next", and what each answer of the server does. */
-function useAnswering(read: DailyRead, challenge: DailyChallenge) {
-  const afterFinish = useAfterFinish();
-  const [pending, setPending] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<MessageKey | null>(null);
-  const [levelUp, setLevelUp] = useState<LevelUp | null>(null);
-  // The level-up card waits for Next or See result, so the last reveal is seen first.
-  useCelebrateWhen(levelUp, challenge.finished !== null && pending === null, 0);
-  const choose = async (question: Question, choice: number) => {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    const outcome = await postAnswer(api.session, {
-      challengeId: challenge.id,
-      questionId: question.id,
-      position: question.position,
-      choice,
-    });
-    const step = stepAfterMove(outcome, "challenge");
-    if (step.leave) {
-      router.replace("/home");
-      return;
-    }
-    if (outcome.kind === "ok") {
-      const { reply } = outcome;
-      read.update((current) =>
-        current.challenge === null
-          ? current
-          : { ...current, challenge: withAnswer(current.challenge, reply) },
-      );
-      setPending(question.position);
-      if (reply.finished !== null) {
-        setLevelUp(reply.levelUp);
-        afterFinish();
-      }
-    }
-    setNotice(step.notice);
-    if (step.reread) {
-      setPending(null);
-      await read.load();
-    }
-    setBusy(false);
-  };
-  return { pending, busy, notice, choose, next: () => setPending(null) };
 }
 
 function ChallengePlay({
@@ -220,111 +252,101 @@ function ChallengePlay({
   challenge,
 }: Readonly<{ read: DailyRead; challenge: DailyChallenge }>) {
   const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
+  const pause = usePause();
   const answering = useAnswering(read, challenge);
-  const shown =
-    answering.pending === null
-      ? nextQuestion(challenge)
-      : challenge.questions.find((question) => question.position === answering.pending);
+  const { pending, notice, next } = answering;
+  const { looked, shown, came } = useShown(challenge, pending);
+  const last = challenge.finished !== null;
+  const byHand = useGoesOn(looked, next);
+  const ending = useEnding(challenge.period.startsOn, last, answering.levelUp);
+  const on = t(last ? "daily.seeResult" : "daily.challenge.nextQuestion");
   return (
-    <ScrollView contentContainerStyle={styles.body}>
-      <SponsorLine sponsor={challenge.sponsor} />
-      {answering.notice === null ? null : (
-        <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>
-          <AppText>{t(answering.notice)}</AppText>
-        </View>
-      )}
+    <GamePage
+      kind="challenge"
+      period={challenge.period}
+      scroll
+      pull={read}
+      footer={byHand ? <Button label={on} onPress={next} /> : undefined}
+    >
+      <Above challenge={challenge} shown={shown} />
+      <Refusal notice={notice} pause={last ? null : pause} />
       {shown === undefined ? (
-        <ResultCard challenge={challenge} />
+        <End {...{ challenge, ending }} on={wayOn("challenge", read.daily, t)} />
       ) : (
-        <QuestionView
-          key={shown.id}
-          question={shown}
-          total={challenge.questions.length}
-          busy={answering.busy}
-          last={challenge.finished !== null}
-          onChoose={(choice) => void answering.choose(shown, choice)}
-          onNext={answering.next}
-        />
+        <QuestionCard key={shown.id} question={shown} came={came} answering={answering} />
       )}
-    </ScrollView>
+    </GamePage>
   );
 }
 
-function ChallengeBody() {
+/** The challenge while it is on its way: its three lanterns, still dark, over a card without words. */
+function ChallengeOutline() {
   const { t } = useI18n();
-  const read = useOwnDaily();
   return (
-    <DailyGate read={read}>
-      {(daily) =>
-        daily.challenge === null ? (
-          <AppText muted>{t("daily.challenge.none")}</AppText>
-        ) : (
-          <ChallengePlay read={read} challenge={daily.challenge} />
-        )
-      }
-    </DailyGate>
+    <>
+      <View style={s.sky}>
+        <Lanterns flames={ALL_WAIT} now={null} label={t("common.loading")} />
+      </View>
+      <Loading>
+        <OnTone tone="paper">
+          <Card style={[s.wide, s.card, s.bones]}>
+            <Bone height={32} width="80%" radius={10} />
+            {ALL_WAIT.map((_, index) => (
+              <Bone key={index} height={56} radius={16} />
+            ))}
+          </Card>
+        </OnTone>
+      </Loading>
+    </>
+  );
+}
+
+function Challenge() {
+  const read = useOwnDaily();
+  const challenge = read.daily?.challenge ?? null;
+  if (challenge !== null) return <ChallengePlay read={read} challenge={challenge} />;
+  return (
+    <GamePage kind="challenge" scroll pull={read}>
+      <NoGame kind="challenge" read={read} outline={<ChallengeOutline />} />
+    </GamePage>
   );
 }
 
 /**
- * The daily challenge (T-406b, FR-730): three questions one at a time, each answer final; the right option is shown
- * after it. The end card gives the XP and the date of the next challenge; nothing counts down (ADR-300).
+ * The daily challenge (T-406b, FR-730): three questions one at a time, each answer final. Three lanterns hang over them,
+ * and a right answer lights its own. The end gives the XP and says when the next challenge opens (ADR-300).
  */
 export function DailyChallengeScreen() {
-  const { t } = useI18n();
   const { state } = usePlayer();
   const me = state.status === "signed_in" ? state.me : undefined;
-  return (
-    <Screen title={t("daily.challenge.title")} header={<BackButton />}>
-      {me === undefined ? <ProfileGate /> : <ChallengeBody key={me.id} />}
-    </Screen>
+  return me === undefined ? (
+    <GamePage kind="challenge" scroll>
+      <ProfileGate outline={<ChallengeOutline />} />
+    </GamePage>
+  ) : (
+    <Challenge key={me.id} />
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  body: { gap: theme.spacing.md, paddingBottom: theme.spacing.xl },
-  block: { gap: theme.spacing.md },
-  option: {
-    gap: theme.spacing.xs,
-    minHeight: 56,
-    justifyContent: "center" as const,
-    padding: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
+const s = StyleSheet.create({
+  wide: { alignSelf: "center", width: "100%", maxWidth: 520 },
+  card: { padding: 18, borderRadius: 24, boxShadow: "0 12px 28px #00000059" },
+  bones: { gap: 16 },
+  up: { paddingBottom: 48 },
+  prompt: { fontSize: 21, lineHeight: 32 },
+  // Its place is kept, so the choices stand still when the verdict comes.
+  verdict: { minHeight: 22, marginBottom: 6 },
+  said: { fontSize: 15, lineHeight: 22 },
+  // The sky takes the height the card leaves, so the choices lie where a thumb is.
+  sky: { flexGrow: 1, gap: 6, paddingTop: 10 },
+  // Dark behind the words, which may lie over the painted palms.
+  sign: {
+    alignSelf: "center",
+    maxWidth: "100%",
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    backgroundColor: "#0B1A12D9",
   },
-  right: {
-    borderColor: theme.colors.primaryAction,
-    backgroundColor: theme.colors.primaryAction,
-  },
-  // Dashed, so the wrong choice differs from the right one by more than its colour.
-  yours: {
-    borderColor: theme.colors.hot,
-    borderStyle: "dashed" as const,
-    backgroundColor: theme.colors.dangerSurface,
-  },
-  optionLine: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    gap: theme.spacing.sm,
-  },
-  optionText: { flex: 1 },
-  notice: {
-    padding: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.tierGold,
-    backgroundColor: theme.colors.surface,
-  },
-  card: {
-    gap: theme.spacing.sm,
-    padding: theme.spacing.xl,
-    borderRadius: theme.radius.lg,
-    borderWidth: 2,
-    borderColor: theme.colors.tierGold,
-    backgroundColor: theme.colors.surface,
-  },
+  sponsor: { textAlign: "center", fontSize: 14, lineHeight: 21 },
 });

@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from "expo";
 import { Share, TurboModuleRegistry } from "react-native";
 import type * as ViewShot from "react-native-view-shot";
 import type * as Sharing from "expo-sharing";
-import type { ImageShareModules, RecapShareDeps } from "#src/event/recap-share.ts";
+import type { ImageShareModules, RecapPicture, RecapShareDeps } from "#src/event/recap-share.ts";
 
 /**
  * The real checks and loads behind the recap share (ADR-339, plan review MAJOR 1). The registered native names are
@@ -19,15 +19,18 @@ function loadModules(): ImageShareModules {
   const viewShot = require("react-native-view-shot") as typeof ViewShot;
   const sharing = require("expo-sharing") as typeof Sharing;
   return {
-    captureRef: (target, options) =>
-      viewShot.captureRef(target as Parameters<typeof viewShot.captureRef>[0], options),
+    // It is laid out at the size it has in pixels, so no size is asked for: the two systems would each read it their own way.
+    captureRef: ({ view }, options) => viewShot.captureRef(view, options),
     releaseCapture: viewShot.releaseCapture,
     shareAsync: sharing.shareAsync,
   };
 }
 
 /** A phone always has a share sheet (the text path is React Native's `Share`). */
-export const canShareRecap = (): boolean => true;
+export const recapWay = (): "share" | "save" | null => "share";
+
+/** A phone captures the picture in the moment it is shared. */
+export const prepareRecap = (_picture: RecapPicture): void => undefined;
 
 export const recapShareDeps: RecapShareDeps = {
   modulesPresent,

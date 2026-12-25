@@ -1,7 +1,6 @@
 import type { Pool } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import {
-  EXPIRY_BATCH,
   cancelRedemption,
   expireReservations,
   readShop,
@@ -194,6 +193,50 @@ describe("reserveReward and cancelRedemption", () => {
     expect(statements.at(-1)).toBe("ROLLBACK");
   });
 
+  describe("with the price the player saw", () => {
+    const row = {
+      redemption_id: "d1",
+      kind: "digital",
+      status: "delivered",
+      price: 200,
+      reserved_until: null,
+      balance: "100",
+      stock_left: 4,
+      replayed: false,
+      code_cipher: Buffer.from("not a code"),
+    };
+    const reserving = async (price: number | undefined, more: object = {}) => {
+      logged.length = 0;
+      const { pool, statements } = fakePool(() => [{ ...row, ...more }]);
+      const result = await reserveReward(deps(pool), { ...RESERVE, price });
+      return { result, ends: statements.at(-1), opened: logged.length };
+    };
+
+    it("undoes a reservation that took another one, dearer or cheaper, before its code is opened", async () => {
+      for (const price of [199, 201, 0]) {
+        expect(await reserving(price)).toEqual({
+          result: { kind: "price_changed" },
+          ends: "ROLLBACK",
+          opened: 0,
+        });
+      }
+    });
+
+    it("keeps one that took this price, and one of an app that does not say what it showed", async () => {
+      for (const price of [200, undefined]) {
+        const { result, ends } = await reserving(price);
+        expect(result).toMatchObject({ kind: "done", value: { redemption: { price: 200 } } });
+        expect(ends).toBe("COMMIT");
+      }
+    });
+
+    it("answers a key that already reserved with its first reservation, whatever the price is now", async () => {
+      const { result, ends } = await reserving(250, { replayed: true });
+      expect(result).toMatchObject({ kind: "done", value: { replayed: true } });
+      expect(ends).toBe("COMMIT");
+    });
+  });
+
   it("throws any other failure", async () => {
     const other = pgError("23505");
     await expect(reserveReward(deps(fakePool(() => other).pool), RESERVE)).rejects.toBe(other);
@@ -333,6 +376,7 @@ describe("readShop", () => {
     tag_new: true,
     tag_limited: false,
     popular: true,
+    image: "i1",
   };
   const MINE = {
     id: "d1",
@@ -398,6 +442,7 @@ describe("readShop", () => {
           section: "merch",
           tags: { new: true, limited: false, popular: true },
           communityLock: null,
+          image: "i1",
         },
       ],
       redemptions: [
@@ -415,6 +460,7 @@ describe("readShop", () => {
           offerUntil: null,
           rank: null,
           source: "shop",
+          image: null,
         },
       ],
     });
@@ -479,31 +525,21 @@ describe("setGoal", () => {
   });
 });
 
-/** A pool whose expiry calls answer `outcomes` in turn, then no row. */
-const expiring = (outcomes: (string | null | undefined)[]) =>
-  fakePool(() => {
-    const next = outcomes.shift();
-    return next === undefined ? [] : [{ outcome: next }];
-  });
-
 describe("expireReservations", () => {
-  it("returns reservations one call at a time until nothing is due, counting the expired", async () => {
-    const { pool, statements } = expiring(["expired", "skipped", "expired", null]);
-    expect(await expireReservations(pool)).toBe(2);
-    expect(statements.filter((sql) => sql.includes("expire_one_reservation"))).toHaveLength(4);
-  });
-
-  it("stops when the call answers no row", async () => {
-    const { pool, statements } = expiring(["expired"]);
-    expect(await expireReservations(pool)).toBe(1);
-    expect(statements.filter((sql) => sql.includes("expire_one_reservation"))).toHaveLength(2);
-  });
-
-  it("stops after a batch, leaving the rest for the next tick", async () => {
-    const { pool, statements } = fakePool(() => [{ outcome: "expired" }]);
-    expect(await expireReservations(pool)).toBe(EXPIRY_BATCH);
-    expect(statements.filter((sql) => sql.includes("expire_one_reservation"))).toHaveLength(
-      EXPIRY_BATCH,
+  it("returns each reservation the database lists as due, and counts what it returned itself", async () => {
+    const outcomes = ["expired", null, "expired"];
+    const { pool, statements } = fakePool((sql) =>
+      sql.includes("due_reservations")
+        ? [{ id: "a" }, { id: "b" }, { id: "c" }]
+        : [{ outcome: outcomes.shift() ?? null }],
     );
+    const thisRun = { failed: () => undefined, stopping: () => false };
+    expect(await expireReservations(pool, thisRun)).toBe(2);
+    expect(statements.filter((sql) => /reservation/.test(sql))).toEqual([
+      "SELECT due_reservations($1) AS id",
+      "SELECT expire_reservation($1) AS outcome",
+      "SELECT expire_reservation($1) AS outcome",
+      "SELECT expire_reservation($1) AS outcome",
+    ]);
   });
 });

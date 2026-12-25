@@ -86,13 +86,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
     ).toEqual([]);
   });
 
-  it("keeps the platform pages closed: five doors for the API's role alone (T-709)", async () => {
+  it("keeps the platform pages closed: seven doors for the API's role alone (T-709, 0220)", async () => {
     const doors = [
       "admin_end_session",
       "console_admin_accounts",
       "console_admin_sessions",
       "console_health",
+      "console_live",
       "console_numbers",
+      "console_queues",
     ];
     const functions = await rows<{
       proname: string;
@@ -115,7 +117,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
     }
     for (const sql of [
       "SELECT public.console_health()",
+      "SELECT public.console_live()",
       "SELECT public.console_numbers()",
+      "SELECT public.console_queues()",
       "SELECT public.console_admin_accounts(900, 28800)",
       "SELECT public.console_admin_sessions(gen_random_uuid(), 900, 28800)",
       "SELECT public.admin_end_session(gen_random_uuid(), 'A reason long enough', gen_random_uuid())",
@@ -698,6 +702,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
       "report_event",
       "report_open_ticket",
       "report_pair",
+      "report_quest_text",
       "report_snapshot",
       "report_target_seen",
       "report_ticket_text",
@@ -737,6 +742,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
       "SELECT public.admin_republish('quest', gen_random_uuid(), 'A note long enough', gen_random_uuid())",
       "SELECT public.content_held('quest', gen_random_uuid())",
       "SELECT public.purge_handled_reports(10)",
+      "SELECT public.report_quest_text('a', 'b', 'c')",
       "SELECT * FROM public.content_report",
       "SELECT * FROM public.content_hold",
       "SELECT held_at FROM public.reward",
@@ -1108,8 +1114,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
     expect(anonymous.rows).toEqual([{ r: null }]);
   });
 
-  it("keeps the Cheers tables and internals closed and grants only its seven doors (T-509)", async () => {
+  it("keeps the Cheers tables and internals closed and grants only its eight doors (T-509, 0207)", async () => {
     const doors = [
+      "cheers_add_up",
       "event_cheers",
       "event_has_cheers",
       "member_cheers",
@@ -1124,6 +1131,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
       "cheers_member",
       "cheers_per_minute",
       "cheers_reactions",
+      "cheers_totals",
     ];
     const functions = await rows<{
       proname: string;
@@ -1199,12 +1207,14 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
     ).toEqual([]);
   });
 
-  it("grants only the duplicate door and keeps its helpers closed (T-601)", async () => {
-    const doors = ["event_copy_setup"];
+  it("grants only the duplicate doors and keeps their helpers closed (T-601, 0215)", async () => {
+    const doors = ["event_copy_pictures", "event_copy_pictures_done", "event_copy_setup"];
     const internals = [
       "copy_id",
+      "event_copy_draft",
       "event_copy_extras",
       "event_copy_home_content",
+      "event_copy_missing",
       "event_copy_prizes",
       "event_copy_quests",
       "event_copy_settings",
@@ -1238,11 +1248,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
       expect(row.definer, row.proname).toBe(doors.includes(row.proname));
       expect(row.settings, row.proname).toEqual(["search_path=public, pg_temp"]);
     }
-    await expect(
-      db.outsider.query(
-        "SELECT public.event_copy_setup(gen_random_uuid(), gen_random_uuid(), gen_random_uuid())",
-      ),
-    ).rejects.toThrow(/permission denied/);
+    for (const call of [
+      "event_copy_setup(gen_random_uuid(), gen_random_uuid(), gen_random_uuid())",
+      "event_copy_pictures(gen_random_uuid(), gen_random_uuid())",
+      "event_copy_pictures_done(gen_random_uuid(), gen_random_uuid(), '{}')",
+    ]) {
+      await expect(db.outsider.query(`SELECT public.${call}`), call).rejects.toThrow(
+        /permission denied/,
+      );
+    }
   });
 
   it("closes the template table and grants only the two template doors (T-601b)", async () => {
@@ -1287,6 +1301,82 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
       "UPDATE public.event_template SET enabled = false",
       "SELECT public.event_templates()",
       "SELECT public.event_apply_template(gen_random_uuid(), 'festival', gen_random_uuid())",
+    ]) {
+      await expect(db.outsider.query(sql), sql).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it("keeps the change of an organizer's name for the API's role, and the table itself read-only to it (0223)", async () => {
+    expect(
+      await rows(
+        `SELECT has_function_privilege('questify_app', p.oid, 'EXECUTE') AS app,
+                has_function_privilege('questify_outsider', p.oid, 'EXECUTE') AS outsider,
+                has_function_privilege('public', p.oid, 'EXECUTE') AS public,
+                prosecdef AS definer, proconfig AS settings,
+                has_any_column_privilege('questify_app', 'organizer', 'UPDATE') AS updates
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public' AND proname = 'organizer_rename'`,
+      ),
+    ).toEqual([
+      {
+        app: true,
+        outsider: false,
+        public: false,
+        definer: true,
+        settings: ["search_path=public, pg_temp"],
+        updates: false,
+      },
+    ]);
+    await expect(
+      db.outsider.query("SELECT public.organizer_rename(gen_random_uuid(), 'x', NULL)"),
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it("keeps the public card's helpers closed: four doors for the API's role alone (0211, 0253)", async () => {
+    const doors = [
+      "public_event_card",
+      "public_event_picture",
+      "public_event_quests",
+      "public_stamp_logo_key",
+    ];
+    const internals = [
+      "event_brand_key",
+      "event_community_shut",
+      "public_card_rewards",
+      "public_event_of",
+      "public_quests_of",
+      "public_stamp_logo",
+    ];
+    const all = [...doors, ...internals];
+    const functions = await rows<{
+      proname: string;
+      app: boolean;
+      outsider: boolean;
+      anyone: boolean;
+      definer: boolean;
+    }>(
+      `SELECT proname, has_function_privilege('questify_app', p.oid, 'EXECUTE') AS app,
+              has_function_privilege('questify_outsider', p.oid, 'EXECUTE') AS outsider,
+              has_function_privilege('public', p.oid, 'EXECUTE') AS anyone, prosecdef AS definer
+       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'public' AND proname IN (${all.map((name) => `'${name}'`).join(", ")}) ORDER BY 1`,
+    );
+    expect(functions).toEqual(
+      all.toSorted().map((proname) => ({
+        proname,
+        app: doors.includes(proname),
+        outsider: false,
+        anyone: false,
+        definer: doors.includes(proname),
+      })),
+    );
+    for (const sql of [
+      "SELECT public.public_event_card('NAJD1')",
+      "SELECT * FROM public.public_event_picture('NAJD1', 'banner', NULL, false)",
+      "SELECT * FROM public.public_event_quests('NAJD1')",
+      "SELECT public.public_event_of('NAJD1')",
+      "SELECT public.public_stamp_logo_key(gen_random_uuid())",
+      "SELECT public.public_stamp_logo(NULL::public.event)",
     ]) {
       await expect(db.outsider.query(sql), sql).rejects.toThrow(/permission denied/);
     }
@@ -1580,8 +1670,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
     );
   });
 
-  it("grants only the analytics' four reads to the API's role, and nothing to the public (T-607, T-608)", async () => {
+  it("grants only the analytics' five reads and the question before them to the API's role, and nothing to the public (T-607, T-608)", async () => {
     const doors = [
+      "analytics_activity",
+      "analytics_authorize",
       "analytics_economy",
       "analytics_participation",
       "analytics_quests",
@@ -1610,6 +1702,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
       expect(row.settings, row.proname).toEqual(["search_path=public, pg_temp"]);
     }
     for (const sql of [
+      "SELECT public.analytics_activity(gen_random_uuid())",
+      "SELECT public.analytics_authorize(gen_random_uuid())",
       "SELECT public.analytics_economy(gen_random_uuid())",
       "SELECT public.analytics_participation(gen_random_uuid())",
       "SELECT public.analytics_quests(gen_random_uuid())",
@@ -1959,6 +2053,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "SELECT * FROM public.submit_quest(gen_random_uuid(), 'x', '1.0', 'k')",
         "SELECT * FROM public.own_submissions(gen_random_uuid())",
         "SELECT public.own_pending_points(gen_random_uuid())",
+        "SELECT * FROM public.own_held_answers(gen_random_uuid())",
         "SELECT * FROM public.event_submissions(gen_random_uuid(), 'pending', NULL, 1)",
         "SELECT * FROM public.operator_submissions(gen_random_uuid(), NULL, 1)",
         "SELECT * FROM public.staff_review_submission(gen_random_uuid(), 1, 'approve', NULL, 'k', NULL)",
@@ -2006,6 +2101,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "SELECT public.quiz_answer(gen_random_uuid(), 'q1', 'a')",
         "SELECT * FROM public.member_quiz(gen_random_uuid())",
         "SELECT public.finish_one_due_quiz()",
+        "SELECT public.due_quizzes(1)",
+        "SELECT public.finish_due_quiz(1)",
+        "SELECT public.quiz_clock()",
       ]) {
         await expect(db.outsider.query(sql), sql).rejects.toThrow(/permission denied/);
       }
@@ -2048,6 +2146,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "SELECT * FROM public.category_bonus",
         "SELECT * FROM public.own_bonus(1)",
         "SELECT * FROM public.own_category_bonus(gen_random_uuid())",
+        "SELECT * FROM public.own_round_bonus(1)",
         "SELECT public.pay_category_bonus(NULL::public.enrollment, gen_random_uuid(), NULL)",
         "SELECT public.category_lock(NULL::public.quest, gen_random_uuid())",
         "SELECT public.category_done(gen_random_uuid(), gen_random_uuid())",
@@ -2080,6 +2179,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "SELECT public.category_resets_at(NULL::public.category, NULL::public.event)",
         "SELECT public.period_count(gen_random_uuid(), NULL::public.quest)",
         "SELECT * FROM public.member_event_quests(gen_random_uuid())",
+        "SELECT * FROM public.member_quiz_values(gen_random_uuid())",
         "SELECT * FROM public.member_vote(gen_random_uuid())",
         "SELECT * FROM public.member_quiz(gen_random_uuid())",
       ]) {
@@ -2105,6 +2205,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "SELECT * FROM public.my_held_prizes(gen_random_uuid())",
         "SELECT * FROM public.desk_lookup(gen_random_uuid(), gen_random_uuid(), 1)",
         "SELECT * FROM public.desk_find(gen_random_uuid(), 'x', NULL)",
+        "SELECT * FROM public.desk_waiting(gen_random_uuid(), NULL, 25)",
+        "SELECT * FROM public.desk_items(NULL::public.enrollment, NULL)",
       ]) {
         await expect(db.outsider.query(sql), sql).rejects.toThrow(/permission denied/);
       }
@@ -2192,6 +2294,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "SELECT * FROM public.finish_game_round(1, 'k', 'passed', '{}', NULL, false, 0)",
         "SELECT * FROM public.member_game(gen_random_uuid())",
         "SELECT public.close_one_due_round()",
+        "SELECT public.due_rounds(1)",
+        "SELECT public.close_due_round(1)",
         "SELECT public.games_on(gen_random_uuid())",
         "SELECT public.game_level('memory_match', 'easy')",
         "SELECT * FROM public.game_attempts(gen_random_uuid(), NULL::public.quest)",
@@ -2217,6 +2321,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "SELECT * FROM public.community_payout",
         "SELECT * FROM public.community_tick_goals()",
         "SELECT public.settle_goal(gen_random_uuid())",
+        "SELECT public.community_due_events(1)",
         "SELECT * FROM public.pay_community_batch(500, NULL)",
         "SELECT public.community_health()",
         "SELECT public.save_community_goal(gen_random_uuid(), NULL, '{}', NULL)",
@@ -2393,8 +2498,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "SELECT public.event_big_screen(gen_random_uuid())",
         "SELECT public.set_big_screen(gen_random_uuid(), '{poll}', NULL)",
         "SELECT public.screen_ranking()",
+        "SELECT public.screen_join()",
         "SELECT public.screen_community()",
         "SELECT public.screen_poll()",
+        "SELECT public.screen_sponsors()",
+        "SELECT public.screen_scene_offered(NULL::public.event, 'join')",
         "SELECT public.screen_event()",
         "SELECT public.screen_shut(NULL::public.event)",
         "SELECT public.feature_enabled(NULL::public.event, 'ranking')",
@@ -2405,6 +2513,23 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
       ]) {
         await expect(db.outsider.query(sql), sql).rejects.toThrow(/permission denied/);
       }
+    });
+
+    it("gives the API the join and sponsors scenes' doors and keeps their rule for the doors alone (0221)", async () => {
+      const { rows: doors } = await db.owner.query(
+        `SELECT proname AS name, has_function_privilege('questify_app', p.oid, 'EXECUTE') AS app,
+                has_function_privilege('questify_outsider', p.oid, 'EXECUTE') AS outsider, prosecdef AS definer,
+                proconfig AS settings
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public' AND proname IN ('screen_join', 'screen_sponsors', 'screen_scene_offered')
+         ORDER BY proname`,
+      );
+      const settings = ["search_path=public, pg_temp"];
+      expect(doors).toEqual([
+        { name: "screen_join", app: true, outsider: false, definer: true, settings },
+        { name: "screen_scene_offered", app: false, outsider: false, definer: false, settings },
+        { name: "screen_sponsors", app: true, outsider: false, definer: true, settings },
+      ]);
     });
 
     it("cannot read the finale or reach any finale door, reader or helper (T-307b)", async () => {
@@ -2614,6 +2739,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "SELECT public.questify_sync()",
         "SELECT public.own_achievements()",
         "SELECT * FROM public.own_events(true, NULL, NULL, 20)",
+        "SELECT * FROM public.own_event_banners()",
+        "SELECT * FROM public.own_open_shops()",
+        "SELECT public.picture_mark('key')",
+        "SELECT public.own_stamp_logo_key(gen_random_uuid())",
+        "SELECT public.stamp_logo_key(NULL::public.event)",
         "SELECT public.city_list()",
         "SELECT * FROM public.player_metrics(gen_random_uuid())",
         "SELECT * FROM public.standing_credits(gen_random_uuid())",
@@ -2632,6 +2762,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "questify_sync",
         "own_achievements",
         "own_events",
+        "own_event_banners",
+        "own_open_shops",
+        "picture_mark",
+        "own_stamp_logo_key",
+        "stamp_logo_key",
         "city_list",
         "player_metrics",
         "standing_credits",
@@ -2654,12 +2789,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
              AND p.proname IN (${names.map((name) => `'${name}'`).join(", ")})
            ORDER BY 1`,
         );
-      // PUBLIC holds nothing; the API's role holds the four doors only, never the evaluator's helpers.
+      // PUBLIC holds nothing; the API's role holds the seven doors only, never the evaluator's helpers.
       expect(await grants("0")).toEqual([]);
       expect((await grants("'questify_app'::regrole")).map((row) => row.proname)).toEqual([
         "city_list",
         "own_achievements",
+        "own_event_banners",
         "own_events",
+        "own_open_shops",
+        "own_stamp_logo_key",
         "questify_sync",
       ]);
     });
@@ -2744,6 +2882,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "SELECT * FROM public.questify_award",
         "SELECT public.own_questify_quests()",
         "SELECT public.questify_admin_list()",
+        "SELECT public.questify_finishes()",
         `SELECT public.questify_campaign_save(NULL, '{}', ${probe})`,
         `SELECT public.questify_campaign_publish(${probe}, ${probe})`,
         `SELECT public.questify_campaign_retire(${probe}, ${probe})`,
@@ -2765,6 +2904,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
       const names = [
         "own_questify_quests",
         "questify_admin_list",
+        "questify_finishes",
         "questify_campaign_save",
         "questify_campaign_publish",
         "questify_campaign_retire",
@@ -2787,7 +2927,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
              AND p.proname IN (${names.map((name) => `'${name}'`).join(", ")})
            ORDER BY 1`,
         );
-      // PUBLIC holds nothing; the API's role holds the player's list and the six console doors only.
+      // PUBLIC holds nothing; the API's role holds the player's list and the seven console doors only.
       expect(await grants("0")).toEqual([]);
       expect((await grants("'questify_app'::regrole")).map((row) => row.proname)).toEqual([
         "own_questify_quests",
@@ -2795,6 +2935,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "questify_campaign_publish",
         "questify_campaign_retire",
         "questify_campaign_save",
+        "questify_finishes",
         "questify_quest_retire",
         "questify_quest_save",
       ]);
@@ -2813,6 +2954,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
         "SELECT * FROM public.achievement_item",
         "INSERT INTO public.achievement_item (achievement_id, tier, item_id) VALUES ('top-ten', 'gold', 'x')",
         "SELECT public.own_level_rewards()",
+        "SELECT public.achievement_tiers()",
         "SELECT * FROM public.achievement_xp()",
         `SELECT public.achievement_items_due(${probe})`,
         `SELECT public.achievement_items_give(${probe})`,
@@ -2829,6 +2971,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
       }
       const names = [
         "own_level_rewards",
+        "achievement_tiers",
         "achievement_xp",
         "achievement_items_due",
         "achievement_items_give",
@@ -2848,9 +2991,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
              AND p.proname IN (${names.map((name) => `'${name}'`).join(", ")})
            ORDER BY 1`,
         );
-      // PUBLIC holds nothing; the API's role holds the player's two reads only.
+      // PUBLIC holds nothing; the API's role holds the player's three reads only.
       expect(await grants("0")).toEqual([]);
       expect((await grants("'questify_app'::regrole")).map((row) => row.proname)).toEqual([
+        "achievement_tiers",
         "own_level_rewards",
         "own_locker",
       ]);

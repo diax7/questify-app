@@ -23,12 +23,12 @@ import {
   invalidRequest,
   notFound,
   resendLimit,
-  resendTooSoon,
   reauthRequired,
   resetLinkInvalid,
   tooManyAttempts,
   tooManyChallenges,
   unauthenticated,
+  waitRefused,
   weakPassword,
 } from "#src/auth/http-errors";
 import { sessionLimitsFor } from "#src/auth/limits";
@@ -230,6 +230,8 @@ function registerSignUpRoutes(scope: FastifyInstance, deps: StaffRoutesDeps): vo
         throw acceptanceRequired({ documents: result.documents });
       case "email_unavailable":
         throw emailUnavailable();
+      case "resend_too_soon":
+        throw waitRefused(reply, result);
       default:
         return refuseNewPassword(reply, result);
     }
@@ -293,15 +295,12 @@ function registerSignUpRoutes(scope: FastifyInstance, deps: StaffRoutesDeps): vo
 function answerResend(reply: FastifyReply, result: StaffResendResult): Record<string, never> {
   switch (result.kind) {
     case "throttled":
-      waitThen(reply, result.retryAfterSeconds);
-      throw tooManyAttempts({ retryAfterSeconds: result.retryAfterSeconds });
+    case "resend_too_soon":
+      throw waitRefused(reply, result);
     case "resent":
       return {};
     case "challenge_expired":
       throw challengeExpired();
-    case "resend_too_soon":
-      waitThen(reply, result.retryAfterSeconds);
-      throw resendTooSoon({ retryAfterSeconds: result.retryAfterSeconds });
     case "resend_limit":
       throw resendLimit();
     case "email_unavailable":
@@ -346,9 +345,11 @@ function registerInviteRoutes(scope: FastifyInstance, deps: StaffRoutesDeps): vo
     "/invites/accept",
     { ...staffOnly, bodyLimit: SIGN_IN_BODY_LIMIT },
     async (request) => {
-      const { account } = request.staff ?? failClosed();
       const { token } = parse(inviteTokenBody, request.body);
-      const result = await deps.invites.accept(token, account.id, callerOf(request));
+      const result = await deps.invites.accept(token, ownerOf(request), callerOf(request));
+      if (result.kind === "reauth_required") {
+        throw reauthRequired();
+      }
       return result.kind === "joined" ? { organizerId: result.organizerId } : refuseInvite(result);
     },
   );
@@ -384,8 +385,8 @@ function registerSignInRoutes(scope: FastifyInstance, deps: StaffRoutesDeps): vo
       case "invalid_credentials":
         throw invalidCredentials();
       case "throttled":
-        waitThen(reply, result.retryAfterSeconds);
-        throw tooManyAttempts({ retryAfterSeconds: result.retryAfterSeconds });
+      case "resend_too_soon":
+        throw waitRefused(reply, result);
       case "challenge_cap":
         waitThen(reply, result.retryAfterSeconds);
         throw tooManyChallenges({ retryAfterSeconds: result.retryAfterSeconds });
@@ -523,7 +524,7 @@ function ownerOf(request: FastifyRequest): Readonly<{ staffUserId: string; token
 
 /**
  * `POST /v1/staff/reauth/code` and `/v1/staff/reauth/verify` (T-810c, ASVS V7.5.2): a fresh emailed code before this
- * session ends the person's other sessions.
+ * session ends the person's other sessions, or changes who owns an organizer (ADR-859).
  */
 function registerReauthRoutes(scope: FastifyInstance, deps: StaffRoutesDeps): void {
   scope.post("/reauth/code", staffOnly, async (request, reply) => {

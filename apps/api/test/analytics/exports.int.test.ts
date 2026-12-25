@@ -3,12 +3,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   browserHeaders,
   createStaff,
+  freshIp,
   signInFully,
   startApp,
   withSession,
   type TestApp,
 } from "#test/support/auth-app";
 import { EXPORT_LIMITS } from "#src/analytics/export-gate";
+import { withConnection } from "#src/db/connection";
+import { withRequestContext } from "#src/db/context";
 import { TEST_DATABASE_URL, createTestDatabase, type TestDatabase } from "#test/support/test-db";
 
 type Row = Record<string, unknown>;
@@ -75,6 +78,54 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("exports over HTTP", () => {
       );
     }
     return username;
+  };
+  /** A reserved prize and a sent answer for a player made by `join`, so every file about players holds a row of theirs. */
+  const reserveAndSend = async (ev: string, questId: string, username: string): Promise<void> => {
+    const [who] = await owner<{ player: string; enrollment: string }>(
+      `SELECT n.player_id AS player, n.id AS enrollment FROM enrollment n JOIN player p ON p.id = n.player_id
+       WHERE n.event_id = $1 AND p.username = $2`,
+      [ev, username],
+    );
+    await owner(
+      `INSERT INTO ledger_entry (organizer_id, event_id, enrollment_id, kind, score_delta, balance_delta, actor)
+       SELECT organizer_id, event_id, id, 'welcome', 100, 100, 'system' FROM enrollment WHERE id = $1`,
+      [who?.enrollment],
+    );
+    const [reward] = await owner<{ id: string }>(
+      `INSERT INTO reward (event_id, kind, name_en, price, stock_total)
+       VALUES ($1, 'experience', 'Hoodie', 40, 20) RETURNING id`,
+      [ev],
+    );
+    await withConnection(test.pool, (client) =>
+      withRequestContext(client, { playerId: who?.player ?? "" }, () =>
+        client.query("SELECT * FROM reserve_reward($1, $2)", [reward?.id, randomUUID()]),
+      ),
+    );
+    await owner(
+      `INSERT INTO submission (organizer_id, event_id, enrollment_id, quest_id, kind, body, points, status, idempotency_key)
+       SELECT organizer_id, event_id, id, $2, 'text', 'by the stage', 5, 'pending', $3 FROM enrollment WHERE id = $1`,
+      [who?.enrollment, questId, randomUUID()],
+    );
+  };
+  /** A player made by `join` deletes their own account through the real doors: a code to their email, then the confirmation. */
+  const deleteAccount = async (username: string): Promise<void> => {
+    const email = `${username.replace("exporter_", "export")}@private.test`;
+    const post = (step: string, payload: Row) =>
+      test.app.inject({
+        method: "POST",
+        url: `/v1/deletion/${step}`,
+        headers: { "x-forwarded-for": freshIp() },
+        payload,
+      });
+    const asked = await post("code", { channel: "email", value: email });
+    await test.deferred.idle();
+    const verified = await post("verify", {
+      challengeToken: asked.json<{ challengeToken: string }>().challengeToken,
+      code: test.mail.lastCode(email),
+    });
+    const { deletionToken } = verified.json<{ deletionToken: string }>();
+    const done = await post("confirm", { deletionToken, forfeit: true });
+    expect(done.statusCode).toBe(204);
   };
   const newSponsor = async (ev: string, name: string, questId?: string): Promise<string> => {
     const [sponsor] = await owner<{ id: string }>(
@@ -195,7 +246,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("exports over HTTP", () => {
       ["players", "Username,Status,Joined at,Points"],
       [
         "completions",
-        "Username,Quest,Category,Completed at,Time number,Method,Removed by the team",
+        "Username,Quest,Category,Completed at,Completion no.,Method,Removed by the team",
       ],
       ["redemptions", "Username,Reward,Price,Status,Reserved at,Closed at"],
       ["submissions", "Username,Quest,Sent at,Status,Kind,Answer"],
@@ -219,6 +270,51 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("exports over HTTP", () => {
     expect(rows[0]).toMatch(new RegExp(`^${first},Find the stage,General,`));
     expect(rows[1]).toMatch(new RegExp(`^${second},Find the stage,General,`));
     expect(rows.join("")).not.toContain("Elsewhere");
+  });
+
+  it("keeps every file whole after a player deleted their account, their rows under the deleted player's name", async () => {
+    const ev = await newEvent();
+    const stage = await newQuest(ev);
+    const [stays, leaves, joinsLater] = [
+      await join(ev, stage),
+      await join(ev, stage),
+      await join(ev, stage),
+    ];
+    for (const username of [stays, leaves, joinsLater]) await reserveAndSend(ev, stage, username);
+    await deleteAccount(leaves);
+    const cookie = await signedInEditor("after-a-deletion@exports.test");
+    for (const [language, gone] of [
+      ["en", "Deleted account"],
+      ["ar", "حساب محذوف"],
+    ] as const) {
+      for (const kind of ["players", "completions", "redemptions", "submissions"]) {
+        const file = await exportFile(ev, kind, { language }, cookie);
+        expect(file.statusCode, kind).toBe(200);
+        const [header, ...rows] = lines(file.body);
+        expect(
+          rows.map((row) => row.split(",")[0]),
+          `${kind} ${language}`,
+        ).toEqual([stays, gone, joinsLater]);
+        // A row that broke off would be shorter than the header.
+        const width = (header ?? "").split(",").length;
+        expect(
+          rows.every((row) => row.split(",").length === width),
+          kind,
+        ).toBe(true);
+        expect(file.body).not.toContain("private.test");
+      }
+    }
+    const answers = lines((await exportFile(ev, "submissions", undefined, cookie)).body).slice(1);
+    expect(answers.map((row) => row.split(",").at(-1))).toEqual([
+      "by the stage",
+      "",
+      "by the stage",
+    ]);
+    // The two files without players: a survey nobody answered and a sponsor's totals.
+    expect(lines((await exportFile(ev, "surveys", undefined, cookie)).body)).toHaveLength(1);
+    const sponsorId = await newSponsor(ev, "Acme", stage);
+    const totalsFile = await exportFile(ev, "sponsor", { language: "en", sponsorId }, cookie);
+    expect(lines(totalsFile.body)).toHaveLength(5);
   });
 
   it("audits every export with its kind and no row", async () => {

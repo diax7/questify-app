@@ -48,11 +48,6 @@ export function withText(
   return { ...draft, [language]: { ...draft[language], [key]: text } };
 }
 
-/** One label back to the platform's text in both languages. */
-export function resetLabel(draft: TextsDraft, key: EventTextKey): TextsDraft {
-  return withText(withText(draft, "ar", key, ""), "en", key, "");
-}
-
 /** Whether the event renamed this label in either language. */
 export const isRenamed = (draft: TextsDraft, key: EventTextKey): boolean =>
   TEXT_LANGUAGES.some((language) => draft[language][key].trim() !== "");

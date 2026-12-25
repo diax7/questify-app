@@ -1,3 +1,4 @@
+import { imageIdSchema } from "@questify/shared";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -6,6 +7,7 @@ import {
   eventArchived,
   featureOff,
   idempotencyKeyReused,
+  imageUnknown,
   invalidReward,
   limitReached,
   notDigital,
@@ -19,6 +21,7 @@ import {
   rewardLimitReached,
   rewardNotOpen,
   shopClosed,
+  shopPriceChanged,
   shopWindowLocked,
   settingLocked,
   soldOut,
@@ -75,6 +78,7 @@ const rewardFields = {
   closesAt: localTime.nullable().optional(),
   section: z.enum(SECTIONS).nullable().optional(),
   tags: z.strictObject({ new: z.boolean().optional(), limited: z.boolean().optional() }).optional(),
+  image: imageIdSchema.nullable().optional(),
 };
 export const rewardBody = z.strictObject({
   ...rewardFields,
@@ -135,6 +139,7 @@ const rewardView = (reward: RewardRecord) => ({
   closesAt: reward.closesAt?.toISOString() ?? null,
   section: reward.section,
   tags: reward.tags,
+  image: reward.image,
   position: reward.position,
   lowCodes: codesRunLow(reward),
 });
@@ -148,6 +153,7 @@ const BUILDER_REFUSALS: {
   not_found: () => notFound(),
   event_archived: () => eventArchived(),
   invalid: (result) => invalidReward({ field: result.field }),
+  image_unknown: (result) => imageUnknown({ field: result.field }),
   limit_reached: (result) => limitReached({ limit: result.limit }),
   stock_below_reserved: (result) => stockBelowReserved({ unitsOut: result.unitsOut }),
   stock_from_codes: () => stockFromCodes(),
@@ -264,6 +270,7 @@ const PLAIN_REFUSALS = {
   reservation_off: reservationOff,
   sold_out: soldOut,
   not_enough_balance: notEnoughBalance,
+  price_changed: shopPriceChanged,
   redeem_paused: redeemPaused,
   rank_prize: rankPrizeKept,
 } as const;
@@ -287,6 +294,8 @@ function refusal(result: Exclude<ReserveResult, { kind: "done" }>): never {
 
 const shopParams = z.object({ eventId: z.uuid() });
 const reserveParams = z.object({ rewardId: z.uuid() });
+/** The price on the player's button. An older app sends no body, and pays what the reward costs. */
+const reserveBody = z.strictObject({ price: z.int().min(0).optional() });
 const cancelParams = z.object({ redemptionId: z.uuid() });
 const goalBody = z.strictObject({ rewardId: z.uuid().nullable() });
 
@@ -321,6 +330,7 @@ export function registerShopRoutes(
     { config: { access: "player", idempotent: true }, bodyLimit: 1024 },
     async (request, reply) => {
       const { rewardId } = parse(reserveParams, request.params);
+      const { price } = parse(reserveBody, request.body ?? {});
       const key = request.headers["idempotency-key"];
       // Stryker disable next-line ConditionalExpression,LogicalOperator,BlockStatement: unreachable: the player guard and the idempotency convention answer first
       if (request.player === undefined || typeof key !== "string") {
@@ -330,6 +340,7 @@ export function registerShopRoutes(
         playerId: request.player.id,
         rewardId,
         idempotencyKey: key,
+        price,
       });
       if (result.kind !== "done") {
         return refusal(result);

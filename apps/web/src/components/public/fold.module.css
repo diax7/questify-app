@@ -1,0 +1,83 @@
+/* What unfolds: a question with its answer, the contents of a document. One box, a line between two of them; a press
+   opens what is under the line that was pressed. */
+.folds {
+  overflow: hidden;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+/* What a few questions are about: its picture and its name. */
+.topic {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.fold:not(:first-child) {
+  border-block-start: var(--line);
+}
+
+.fold summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  min-block-size: 3.5rem;
+  padding: var(--space-md) var(--space-lg);
+  font-weight: var(--weight-strong);
+  list-style: none;
+  cursor: pointer;
+}
+
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold summary:hover {
+  background: var(--mist);
+}
+
+.fold summary:focus-visible {
+  outline-offset: -3px;
+}
+
+.fold summary > :first-child {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: inherit;
+  line-height: var(--leading-tight);
+}
+
+.fold summary::after {
+  content: "";
+  flex: none;
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  margin-block-start: -0.3rem;
+  margin-inline: var(--space-sm);
+  color: var(--pine);
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  rotate: 45deg;
+}
+
+.fold details[open] > summary::after {
+  margin-block-start: 0.3rem;
+  rotate: 225deg;
+}
+
+.fold details > :last-child {
+  padding-block-end: var(--space-lg);
+  padding-inline: var(--space-lg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fold summary::after {
+    transition: rotate 180ms ease-out;
+  }
+}

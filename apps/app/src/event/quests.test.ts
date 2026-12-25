@@ -5,64 +5,18 @@ import {
   categorySummary,
   completionAnswer,
   findQuest,
-  initiallyOpen,
-  keyFor,
   questsAnswer,
   readQuests,
   scanFallback,
-  type Category,
-  type Quest,
 } from "#src/event/quests-api.ts";
-
-const quest = (id: string, fields: Partial<Quest> = {}): Quest => ({
-  id,
-  title: { ar: null, en: id },
-  description: { ar: null, en: null },
-  type: "enter_code",
-  points: 10,
-  repeatCap: 1,
-  opensAt: null,
-  closesAt: null,
-  done: 0,
-  earned: 0,
-  state: "open",
-  lock: null,
-  steps: null,
-  item: null,
-  place: null,
-  meet: null,
-  game: null,
-  submission: null,
-  verification: [],
-  communityLock: null,
-  flash: null,
-  boost: null,
-  firstBonus: null,
-  ...fields,
-});
-
-const category = (id: string, quests: Quest[]): Category => ({
-  id,
-  name: { ar: null, en: id },
-  orderMode: "any",
-  opensAt: null,
-  unlockAfter: null,
-  bonus: { points: 0, earned: 0, settled: false, item: null },
-  refresh: "none",
-  resetsAt: null,
-  communityLock: null,
-  boost: null,
-  quests,
-});
+import { aQuest, aStage } from "#src/testing/quests.ts";
 
 const EVENT = { statusNow: "live", timezone: "Asia/Riyadh" };
 
 const withQuest = (fields: Record<string, unknown>) => ({
   event: EVENT,
-  categories: [{ id: "c", name: { ar: null, en: "c" }, quests: [{ ...quest("q"), ...fields }] }],
+  categories: [{ id: "c", name: { ar: null, en: "c" }, quests: [{ ...aQuest("q"), ...fields }] }],
 });
-
-const fresh = () => "new-key";
 
 const ok = (body: unknown) => ({ kind: "ok" as const, status: 200, body, headers: new Headers() });
 const error = (
@@ -80,22 +34,29 @@ const error = (
 });
 
 describe("readQuests and questsAnswer", () => {
-  const body = { event: EVENT, categories: [category("c1", [quest("q1")])] };
+  const body = { event: EVENT, categories: [aStage("c1", [aQuest("q1")])] };
 
   it("reads the event and well-formed categories", () => {
     expect(questsAnswer(ok(body))).toEqual({ kind: "quests", view: body });
     expect(readQuests({ event: EVENT, categories: [] })).toEqual({ event: EVENT, categories: [] });
   });
 
+  it("keeps the next quest as the server names it, apart from an older API that names none", () => {
+    expect(readQuests({ ...body, upNextId: "q1" })?.upNextId).toBe("q1");
+    expect(readQuests({ ...body, upNextId: null })?.upNextId).toBeNull();
+    expect(readQuests(body)).not.toHaveProperty("upNextId");
+    expect(readQuests({ ...body, upNextId: 7 })).not.toHaveProperty("upNextId");
+  });
+
   it("keeps a quest in a state this app does not know", () => {
-    const newer = { event: EVENT, categories: [category("c", [quest("q", { state: "locked" })])] };
+    const newer = { event: EVENT, categories: [aStage("c", [aQuest("q", { state: "locked" })])] };
     expect(readQuests(newer)?.categories[0]?.quests[0]?.state).toBe("locked");
   });
 
   it("keeps a quest of a type this app does not know", () => {
     const newer = {
       event: EVENT,
-      categories: [category("c", [quest("q", { type: "vote_poll" })])],
+      categories: [aStage("c", [aQuest("q", { type: "vote_poll" })])],
     };
     expect(readQuests(newer)?.categories[0]?.quests[0]?.type).toBe("vote_poll");
   });
@@ -121,12 +82,51 @@ describe("readQuests and questsAnswer", () => {
 });
 
 describe("categorySummary", () => {
+  it("includes the full quiz maximum alongside real earnings and ordinary repeat caps", () => {
+    const body = {
+      event: EVENT,
+      categories: [
+        aStage("c", [
+          aQuest("q", {
+            type: "quiz",
+            points: 20,
+            quizMaxPoints: 40,
+            earned: 40,
+            done: 1,
+            state: "done",
+          }),
+          aQuest("other", { points: 35, earned: 35, done: 1, state: "done" }),
+          aQuest("repeat", { points: 30, repeatCap: 4 }),
+        ]),
+      ],
+    };
+    const listed = readQuests(body)?.categories[0];
+    expect(listed?.quests[0]?.points).toBe(40);
+    expect(categorySummary({ quests: listed?.quests ?? [] })).toEqual({
+      earned: 75,
+      available: 195,
+      finished: 2,
+      total: 3,
+    });
+  });
+
+  it("ignores an unknown quiz maximum on previous responses and on other quest types", () => {
+    for (const quizMaxPoints of [undefined, null, "40", -1, Infinity, 1.5]) {
+      expect(
+        readQuests(withQuest({ type: "quiz", quizMaxPoints }))?.categories[0]?.quests[0]?.points,
+      ).toBe(10);
+    }
+    expect(
+      readQuests(withQuest({ type: "vote", quizMaxPoints: 40 }))?.categories[0]?.quests[0]?.points,
+    ).toBe(10);
+  });
+
   it("adds points earned of those available, and quests finished (the FR-230 example)", () => {
     const quests = [
-      quest("a", { points: 1000, done: 1, earned: 1000, state: "done" }),
-      quest("b", { points: 500, repeatCap: 2, done: 2, earned: 1000, state: "done" }),
-      quest("c", { points: 1000, repeatCap: 2, done: 1, earned: 0 }),
-      ...Array.from({ length: 7 }, (_, n) => quest(`x${n}`, { points: 1000 })),
+      aQuest("a", { points: 1000, done: 1, earned: 1000, state: "done" }),
+      aQuest("b", { points: 500, repeatCap: 2, done: 2, earned: 1000, state: "done" }),
+      aQuest("c", { points: 1000, repeatCap: 2, done: 1, earned: 0 }),
+      ...Array.from({ length: 7 }, (_, n) => aQuest(`x${n}`, { points: 1000 })),
     ];
     expect(categorySummary({ quests })).toEqual({
       earned: 2000,
@@ -138,7 +138,7 @@ describe("categorySummary", () => {
 
   it("shows earned points as they are, even above what the quest gives now", () => {
     expect(
-      categorySummary({ quests: [quest("a", { points: 50, earned: 100, state: "done" })] }),
+      categorySummary({ quests: [aQuest("a", { points: 50, earned: 100, state: "done" })] }),
     ).toEqual({
       earned: 100,
       available: 50,
@@ -157,19 +157,9 @@ describe("categorySummary", () => {
   });
 });
 
-describe("initiallyOpen and findQuest", () => {
-  const one = category("one", [quest("q1")]);
-  const two = category("two", [quest("q2")]);
-
-  it("opens the category holding the quest Home named", () => {
-    expect(initiallyOpen([one, two], "q2")).toEqual(["two"]);
-  });
-
-  it("opens a lone category, and none of several otherwise", () => {
-    expect(initiallyOpen([one], undefined)).toEqual(["one"]);
-    expect(initiallyOpen([one, two], "unknown")).toEqual([]);
-    expect(initiallyOpen([], "q1")).toEqual([]);
-  });
+describe("findQuest", () => {
+  const one = aStage("one", [aQuest("q1")]);
+  const two = aStage("two", [aQuest("q2")]);
 
   it("finds a quest in the latest data, or nothing once it is gone", () => {
     expect(findQuest([one, two], "q2")?.id).toBe("q2");
@@ -179,7 +169,7 @@ describe("initiallyOpen and findQuest", () => {
 
 const passportBody = (steps: unknown) => ({
   event: EVENT,
-  categories: [{ id: "c", name: { ar: null, en: "c" }, quests: [{ ...quest("p"), steps }] }],
+  categories: [{ id: "c", name: { ar: null, en: "c" }, quests: [{ ...aQuest("p"), steps }] }],
 });
 
 describe("category rules (T-304)", () => {
@@ -209,12 +199,12 @@ describe("category rules (T-304)", () => {
           opensAt: "2030-01-01T10:00:00.000Z",
           unlockAfter: { id: "b", name: { ar: "الأولى", en: null } },
           bonus: { points: 50, earned: 0, settled: true },
-          quests: [{ ...quest("q"), state: "locked", lock: "order_locked" }],
+          quests: [{ ...aQuest("q"), state: "locked", lock: "order_locked" }],
         },
         {
           id: "d",
           name: { ar: null, en: "d" },
-          quests: [{ ...quest("r"), lock: "something_new" }],
+          quests: [{ ...aQuest("r"), lock: "something_new" }],
         },
       ],
     };
@@ -255,7 +245,7 @@ describe("category rules (T-304)", () => {
     });
   });
 
-  it("notes a category's opening and unlock while they shut its quests, its order and its bonus", () => {
+  it("notes a category's opening and unlock while they shut its quests, and not its order or its bonus's points", () => {
     const rules = {
       orderMode: "in_order" as const,
       opensAt: "2030-01-01T10:00:00.000Z",
@@ -263,25 +253,17 @@ describe("category rules (T-304)", () => {
       bonus: { points: 50, earned: 0, settled: false, item: null },
     };
     const shut = {
-      ...category("c", [
-        quest("a", { state: "locked", lock: "category_not_started" }),
-        quest("b", { state: "locked", lock: "category_locked" }),
+      ...aStage("c", [
+        aQuest("a", { state: "locked", lock: "category_not_started" }),
+        aQuest("b", { state: "locked", lock: "category_locked" }),
       ]),
       ...rules,
     };
     expect(categoryNotes(shut)).toEqual([
       { kind: "opens", at: "2030-01-01T10:00:00.000Z" },
       { kind: "unlockAfter", name: { ar: null, en: "One" } },
-      { kind: "inOrder" },
-      { kind: "bonus", points: 50 },
     ]);
-    const open = {
-      ...category("c", [quest("a")]),
-      ...rules,
-      bonus: { points: 50, earned: 50, settled: true, item: null },
-    };
-    expect(categoryNotes(open)).toEqual([{ kind: "inOrder" }, { kind: "bonusEarned", points: 50 }]);
-    expect(categoryNotes(category("c", [quest("a")]))).toEqual([]);
+    expect(categoryNotes({ ...aStage("c", [aQuest("a")]), ...rules })).toEqual([]);
   });
 
   it("reads a category's refresh and notes when it resets (T-304c)", () => {
@@ -293,7 +275,7 @@ describe("category rules (T-304)", () => {
           name: { ar: null, en: "c" },
           refresh: "daily",
           resetsAt: "2030-01-02T01:00:00.000Z",
-          quests: [quest("q")],
+          quests: [aQuest("q")],
         },
         { id: "d", name: { ar: null, en: "d" }, refresh: "hourly", resetsAt: 5, quests: [] },
       ],
@@ -305,7 +287,7 @@ describe("category rules (T-304)", () => {
     });
     expect(view?.categories[1]).toMatchObject({ refresh: "none", resetsAt: null });
     const weekly = {
-      ...category("c", [quest("a")]),
+      ...aStage("c", [aQuest("a")]),
       refresh: "weekly" as const,
       resetsAt: "2030-01-08T01:00:00.000Z",
     };
@@ -317,7 +299,7 @@ describe("category rules (T-304)", () => {
 
   it("promises no bonus that was removed and will never be paid again", () => {
     const removed = {
-      ...category("c", [quest("a")]),
+      ...aStage("c", [aQuest("a")]),
       bonus: { points: 50, earned: 0, settled: true, item: { ar: null, en: "Cap" } },
     };
     expect(categoryNotes(removed)).toEqual([]);
@@ -326,7 +308,7 @@ describe("category rules (T-304)", () => {
   it("promises a category's item while its bonus is not settled (T-304d)", () => {
     const shirt = { ar: "قميص", en: "T-shirt" };
     const giving = {
-      ...category("c", [quest("a")]),
+      ...aStage("c", [aQuest("a")]),
       bonus: { points: 0, earned: 0, settled: false, item: shirt },
     };
     expect(categoryNotes(giving)).toEqual([{ kind: "bonusItem", name: shirt }]);
@@ -339,6 +321,9 @@ describe("completionAnswer", () => {
       kind: "completed",
       points: 10,
       score: 40,
+      eventId: null,
+      balance: null,
+      rank: 3,
       replayed: false,
       levelUp: null,
       bonus: null,
@@ -346,6 +331,16 @@ describe("completionAnswer", () => {
       boost: null,
       firstBonus: null,
       streakBonus: null,
+    });
+    expect(completionAnswer(ok({ points: 0, score: 0, balance: 0, rank: 12 }))).toMatchObject({
+      eventId: null,
+      balance: 0,
+      rank: 12,
+    });
+    expect(completionAnswer(ok({ points: 5, score: 5, balance: "9", rank: null }))).toMatchObject({
+      eventId: null,
+      balance: null,
+      rank: null,
     });
     expect(
       completionAnswer(ok({ points: 20, score: 40, streakBonus: { points: 25, days: 3 } })),
@@ -430,8 +425,10 @@ describe("completionAnswer", () => {
     });
     expect(completionAnswer(error(404, "not_found"))).toEqual({ kind: "reload" });
     expect(completionAnswer(error(404, "something_else"))).toEqual({ kind: "reload" });
-    expect(completionAnswer(error(422, "idempotency_key_reused"))).toEqual({ kind: "failed" });
-    expect(completionAnswer(error(500, "internal"))).toEqual({ kind: "failed" });
+    expect(completionAnswer(error(422, "idempotency_key_reused"))).toEqual({
+      kind: "failed",
+      problem: { ar: "خطأ", en: "Error" },
+    });
   });
 
   it("reads the wait from retry-after", () => {
@@ -458,18 +455,6 @@ describe("completionAnswer", () => {
   });
 });
 
-describe("keyFor", () => {
-  it("reuses the key only to retry the same code after a network failure", () => {
-    expect(keyFor({ key: "k1", code: "AB12", retryable: true }, "AB12", fresh)).toBe("k1");
-  });
-
-  it("takes a new key after any answer from the server, for another code, or the first time", () => {
-    expect(keyFor({ key: "k1", code: "AB12", retryable: false }, "AB12", fresh)).toBe("new-key");
-    expect(keyFor({ key: "k1", code: "AB12", retryable: true }, "AB13", fresh)).toBe("new-key");
-    expect(keyFor(undefined, "AB12", fresh)).toBe("new-key");
-  });
-});
-
 describe("randomUuid", () => {
   it("makes distinct version-4 UUIDs", () => {
     const made = Array.from({ length: 50 }, randomUuid);
@@ -489,7 +474,7 @@ const body = (fields: Record<string, unknown>) => ({
       name: { ar: null, en: "General" },
       quests: [
         {
-          ...quest("q1", { type: "scan_qr" }),
+          ...aQuest("q1", { type: "scan_qr" }),
           ...fields,
         },
       ],
@@ -566,12 +551,14 @@ describe("location quests (T-303b)", () => {
   });
 
   it("offers the printed QR for a type this version does not know, only while it is open and has one", () => {
-    const future = quest("q1", { type: "teleport", verification: ["quest_qr"] });
+    const future = aQuest("q1", { type: "teleport", verification: ["quest_qr"] });
     expect(scanFallback(future)).toBe(true);
     expect(scanFallback({ ...future, state: "done" })).toBe(false);
     expect(scanFallback({ ...future, verification: ["my_qr"] })).toBe(false);
-    expect(scanFallback(quest("q2", { type: "scan_qr", verification: ["quest_qr"] }))).toBe(false);
-    expect(scanFallback(quest("q3", { type: "location", verification: ["quest_qr"] }))).toBe(false);
+    expect(scanFallback(aQuest("q2", { type: "scan_qr", verification: ["quest_qr"] }))).toBe(false);
+    expect(scanFallback(aQuest("q3", { type: "location", verification: ["quest_qr"] }))).toBe(
+      false,
+    );
   });
 });
 
@@ -609,10 +596,17 @@ describe("readQuests, field by field", () => {
   it("fills a plain quest with the fields an older API did not send", () => {
     expect(read({})).toEqual({
       ...raw,
+      waiting: 0,
+      waitingPoints: null,
+      livePoll: false,
       lock: null,
       steps: null,
       item: null,
       place: null,
+      placeName: null,
+      minutes: null,
+      difficulty: null,
+      tip: null,
       meet: null,
       game: null,
       submission: null,
@@ -725,6 +719,35 @@ describe("readQuests, field by field", () => {
         ).toBeNull();
       }
     }
+  });
+
+  it("reads the organizer's facts, and leaves out one that is damaged (R29)", () => {
+    const facts = { placeName: text, minutes: 5, difficulty: "easy", tip: text };
+    expect(read(facts)).toMatchObject(facts);
+    expect(read({ ...facts, minutes: "5", difficulty: "brutal", tip: "x" })).toMatchObject({
+      placeName: text,
+      minutes: null,
+      difficulty: null,
+      tip: null,
+    });
+  });
+
+  it("reads how many of the player's answers wait for the team, none when that is not a count", () => {
+    expect(read({ waiting: 2 })?.waiting).toBe(2);
+    for (const junk of [undefined, null, "1", -1, 1.5, true]) {
+      expect(read({ waiting: junk })?.waiting, String(junk)).toBe(0);
+    }
+  });
+
+  it("reads what those will pay, and whether a vote is opened live", () => {
+    expect(read({ waiting: 1, waitingPoints: 60, livePoll: true })).toMatchObject({
+      waitingPoints: 60,
+      livePoll: true,
+    });
+    for (const junk of [undefined, null, "1", -1, 1.5, true]) {
+      expect(read({ waitingPoints: junk })?.waitingPoints, String(junk)).toBeNull();
+    }
+    expect(read({ livePoll: "yes" })?.livePoll).toBe(false);
   });
 
   it("refuses a category whose id, name or quests are not the right kind", () => {

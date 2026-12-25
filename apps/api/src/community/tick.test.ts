@@ -6,7 +6,8 @@ type Logged = { level: string; fields: Record<string, unknown> };
 type Script = {
   goals: string[];
   settle: (goal: string) => Error | null;
-  batches: number;
+  /** The batches each event owes; an error is what paying it always answers. */
+  owing: Readonly<Record<string, number | Error>>;
   /** null: the health read answers no row. */
   health: Record<string, unknown> | null;
 };
@@ -16,7 +17,7 @@ const pgError = (code: string) => Object.assign(new Error("database refused"), {
 /** A pool whose connection answers the tick's statements from `script`, recording each statement and its values. */
 function fakePool(script: Script) {
   const statements: { sql: string; values: unknown[] }[] = [];
-  let paid = 0;
+  const paid = new Map<string, number>();
   const client = {
     query: vi.fn(async (sql: string, values: unknown[] = []) => {
       statements.push({ sql, values });
@@ -30,9 +31,18 @@ function fakePool(script: Script) {
         }
         return { rows: [{ settle_goal: "running" }] };
       }
+      if (sql.includes("community_due_events")) {
+        return { rows: Object.keys(script.owing).map((id) => ({ id })) };
+      }
       if (sql.includes("pay_community_batch")) {
-        paid += 1;
-        return { rows: paid <= script.batches ? [{ step_id: "s", paid: 500, skipped: 2 }] : [] };
+        const event = String(values[1]);
+        const owed = script.owing[event] ?? 0;
+        if (owed instanceof Error) {
+          throw owed;
+        }
+        const batch = (paid.get(event) ?? 0) + 1;
+        paid.set(event, batch);
+        return { rows: batch <= owed ? [{ step_id: "s", paid: 500, skipped: 2 }] : [] };
       }
       if (sql.includes("community_health")) {
         return { rows: script.health === null ? [] : [{ health: script.health }] };
@@ -54,7 +64,7 @@ function start(
   const fake = fakePool({
     goals: [],
     settle: () => null,
-    batches: 0,
+    owing: {},
     health: healthy,
     ...script,
   });
@@ -128,9 +138,29 @@ describe("startCommunityTick", () => {
     await tick.stop();
   });
 
+  it("stops early when the server stops: it counts no further goal and pays nothing", async () => {
+    let stopping: Promise<void> | undefined;
+    const server = start(
+      {
+        goals: ["g1", "g2"],
+        settle: () => {
+          stopping = server.tick.stop();
+          return null;
+        },
+        owing: { e1: 1 },
+      },
+      [],
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    await stopping;
+    const settled = server.statements.filter((one) => one.sql.includes("settle_goal"));
+    expect(settled.map((one) => one.values)).toEqual([["g1"]]);
+    expect(server.statements.some((one) => one.sql.includes("pay_community_batch"))).toBe(false);
+  });
+
   it("pays batches until none is due or 2 s are spent, and logs only counts", async () => {
     const logged: Logged[] = [];
-    const { tick } = start({ batches: 3 }, logged);
+    const { tick } = start({ owing: { e1: 3 } }, logged);
     await vi.advanceTimersByTimeAsync(1000);
     expect(logged).toEqual([
       { level: "info", fields: { event: "community.paid", paid: 1500, skipped: 6 } },
@@ -138,15 +168,29 @@ describe("startCommunityTick", () => {
     await tick.stop();
     let clock = 0;
     const budget: Logged[] = [];
-    const slow = start({ batches: 100 }, budget, {
+    const slow = start({ owing: { e1: 100 } }, budget, {
       now: () => {
-        clock += 700;
+        clock += 500;
         return clock;
       },
     });
     await vi.advanceTimersByTimeAsync(1000);
     expect(budget[0]?.fields).toMatchObject({ event: "community.paid", paid: 1000 });
     await slow.tick.stop();
+  });
+
+  it("logs an event it cannot pay by its id and code, and still pays the others", async () => {
+    const logged: Logged[] = [];
+    const { tick } = start({ owing: { e1: 1, broken: pgError("23514"), e3: 2 } }, logged);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(logged).toEqual([
+      {
+        level: "error",
+        fields: { event: "community.pay_failed", eventId: "broken", code: "23514" },
+      },
+      { level: "info", fields: { event: "community.paid", paid: 1500, skipped: 6 } },
+    ]);
+    await tick.stop();
   });
 
   it("logs goals behind with the blocking backend, and stuck payouts, by ids and counts only", async () => {

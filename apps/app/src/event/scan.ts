@@ -1,4 +1,5 @@
 import { QUEST_CODE_HOSTS, meetTokenOf, parseJoinLink } from "@questify/shared";
+import { rehearsalInLink } from "#src/join/rehearsal-link.ts";
 
 const DEV_QUEST_CODE_ORIGIN = "https://questify-web-staging-4ecphq.cranl.net";
 
@@ -105,10 +106,31 @@ export type Scan =
  */
 const HTTPS_LINK = /^https:\/\/([A-Za-z0-9.-]+)(\/[^?#\s]*)?(?:[?#]\S*)?$/;
 
+const LOOPBACK = /^http:\/\/localhost:[0-9]{1,5}$/;
+
+/** In the local web rehearsal only, accept printed paths from that exact port. No navigation or fetch. */
+export function cameraOrigin(extra: string | null, webOrigin?: string) {
+  return webOrigin && LOOPBACK.test(webOrigin) ? webOrigin : extra;
+}
+
+function readLocalPrint(text: string, origin: string | null): Scan {
+  if (!origin || !LOOPBACK.test(origin) || !text.startsWith(origin + "/")) return { kind: "other" };
+  const path = text.slice(origin.length);
+  const join = /^\/(?:ar|en)\/e\/([A-Za-z0-9]{4,12})\/?$/.exec(path)?.[1];
+  if (join) return { kind: "join", code: join.toUpperCase() };
+  return stationScan(path) ?? printedScan(path);
+}
+
+/** What is no https link: the QR code of a rehearsal joins like a join link (T-211), or a print of the local web rehearsal. */
+function readOther(text: string, origin: string | null): Scan {
+  const code = rehearsalInLink(text);
+  return code === null ? readLocalPrint(text, origin) : { kind: "join", code };
+}
+
 /**
  * What the camera read: a quest, passport step or secret category code on a Questify host (`https://{host}/q/{token}`), a
  * station's rotating code (`https://{host}/s/{token}`, T-309), a join link, another player's meet code, or something else.
- * Only whole https links count, never a bare word.
+ * Local rehearsal also accepts that browser’s own loopback origin. Bare words are ignored.
  */
 export function readScan(text: string, extraOrigin: string | null): Scan {
   const trimmed = text.trim();
@@ -117,7 +139,7 @@ export function readScan(text: string, extraOrigin: string | null): Scan {
   }
   const link = HTTPS_LINK.exec(trimmed);
   if (link === null) {
-    return { kind: "other" };
+    return readOther(trimmed, extraOrigin);
   }
   const join = parseJoinLink(trimmed);
   if (join !== null) {

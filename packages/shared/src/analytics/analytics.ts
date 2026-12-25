@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 /**
- * The event's analytics (T-607, FR-1201 to FR-1205, FR-1625): three answers the team reads, each only counts. No
+ * The event's analytics (T-607, FR-1201 to FR-1205, FR-1625): four answers the team reads, each only counts. No
  * player, name or time of one person appears in any of them, and there is no time-spent or heatmap figure (FR-1203).
  */
 
 /** The panels the dashboard asks for, one request each. */
-export const ANALYTICS_PANELS = ["participation", "quests", "economy"] as const;
+export const ANALYTICS_PANELS = ["participation", "quests", "economy", "activity"] as const;
 export type AnalyticsPanel = (typeof ANALYTICS_PANELS)[number];
 
 /** How players joined, in the order the page lists them; `other` holds the enrollments older than the join source. */
@@ -95,9 +95,27 @@ export const economySchema = z.strictObject({
 });
 export type Economy = z.infer<typeof economySchema>;
 
+/**
+ * `GET …/events/{id}/analytics/activity`: finished quests, and the players who finished one, in each hour or day from
+ * the first to the last (the newest 400). An hour with nothing is there as a zero; no finished quest yet is no point.
+ */
+export const activityAnalyticsSchema = z.object({
+  unit: z.enum(["hour", "day"]),
+  series: z.array(
+    z.object({
+      /** The start of the hour or day, in the event's own time zone. */
+      at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u),
+      completions: count,
+      players: count,
+    }),
+  ),
+});
+export type ActivityAnalytics = z.infer<typeof activityAnalyticsSchema>;
+
 /** The schema that checks each panel's answer. */
 export const ANALYTICS_SCHEMAS = {
   participation: participationSchema,
   quests: questsAnalyticsSchema,
   economy: economySchema,
+  activity: activityAnalyticsSchema,
 } as const satisfies Record<AnalyticsPanel, z.ZodType>;

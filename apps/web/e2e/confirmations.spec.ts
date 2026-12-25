@@ -17,13 +17,13 @@ test("asks before a live event loses a switch or moves its times", async ({ page
   });
   expect(live.status()).toBe(204);
 
-  await page.goto(event);
+  await page.goto(`${event}/features`);
   const toggle = page.getByLabel("تشغيل مهام بوقت محدود في الفعالية");
   await expect(toggle).toBeChecked();
   // The box does not change until the person confirms, so a plain click: `uncheck()` would wait for it to change.
   await toggle.click();
   const asking = page.getByRole("alertdialog");
-  await expect(asking).toContainText("يفقد اللاعبون هذه الميزة الآن.");
+  await expect(asking).toContainText("تختفي هذه الميزة من التطبيق الآن.");
   await asking.getByRole("button", { name: "إلغاء" }).click();
   await expect(asking).toHaveCount(0);
   await expect(toggle).toBeChecked();
@@ -39,7 +39,7 @@ test("asks before a live event loses a switch or moves its times", async ({ page
   await expect(ranking).toBeChecked();
   await ranking.click();
   const hiding = page.getByRole("alertdialog");
-  await expect(hiding).toContainText("يفقد اللاعبون هذه الميزة الآن.");
+  await expect(hiding).toContainText("تختفي هذه الميزة من التطبيق الآن.");
   await hiding.getByRole("button", { name: "إلغاء" }).click();
   await expect(hiding).toHaveCount(0);
   await expect(ranking).toBeChecked();
@@ -50,19 +50,21 @@ test("asks before a live event loses a switch or moves its times", async ({ page
   await ranking.check();
   await expect(ranking).toBeChecked();
 
+  await page.goto(`${event}/details`);
   const ends = page.getByLabel("تنتهي", { exact: true });
   const before = await ends.inputValue();
   await ends.fill("2031-01-01T10:00");
-  await page.getByRole("button", { name: "حفظ التغييرات" }).click();
+  await page.getByRole("button", { name: "حفظ ونشر" }).click();
   const moving = page.getByRole("alertdialog");
-  await expect(moving).toContainText("تتغير الأوقات التي يراها اللاعبون الآن.");
+  await expect(moving).toContainText("تتغير الأوقات في التطبيق الآن.");
   await moving.getByRole("button", { name: "إلغاء" }).click();
   await page.reload();
-  await expect(page.getByLabel("تنتهي", { exact: true })).toHaveValue(before);
-  await page.getByLabel("تنتهي", { exact: true }).fill("2031-01-01T10:00");
-  await page.getByRole("button", { name: "حفظ التغييرات" }).click();
+  await expect(ends).toHaveValue(before);
+  await ends.fill("2031-01-01T10:00");
+  await page.getByRole("button", { name: "حفظ ونشر" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "حفظ المواعيد" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByText("حُفظت", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("تنتهي", { exact: true })).toHaveValue("2031-01-01T10:00");
+  await expect(ends).toHaveValue("2031-01-01T10:00");
 });

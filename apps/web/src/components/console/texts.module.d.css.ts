@@ -1,0 +1,30 @@
+/** The class names in texts.module.css, so a misspelt class fails the type check. Keep in step with the file. */
+declare const styles: {
+  readonly beside: string;
+  readonly box: string;
+  readonly boxes: string;
+  readonly cell: string;
+  readonly edit: string;
+  readonly editor: string;
+  readonly entry: string;
+  readonly foot: string;
+  readonly kept: string;
+  readonly language: string;
+  readonly length: string;
+  readonly lock: string;
+  readonly mirror: string;
+  readonly name: string;
+  readonly named: string;
+  readonly open: string;
+  readonly place: string;
+  readonly row: string;
+  readonly rows: string;
+  readonly side: string;
+  readonly standing: string;
+  readonly takeBack: string;
+  readonly texts: string;
+  readonly tools: string;
+  readonly under: string;
+  readonly what: string;
+};
+export default styles;

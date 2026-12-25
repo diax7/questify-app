@@ -5,7 +5,8 @@ export function downloadBlob(filename: string, blob: Blob): void {
   link.href = url;
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  // Later, not in the same tick: Safari would cancel the download.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 /** Hands the browser a text file to save. */

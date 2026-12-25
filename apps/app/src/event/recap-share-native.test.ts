@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { RecapPicture } from "#src/event/recap-share.ts";
 
 const natives = vi.hoisted(() => ({
   optional: vi.fn<(name: string) => unknown>(),
@@ -18,6 +19,11 @@ const { recapShareDeps } = await import("#src/event/recap-share-native.ts");
 const { createRecapSharer } = await import("#src/event/recap-share.ts");
 
 const present = { name: "native" };
+const PICTURE: RecapPicture = {
+  view: { current: null },
+  parts: [],
+  fonts: { heading: "Heading", label: "Label", body: "Body" },
+};
 
 function builtWith(modules: Readonly<{ sharing: boolean; viewShot: boolean }>) {
   natives.optional.mockImplementation((name) =>
@@ -62,12 +68,12 @@ describe("the share on a build without the modules", () => {
     builtWith({ sharing: false, viewShot: false });
     const load = vi.spyOn(recapShareDeps, "loadModules");
     const sharer = createRecapSharer(recapShareDeps);
-    const kind = await sharer.share(
-      { current: null },
-      { message: "My recap from Najd Meetup", dialogTitle: "Share your recap" },
-    );
+    const kind = await sharer.share(PICTURE, {
+      message: "My story from Najd Meetup",
+      dialogTitle: "Share your story",
+    });
     expect(kind).toBe("text");
-    expect(natives.share).toHaveBeenCalledExactlyOnceWith({ message: "My recap from Najd Meetup" });
+    expect(natives.share).toHaveBeenCalledExactlyOnceWith({ message: "My story from Najd Meetup" });
     expect(load).not.toHaveBeenCalled();
   });
 
@@ -77,10 +83,10 @@ describe("the share on a build without the modules", () => {
   ])("does the same when only %s is missing", async (_name, modules) => {
     builtWith(modules);
     const load = vi.spyOn(recapShareDeps, "loadModules");
-    const kind = await createRecapSharer(recapShareDeps).share(
-      { current: null },
-      { message: "My recap from Najd Meetup", dialogTitle: "Share your recap" },
-    );
+    const kind = await createRecapSharer(recapShareDeps).share(PICTURE, {
+      message: "My story from Najd Meetup",
+      dialogTitle: "Share your story",
+    });
     expect(kind).toBe("text");
     expect(natives.share).toHaveBeenCalledOnce();
     expect(load).not.toHaveBeenCalled();

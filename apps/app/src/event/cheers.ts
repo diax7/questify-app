@@ -1,4 +1,4 @@
-import type { CheerReaction } from "@questify/shared";
+import type { CheerReaction, HomeKey } from "@questify/shared";
 import type { Session } from "#src/api/session.ts";
 
 type Requester = Pick<Session, "request">;
@@ -44,3 +44,16 @@ export const secondsToWait = (slowUntil: number, now: number): number =>
 
 /** Whether the moment is still on at `now`, the phone's clock plus the live read's `clockOffsetMs` (the server's time). */
 export const momentIsOn = (endsAt: string, now: number): boolean => Date.parse(endsAt) > now;
+
+/**
+ * Until when Home offers the cheers; null when there are none. They are moments for the big screen, so they go with the
+ * organizer's block "Live moments" (ADR-391, point 4); what else runs now is not the organizer's to hide.
+ */
+export const cheersUntil = (
+  blocks: readonly HomeKey[],
+  cheers: Readonly<{ endsAt: string }> | null,
+  now: number,
+): string | null =>
+  cheers !== null && blocks.includes("live") && momentIsOn(cheers.endsAt, now)
+    ? cheers.endsAt
+    : null;

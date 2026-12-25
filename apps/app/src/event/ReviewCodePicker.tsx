@@ -1,123 +1,117 @@
-import { router } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "#src/api/app-session.ts";
-import { AppText } from "#src/components/AppText.tsx";
-import { Button } from "#src/components/Controls.tsx";
+import { IDEA_ART, questArt } from "#src/art/meaning.ts";
+import type { ArtName } from "#src/art/registry.ts";
+import { Alarm, Button } from "#src/components/Controls.tsx";
+import { Loaded } from "#src/components/Loaded.tsx";
+import { Row, Rows } from "#src/components/Row.tsx";
 import { Sheet } from "#src/components/Sheet.tsx";
+import { StateView } from "#src/components/StateView.tsx";
 import {
   REVIEW_KIND_TEXT,
   fetchReviewCodes,
   fetchReviewMeetCode,
   pickOf,
   type ReviewCode,
+  type ReviewCodeKind,
 } from "#src/event/review-codes.ts";
-import { useReviewDemo } from "#src/event/review-demo-flag.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
+import { useRead } from "#src/questify/use-read.ts";
 
-type Listing =
-  | Readonly<{ kind: "loading" }>
-  | Readonly<{ kind: "codes"; codes: ReviewCode[] }>
-  | Readonly<{ kind: "failed" }>;
+const PICTURES: Readonly<Record<ReviewCodeKind, ArtName>> = {
+  quest: questArt("scan_qr").icon,
+  step: questArt("passport").icon,
+  reveal: IDEA_ART.hidden,
+  meet: questArt("meet").icon,
+};
 
-/** One line per code: its quest or category, what kind of code it is, and the step's own name. */
-function lineOf(
-  code: ReviewCode,
-  t: ReturnType<typeof useI18n>["t"],
-  language: "ar" | "en",
-): string {
-  const parts = [textIn(code.title, language), t(REVIEW_KIND_TEXT[code.kind])];
-  if (code.label !== null) {
-    parts.push(textIn(code.label, language));
-  }
-  return parts.filter((part) => part !== "").join(" · ");
+/** The event's codes, one row each: its quest or stage, what kind of code it is, and the step's own name. */
+function Codes({
+  eventId,
+  onPicked,
+}: Readonly<{ eventId: string; onPicked: (data: string) => void }>) {
+  const { t, language } = useI18n();
+  const read = useRead(async () => {
+    const answer = await fetchReviewCodes(api.session, eventId);
+    return answer.kind === "codes" ? answer.codes : null;
+  }, [eventId]);
+  const [problem, setProblem] = useState<string | null>(null);
+  const asking = useRef(false);
+
+  /** A meeting needs the fresh code of a player who does not exist; every other code is as printed. */
+  const pick = async (code: ReviewCode) => {
+    const chosen = pickOf(code);
+    if (chosen === undefined || asking.current) return;
+    if (chosen.kind === "scan") {
+      onPicked(chosen.data);
+      return;
+    }
+    asking.current = true;
+    const meet = await fetchReviewMeetCode(api.session, eventId, chosen.questId);
+    asking.current = false;
+    if (meet.kind === "code") onPicked(meet.code);
+    else
+      setProblem(
+        t(meet.kind === "none_left" ? "scanner.review.noneLeft" : "scanner.review.failed"),
+      );
+  };
+
+  const noteOf = ({ kind, label }: ReviewCode) =>
+    [t(REVIEW_KIND_TEXT[kind]), label === null ? "" : textIn(label, language)]
+      .filter((part) => part !== "")
+      .join(" · ");
+
+  return (
+    <Loaded read={read} size="section" rows={5}>
+      {(codes) =>
+        codes.length === 0 ? (
+          <StateView size="section" pose="search" title={t("scanner.review.empty")} />
+        ) : (
+          <>
+            {problem === null ? null : <Alarm text={problem} />}
+            <Rows>
+              {codes.map((code) => (
+                <Row
+                  key={`${code.kind}:${code.id}`}
+                  art={PICTURES[code.kind]}
+                  title={textIn(code.title, language)}
+                  note={noteOf(code)}
+                  onPress={() => void pick(code)}
+                />
+              ))}
+            </Rows>
+          </>
+        )
+      }
+    </Loaded>
+  );
 }
 
 /**
- * The App Review demo's code picker (T-710b, FR-303's review half, ADR-565): drawn in the scanner only when Home said
- * the player is the reviewer in the demo event (`useReviewDemo`), and nothing for anyone else. It lists the event's printable codes and hands the picked one to the
- * scanner's own handlers (a meet quest's after asking for a fictional player's fresh code), so every completion rule
- * is the one a real scan meets. No image or gallery picker: the server decides who sees the list.
+ * The codes of the App Review demo (T-710b, FR-303's review half, ADR-565): the scanner offers them only when Home said
+ * the player is the reviewer in the demo event (`useReviewDemo`). The picked one goes to the scanner's own hands, so
+ * every rule is the one a real scan meets. No picture and no gallery: the server decides who sees the list.
  */
 export function ReviewCodePicker({
   eventId,
-  disabled,
   onScan,
-}: Readonly<{
-  eventId: string;
-  disabled: boolean;
-  onScan: (read: Readonly<{ data: string }>) => void;
-}>) {
-  const { t, language } = useI18n();
-  const shown = useReviewDemo(eventId);
+}: Readonly<{ eventId: string; onScan: (data: string) => void }>) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [listing, setListing] = useState<Listing>({ kind: "loading" });
-  const [notice, setNotice] = useState<string | null>(null);
-
-  const show = async () => {
-    setOpen(true);
-    setNotice(null);
-    setListing({ kind: "loading" });
-    const answer = await fetchReviewCodes(api.session, eventId);
-    if (answer.kind === "signed_out") {
-      router.replace("/home");
-      return;
-    }
-    setListing(answer.kind === "codes" ? answer : { kind: "failed" });
-  };
-
-  const pick = async (code: ReviewCode) => {
-    const chosen = pickOf(code);
-    if (chosen === undefined) {
-      return;
-    }
-    if (chosen.kind === "scan") {
-      setOpen(false);
-      onScan({ data: chosen.data });
-      return;
-    }
-    const meet = await fetchReviewMeetCode(api.session, eventId, chosen.questId);
-    if (meet.kind === "signed_out") {
-      router.replace("/home");
-    } else if (meet.kind === "code") {
-      setOpen(false);
-      onScan({ data: meet.code });
-    } else {
-      setNotice(t(meet.kind === "none_left" ? "scanner.review.noneLeft" : "scanner.review.failed"));
-    }
-  };
-
-  if (!shown) {
-    return null;
-  }
   return (
     <>
-      <Button
-        kind="quiet"
-        label={t("scanner.review.pick")}
-        disabled={disabled}
-        onPress={() => void show()}
-      />
+      <Button kind="quiet" label={t("scanner.review.pick")} onPress={() => setOpen(true)} />
       <Sheet visible={open} title={t("scanner.review.title")} onClose={() => setOpen(false)}>
-        <AppText muted>{t("scanner.review.body")}</AppText>
-        {listing.kind === "loading" ? <AppText muted>{t("common.loading")}</AppText> : null}
-        {listing.kind === "failed" ? (
-          <AppText accessibilityRole="alert">{t("scanner.review.failed")}</AppText>
+        {open ? (
+          <Codes
+            eventId={eventId}
+            onPicked={(data) => {
+              setOpen(false);
+              onScan(data);
+            }}
+          />
         ) : null}
-        {listing.kind === "codes" && listing.codes.length === 0 ? (
-          <AppText>{t("scanner.review.empty")}</AppText>
-        ) : null}
-        {notice === null ? null : <AppText accessibilityRole="alert">{notice}</AppText>}
-        {listing.kind === "codes"
-          ? listing.codes.map((code) => (
-              <Button
-                key={`${code.kind}:${code.id}`}
-                kind="quiet"
-                label={lineOf(code, t, language)}
-                onPress={() => void pick(code)}
-              />
-            ))
-          : null}
       </Sheet>
     </>
   );

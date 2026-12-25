@@ -1,0 +1,32 @@
+/** The class names in onsite.module.css, so a misspelt class fails the type check. Keep in step with the file. */
+declare const styles: {
+  readonly code: string;
+  readonly codes: string;
+  readonly sheet: string;
+  readonly card: string;
+  readonly device: string;
+  readonly inked: string;
+  readonly lit: string;
+  readonly shaded: string;
+  readonly sanded: string;
+  readonly gold: string;
+  readonly green: string;
+  readonly stand: string;
+  readonly sighted: string;
+  readonly capitals: string;
+  readonly portrait: string;
+  readonly seen: string;
+  readonly unfolded: string;
+  readonly pages: string;
+  readonly page: string;
+  readonly pageName: string;
+  readonly pageLinks: string;
+  readonly rowLinks: string;
+  readonly shots: string;
+  readonly shot: string;
+  readonly shotChoice: string;
+  readonly shotPlace: string;
+  readonly shotMenu: string;
+  readonly shotMark: string;
+};
+export default styles;

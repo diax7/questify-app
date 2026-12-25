@@ -271,7 +271,8 @@ describe("the session", () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     const out = session.signOut();
     release();
-    await Promise.all([pending, out]);
+    // The logout itself met no connection: a phone is signed out all the same.
+    expect((await Promise.all([pending, out]))[1]).toBe(true);
     expect(calls.find((call) => call.path === "/v1/auth/logout")?.body).toEqual({
       refreshToken: "refresh-2",
     });
@@ -426,7 +427,7 @@ describe("the session", () => {
         SESSION_KEY,
         JSON.stringify({ access: "a", refresh: "r", expiresAt: 1e15 }),
       );
-      await expect(session.signOut()).resolves.toBeUndefined();
+      await expect(session.signOut()).resolves.toBe(true);
       expect(calls.map((call) => call.path)).toEqual(["/v1/auth/logout"]);
     });
   });

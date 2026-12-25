@@ -20,6 +20,8 @@ const refused = (code: string, details: Record<string, unknown> = {}): ApiResult
   headers,
 });
 
+const now = () => 5_000;
+
 describe("the code request's parts", () => {
   it("sends no previous key without an earlier challenge, and names it when there is one", () => {
     expect(Object.keys(codeBody(INPUT))).toEqual(["channel", "value", "lang", "accept"]);
@@ -28,7 +30,7 @@ describe("the code request's parts", () => {
 
   it("reads the clock only for a sent code", () => {
     let reads = 0;
-    const now = () => {
+    const clock = () => {
       reads += 1;
       return 5_000;
     };
@@ -37,23 +39,31 @@ describe("the code request's parts", () => {
       { kind: "network" } as const,
       { kind: "ok", status: 200, body: { challengeToken: 7 }, headers } as const,
     ]) {
-      expect(codeSentOf(answer, INPUT, now)).toBeUndefined();
+      expect(codeSentOf(answer, INPUT, clock)).toBeUndefined();
     }
     expect(reads).toBe(0);
     const sent = { kind: "ok", status: 200, body: { challengeToken: "t" }, headers } as const;
-    expect(codeSentOf(sent, INPUT, now)).toMatchObject({ type: "code_sent", now: 5_000 });
+    expect(codeSentOf(sent, INPUT, clock)).toMatchObject({ type: "code_sent", now: 5_000 });
     expect(reads).toBe(1);
   });
 
-  it("asks the consent again on new terms, even when the answer also offers email", () => {
-    expect(codeRefusal(refused("acceptance_required", { emailOffered: true }))).toEqual({
+  it("asks to accept new terms, even when the answer also offers email", () => {
+    expect(codeRefusal(refused("acceptance_required", { emailOffered: true }), now)).toEqual({
       type: "versions_changed",
       versions: undefined,
       problem: MESSAGES["signIn.versionsChanged"],
     });
-    expect(codeRefusal(refused("x", { emailOffered: "yes" }))).toMatchObject({
+    expect(codeRefusal(refused("x", { emailOffered: "yes" }), now)).toMatchObject({
       type: "refused",
       offerEmail: false,
     });
+  });
+
+  it("takes a number of seconds for a wait only from an answer that asks for one", () => {
+    const seconds = { retryAfterSeconds: 28 };
+    expect(
+      codeRefusal({ ...refused("rate_limited", seconds), status: 429 } as ApiResult, now),
+    ).toEqual({ type: "asked_to_wait", until: 33_000 });
+    expect(codeRefusal(refused("invalid_phone", seconds), now)).toMatchObject({ type: "refused" });
   });
 });

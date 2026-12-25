@@ -6,6 +6,7 @@ import {
   type PendingHandoverItem,
 } from "@questify/shared";
 import type { Pool, PoolClient } from "pg";
+import { recordAudit } from "#src/audit/record";
 import { eraseConfirmationRequired, invalidRequest } from "#src/auth/http-errors";
 import { door, type Admin } from "#src/console/doors";
 
@@ -69,13 +70,27 @@ export function exportPlayerData(
   });
 }
 
-/** The handovers still pending for a player, so the console can ask for the forfeit before an erase. */
+/**
+ * The handovers still pending for a player, so the console can ask for the forfeit before an erase. The read writes one
+ * audit entry naming the player, as every other read of a player's record does.
+ */
 export function readPendingHandovers(
   pool: Pool,
   admin: Admin,
   playerId: string,
+  requestId: string,
 ): Promise<PendingHandoverItem[]> {
-  return dataDoor(pool, admin, (client) => pendingOf(client, playerId));
+  return dataDoor(pool, admin, async (client) => {
+    const pending = await pendingOf(client, playerId);
+    await recordAudit(client, {
+      actor: { type: "admin", id: admin.id },
+      action: "console.player_pending_read",
+      target: { type: "player", id: playerId },
+      after: { count: pending.length },
+      requestId,
+    });
+    return pending;
+  });
 }
 
 /**

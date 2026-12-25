@@ -1,173 +1,136 @@
 import { describe, expect, it } from "vitest";
-import { admit, outcomeOf, settlesKey, type Admission } from "#src/operator/station-flow.ts";
 import {
+  admit,
+  dealtWith,
+  forget,
+  keyFor,
+  NOTHING_SEEN,
+  PENDING_MS,
   REPEAT_MS,
-  held,
-  isPlayerCode,
-  isRepeat,
-  memoryIn,
+  settled,
+  type Admission,
   type ScanMemory,
-} from "#src/operator/station.ts";
+} from "#src/operator/station-flow.ts";
 
 const CODE = "A".repeat(49) + "Q";
 const OTHER = "B".repeat(49) + "Q";
 const NOW = 1_000_000;
+const AT = "station-1";
 
-const memory = (fields: Partial<ScanMemory> = {}): ScanMemory => ({
+type Read = Parameters<typeof admit>[1];
+const read = (fields: Partial<Read> = {}): Read => ({
+  code: CODE,
+  place: AT,
   practice: false,
-  last: null,
-  attempt: null,
+  now: NOW,
+  busy: false,
   ...fields,
 });
+const seen = (fields: Partial<ScanMemory["seen"][number]> = {}): ScanMemory => ({
+  ...NOTHING_SEEN,
+  seen: [{ code: CODE, place: AT, at: NOW - 1000, ...fields }],
+});
 
-// The station's `scanned` as it read a camera frame before the admission moved out of it, on plain values.
-function oldAdmit(
-  start: ScanMemory,
-  practice: boolean,
-  code: string,
-  questId: string,
-  now: number,
-  busyBefore: boolean,
-): Admission {
-  let current = memoryIn(start, practice);
-  const { last } = current;
-  if (last !== null && isRepeat(last, code, questId, now)) {
-    current = { ...current, last: held(last, now) };
-    return { memory: current, action: "repeat" };
+/** How often codes were sent when the camera reads them in turn, every so many milliseconds. */
+function sentOf(codes: readonly string[], every: number, until: number): readonly string[] {
+  let memory = NOTHING_SEEN;
+  const sent: string[] = [];
+  for (let now = 0, turn = 0; now <= until; now += every, turn += 1) {
+    const code = codes[turn % codes.length] ?? "";
+    const next = admit(memory, read({ code, now }));
+    memory = next.memory;
+    if (next.action === "send") sent.push(code);
   }
-  if (busyBefore) {
-    return { memory: current, action: "busy" };
-  }
-  current = { ...current, last: { code, questId, at: now } };
-  return { memory: current, action: isPlayerCode(code) ? "send" : "invalid" };
+  return sent;
 }
 
 describe("admit", () => {
-  const read = (
-    fields: Partial<{ code: string; questId: string; now: number; busy: boolean }>,
-  ) => ({
-    code: CODE,
-    questId: "q1",
-    now: NOW,
-    busy: false,
-    ...fields,
+  it.each<[string, ScanMemory, Partial<Read>, Admission["action"]]>([
+    ["a first read of a player's code", NOTHING_SEEN, {}, "send"],
+    ["a read that cannot be a player's code", NOTHING_SEEN, { code: "hello" }, "invalid"],
+    ["a read while another is answered", NOTHING_SEEN, { busy: true }, "busy"],
+    ["the same code held up", seen(), {}, "repeat"],
+    ["the same code held up while another is answered", seen(), { busy: true }, "repeat"],
+    ["the same code once it was gone for five seconds", seen({ at: NOW - REPEAT_MS }), {}, "send"],
+    ["the same code at another station", seen({ place: "station-2" }), {}, "send"],
+    ["another code right after", seen({ code: OTHER }), {}, "send"],
+    ["the same code after practice mode changed", seen(), { practice: true }, "send"],
+  ])("%s", (_name, memory, fields, action) => {
+    expect(admit(memory, read(fields)).action).toBe(action);
   });
 
-  it.each<[string, ScanMemory, boolean, Parameters<typeof read>[0], Admission["action"]]>([
-    ["a first read of a player's code", memory(), false, {}, "send"],
-    ["a read that cannot be a player's code", memory(), false, { code: "hello" }, "invalid"],
-    ["a read while another is answered", memory(), false, { busy: true }, "busy"],
-    [
-      "the same code held up inside the window",
-      memory({ last: { code: CODE, questId: "q1", at: NOW - 1000 } }),
-      false,
-      {},
-      "repeat",
-    ],
-    [
-      "the same code held up, even while another is answered",
-      memory({ last: { code: CODE, questId: "q1", at: NOW - 1000 } }),
-      false,
-      { busy: true },
-      "repeat",
-    ],
-    [
-      "the same code once the window has passed",
-      memory({ last: { code: CODE, questId: "q1", at: NOW - REPEAT_MS } }),
-      false,
-      {},
-      "send",
-    ],
-    [
-      "the same code at another station",
-      memory({ last: { code: CODE, questId: "q2", at: NOW - 10 } }),
-      false,
-      {},
-      "send",
-    ],
-    [
-      "another code right after",
-      memory({ last: { code: OTHER, questId: "q1", at: NOW - 10 } }),
-      false,
-      {},
-      "send",
-    ],
-    [
-      "the same code after practice mode changed",
-      memory({ last: { code: CODE, questId: "q1", at: NOW - 10 } }),
-      true,
-      {},
-      "send",
-    ],
-  ])("%s", (_name, start, practice, fields, action) => {
-    const entry = admit(start, practice, read(fields));
-    expect(entry.action).toBe(action);
-    const { code, questId, now, busy } = read(fields);
-    expect(entry).toEqual(oldAdmit(start, practice, code, questId, now, busy));
+  it("counts a code held up for twelve seconds once", () => {
+    expect(sentOf([CODE], 100, 12_000)).toEqual([CODE]);
   });
 
-  it("slides the window on a repeat and starts it on a new read", () => {
-    const start = memory({ last: { code: CODE, questId: "q1", at: NOW - 4000 } });
-    expect(admit(start, false, read({})).memory.last).toEqual({
-      code: CODE,
-      questId: "q1",
-      at: NOW,
-    });
-    expect(admit(memory(), false, read({ code: OTHER })).memory.last).toEqual({
-      code: OTHER,
-      questId: "q1",
-      at: NOW,
-    });
+  it("counts two phones held up side by side once each, however long they stay", () => {
+    expect(sentOf([CODE, OTHER], 50, 20_000)).toEqual([CODE, OTHER]);
   });
 
-  it("forgets the last code when practice mode changes, and keeps the pending key", () => {
-    const attempt = { code: CODE, questId: "q1", key: "k" };
-    const start = memory({ attempt, last: { code: CODE, questId: "q1", at: NOW - 10 } });
-    const entry = admit(start, true, read({ busy: true }));
-    expect(entry.action).toBe("busy");
-    expect(entry.memory).toEqual({ practice: true, last: null, attempt });
+  it("does not remember a read it turned away, so it has its turn a moment later", () => {
+    const { memory } = admit(seen({ code: OTHER }), read({ busy: true }));
+    expect(memory.seen.map(({ code }) => code)).toEqual([OTHER]);
+    expect(admit(memory, read({ now: NOW + 100 })).action).toBe("send");
   });
 
-  it("matches the old inline logic for every combination", () => {
-    const lasts = [
-      null,
-      { code: CODE, questId: "q1", at: NOW - 100 },
-      { code: CODE, questId: "q1", at: NOW - REPEAT_MS },
-      { code: CODE, questId: "q2", at: NOW - 100 },
-      { code: OTHER, questId: "q1", at: NOW - 100 },
-    ];
-    for (const last of lasts) {
-      for (const was of [false, true]) {
-        for (const practice of [false, true]) {
-          for (const code of [CODE, OTHER, "", "nope", ` ${CODE} `]) {
-            for (const busy of [false, true]) {
-              const start = memory({
-                practice: was,
-                last,
-                attempt: { code, questId: "q1", key: "k" },
-              });
-              expect(admit(start, practice, { code, questId: "q1", now: NOW, busy })).toEqual(
-                oldAdmit(start, practice, code, "q1", NOW, busy),
-              );
-            }
-          }
-        }
-      }
+  it("forgets the codes when practice is left, so the one still in the picture counts for real", () => {
+    const practised = admit(NOTHING_SEEN, read({ practice: true })).memory;
+    expect(admit(practised, read({ now: NOW + 100, practice: true })).action).toBe("repeat");
+    expect(admit(practised, read({ now: NOW + 100 })).action).toBe("send");
+  });
+
+  it("lets go of codes that are gone, so the memory of a long evening stays small", () => {
+    let memory = NOTHING_SEEN;
+    for (let person = 0; person < 300; person += 1) {
+      const code = String(person).padStart(50, "p");
+      memory = admit(memory, read({ code, now: person * 3_000 })).memory;
     }
+    expect(memory.seen.length).toBeLessThanOrEqual(2);
   });
 });
 
-describe("outcomeOf and settlesKey", () => {
-  // Old, for an answer that is not a result: `if removed ..; else if signed_out ..; else retry the same code`.
-  it.each<[string, "removed" | "signed_out" | "retry", boolean]>([
-    ["result", "retry", true],
-    ["removed", "removed", true],
-    ["signed_out", "signed_out", true],
-    ["network", "retry", false],
-    ["constructor", "retry", true],
-    ["", "retry", true],
-  ])("%s", (kind, outcome, settles) => {
-    expect(outcomeOf(kind)).toBe(outcome);
-    expect(settlesKey(kind)).toBe(settles);
+const never = () => {
+  throw new Error("a new key was made");
+};
+const fresh = () => "new";
+
+describe("keyFor", () => {
+  const scan = { code: CODE, place: AT };
+  /** A real scan that got no answer. */
+  const lost = forget(keyFor(NOTHING_SEEN, scan, NOW, () => "k1").memory, scan);
+
+  it("sends a scan that was never answered again under its first key", () => {
+    expect(keyFor(NOTHING_SEEN, scan, NOW, fresh)).toMatchObject({ key: "new", again: false });
+    expect(keyFor(lost, scan, NOW + 5_000, never)).toMatchObject({ key: "k1", again: true });
+  });
+
+  it("keeps that key while other people are scanned in between", () => {
+    const next = { code: OTHER, place: AT };
+    const second = keyFor(lost, next, NOW + 1_000, () => "k2");
+    expect(second.key).toBe("k2");
+    expect(keyFor(settled(second.memory, next), scan, NOW + 9_000, never).key).toBe("k1");
+  });
+
+  it("makes a new one at another station, after an answer, and once the queue has long moved on", () => {
+    expect(keyFor(lost, { ...scan, place: "station-2" }, NOW, fresh).key).toBe("new");
+    expect(keyFor(settled(lost, scan), scan, NOW + 1_000, fresh).key).toBe("new");
+    expect(keyFor(lost, scan, NOW + PENDING_MS, fresh).key).toBe("new");
+  });
+
+  it("gives a practice scan no key, and leaves the real ones as they are", () => {
+    const practice = { ...lost, practice: true };
+    const { key, memory } = keyFor(practice, scan, NOW, never);
+    expect(key).toBe("");
+    expect(keyFor({ ...memory, practice: false }, scan, NOW + 1_000, never).key).toBe("k1");
+  });
+});
+
+describe("dealtWith", () => {
+  it("lets nobody be scanned anew just because their phone is still in the picture", () => {
+    const scan = { code: CODE, place: AT };
+    const memory = dealtWith(NOTHING_SEEN, scan, NOW);
+    expect(admit(memory, read({ now: NOW + REPEAT_MS - 1 })).action).toBe("repeat");
+    expect(admit(memory, read({ now: NOW + REPEAT_MS })).action).toBe("send");
+    expect(admit(memory, read({ code: OTHER, now: NOW + 1 })).action).toBe("send");
   });
 });

@@ -7,7 +7,6 @@ import {
   fetchQuestifyQuests,
   postSync,
 } from "#src/questify/questify-api.ts";
-import { completionAnswer } from "#src/event/quests-api.ts";
 import { noteCompletion, onCompletion } from "#src/questify/completion-signal.ts";
 
 const session = (answer: unknown) =>
@@ -98,11 +97,15 @@ describe("fetchLevelRewards", () => {
     });
   });
 
-  it("returns null for a failed answer, a signed-out caller or a body with an unknown field", async () => {
+  it("returns null for a failed answer, a signed-out caller or a body that is not the rewards", async () => {
     expect(await fetchLevelRewards(session({ kind: "network" }))).toBeNull();
     expect(await fetchLevelRewards(session({ kind: "signed_out" }))).toBeNull();
     expect(await fetchLevelRewards(session(refused(401)))).toBeNull();
-    expect(await fetchLevelRewards(session(ok({ ...rewards, gems: 5 })))).toBeNull();
+    expect(await fetchLevelRewards(session(ok({ ...rewards, levels: 5 })))).toBeNull();
+  });
+
+  it("reads past a field a newer server adds, so an installed app never loses its page", async () => {
+    expect(await fetchLevelRewards(session(ok({ ...rewards, gems: 5 })))).toEqual(rewards);
   });
 });
 
@@ -146,27 +149,14 @@ describe("postSync", () => {
   });
 });
 
-const completed = (replayed: boolean) =>
-  completionAnswer({ ...ok({ points: 5, score: 5, replayed }) } as never);
-
 describe("the completion signal", () => {
-  it("tells every listener once for a first completion and stops after the listener leaves", () => {
+  it("tells every listener once for a finished quest and stops after the listener leaves", () => {
     const heard = vi.fn();
     const leave = onCompletion(heard);
-    completed(false);
+    noteCompletion();
     expect(heard).toHaveBeenCalledTimes(1);
     leave();
     noteCompletion();
     expect(heard).toHaveBeenCalledTimes(1);
-  });
-
-  it("stays silent for a replayed answer and for a refusal", () => {
-    const heard = vi.fn();
-    const leave = onCompletion(heard);
-    completed(true);
-    completionAnswer(refused(409) as never);
-    completionAnswer({ kind: "network" } as never);
-    expect(heard).not.toHaveBeenCalled();
-    leave();
   });
 });

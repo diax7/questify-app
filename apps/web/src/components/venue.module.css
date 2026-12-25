@@ -1,0 +1,553 @@
+/* Every screen at the venue: the big screen, the station, the kiosk and pairing (audit of the console and the public
+   pages, spec (g)). One unit, `--u`, sizes everything: a hundredth of the height of a 16:9 screen, so 720p, 1080p and 4K
+   show the same picture, and an upright screen keeps the same type. Logical properties only, so `dir="rtl"` mirrors it.
+   The town is a picture beside the text, never a background behind it. */
+.stage {
+  --u: min(1dvh, 0.5625vw);
+  --side: 5vw;
+  --quiet: color-mix(in srgb, var(--cream) 80%, var(--night));
+  --hair: color-mix(in srgb, var(--cream) 18%, var(--night));
+  --leaf: color-mix(in srgb, var(--cream) 8%, var(--night));
+  --glow: color-mix(in srgb, var(--brass) 18%, var(--night));
+  --glass: color-mix(in srgb, var(--night) 84%, transparent);
+  --sky: color-mix(in srgb, var(--night) 26%, black);
+  --round: calc(2.4 * var(--u));
+  --letters: 1.2;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  min-block-size: 100dvh;
+  color: var(--cream);
+  background-color: var(--night);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.stage:lang(ar) {
+  --letters: 1.45;
+}
+
+/* The big screen is exactly one screen high: a hall cannot scroll. The other pages may grow on a very small phone. */
+.oneScreen {
+  block-size: 100dvh;
+}
+
+.stage :focus-visible {
+  outline: max(3px, calc(0.4 * var(--u))) solid var(--brass);
+  outline-offset: max(3px, calc(0.4 * var(--u)));
+}
+
+/* The town behind everything. The picture ends in one plain sky, so the ground behind it has the sky's colour. */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--sky);
+}
+
+.town,
+.veil {
+  position: absolute;
+  inset: 0;
+}
+
+/* A wide picture is cropped at its sides so that the gate stands in the middle of the screen. */
+.townPicture {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: 65% 50%;
+}
+
+/* How much of the town shows is this one number, so the light comes up slowly from any look to any other. */
+.veil {
+  opacity: var(--veil);
+  background-image: linear-gradient(
+    to bottom,
+    var(--night) 18%,
+    color-mix(in srgb, var(--night) 74%, transparent)
+  );
+  transition: opacity 1700ms ease-in-out;
+}
+
+.dim {
+  --veil: 1;
+}
+
+.rising {
+  --veil: 0.7;
+}
+
+.lit {
+  --veil: 0.4;
+}
+
+/* The quiet scene: the words stand in the sky, and the town begins under them. */
+.open {
+  --veil: 0;
+}
+
+.open .town {
+  inset-block-start: 10%;
+  mask-image: linear-gradient(to bottom, transparent, black 24%);
+}
+
+.open .townPicture {
+  object-position: 65% 0;
+}
+
+.arrival {
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(1.4 * var(--u));
+  text-align: center;
+}
+
+.arrival .bigTitle {
+  line-height: 1.15;
+}
+
+.arrival .plate {
+  min-inline-size: calc(40 * var(--u));
+  min-block-size: calc(10.4 * var(--u));
+  font-size: max(18px, min(calc(7 * var(--u)), calc(58 * var(--u) / (var(--len) * 0.66))));
+}
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2.4 * var(--u));
+  block-size: 100%;
+  min-block-size: 100dvh;
+  padding-block: calc(5 * var(--u)) max(26px, calc(4.4 * var(--u)));
+  padding-inline: var(--side);
+  translate: calc(var(--drift-x, 0) * var(--u)) calc(var(--drift-y, 0) * var(--u));
+}
+
+.oneScreen .frame {
+  min-block-size: 0;
+}
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(4 * var(--u));
+  block-size: calc(13 * var(--u));
+}
+
+/* From the top, so the event's name stands in one place whatever is under it. */
+.titles {
+  flex: 1 1 0;
+  align-self: flex-start;
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+
+.eventName,
+.bigTitle {
+  margin: 0;
+  font-family: var(--font-display), var(--font-body), sans-serif;
+  font-weight: var(--weight-display);
+  letter-spacing: normal;
+  line-height: var(--letters);
+  color: var(--cream);
+}
+
+.eventName {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  --one: calc(6 * var(--u));
+  --two: calc(3.8 * var(--u));
+  --high: calc(8.6 * var(--u));
+}
+
+.eventName > .whole {
+  font-weight: var(--weight-display);
+  --letter: var(--heading-letter);
+}
+
+/* Arabic letters stand lower in their line: by that much the name moves up, so in both languages the heading begins at
+   one height and leaves the same room above the scene. */
+.titles .arabic {
+  margin-block-start: -0.22em;
+}
+
+/* Upright, the picture has its crescent right over the first word of an Arabic page's name, where it reads like a mark of
+   the letters: a small haze takes it away. */
+@media (orientation: portrait) {
+  .titles .eventName:lang(ar)::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block-start: calc(-5.8 * var(--u));
+    inset-inline-start: calc(-1 * var(--u));
+    inline-size: calc(16 * var(--u));
+    block-size: calc(10 * var(--u));
+    backdrop-filter: blur(calc(2.6 * var(--u)));
+    mask-image: radial-gradient(closest-side, black 50%, transparent);
+  }
+}
+
+/* What the scene is, and beside it that the screen is catching up. */
+.second {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: calc(3 * var(--u));
+}
+
+.sceneTitle {
+  margin: 0;
+  font-family: var(--font-body), sans-serif;
+  font-size: max(14px, calc(4 * var(--u)));
+  font-weight: 650;
+  letter-spacing: normal;
+  line-height: 1.15;
+  color: var(--brass);
+}
+
+/* In Arabic the title stands where the wide picture has its crescent: a piece of plain sky goes behind the words, as
+   light as the veil makes the sky around it. */
+@media (orientation: landscape) {
+  .sceneTitle:lang(ar) {
+    --dusk: color-mix(in srgb, var(--night) calc(var(--veil) * 100%), var(--sky));
+    border-radius: calc(2 * var(--u));
+    background-color: var(--dusk);
+    box-shadow: 0 calc(1.2 * var(--u)) calc(1.6 * var(--u)) calc(2.4 * var(--u)) var(--dusk);
+  }
+}
+
+/* Over the lit town a palm or a lit window may stand right behind a letter. */
+.rising .sceneTitle,
+.lit .sceneTitle {
+  text-shadow:
+    0 0 0.35em var(--sky),
+    0 0 0.35em var(--sky);
+}
+
+/* The event's code, on its cream plate: 4 to 12 letters, so a long one gets smaller letters, never a second line. */
+.plate {
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding-inline: calc(1.8 * var(--u));
+  min-inline-size: calc(29.6 * var(--u));
+  min-block-size: calc(7.6 * var(--u));
+  border-radius: calc(1.6 * var(--u));
+  background-color: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-body), sans-serif;
+  font-size: max(18px, min(calc(5.2 * var(--u)), calc(40 * var(--u) / (var(--len) * 0.66))));
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+}
+
+/* A text that is never cut: as large as one line of its box allows (`--len`), or as two where those come out larger
+   (`--half`, the longer of the two). Its place says how large one line and two lines may be at most (`--one`, `--two`)
+   and how high they may stand together (`--high`); its width is that of the nearest box that measures one. A run of wide
+   letters that would still be small goes on in a third line, wherever that line ends (`--least`). */
+.whole {
+  --line: 1.14;
+  --letter: 0.6;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-size: max(
+    14px,
+    min(var(--one), var(--high) / var(--line), var(--room, 100cqi) / (var(--len) * var(--letter))),
+    min(
+      var(--two),
+      var(--high) / (2 * var(--line)),
+      var(--room, 100cqi) / (var(--half) * var(--letter))
+    ),
+    min(
+      var(--least, 0px),
+      var(--high) / (3 * var(--line)),
+      1.9 * var(--room, 100cqi) / (var(--len) * var(--letter))
+    )
+  );
+  line-height: var(--line);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}
+
+/* What the letters need, whatever the page's language is: Arabic ones reach higher and deeper, and the heading face
+   draws them narrower and has its own weight for each (`tokens.css`), so a player's name looks the same on both pages. */
+.arabic,
+.whole:lang(ar) {
+  --line: 1.4;
+  --weight-display: 700;
+  --heading-letter: 0.54;
+}
+
+.latin,
+.whole.latin {
+  --line: 1.14;
+  --weight-display: 610;
+  --heading-letter: 0.6;
+}
+
+/* Arabic with Latin letters among it: those are as wide as in a Latin text. */
+.mixed,
+.whole.mixed {
+  --heading-letter: 0.6;
+}
+
+/* A page that may grow has its content in the middle of the height; the big screen's scenes fill it. */
+.body {
+  flex: 1 1 auto;
+  position: relative;
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+}
+
+.oneScreen .body {
+  flex: 1 1 0;
+  min-block-size: 0;
+  display: block;
+}
+
+/* The strip at the foot has one height, whatever stands in it, so the rows above it stand still. */
+.foot {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  block-size: calc(8.9 * var(--u));
+}
+
+/* What just changed, or who presents the event: a picture and one sentence in the middle. */
+.line {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2 * var(--u));
+  margin: 0;
+  padding-inline: calc(2.4 * var(--u));
+  border-radius: calc(1.8 * var(--u));
+  background-color: color-mix(in srgb, var(--pine) 65%, var(--night));
+}
+
+.lineText {
+  margin: 0;
+  display: flex;
+  --one: calc(4.8 * var(--u));
+  --two: calc(3.4 * var(--u));
+  --high: calc(8.2 * var(--u));
+  --room: calc(100cqi - 9 * var(--u));
+}
+
+.lineNumber {
+  font-size: 1.36em;
+  font-weight: 750;
+  font-variant-numeric: lining-nums;
+  line-height: 1;
+  color: var(--brass);
+}
+
+/* The numbers have stopped: brass from edge to edge, so nobody takes them for live ones. */
+.paused {
+  font-size: calc(5.6 * var(--u));
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+  background-color: var(--brass);
+}
+
+.paused svg {
+  flex: none;
+  inline-size: calc(5.2 * var(--u));
+  block-size: calc(5.2 * var(--u));
+}
+
+/* The screen is catching up. The line is low enough for the place under the event's name, so nothing moves when it comes. */
+.catching {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(1 * var(--u));
+  font-size: max(14px, calc(3.6 * var(--u)));
+  font-weight: 650;
+  line-height: 1.15;
+  color: var(--cream);
+}
+
+.catching svg {
+  inline-size: 1.2em;
+  block-size: 1.2em;
+  color: var(--brass);
+}
+
+/* On a screen without a head it stands in the corner, inside the safe edge. */
+.corner {
+  position: absolute;
+  inset-block-end: max(26px, calc(4.4 * var(--u)));
+  inset-inline-start: var(--side);
+}
+
+.linePicture {
+  flex: none;
+  inline-size: calc(6 * var(--u));
+  block-size: calc(6 * var(--u));
+  object-fit: contain;
+}
+
+.arrives {
+  animation: arrive 270ms ease-out;
+}
+
+.label {
+  position: absolute;
+  inset-block-end: calc(1 * var(--u));
+  inset-inline-end: var(--side);
+  margin: 0;
+  max-inline-size: 60vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: max(14px, calc(1.9 * var(--u)));
+  font-weight: 500;
+  color: var(--quiet);
+}
+
+/* Where the town is lit the name stands on its road, so it has a small dark plate there. */
+.rising .label,
+.lit .label,
+.open .label {
+  padding: calc(0.3 * var(--u)) calc(1 * var(--u));
+  margin: calc(-0.3 * var(--u)) calc(-1 * var(--u));
+  border-radius: calc(0.8 * var(--u));
+  background-color: var(--glass);
+}
+
+/* A whole screen with one thing to say: a picture and its words. */
+.saying {
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(3 * var(--u));
+  text-align: center;
+}
+
+.sayingPicture {
+  block-size: calc(34 * var(--u));
+  inline-size: auto;
+  max-inline-size: 70vw;
+  object-fit: contain;
+}
+
+.sayingTitle {
+  margin: 0;
+  font-size: max(20px, calc(6.4 * var(--u)));
+  font-weight: 700;
+  line-height: var(--letters);
+  text-wrap: balance;
+  max-inline-size: 26em;
+}
+
+/* No scene has anything to show: the town, the event's name, and its code when it can be typed. */
+.bigTitle {
+  max-inline-size: 100%;
+  font-size: max(24px, min(calc(14 * var(--u)), calc(210 * var(--u) / (var(--len) * 0.6))));
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  padding-block: 0.3em;
+  margin-block: -0.3em;
+}
+
+.invite {
+  margin: 0;
+  font-size: max(18px, calc(6 * var(--u)));
+  line-height: var(--letters);
+  color: var(--brass);
+}
+
+.qr {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  background-color: white;
+}
+
+/* Questify's mark, in the stage's unit: two parts, so it wins over the size it has in a page's menu. */
+.mark {
+  margin: 0;
+  color: var(--cream);
+  --mark: max(22px, calc(5.4 * var(--u)));
+}
+
+.markAlone {
+  --mark: max(36px, calc(16 * var(--u)));
+}
+
+.mark > span {
+  font-size: var(--mark);
+}
+
+/* For a screen reader and the browser tests: the whole phrase where the hall sees a number and a picture. */
+.said {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(40%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (orientation: portrait) {
+  .stage {
+    --u: min(0.5625dvh, 1vw);
+  }
+
+  .head {
+    gap: calc(3 * var(--u));
+  }
+
+  .open .town {
+    inset-block-start: 42%;
+  }
+
+  .open .townPicture {
+    object-position: 53% 0;
+  }
+
+  .arrival {
+    gap: calc(4 * var(--u));
+    padding-block-start: calc(13 * var(--u));
+  }
+
+  .bigTitle {
+    font-size: max(24px, min(calc(13 * var(--u)), calc(170 * var(--u) / (var(--len) * 0.6))));
+  }
+}

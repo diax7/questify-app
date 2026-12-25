@@ -796,6 +796,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event layout over HTTP", () =>
       ranking: { layout: "podium", scores: "rank_only" },
       quests: "grid",
       shop: "grid",
+      celebration: "festive",
     };
     type RankingBody = {
       scores: boolean;
@@ -829,6 +830,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event layout over HTTP", () =>
         [id],
       );
       expect(audit).toHaveLength(1);
+    });
+
+    it("takes the looks of a page that was open before the celebration existed, as the classic one", async () => {
+      const { id, member } = await liveEvent();
+      const { celebration: _left, ...older } = rankOnly;
+      expect((await put(id, arranged(older))).statusCode).toBe(200);
+      const stored = { ...older, celebration: "classic" };
+      expect(await eventView(id)).toMatchObject({ layout: { looks: stored } });
+      expect((await appConfig(id, member)).layout).toMatchObject({ looks: stored });
     });
 
     it("starts as the screens have always been drawn, and a preset leaves the looks alone", async () => {

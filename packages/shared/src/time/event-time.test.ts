@@ -7,6 +7,7 @@ import {
   formatTimeWindow,
   isTimeZone,
   localParts,
+  timeWindowLines,
   toInstant,
   toLocalInput,
   zoneLabel,
@@ -222,6 +223,44 @@ describe("formatTimeWindow", () => {
       "en",
     );
     expect(en).toBe("Fri 23 Oct, 22:00 – Sat 24 Oct, 02:00 (Riyadh time)");
+  });
+});
+
+/** Where a line that is too narrow may break. */
+const parts = (line: string | undefined) => (line ?? "").split(" ");
+
+describe("timeWindowLines", () => {
+  const days = [
+    new Date("2026-12-24T06:00:00Z"),
+    new Date("2026-12-25T20:00:00Z"),
+    "Asia/Riyadh",
+  ] as const;
+  it("puts the start on one line and the end with the zone on the next", () => {
+    const [starts, ends, ...more] = timeWindowLines(...days, "en");
+    expect(more).toEqual([]);
+    expect(parts(starts)).toEqual(["Thu\u00a024\u00a0Dec,\u00a009:00\u00a0–"]);
+    expect(parts(ends)).toEqual(["Fri\u00a025\u00a0Dec,\u00a023:00", "(Riyadh\u00a0time)"]);
+  });
+
+  it("keeps each day with its month in Arabic too, and breaks only before the zone", () => {
+    const [starts, ends] = timeWindowLines(...days, "ar");
+    expect(parts(starts)).toHaveLength(1);
+    expect(starts).toMatch(/24\u00a0ديسمبر.*09:00\u00a0–$/u);
+    expect(parts(ends)).toHaveLength(2);
+    expect(ends).toMatch(/25\u00a0ديسمبر.*23:00 \(بتوقيت\u00a0الرياض\)$/u);
+    expect(`${starts}${ends}`).not.toMatch(/[٠-٩]/u);
+  });
+
+  it("is one line when it is one day, with the same words as in a sentence", () => {
+    const [opens, , zone] = days;
+    const closes = new Date("2026-12-24T14:00:00Z");
+    for (const language of ["en", "ar"] as const) {
+      const lines = timeWindowLines(opens, closes, zone, language);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]?.replaceAll("\u00a0", " ")).toBe(
+        formatTimeWindow(opens, closes, zone, language),
+      );
+    }
   });
 });
 

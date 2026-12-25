@@ -3,21 +3,11 @@ import type { FontWeight } from "@questify/shared";
 /**
  * Which registered font serves a theme's font family at each weight. A theme with other fonts adds its family here
  * and its files in fonts.ts (typecheck fails until both match); screens never name a font (NFR-024). Both current
- * families cover Arabic and Latin (ADR-017).
+ * families cover Arabic and Latin (ADR-843).
  */
 export const FONT_FACES = {
-  "Baloo Bhaijaan 2": {
-    500: "BalooBhaijaan2_500Medium",
-    600: "BalooBhaijaan2_600SemiBold",
-    700: "BalooBhaijaan2_700Bold",
-    800: "BalooBhaijaan2_800ExtraBold",
-  },
-  Rubik: {
-    400: "Rubik_400Regular",
-    500: "Rubik_500Medium",
-    600: "Rubik_600SemiBold",
-    700: "Rubik_700Bold",
-  },
+  Fraunces: { 600: "JournalHeading" },
+  "DM Sans": { 400: "JournalBody", 700: "JournalLabel" },
 } as const satisfies Record<string, Partial<Record<FontWeight, string>>>;
 
 type Faces = typeof FONT_FACES;

@@ -1,9 +1,10 @@
 import type { MyEvent } from "#src/event/launch.ts";
+import { phaseOf, type Phase } from "#src/home/now.ts";
 
-export type HomeGroups = Readonly<{
-  live: readonly MyEvent[];
-  upcoming: readonly MyEvent[];
-  past: readonly MyEvent[];
+export type HomeGroups<E extends MyEvent = MyEvent> = Readonly<{
+  live: readonly E[];
+  upcoming: readonly E[];
+  past: readonly E[];
 }>;
 
 const instant = (value: string | null | undefined): number | null => {
@@ -34,21 +35,18 @@ const byNewest = (a: MyEvent, b: MyEvent): number => {
 };
 
 /**
- * The player's events as Questify Home groups them (FR-832): live now; upcoming (scheduled, or a rehearsal's draft),
- * soonest first; past (ended or archived), newest first. Pending and declined requests sit in the group of their
- * event, so their note shows where the event is. The sort is stable, so equal dates keep the server's order.
+ * The player's events as Questify Home groups them (FR-832), where they stand `now`, as the event at the gate does: live;
+ * upcoming (or a rehearsal's draft), soonest first; past, newest first. Pending and declined requests sit in the group of
+ * their event, so their note shows where the event is. The sort is stable, so equal dates keep the server's order.
  */
-export function groupEvents(events: readonly MyEvent[]): HomeGroups {
-  const live: MyEvent[] = [];
-  const upcoming: MyEvent[] = [];
-  const past: MyEvent[] = [];
-  for (const event of events) {
-    if (event.statusNow === "live") live.push(event);
-    else if (event.statusNow === "scheduled" || event.statusNow === "draft") upcoming.push(event);
-    else past.push(event);
-  }
-  return { live, upcoming: upcoming.sort(bySoonest), past: past.sort(byNewest) };
+export function groupEvents<E extends MyEvent>(events: readonly E[], now: number): HomeGroups<E> {
+  const inPhase = (phase: Phase) => events.filter((event) => phaseOf(event, now) === phase);
+  return {
+    live: inPhase("live"),
+    upcoming: inPhase("soon").sort(bySoonest),
+    past: inPhase("over").sort(byNewest),
+  };
 }
 
 /** How many past events Home lists before sending the player to the event history. */
-export const PAST_SHOWN = 5;
+export const PAST_SHOWN = 3;

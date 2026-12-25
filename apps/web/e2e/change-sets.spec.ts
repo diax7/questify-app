@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
-import { openMenu } from "#e2e/nav.ts";
+import { openFromMenu } from "#e2e/nav.ts";
+import { WEB_ORIGIN } from "#e2e/paths.ts";
 
-const ORIGIN = "http://localhost:3100";
+const ORIGIN = WEB_ORIGIN;
 
 /** Calls the API as the signed-in organizer through the web origin, as the future assistant will. */
 async function api(page: Page, method: "GET" | "POST", path: string, data?: object) {
@@ -16,11 +17,11 @@ async function api(page: Page, method: "GET" | "POST", path: string, data?: obje
 }
 
 /**
- * Change sets (T-604b, FR-1034, FR-1035), in Arabic: a set made through the API lists each change with what it is now and
- * what it becomes, marks one that cannot work as invalid, applies only the selected ones after a confirmation that lists
- * them, and closes without applying the rest.
+ * History (FR-1029) and the prepared changes on it (T-604b, FR-1034, FR-1035), in Arabic: a set made through the API lists
+ * each change with what it is now and what it becomes, marks one that cannot work as invalid, applies only the ticked ones
+ * after a confirmation that lists them, and closes without applying the rest; the history then says what is different.
  */
-test("reviews a change set, applies the selected items and closes the rest", async ({
+test("reviews prepared changes, applies the ticked ones, closes the rest and shows it all in the history", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
@@ -54,22 +55,23 @@ test("reviews a change set, applies the selected items and closes the rest", asy
   });
 
   await page.goto(page.url().replace(/\/quests$/, ""));
-  await openMenu(page);
-  await page.getByRole("link", { name: "مجموعات التغييرات" }).click();
-  await expect(page.getByRole("heading", { name: "مجموعات التغييرات", level: 1 })).toBeVisible();
-  await expect(page.getByText("التغييرات: 3 · بانتظار القرار: 3")).toBeVisible();
-  await page.getByRole("button", { name: "مراجعة" }).click();
+  await openFromMenu(page, "سجل التغييرات");
+  await expect(page.getByRole("heading", { name: "سجل التغييرات", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: /^تغييرات مُعدّة/ }).click();
+  await page.getByRole("main").getByRole("link", { name: "التغييرات: 3" }).click();
 
-  const items = page.getByRole("listitem");
+  const review = page.getByRole("dialog", { name: "التغييرات: 3" });
+  const items = review.getByRole("listitem");
   const edit = items.filter({ hasText: "الصقر" });
   await expect(edit).toContainText("الآن: 40");
   await expect(edit).toContainText("الجديد: 90");
-  await expect(items.filter({ hasText: "القاعة" })).toContainText("الجديد: 10");
+  await expect(edit.getByRole("checkbox")).toBeChecked();
+  await expect(items.filter({ hasText: "القاعة" })).toContainText("10");
   const invalid = items.filter({ hasText: "غير صالح" });
   await expect(invalid).toHaveCount(1);
   await expect(invalid.getByRole("checkbox")).toHaveCount(0);
+  await expect(review.getByText("المحدد: 2")).toBeVisible();
 
-  await page.getByRole("button", { name: "تحديد الجاهز" }).click();
   await page.getByRole("button", { name: "تطبيق المحدد" }).click();
   const asking = page.getByRole("alertdialog");
   await expect(asking).toContainText("تطبيق التغييرات المحددة؟");
@@ -82,18 +84,25 @@ test("reviews a change set, applies the selected items and closes the rest", asy
 
   await page.getByRole("button", { name: "تطبيق المحدد" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "تطبيق", exact: true }).click();
-  await expect(page.getByText("طُبّق: 2. فشل: 0. تغيّر الهدف: 0.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "طُبّق: 2" })).toBeVisible();
   await expect(items.filter({ hasText: "طُبّق" })).toHaveCount(2);
   const applied = await api(page, "GET", `${base}/quests`);
   expect(applied["categories"][0].quests.map((one: { points: number }) => one.points)).toEqual([
     90, 10,
   ]);
 
-  await page.getByRole("button", { name: "إغلاق دون تطبيق" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "إغلاق المجموعة" }).click();
-  await expect(page.getByText("أُغلقت المجموعة.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "تطبيق المحدد" })).toHaveCount(0);
+  await review.getByRole("button", { name: /^إجراءات أخرى/ }).click();
+  await page.getByRole("menuitem", { name: "إغلاق دون تطبيق" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "إغلاق", exact: true }).click();
+  await expect(review).toBeHidden();
+  await expect(page.getByRole("main").getByRole("listitem")).toContainText("مغلقة");
 
+  // The history has the change with both values and who made it, in either language.
+  await page.getByRole("button", { name: "سجل التغييرات" }).click();
+  await expect(page.getByRole("main").getByText(/من .*40.* إلى .*90/)).toBeVisible();
   await page.goto(page.url().replace("/ar/", "/en/"));
-  await expect(page.getByRole("heading", { name: "Change sets", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "History", level: 1 })).toBeVisible();
+  const changed = page.getByRole("main").getByRole("listitem").filter({ hasText: "Falcon" });
+  await expect(changed.getByText(/from .*40.* to .*90/)).toBeVisible();
+  await expect(changed.filter({ hasText: "40" })).toContainText("@");
 });

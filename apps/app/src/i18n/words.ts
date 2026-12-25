@@ -13,8 +13,8 @@ export type Translate = (
 ) => string;
 
 /**
- * The translator with an event's quest and category words filled into every text that names them (FR-942). The
- * words are the base: a screen's own values for the same names win.
+ * The translator with an event's words for quests, categories, players and operators filled into every text that names
+ * them (FR-941, FR-942). The words are the base: a screen's own values for the same names win.
  */
 export function withWords(translate: Translate, terms: EventTerms, language: Language): Translate {
   const words = wordParams(terms, language);
@@ -23,8 +23,8 @@ export function withWords(translate: Translate, terms: EventTerms, language: Lan
 
 /**
  * The translator inside an event (FR-942, FR-1843): the labels the event renamed take the place of Questify's text, and the
- * event's quest, category and player words are filled into every text that names them, the renamed labels included. A
- * language or label the event did not rename shows the parent's text.
+ * event's own words are filled into every text that names them, the renamed labels included. A language or label the event
+ * did not rename shows the parent's text.
  */
 export function withEventWords(
   translate: Translate,

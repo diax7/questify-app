@@ -57,10 +57,12 @@ export type PushTopics = z.infer<typeof pushTopicsSchema>;
 
 /**
  * `GET`/`PUT /v1/me/push-topics`: each topic, true when on. A topic the player never chose is off while an event they
- * joined starts it off (T-510); `eventOff` names those topics, so the app can say why the switch is off.
+ * joined starts it off (T-510); `eventOff` names those topics, so the app can say why the switch is off. Any name may
+ * stand there: an installed app asks for the topics it knows, and must not refuse the answer over a newer one.
  */
-export const ownPushTopicsSchema = pushTopicsSchema.extend({
-  eventOff: z.array(z.enum(PUSH_TOPICS)),
+export const ownPushTopicsSchema = z.object({
+  ...pushTopicsSchema.shape,
+  eventOff: z.array(z.string()),
 });
 export type OwnPushTopics = z.infer<typeof ownPushTopicsSchema>;
 
@@ -103,12 +105,13 @@ export const JOIN_CODE = /^[A-Za-z0-9]{4,12}$/;
  * One center row as the app shows it: the text rendered in the request's language (the same fixed template as the
  * push), ids only besides: `refs` holds the notice's reference ids, which the app maps to its own routes (ADR-349 (4)).
  * `optOut` marks a promotional row, which carries the way to Settings → Offers and notifications (FR-1114). `joinCode`
- * is an invitation's public event code (ADR-356 (6)): the row's "See the event" opens the join screen with it.
+ * is an invitation's public event code (ADR-356 (6)): the row's "See the event" opens the join screen with it. A topic
+ * newer than the app that reads it counts as none, so one such row never costs a player the whole list.
  */
-export const notificationItemSchema = z.strictObject({
+export const notificationItemSchema = z.object({
   id: notificationId,
   kind: z.string().regex(/^[a-z][a-z_]{0,39}$/),
-  topic: z.enum(PUSH_TOPICS).nullable(),
+  topic: z.enum(PUSH_TOPICS).nullable().catch(null),
   eventId: z.uuid().nullable(),
   refs: z.record(z.string().regex(REF_KEY), z.string().regex(REF_VALUE)),
   title: z.string().min(1),
@@ -117,13 +120,15 @@ export const notificationItemSchema = z.strictObject({
   read: z.boolean(),
   optOut: z.boolean(),
   joinCode: z.string().regex(JOIN_CODE).nullable(),
+  /** The event's name where the title is somebody's own text (an announcement); null where the title is the name. */
+  eventName: z.string().min(1).nullable().optional(),
 });
 export type NotificationItem = z.infer<typeof notificationItemSchema>;
 
 const unreadCount = z.number().int().min(0).max(NOTIFICATION_UNREAD_CAP);
 
 /** `GET /v1/me/notifications`: newest first; `nextBefore` asks for the next page (null on the last). */
-export const notificationListSchema = z.strictObject({
+export const notificationListSchema = z.object({
   items: z.array(notificationItemSchema).max(NOTIFICATION_PAGE_MAX),
   nextBefore: notificationId.nullable(),
   unread: unreadCount,
@@ -131,7 +136,7 @@ export const notificationListSchema = z.strictObject({
 export type NotificationList = z.infer<typeof notificationListSchema>;
 
 /** `POST /v1/me/notifications/read`'s answer, and `GET /v1/me`'s `notifications`. */
-export const notificationsUnreadSchema = z.strictObject({ unread: unreadCount });
+export const notificationsUnreadSchema = z.object({ unread: unreadCount });
 export type NotificationsUnread = z.infer<typeof notificationsUnreadSchema>;
 
 /** The fields a 422 `invalid_push_device` can name. */

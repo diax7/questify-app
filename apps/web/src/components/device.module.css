@@ -1,543 +1,606 @@
-/* Station, kiosk and big-screen pages (T-309): big type for a screen across a room; logical properties only, so
-   `dir="rtl"` mirrors everything. The code itself is black on white in every theme, as the printed codes. */
+/* What a person stands in front of: the station, the kiosk and pairing (audit of the console and the public pages, spec
+   (g)). It is the big screen's stage and its unit `--u` (`venue.module.css`), so a wall TV, a tablet on a stand and a
+   phone show the same page. One square thing, and the words beside it; on an upright screen the words stand above it. */
 
-.screen {
-  min-block-size: 100dvh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-xl);
-  padding: var(--space-xl) var(--space-lg);
-  text-align: center;
-  position: relative;
+.device {
+  --square: clamp(calc(66 * var(--u)), 66dvh, calc(80 * var(--u)));
+  display: grid;
+  grid-template:
+    "square ." 1fr
+    "square words" auto
+    "square hint" auto
+    "square ." 1fr / auto minmax(0, 1fr);
+  column-gap: calc(8 * var(--u));
 }
 
-.event {
-  font-family: var(--font-display), var(--font-body), sans-serif;
-  font-weight: 800;
-  font-size: clamp(1.5rem, 3.5vw, 3rem);
-  line-height: 1.5;
+.words {
+  grid-area: words;
+  container-type: inline-size;
 }
 
-.title {
+/* The event stands above its quest, and stays the smaller of the two also over a long title. */
+.words > :first-child {
+  --one: calc(4.6 * var(--u));
+  color: var(--quiet);
+}
+
+.quest {
+  margin: 0;
+  margin-block-start: calc(1.4 * var(--u));
   font-family: var(--font-display), var(--font-body), sans-serif;
-  font-weight: 800;
-  font-size: clamp(2rem, 6vw, 5rem);
-  line-height: 1.1;
+  font-size: max(
+    20px,
+    clamp(calc(5.6 * var(--u)), calc(155 * var(--u) / (var(--len) * 0.6)), calc(9 * var(--u)))
+  );
+  font-weight: var(--weight-display);
+  letter-spacing: normal;
+  line-height: var(--letters);
+  color: var(--cream);
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  padding-block: 0.2em;
 }
 
 .points {
-  font-size: clamp(1.25rem, 3vw, 2.5rem);
-  font-weight: 600;
-  color: var(--color-highlight);
+  margin: 0;
+  margin-block-start: calc(1 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(1.5 * var(--u));
+  font-size: max(20px, calc(6 * var(--u)));
+  font-weight: 750;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.2;
+  color: var(--brass);
 }
 
-.message {
-  font-size: clamp(1.5rem, 4vw, 3.5rem);
+.resting {
+  opacity: 0.55;
+}
+
+.coin {
+  flex: none;
+  inline-size: calc(7 * var(--u));
+  block-size: calc(7 * var(--u));
+  object-fit: contain;
+}
+
+/* What to do here. */
+.hint {
+  grid-area: hint;
+  margin-block-start: calc(6 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(2.6 * var(--u));
+}
+
+.hintPicture {
+  flex: none;
+  block-size: calc(18 * var(--u));
+  inline-size: auto;
+}
+
+.todo {
+  margin: 0;
+  min-inline-size: 0;
+  font-size: max(20px, calc(5.2 * var(--u)));
   font-weight: 700;
-  max-inline-size: 28ch;
+  line-height: 1.35;
+  text-wrap: balance;
 }
 
-.muted {
-  font-size: clamp(1rem, 2vw, 1.75rem);
-  opacity: 0.8;
-  max-inline-size: 40ch;
-}
-
-.codeBox {
-  background: white;
-  padding: var(--space-lg);
-  border-radius: var(--radius-lg);
+.square {
+  grid-area: square;
+  align-self: center;
+  inline-size: var(--square);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-md);
+  align-items: stretch;
+  gap: calc(2.4 * var(--u));
 }
 
-.code {
-  inline-size: min(70vmin, 640px);
-  block-size: auto;
-  background: white;
-}
+/* ================================================================ the station's code */
 
-.pairCode {
-  font-family: var(--font-body), sans-serif;
-  font-weight: 600;
-  font-size: clamp(2.5rem, 9vw, 7rem);
-  letter-spacing: 0.12em;
-  color: black;
+/* Black on white in every look, like the printed codes. The drawing brings its own white border. */
+.codeCard {
+  padding: calc(0.8 * var(--u)) calc(0.8 * var(--u)) calc(2 * var(--u));
+  border-radius: calc(3 * var(--u));
+  background-color: white;
+  overflow: hidden;
 }
 
 .bar {
-  inline-size: min(70vmin, 640px);
-  block-size: 12px;
-  border-radius: 6px;
-  background: var(--color-border);
+  margin-inline: calc(4 * var(--u));
+  block-size: max(6px, calc(1.6 * var(--u)));
+  border-radius: calc(1 * var(--u));
+  background-color: color-mix(in srgb, var(--pine) 14%, var(--cream));
   overflow: hidden;
 }
 
 .barFill {
   block-size: 100%;
-  inline-size: 100%;
-  background: var(--color-highlight);
-  animation-name: drain;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
+  border-radius: inherit;
+  background-color: var(--pine);
+  transform-origin: left;
+  animation: drain linear both;
+}
+
+.bar:lang(ar) .barFill {
+  transform-origin: right;
 }
 
 @keyframes drain {
-  from {
-    inline-size: 100%;
-  }
   to {
-    inline-size: 0%;
+    transform: scaleX(0);
   }
 }
 
-.corner {
-  position: absolute;
-  inset-block-end: var(--space-md);
-  inset-inline-end: var(--space-lg);
-  font-size: 1rem;
-  opacity: 0.7;
-}
+/* ================================================================ the square while it has nothing to show */
 
-.mark {
-  font-family: var(--font-display), var(--font-body), sans-serif;
-  font-weight: 800;
-  font-size: clamp(1.25rem, 3vw, 2rem);
-  line-height: 1.5;
-  opacity: 0.6;
-}
-
-/* The kiosk (T-309b): the camera view, its buttons for a finger at arm's length, and the 4-second result card over the
-   page. Green, gold and orange-red from the theme; the card carries its text, so colour is never alone. */
-.camera {
-  inline-size: min(80vmin, 720px);
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  border-radius: var(--radius-lg);
-  background: black;
-}
-
-.bigButton,
-.quietButton {
-  min-block-size: 64px;
-  padding-inline: var(--space-xl);
-  font: inherit;
-  font-weight: 700;
-  font-size: clamp(1.25rem, 3vw, 2rem);
-  color: var(--color-text);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-}
-
-.bigButton {
-  background: var(--color-navigation-active);
-  border: none;
-  border-block-end: 4px solid var(--color-highlight);
-}
-
-.quietButton {
-  min-block-size: 48px;
-  font-size: 1rem;
-  background: transparent;
-  border: 2px solid var(--color-border);
-}
-
-.card {
-  position: fixed;
-  inset: 10vmin;
+.empty {
+  aspect-ratio: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-lg);
-  padding: var(--space-xl);
-  background: var(--color-surface);
-  border: 12px solid;
-  border-radius: var(--radius-lg);
+  gap: calc(2.4 * var(--u));
+  padding: calc(4 * var(--u));
+  border: max(1px, calc(0.2 * var(--u))) solid var(--hair);
+  border-radius: calc(3 * var(--u));
+  background-color: var(--leaf);
   text-align: center;
 }
 
-.cardGreen {
-  border-color: var(--color-primary-action);
+.emptyPicture {
+  inline-size: calc(28 * var(--u));
 }
 
-.cardOrange {
-  border-color: var(--color-highlight);
+.emptyPicture:only-child {
+  inline-size: calc(40 * var(--u));
 }
 
-.cardRed {
-  border-color: var(--color-hot);
-  background: var(--color-danger-surface);
+.emptyWords {
+  margin: 0;
+  font-size: max(24px, calc(6 * var(--u)));
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
-.avatar {
-  inline-size: 96px;
-  block-size: 96px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  object-fit: contain;
-  background: var(--color-background);
-  font-size: 3rem;
-  font-weight: 800;
+/* A browser that does not let the page see, and where the team changes that. */
+.blocked {
+  inline-size: calc(26 * var(--u));
+  block-size: calc(26 * var(--u));
+  color: var(--brass);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .barFill {
-    animation-name: none;
-  }
+.allow {
+  margin: 0;
+  font-size: max(16px, calc(3 * var(--u)));
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: balance;
 }
 
-/* The big screen's scenes (T-504): one scene fills the screen, type sized for a room, logical properties only so
-   `dir="rtl"` mirrors the bars (the fill starts at the reading direction's start). */
-.stage {
-  min-block-size: 100dvh;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xl);
-  padding: var(--space-xl);
+/* ================================================================ the kiosk's camera */
+
+.camera {
   position: relative;
 }
 
-.stageHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-lg);
+.video {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: calc(3 * var(--u));
+  background-color: var(--leaf);
+  opacity: 0;
 }
 
-.sceneTitle {
-  font-family: var(--font-display), var(--font-body), sans-serif;
-  font-weight: 800;
-  font-size: clamp(2rem, 5vw, 4.5rem);
-  /* The honey highlight is 1.6 to 1 on the cream stage; the wood brown text colour reads at 5.4 to 1 (WCAG AA). */
-  color: var(--color-text-muted);
-  line-height: 1.5;
+.on {
+  position: static;
+  display: block;
+  aspect-ratio: 1;
+  block-size: auto;
+  border: max(2px, calc(0.4 * var(--u))) solid var(--brass);
+  opacity: 1;
 }
 
-.scene {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--space-lg);
-  animation: enter 400ms ease-out;
+/* A code was caught and its answer is on the way. */
+.caught::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1.4 * var(--u));
+  border: max(4px, calc(1 * var(--u))) solid var(--brass);
+  border-radius: calc(4.2 * var(--u));
+  pointer-events: none;
+  animation: caught 540ms ease-in-out infinite alternate;
 }
 
-@keyframes enter {
+@keyframes caught {
+  to {
+    opacity: 0.4;
+    scale: 0.985;
+  }
+}
+
+/* A front camera shows a person as a mirror does, so they move their phone the right way. */
+.mirrored {
+  transform: scaleX(-1);
+}
+
+/* Two parts each, so they win over the shared button's own size and colours. */
+.square .action,
+.square .quietAction {
+  align-self: center;
+  min-block-size: max(48px, calc(8.4 * var(--u)));
+  padding-inline: max(20px, calc(4 * var(--u)));
+  border-radius: calc(1.8 * var(--u));
+  font-size: max(16px, calc(4 * var(--u)));
+}
+
+.square .action {
+  align-self: stretch;
+  min-block-size: max(56px, calc(10 * var(--u)));
+  color: var(--ink);
+  background-color: var(--brass);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.square .action:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--cream) 30%, var(--brass));
+}
+
+.square .quietAction {
+  min-block-size: max(44px, calc(6.4 * var(--u)));
+  font-size: max(14px, calc(3 * var(--u)));
+  color: var(--quiet);
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.square .quietAction:hover:not(:disabled) {
+  color: var(--cream);
+  background-color: var(--leaf);
+}
+
+/* ================================================================ the card of a scan */
+
+.cover {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  isolation: isolate;
+  overflow: clip;
+  display: grid;
+  align-items: center;
+  padding: calc(5 * var(--u)) var(--side);
+  background-color: var(--night);
+  animation: cover 160ms ease-out;
+}
+
+.paid {
+  background-color: var(--pine);
+}
+
+/* The light behind a player who was paid: a layer of its own, so the words stand on the plain pine. */
+.shine {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--brass) 32%, transparent),
+    transparent 62%
+  );
+  animation: shine 540ms ease-out;
+}
+
+@keyframes shine {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+@keyframes cover {
   from {
     opacity: 0;
   }
-  to {
-    opacity: 1;
-  }
 }
 
-.board {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-md);
-}
-
-.boardRow {
+.scan {
   display: flex;
   align-items: center;
-  gap: var(--space-lg);
-  padding: var(--space-sm) var(--space-lg);
-  background: var(--color-surface);
-  border: 2px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  font-size: clamp(1.5rem, 3.4vw, 3rem);
-}
-
-.boardLeader {
-  border-color: var(--color-highlight);
-}
-
-.boardPlace {
-  min-inline-size: 2.2ch;
-  font-weight: 800;
-  /* The honey highlight on the cream row is 1.9 to 1; the wood brown reads at 5.4 to 1, and the leader keeps its honey border. */
-  color: var(--color-text-muted);
-  text-align: center;
-}
-
-.boardAvatar {
-  inline-size: 3.2rem;
-  block-size: 3.2rem;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  object-fit: contain;
-  background: var(--color-background);
-  font-weight: 800;
-}
-
-.boardName {
-  flex: 1;
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-  font-weight: 700;
-}
-
-.boardScore {
-  font-weight: 800;
-}
-
-.goalTitle {
-  font-family: var(--font-display), var(--font-body), sans-serif;
-  font-weight: 800;
-  font-size: clamp(2rem, 5vw, 4.5rem);
-  line-height: 1.1;
-}
-
-.goalTrack {
-  position: relative;
-  block-size: clamp(3rem, 8vw, 6rem);
-  background: var(--color-surface);
-  border: 3px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-
-.goalFill {
-  block-size: 100%;
-  background: var(--color-highlight);
-  transition: inline-size 800ms ease-out;
-}
-
-.goalMark {
-  position: absolute;
-  inset-block: 0;
-  inline-size: 4px;
-  background: var(--color-text);
-  opacity: 0.6;
-}
-
-.goalNumbers {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  font-size: clamp(1.5rem, 3.4vw, 3rem);
-  font-weight: 700;
-}
-
-.goalReached {
-  color: var(--color-primary-action);
-  font-weight: 800;
-  font-size: clamp(2rem, 5vw, 4.5rem);
-}
-
-.pollOption {
-  display: grid;
-  gap: var(--space-sm);
-  font-size: clamp(1.5rem, 3.4vw, 3rem);
-}
-
-.pollLine {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  font-weight: 700;
-}
-
-.pollTrack {
-  block-size: clamp(1.5rem, 3.5vw, 3rem);
-  background: var(--color-surface);
-  border: 2px solid var(--color-border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.pollFill {
-  block-size: 100%;
-  background: var(--color-highlight);
-  transition: inline-size 800ms ease-out;
-}
-
-/* The photo wall scene (T-504b): the picked photos as a grid that fills the stage, each cropped to its tile. */
-.photoWall {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(clamp(12rem, 22vw, 26rem), 1fr));
-  gap: var(--space-md);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  inline-size: 100%;
-}
-
-.photoTile {
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  border: 3px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-}
-
-.photoImage {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-}
-
-/* The finale scene (T-307b): a countdown in three big groups, then the winners rising in one after another. */
-.finaleClock {
-  display: flex;
-  gap: var(--space-xl);
   justify-content: center;
-  margin: 0;
-}
-
-.finaleUnit {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-sm);
-}
-
-.finaleDigits {
-  font-family: var(--font-display), var(--font-body), sans-serif;
-  font-weight: 800;
-  font-size: clamp(4rem, 16vw, 14rem);
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-highlight);
-}
-
-.finaleLabel {
-  font-size: clamp(1.25rem, 3vw, 2.5rem);
-  font-weight: 700;
-}
-
-.finaleStarting {
-  font-family: var(--font-display), var(--font-body), sans-serif;
-  font-weight: 800;
-  font-size: clamp(3rem, 9vw, 8rem);
-  line-height: 1.1;
-  color: var(--color-highlight);
-}
-
-.winnerRow {
-  animation: rise 600ms ease-out both;
-  animation-delay: calc(var(--rank, 0) * 250ms);
+  gap: calc(8 * var(--u));
+  animation: rise 270ms ease-out;
 }
 
 @keyframes rise {
   from {
-    opacity: 0;
-    transform: translateY(1.5rem);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: translateY(calc(4 * var(--u)));
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .scene {
-    animation: none;
-  }
-
-  .winnerRow {
-    animation: none;
-  }
-
-  .goalFill,
-  .pollFill {
-    transition: none;
-  }
-}
-
-/* The Cheers scene (T-509): reactions float up the whole stage while a moment is live, their running totals along the foot. */
-.cheersPrompt {
-  font-family: var(--font-display), var(--font-body), sans-serif;
-  font-weight: 800;
-  font-size: clamp(2rem, 6vw, 5rem);
-  line-height: 1.1;
-  margin: 0;
-  text-align: center;
-  color: var(--color-highlight);
-}
-
-.cheersClock {
-  font-size: clamp(1.5rem, 4vw, 3rem);
-  font-variant-numeric: tabular-nums;
-  margin: 0;
-  text-align: center;
-}
-
-.cheersTotals {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.scanned {
+  flex: 0 1 calc(92 * var(--u));
+  min-inline-size: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(1.6 * var(--u));
+  text-align: center;
+}
+
+.face {
+  --face: calc(26 * var(--u));
+  position: relative;
+  inline-size: var(--face);
+  block-size: var(--face);
+}
+
+.badge {
+  position: absolute;
+  inset-block-end: calc(-1 * var(--u));
+  inset-inline-end: calc(-4 * var(--u));
+  inline-size: calc(12 * var(--u));
+  block-size: auto;
+}
+
+.check {
+  inline-size: calc(26 * var(--u));
+  block-size: auto;
+}
+
+.name {
+  --one: calc(8 * var(--u));
+  --two: calc(6.4 * var(--u));
+  --high: calc(16 * var(--u));
+  margin: 0;
+  align-self: stretch;
+  container-type: inline-size;
+  display: flex;
   justify-content: center;
-  gap: var(--space-xl);
 }
 
-.cheersTotal {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-sm);
-}
-
-.cheersEmoji {
-  font-size: clamp(3rem, 9vw, 8rem);
-  line-height: 1;
-}
-
-.cheersCount {
-  font-family: var(--font-display), var(--font-body), sans-serif;
+.won {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2 * var(--u));
+  font-size: max(40px, calc(13.4 * var(--u)));
   font-weight: 800;
-  font-size: clamp(1.5rem, 4vw, 3.5rem);
-  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  animation: stamp 540ms ease-out;
 }
 
-.cheersSky {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.cheersFloater {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline-start: calc(var(--left, 50) * 1%);
-  font-size: clamp(2.5rem, 7vw, 6rem);
-  line-height: 1;
-  opacity: 0;
-  animation: cheerFloat 5s ease-out both;
-  animation-delay: calc(var(--delay, 0) * 1ms);
-}
-
-@keyframes cheerFloat {
-  0% {
+@keyframes stamp {
+  from {
     opacity: 0;
-    transform: translateY(0) scale(0.6);
+    scale: 0.6;
   }
-  10% {
+  60% {
     opacity: 1;
-    transform: translateY(-6dvh) scale(1);
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-90dvh) scale(1.2);
+    scale: 1.08;
   }
 }
 
+.wonCoin {
+  inline-size: 0.9em;
+  block-size: 0.9em;
+  object-fit: contain;
+}
+
+.twice {
+  padding-inline: 0.4em;
+  border-radius: 0.3em;
+  background-color: var(--brass);
+  color: var(--ink);
+  font-size: 0.5em;
+}
+
+/* Under a refusal: where the code is that works here. */
+.next {
+  margin: 0;
+  font-size: max(18px, calc(4.8 * var(--u)));
+  font-weight: 600;
+  line-height: var(--letters);
+  color: var(--brass);
+  text-wrap: balance;
+}
+
+.already {
+  margin: 0;
+  font-size: max(24px, calc(8 * var(--u)));
+  font-weight: 750;
+  line-height: var(--letters);
+}
+
+.cheer {
+  flex: none;
+  inline-size: calc(46 * var(--u));
+}
+
+/* ================================================================ pairing */
+
+.pairing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(3.4 * var(--u));
+  text-align: center;
+}
+
+.pairHead {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: calc(1 * var(--u)) calc(4 * var(--u));
+}
+
+.kind {
+  margin: 0;
+  font-family: var(--font-display), var(--font-body), sans-serif;
+  font-size: max(24px, calc(7 * var(--u)));
+  font-weight: var(--weight-display);
+  letter-spacing: normal;
+  line-height: var(--letters);
+  color: var(--brass);
+}
+
+/* Two cards of one height, each under the place where it is used. */
+.ways {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: calc(5 * var(--u));
+}
+
+.way {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(1.6 * var(--u));
+}
+
+.path {
+  margin: 0;
+  font-size: max(16px, calc(3.7 * var(--u)));
+  font-weight: 700;
+  line-height: var(--letters);
+}
+
+.pairCard {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  padding: calc(2.4 * var(--u));
+  border-radius: calc(3 * var(--u));
+  background-color: white;
+}
+
+.pairQr {
+  flex: none;
+  inline-size: calc(44 * var(--u));
+  aspect-ratio: 1;
+}
+
+/* Eight letters in two groups, never on two lines. */
+.pairCode {
+  margin: 0;
+  font-size: max(24px, min(calc(15 * var(--u)), calc(98 * var(--u) / (var(--len) * 0.6))));
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: black;
+}
+
+.waiting {
+  margin: 0;
+  font-size: max(18px, calc(5 * var(--u)));
+  font-weight: 700;
+  line-height: var(--letters);
+}
+
+/* The same way on the page a phone's camera opens, which is none of these screens. */
+.appPath {
+  font-size: clamp(16px, 1.875vw, 36px);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.soon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(3 * var(--u));
+}
+
+.soonPicture {
+  inline-size: calc(30 * var(--u));
+}
+
+/* The way to the page of the kind this device is paired as. */
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: max(48px, calc(8.4 * var(--u)));
+  padding-inline: max(20px, calc(4 * var(--u)));
+  border-radius: calc(1.8 * var(--u));
+  background-color: var(--brass);
+  color: var(--ink);
+  font-size: max(16px, calc(4 * var(--u)));
+  font-weight: 700;
+  text-decoration: none;
+}
+
+@media (orientation: portrait) {
+  .device {
+    --square: clamp(calc(76 * var(--u)), 62vw, calc(90 * var(--u)));
+    grid-template: "words" auto "hint" auto "square" auto / minmax(0, 1fr);
+    justify-items: center;
+    row-gap: calc(5 * var(--u));
+    text-align: center;
+  }
+
+  .words {
+    inline-size: 100%;
+  }
+
+  .words > :first-child {
+    justify-content: center;
+  }
+
+  .points {
+    justify-content: center;
+  }
+
+  .hint {
+    margin-block-start: 0;
+    text-align: start;
+  }
+
+  .scan {
+    flex-direction: column-reverse;
+    gap: calc(4 * var(--u));
+  }
+
+  .scanned {
+    flex: none;
+    inline-size: 100%;
+  }
+
+  .ways {
+    flex-direction: column;
+  }
+
+  .pairCard {
+    padding: calc(3 * var(--u)) calc(5 * var(--u));
+  }
+
+  .pairQr {
+    inline-size: calc(62 * var(--u));
+  }
+
+  .pairCode {
+    font-size: max(24px, min(calc(13 * var(--u)), calc(78 * var(--u) / (var(--len) * 0.6))));
+  }
+}
+
+/* Without movement the bar stays full: an empty one would say that the code has ended. */
 @media (prefers-reduced-motion: reduce) {
-  .cheersSky {
-    display: none;
+  .barFill {
+    animation-name: none;
   }
 }

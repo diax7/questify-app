@@ -38,6 +38,7 @@ const VIEW: RewardView = {
   section: "merch",
   tags: { new: true, limited: false },
   lowCodes: false,
+  image: "7d0f2c0e-6b1a-4f5e-9d3c-2a1b3c4d5e6f",
 };
 
 describe("reward drafts", () => {
@@ -62,17 +63,19 @@ describe("reward drafts", () => {
       closesAt: null,
       section: "merch",
       tags: { new: true, limited: false },
+      image: VIEW.image,
     });
   });
 
   it("sends only what changed on an edit, with cleared values as null", () => {
     const before = rewardDraftOf(VIEW, "Asia/Riyadh");
     expect(
-      editRewardBody({ ...before, stock: 9, perPlayerLimit: "", section: "" }, before),
+      editRewardBody({ ...before, stock: 9, perPlayerLimit: "", section: "", image: null }, before),
     ).toEqual({
       stock: 9,
       perPlayerLimit: null,
       section: null,
+      image: null,
     });
     expect(editRewardBody(before, before)).toEqual({});
   });
@@ -177,11 +180,16 @@ describe("shopRequest", () => {
       daysAfter: 2,
       rules: { ar: "", en: "One each" },
       spendLowersRank: true,
-      reservation: true,
     });
-    expect(shopRequest({ ...SETTINGS, reservation: false }, SETTINGS)).toMatchObject({
+    expect(shopRequest({ ...SETTINGS, reservation: false }, SETTINGS)).toEqual({
       reservation: false,
     });
+  });
+
+  it("sends nothing when nothing is different, also when empty rules were opened as text", () => {
+    expect(shopRequest({ ...SETTINGS }, SETTINGS)).toEqual({});
+    const none = { ...SETTINGS, rules: { ar: null, en: null } };
+    expect(shopRequest({ ...none, rules: { ar: "", en: "" } }, none)).toEqual({});
   });
 
   it("asks first only when the save turns prize reservation Off (FR-1834)", () => {
@@ -195,7 +203,7 @@ describe("shopRequest", () => {
   it("sends the days only when they changed from what the page loaded (ADR-336)", () => {
     const sent = shopRequest({ ...SETTINGS, pickupMinutes: 90 }, SETTINGS);
     expect(sent).not.toHaveProperty("daysAfter");
-    expect(sent).toMatchObject({ pickupMinutes: 90, spendLowersRank: false });
+    expect(sent).toEqual({ pickupMinutes: 90 });
     expect(shopRequest({ ...SETTINGS, daysAfter: 5 }, SETTINGS)).toMatchObject({ daysAfter: 5 });
   });
 

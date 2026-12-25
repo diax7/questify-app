@@ -1,4 +1,4 @@
-import { SUBMISSION_TEXT_MAX } from "@questify/shared";
+import { REJECTION_REASONS, SUBMISSION_TEXT_MAX } from "@questify/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { refusalThrower } from "#src/refusal-table";
@@ -47,6 +47,7 @@ import {
   type Done,
   type Reviewed,
   type ReviewOutcome,
+  type ReviewRequest,
   type SubmissionDeps,
   type SubmissionRefusal,
 } from "#src/submissions/submissions";
@@ -75,7 +76,12 @@ const sendBody = z
   .refine((body) => body.text !== undefined || body.photoId !== undefined);
 const reviewBody = z.union([
   z.strictObject({ decision: z.literal("approve") }),
-  z.strictObject({ decision: z.literal("reject"), reason: z.string().max(1000) }),
+  z.strictObject({
+    decision: z.literal("reject"),
+    reason: z.string().max(1000),
+    // Which usual reason the words are; a reviewer who wrote their own sends none.
+    reasonKey: z.enum(REJECTION_REASONS).optional(),
+  }),
 ]);
 const removeBody = z.strictObject({ reason: z.string().max(1000) });
 const seenBody = z.strictObject({ ids: z.array(z.string().regex(ID)).min(1).max(100) });
@@ -143,9 +149,10 @@ const valueOf = <T>(result: Done<T>): T => (result.kind === "done" ? result.valu
 const nextCursor = (items: readonly { id: string }[], limit: number): string | null =>
   items[limit - 1]?.id ?? null;
 
-const reasonOf = (body: z.infer<typeof reviewBody>): string | null =>
-  // Stryker disable next-line ConditionalExpression: equivalent: an approval has no reason, and undefined reaches the database as null
-  body.decision === "reject" ? body.reason : null;
+const reasonOf = (body: z.infer<typeof reviewBody>): Pick<ReviewRequest, "reason" | "reasonKey"> =>
+  body.decision === "reject"
+    ? { reason: body.reason, reasonKey: body.reasonKey ?? null }
+    : { reason: null, reasonKey: null };
 
 type RankingDeps = Readonly<{ ranking: Ranking }>;
 
@@ -189,8 +196,10 @@ export function registerSubmissionPlayerRoutes(
     return reply.code(sent.replayed ? 200 : 201).send({ ...sent, rank });
   });
 
-  app.get("/v1/events/:eventId/submissions/mine", player, async (request) => {
+  app.get("/v1/events/:eventId/submissions/mine", player, async (request, reply) => {
     const { eventId } = parse(eventParams, request.params);
+    // The rows carry signed photo URLs, as the queues' do: never kept by a cache.
+    reply.header("cache-control", "no-store");
     return ownSubmissions(deps, playerIdOf(request), eventId);
   });
 
@@ -221,7 +230,7 @@ export function registerSubmissionPlayerRoutes(
           eventId,
           submissionId,
           decision: body.decision,
-          reason: reasonOf(body),
+          ...reasonOf(body),
           idempotencyKey: keyOf(request),
         }),
       );
@@ -260,7 +269,7 @@ export function registerSubmissionTeamRoutes(
           eventId,
           submissionId,
           decision: body.decision,
-          reason: reasonOf(body),
+          ...reasonOf(body),
           idempotencyKey: keyOf(request),
           requestId: request.id,
         }),

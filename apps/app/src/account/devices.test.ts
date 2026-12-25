@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ApiRequest } from "#src/api/client.ts";
+import { keepKey } from "#src/api/kept-key.ts";
 import type { AuthedResult } from "#src/api/session.ts";
+import { CODE_OVER } from "#src/account/attempts-left.ts";
 import { deviceLabelOf } from "#src/account/device-label.ts";
 import {
   endDevices,
@@ -14,6 +16,8 @@ import {
   daysSince,
   fallbackNameKey,
   devicesStep,
+  localClock,
+  readsAlike,
   startDevices,
   type Device,
   type DevicesState,
@@ -22,6 +26,7 @@ import {
 const headers = new Headers();
 const MESSAGE = { ar: "رسالة", en: "Message" };
 const ok = (body: unknown): AuthedResult => ({ kind: "ok", status: 200, body, headers });
+const LOST: AuthedResult = { kind: "network" };
 const fail = (
   status: number,
   code: string,
@@ -50,24 +55,40 @@ const OTHER: Device = {
   current: false,
 };
 
-function setup(answer: AuthedResult) {
+const nameOf = ({ model }: Device) => model ?? "Browser";
+const at = (id: string, model: string | null, day: number, hour: number): Device => ({
+  ...OTHER,
+  id,
+  model,
+  signedInAt: new Date(2026, 10, day, hour).toISOString(),
+});
+
+function setup(...answers: AuthedResult[]) {
   const calls: Omit<ApiRequest, "accessToken">[] = [];
+  let made = 0;
+  const newKey = () => `key-${++made}`;
   const deps = {
     session: {
       request: async (request: Omit<ApiRequest, "accessToken">) => {
         calls.push(request);
-        return answer;
+        return answers[Math.min(calls.length, answers.length) - 1] ?? LOST;
       },
     },
     now: () => 1_000,
-    newKey: () => "key-1",
+    keys: keepKey(newKey),
+    newKey,
   };
   return { deps, calls };
 }
 
 describe("the devices screen's steps (T-810c)", () => {
   const listed = devicesStep(startDevices, { type: "loaded", devices: [HERE, OTHER] });
-  const one = { kind: "one", id: OTHER.id, name: "Android phone" } as const;
+  const one = {
+    kind: "one",
+    id: OTHER.id,
+    name: "Android phone",
+    signedIn: "Signed in 1 Nov 2026",
+  } as const;
 
   it("goes list, confirm, code, confirm again, then a fresh list with the done note", () => {
     const confirming = devicesStep(listed, { type: "ask", target: one });
@@ -111,7 +132,7 @@ describe("the devices screen's steps (T-810c)", () => {
       type: "load_failed",
       problem: MESSAGE,
     });
-    expect(failed).toEqual({ step: "failed", problem: MESSAGE });
+    expect(failed).toEqual({ step: "failed", notice: null, problem: MESSAGE });
     expect(devicesStep(failed, { type: "ask", target: one })).toBe(failed);
     expect(
       devicesStep(devicesStep(listed, { type: "ask", target: one }), { type: "cancel" }),
@@ -120,17 +141,55 @@ describe("the devices screen's steps (T-810c)", () => {
     });
   });
 
+  it("still says what was done when the list cannot be read after it", () => {
+    const ended = devicesStep(listed, { type: "ended", target: one });
+    const failed = devicesStep(ended, { type: "load_failed", problem: MESSAGE });
+    expect(failed).toEqual({ step: "failed", notice: "myDevices.doneOne", problem: MESSAGE });
+    expect(devicesStep(failed, { type: "loaded", devices: [HERE] })).toMatchObject({
+      step: "list",
+      notice: "myDevices.doneOne",
+    });
+  });
+
+  it("no longer speaks of a wrong code when the next try did not go through", () => {
+    const asked = devicesStep(listed, { type: "ask", target: one });
+    const reauth = devicesStep(asked, { type: "reauth_required" });
+    const wrong = devicesStep(reauth, { type: "wrong_code", attemptsLeft: 2, problem: MESSAGE });
+    const offline = { ar: "لا اتصال", en: "No connection" };
+    expect(devicesStep(wrong, { type: "refused", problem: offline })).toMatchObject({
+      step: "reauth",
+      attemptsLeft: null,
+      problem: offline,
+    });
+    expect(devicesStep(wrong, { type: "code_expired", problem: offline })).toMatchObject({
+      sent: null,
+      attemptsLeft: null,
+    });
+  });
+
   it("names a device by its model, else its platform, and counts calendar days", () => {
     expect(fallbackNameKey({ platform: "ios" })).toBe("myDevices.fallbackIos");
     expect(fallbackNameKey({ platform: "android" })).toBe("myDevices.fallbackAndroid");
     expect(fallbackNameKey({ platform: "web" })).toBe("myDevices.fallbackWeb");
-    expect(fallbackNameKey({ platform: null })).toBe("myDevices.fallbackPhone");
+    expect(fallbackNameKey({ platform: null })).toBe("me.device");
     expect(daysSince(new Date(2026, 10, 4, 23, 59), new Date(2026, 10, 5, 0, 1))).toBe(1);
     expect(daysSince(new Date(2026, 10, 5, 8), new Date(2026, 10, 5, 22))).toBe(0);
     expect(codeChannels({ phone: "+9665••", email: null })).toEqual(["phone"]);
     expect(codeChannels({ phone: "+9665••", email: "a•@x.sa" })).toEqual(["phone", "email"]);
   });
+
+  it("knows two devices that would read alike: one name, signed in on one day", () => {
+    const [morning, evening] = [at("a", null, 5, 9), at("b", null, 5, 21)];
+    const [before, phone] = [at("c", null, 4, 9), at("d", "iPhone 15 Pro", 5, 9)];
+    const all = [morning, evening, before, phone];
+    const alike = all.filter((device) => readsAlike(device, all, nameOf));
+    expect(alike.map(({ id }) => id)).toEqual(["a", "b"]);
+    expect(localClock(new Date(2026, 10, 5, 9, 5))).toBe("09:05");
+  });
 });
+
+const keysOf = (calls: ReturnType<typeof setup>["calls"]) =>
+  calls.map((call) => call.headers?.["idempotency-key"]);
 
 describe("the devices calls", () => {
   it("lists, keeping only well-formed devices", async () => {
@@ -157,7 +216,7 @@ describe("the devices calls", () => {
       path: "/v1/me/devices/end-others",
       headers: { "idempotency-key": "key-1" },
     });
-    const target = { kind: "one", id: OTHER.id, name: "x" } as const;
+    const target = { kind: "one", id: OTHER.id, name: "x", signedIn: "" } as const;
     expect(await endDevices(setup(fail(403, "reauth_required")).deps, target)).toEqual({
       type: "reauth_required",
     });
@@ -165,6 +224,22 @@ describe("the devices calls", () => {
     expect(await endDevices(setup({ kind: "signed_out" }).deps, target)).toMatchObject({
       type: "refused",
     });
+  });
+
+  it("keeps the key of a code whose answer was lost, and drops it once the code was right", async () => {
+    const verify = { challengeToken: "t", code: "123456" };
+    const { deps, calls } = setup(LOST, ok({}));
+    expect(await verifyReauthCode(deps, verify)).toMatchObject({ type: "refused" });
+    expect(await verifyReauthCode(deps, verify)).toEqual({ type: "confirmed" });
+    await verifyReauthCode(deps, verify);
+    expect(keysOf(calls)).toEqual(["key-1", "key-1", "key-2"]);
+  });
+
+  it("never signs out with an older key: its answer would stand for a device that came since", async () => {
+    const { deps, calls } = setup(LOST, ok({}));
+    await endDevices(deps, { kind: "others" });
+    await endDevices(deps, { kind: "others" });
+    expect(keysOf(calls)).toEqual(["key-1", "key-2"]);
   });
 
   it("asks for a code and confirms it", async () => {
@@ -182,10 +257,12 @@ describe("the devices calls", () => {
     expect(
       await verifyReauthCode(setup(fail(422, "invalid_code", { attemptsLeft: 1 })).deps, verify),
     ).toEqual({ type: "wrong_code", attemptsLeft: 1, problem: MESSAGE });
-    expect(await verifyReauthCode(setup(fail(410, "challenge_expired")).deps, verify)).toEqual({
-      type: "code_expired",
-      problem: MESSAGE,
-    });
+    const last = fail(422, "invalid_code", { attemptsLeft: 0 });
+    for (const over of [last, fail(410, "challenge_expired")])
+      expect(await verifyReauthCode(setup(over).deps, verify)).toEqual({
+        type: "code_expired",
+        problem: CODE_OVER,
+      });
   });
 });
 

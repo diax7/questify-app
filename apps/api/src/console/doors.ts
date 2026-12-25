@@ -72,11 +72,18 @@ const REFUSALS: Readonly<Record<string, () => HttpError>> = {
   "23505": supportBusy,
 };
 
-/** Runs a console door in the admin's seat; one of its refusals comes back as an HttpError, anything else rethrows. */
-export async function door<T>(pool: Pool, admin: Admin, work: (client: PoolClient) => Promise<T>) {
+/**
+ * Runs a console door in the admin's seat, in a transaction of its own on `client`; one of its refusals comes back as an
+ * HttpError, anything else rethrows.
+ */
+export async function doorOn<T>(
+  client: PoolClient,
+  admin: Admin,
+  work: (client: PoolClient) => Promise<T>,
+): Promise<T> {
   try {
-    return await withConnection(pool, (client) =>
-      withRequestContext(client, { isAdmin: true, staffUserId: admin.id }, () => work(client)),
+    return await withRequestContext(client, { isAdmin: true, staffUserId: admin.id }, () =>
+      work(client),
     );
   } catch (error) {
     const code = (error as { code?: unknown }).code;
@@ -88,6 +95,10 @@ export async function door<T>(pool: Pool, admin: Admin, work: (client: PoolClien
     throw refusal();
   }
 }
+
+/** The same for a request that holds no connection yet. */
+export const door = <T>(pool: Pool, admin: Admin, work: (client: PoolClient) => Promise<T>) =>
+  withConnection(pool, (client) => doorOn(client, admin, work));
 
 /** Suspends an organizer or one event (ADR-406): an overlay, audited by the door with the reason. */
 export function suspend(

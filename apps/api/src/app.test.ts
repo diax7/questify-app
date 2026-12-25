@@ -1,22 +1,31 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
+import { API_SECURITY_HEADERS } from "@questify/shared";
 import { buildApp, invitationDepsOf, loggerOptions } from "./app";
 import { MemoryIdempotencyStore } from "./idempotency-store";
 import { RecordingEmailSender, testConfig } from "#test/support/auth-app";
 
 let app: FastifyInstance;
 
+const STORES = {
+  ios: "https://apps.apple.com/sa/app/questify/id123",
+  android: "https://play.google.com/store/apps/details?id=sa.questify",
+};
+
 const poolThat = (query: () => Promise<unknown>): Pool => ({ query }) as unknown as Pool;
 
-async function build(pool: Pool = poolThat(async () => ({ rows: [] }))): Promise<FastifyInstance> {
+async function build(
+  pool: Pool = poolThat(async () => ({ rows: [] })),
+  logger: NonNullable<Parameters<typeof buildApp>[0]["logger"]> = false,
+): Promise<FastifyInstance> {
   app = buildApp({
-    config: { ...testConfig(), releaseSha: "abc1234" },
+    config: { ...testConfig(), releaseSha: "abc1234", stores: STORES },
     idempotencyStore: new MemoryIdempotencyStore(),
     pool,
     emailSender: new RecordingEmailSender(),
     breachCheck: async () => false,
-    logger: false,
+    logger,
   });
   await app.ready();
   return app;
@@ -62,12 +71,63 @@ describe("health", () => {
       headers: { "x-app-version": "0.9.0" },
     });
     expect(response.statusCode).toBe(426);
+    expect(response.json().details).toEqual({ minimumVersion: "1.0.0", stores: STORES });
   });
 
   it("never caches a health answer", async () => {
     await build();
     const response = await app.inject({ method: "GET", url: "/healthz" });
     expect(response.headers["cache-control"]).toBe("no-store");
+  });
+});
+
+describe("a path the router cannot read", () => {
+  it.each([
+    ["bytes that are no text", "/v1/%c0%ae%c0%ae/me"],
+    ["a cut-off letter", "/v1/players/%E0%A4%A"],
+    ["a percent sign with no number", "/v1/players/%zz"],
+    ["a percent sign at the end", "/v1/players/%"],
+  ])("answers %s with the 400 envelope and the security headers", async (_name, url) => {
+    await build();
+    const response = await app.inject({ method: "GET", url });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({
+      code: "invalid_request",
+      message: {
+        ar: "راجع ما أدخلته وحاول مرة أخرى.",
+        en: "Check what you entered and try again.",
+      },
+      details: {},
+    });
+    expect(response.headers).toMatchObject(
+      Object.fromEntries(
+        Object.entries(API_SECURITY_HEADERS).map(([name, value]) => [name.toLowerCase(), value]),
+      ),
+    );
+    expect(response.headers["x-request-id"]).toEqual(expect.any(String));
+    expect(response.body).not.toContain("%");
+  });
+
+  it("answers a path part longer than any id or name the same way", async () => {
+    await build();
+    const response = await app.inject({ method: "GET", url: `/v1/players/${"a".repeat(101)}` });
+    expect(response.statusCode).toBe(414);
+    expect(response.json()).toMatchObject({ code: "invalid_request", details: {} });
+    expect(response.body).not.toContain("aaa");
+  });
+
+  it("is written to the log as unmatched, never as it was typed", async () => {
+    const lines: string[] = [];
+    const stream = { write: (line: string) => void lines.push(line) };
+    await build(undefined, { ...loggerOptions(testConfig()), stream });
+    const typed = ["/v1/players/%zz-typed-name", `/v1/players/${"typed-name-".repeat(12)}`];
+    for (const url of typed) {
+      const response = await app.inject({ method: "GET", url });
+      expect(response.json()).toMatchObject({ code: "invalid_request" });
+    }
+    const log = lines.join("");
+    expect(log.match(/"url":"unmatched"/gu)).toHaveLength(typed.length);
+    expect(log).not.toContain("typed-name");
   });
 });
 
@@ -113,6 +173,16 @@ describe("request bodies", () => {
     await build();
     expect(app.initialConfig.onProtoPoisoning).toBe("error");
     expect(app.initialConfig.onConstructorPoisoning).toBe("error");
+  });
+
+  it("gives a request two minutes to arrive, longer than any upload and never for ever (ADR-846)", async () => {
+    await build();
+    expect(app.server.requestTimeout).toBe(120_000);
+  });
+
+  it("keeps an idle connection longer than any proxy in front does (ADR-851)", async () => {
+    await build();
+    expect(app.server.keepAliveTimeout).toBe(125_000);
   });
 
   it("refuses a repeated query key where the schema takes one value", async () => {

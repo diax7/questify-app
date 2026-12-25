@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { contactChangedEmail, contactCodeEmail } from "#src/auth/email/templates";
+import { contactCodeEmail } from "#src/auth/email/templates";
 import {
   challengeExpired,
   contactCodeWrong,
@@ -13,24 +13,24 @@ import {
   invalidRequest,
   phoneNotSupported,
   smsUnavailable,
-  tooManyAttempts,
   unauthenticated,
+  waitRefused,
 } from "#src/auth/http-errors";
 import { generateCode, generateToken, hashToken } from "#src/auth/keys";
 import { PLAYER_SIGN_IN_LIMITS } from "#src/auth/limits";
-import { addressBucket } from "#src/auth/normalize";
 import { reasonOf, say } from "#src/auth/sign-in";
 import { BUCKETS, tryLock } from "#src/auth/throttle";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 import { onlyRow } from "#src/db/rows";
-import type { HttpError } from "#src/http-error";
 import { parse } from "#src/auth/request";
+import { channelOf, sendContactNotice, type ContactChange } from "#src/players/contact-notices";
 import { ownSession, registerSignedInDeviceRoutes } from "#src/players/devices";
 import { registerReauthRoutes } from "#src/players/reauth";
 import { readMe, type ProfileDeps } from "#src/players/profile";
 import { askerOf } from "#src/players/routes";
 import {
+  codeNotSent,
   contactOf,
   holdWindows,
   typedCode,
@@ -40,6 +40,7 @@ import {
   type PlayerSignInDeps,
 } from "#src/players/sign-in";
 import {
+  addressFailures,
   firstFull,
   recordAll,
   reserveSend,
@@ -47,16 +48,18 @@ import {
   withSendBudget,
   type Channel,
   type Count,
+  type SendRefused,
   type Throttled,
   type Unavailable,
 } from "#src/players/sign-in-limits";
+import { refusalThrower } from "#src/refusal-table";
 
 const L = PLAYER_SIGN_IN_LIMITS;
 
 export type ContactCodeResult =
   | Readonly<{ kind: "code_sent"; challengeToken: string; expiresInSeconds: number }>
   | Readonly<{ kind: "unchanged" | "locked" | "phone_not_supported" | "invalid_email" }>
-  | Throttled
+  | SendRefused
   | Unavailable;
 
 export type ContactConfirmResult =
@@ -69,13 +72,6 @@ export function contactSmsText(code: string, lang: Lang): string {
   return lang === "ar"
     ? `رمز إضافة هذا الرقم إلى حساب كويستفاي: ${code}. لا تشاركه.`
     : `Your code to add this number to a Questify account: ${code}. Do not share it.`;
-}
-
-/** The notice SMS to an old or other number: it never names the new value. */
-export function contactNoticeSmsText(lang: Lang): string {
-  return lang === "ar"
-    ? "تغيّرت بيانات دخولك في كويستفاي. إن لم تكن أنت، تواصل معنا من التطبيق."
-    : "Your Questify sign-in details changed. If this was not you, contact us in the app.";
 }
 
 const tokenHash = (token: string): Buffer => Buffer.from(hashToken(token), "hex");
@@ -109,11 +105,7 @@ function failureCountsOf(deps: PlayerSignInDeps, playerId: string, address: stri
   return [
     { bucket: BUCKETS.contactFailPlayer, key, limit: L.contactFailuresPerPlayer },
     { bucket: BUCKETS.contactFailPlayer, key, limit: L.contactFailuresPerPlayerDay },
-    {
-      bucket: BUCKETS.playerFailAddress,
-      key: deps.keys.addressKey(addressBucket(address)),
-      limit: L.failuresPerAddress,
-    },
+    addressFailures(deps.keys, address),
   ];
 }
 
@@ -151,7 +143,7 @@ async function startChange(
   contact: Contact,
   counts: readonly Count[],
   asker: Asker,
-): Promise<Opened | Readonly<{ kind: "unchanged" | "locked" }> | Throttled> {
+): Promise<Opened | Readonly<{ kind: "unchanged" | "locked" }> | SendRefused> {
   const where = { step: "contact_code", channel: contact.channel, contact: contact.value };
   const refused = await holdWindows(deps, client, counts, asker, where);
   if (refused !== undefined) {
@@ -197,7 +189,7 @@ async function openChange(
   playerId: string,
   contact: Contact,
   asker: Asker,
-): Promise<Opened | Readonly<{ kind: "unchanged" | "locked" }> | Throttled | Unavailable> {
+): Promise<Opened | Readonly<{ kind: "unchanged" | "locked" }> | SendRefused | Unavailable> {
   const counts = sendCounts(deps.keys, contact, asker.address, asker.deviceId);
   return withConnection(deps.pool, async (client) => {
     const where = { step: "contact_code", channel: contact.channel };
@@ -243,7 +235,11 @@ async function sendCode(
   try {
     await deps.email.send({
       to: send.contact.value,
-      ...contactCodeEmail({ code: send.code, expiresInMinutes: L.codeLifetimeSeconds / 60 }),
+      ...contactCodeEmail({
+        code: send.code,
+        expiresInMinutes: L.codeLifetimeSeconds / 60,
+        lang: send.lang,
+      }),
     });
     say(deps, asker, "player.contact_code_sent", { channel: "email" });
     return "sent";
@@ -277,6 +273,7 @@ export async function requestContactCode(
   }
   const sent = await sendCode(deps, asker, { contact, code: opened.code, lang: input.lang });
   if (sent !== "sent") {
+    await codeNotSent(deps, contact);
     return { kind: sent };
   }
   return {
@@ -303,9 +300,9 @@ async function notify(
   deps: PlayerSignInDeps,
   asker: Asker,
   to: string,
-  change: Readonly<{ channel: Channel; kind: "added" | "replaced"; lang: Lang }>,
+  change: ContactChange,
 ): Promise<void> {
-  const channel: Channel = to.startsWith("+") ? "phone" : "email";
+  const channel = channelOf(to);
   try {
     // A notice always goes once it holds a unit, so the unit is never given back.
     const budget = await withConnection(deps.pool, (client) => reserveSend(client, channel));
@@ -313,24 +310,11 @@ async function notify(
       say(deps, asker, "player.notice_skipped", { channel, budget: budget.kind });
       return;
     }
-    if (channel === "email") {
-      await deps.email.send({ to, ...contactChangedEmail(change) });
-      say(deps, asker, "player.notice_sent", { channel });
-      return;
-    }
-    // The SMS sender answers rather than throws: a refusal is a failure to see, an unknown outcome may still arrive.
-    const result = await deps.sms.send({ to, text: contactNoticeSmsText(change.lang) });
-    if (result.kind === "refused") {
-      say(deps, asker, "player.notice_failed", { channel, reason: result.reason });
-      return;
-    }
-    say(deps, asker, "player.notice_sent", {
-      channel,
-      outcome: result.kind === "sent" ? "sent" : `unknown_${result.reason}`,
-    });
   } catch (error) {
     say(deps, asker, "player.notice_failed", { channel, reason: reasonOf(error) });
+    return;
   }
+  await sendContactNotice(deps, asker, to, change);
 }
 
 /**
@@ -414,33 +398,20 @@ const playerOf = (request: { player?: { id: string } | undefined }): string => {
   return request.player.id;
 };
 
-function throttledAnswer(reply: FastifyReply, retryAfterSeconds: number) {
-  reply.header("retry-after", String(retryAfterSeconds));
-  return tooManyAttempts({ retryAfterSeconds });
-}
-
 /** Why a contact code was not sent, as its HTTP answer. */
-function codeRefused(
-  result: Exclude<ContactCodeResult, { kind: "code_sent" }>,
-  reply: FastifyReply,
-): HttpError {
-  switch (result.kind) {
-    case "unchanged":
-      return contactUnchanged();
-    case "locked":
-      return contactLocked();
-    case "phone_not_supported":
-      return phoneNotSupported({ emailOffered: false });
-    case "invalid_email":
-      return invalidRequest();
-    case "throttled":
-      return throttledAnswer(reply, result.retryAfterSeconds);
-    case "sms_unavailable":
-      return smsUnavailable({ emailOffered: false });
-    case "email_unavailable":
-      return emailUnavailable();
-  }
-}
+const refuseCode = refusalThrower<
+  Exclude<ContactCodeResult, { kind: "code_sent" }>,
+  [reply: FastifyReply]
+>({
+  unchanged: () => contactUnchanged(),
+  locked: () => contactLocked(),
+  phone_not_supported: () => phoneNotSupported({ emailOffered: false }),
+  invalid_email: () => invalidRequest(),
+  resend_too_soon: (result, reply) => waitRefused(reply, result),
+  throttled: (result, reply) => waitRefused(reply, result),
+  sms_unavailable: () => smsUnavailable({ emailOffered: false }),
+  email_unavailable: () => emailUnavailable(),
+});
 
 /**
  * `POST /v1/me/contact/code` and `POST /v1/me/contact/verify` (T-108; FR-125, FR-139): the signed-in player changes or
@@ -467,7 +438,7 @@ export function registerContactRoutes(
           expiresInSeconds: result.expiresInSeconds,
         });
       }
-      throw codeRefused(result, reply);
+      return refuseCode(result, reply);
     },
   );
 
@@ -499,7 +470,7 @@ export function registerContactRoutes(
         case "taken":
           throw contactInUse();
         case "throttled":
-          throw throttledAnswer(reply, result.retryAfterSeconds);
+          throw waitRefused(reply, result);
       }
     },
   );

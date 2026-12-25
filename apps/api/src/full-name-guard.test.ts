@@ -4,12 +4,13 @@ import { describe, expect, it } from "vitest";
 
 /**
  * A player's full name is personal data that reaches other people only through the reads that need it (T-615, ADR-400,
- * rules.md hard rule 3): the ranking, the revealed results, the station's result screen and the prize desk, with the
- * setting that decides it. It never goes to a push, a log line, an error or analytics. This list is the whole set of API
+ * rules.md hard rule 3): the ranking, the revealed results, the station's result screen, the prize desk and the player an
+ * operator found to award, with the setting that decides it. It never goes to a push, a log line, an error or analytics. This list is the whole set of API
  * files that name it: a new file that does fails here until someone decides in the diff that it earns its place.
  */
 const MAY_NAME_A_FULL_NAME = [
   "auth/http-errors.ts",
+  "awards/awards.ts",
   "desk/desk.ts",
   "join/names.ts",
   "join/setup-routes.ts",

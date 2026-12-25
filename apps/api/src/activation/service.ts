@@ -89,7 +89,7 @@ type ViewRow = {
   addons: string[];
 };
 
-/** One query for the view; the row-level rules decide who sees the event at all. */
+/** One event's view, whoever's it is: the console reads any. */
 const VIEW_SQL = `
   SELECT e.status, e.player_limit_mode, e.player_limit,
          r.state AS request_state, r.requested_at, r.note,
@@ -98,6 +98,9 @@ const VIEW_SQL = `
          ARRAY(SELECT x.feature FROM event_entitlement x WHERE x.event_id = e.id ORDER BY x.feature) AS addons
   FROM event e LEFT JOIN event_activation_request r ON r.event_id = e.id
   WHERE e.id = $1`;
+
+/** The team's own event only: the row-level rules open a public event's row to everybody, so they are not enough. */
+const TEAM_VIEW_SQL = `${VIEW_SQL} AND e.organizer_id = app_organizer_id()`;
 
 function viewOf(row: ViewRow): ActivationView {
   return {
@@ -114,8 +117,12 @@ function viewOf(row: ViewRow): ActivationView {
   };
 }
 
-async function readView(client: PoolClient, eventId: string): Promise<ActivationView | undefined> {
-  const { rows } = await client.query<ViewRow>(VIEW_SQL, [eventId]);
+async function readView(
+  client: PoolClient,
+  eventId: string,
+  sql = VIEW_SQL,
+): Promise<ActivationView | undefined> {
+  const { rows } = await client.query<ViewRow>(sql, [eventId]);
   return rows[0] === undefined ? undefined : viewOf(rows[0]);
 }
 
@@ -165,7 +172,9 @@ function teamDoors(deps: ActivationDeps, inSeat: InSeat) {
   return {
     view: (actor: OrganizerContext, eventId: string) =>
       withConnection(deps.pool, (client) =>
-        withRequestContext(client, organizerSeat(actor), () => readView(client, eventId)),
+        withRequestContext(client, organizerSeat(actor), () =>
+          readView(client, eventId, TEAM_VIEW_SQL),
+        ),
       ),
 
     request: (actor: OrganizerContext, eventId: string, caller: Caller): Promise<RequestResult> =>

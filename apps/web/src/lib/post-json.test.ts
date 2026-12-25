@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isTransientFailure, requestJson } from "#src/lib/post-json.ts";
+import {
+  afterChanges,
+  isTransientFailure,
+  onChanged,
+  requestJson,
+  type Changed,
+} from "#src/lib/post-json.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("isTransientFailure", () => {
@@ -55,5 +62,51 @@ describe("requestJson", () => {
     const result = await requestJson("GET", "/v1/x");
     expect(result).toEqual({ ok: false, body: undefined, status: 0 });
     expect(isTransientFailure(result)).toBe(true);
+  });
+
+  it("tells the page which change the API took, and is silent about reads and refusals", async () => {
+    const heard: Changed[] = [];
+    vi.stubGlobal("window", new EventTarget());
+    const stop = onChanged((change) => heard.push(change));
+    let status = 200;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status })),
+    );
+    await requestJson("GET", "/v1/read");
+    await requestJson("POST", "/v1/reply", {});
+    status = 409;
+    await requestJson("PATCH", "/v1/refused", {});
+    status = 200;
+    stop();
+    await requestJson("POST", "/v1/after", {});
+    expect(heard).toEqual([{ method: "POST", path: "/v1/reply" }]);
+  });
+});
+
+describe("afterChanges", () => {
+  it("reads once after the last of several changes under its address, and not after others", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", new EventTarget());
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}")),
+    );
+    const read = vi.fn();
+    const stop = afterChanges("/v1/admin/", read);
+    await requestJson("POST", "/v1/organizers/1/events", {});
+    vi.advanceTimersByTime(1000);
+    expect(read).not.toHaveBeenCalled();
+    await requestJson("POST", "/v1/admin/flags/1", {});
+    vi.advanceTimersByTime(300);
+    await requestJson("POST", "/v1/admin/flags/2", {});
+    vi.advanceTimersByTime(300);
+    expect(read).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+    expect(read).toHaveBeenCalledTimes(1);
+    await requestJson("POST", "/v1/admin/flags/3", {});
+    stop();
+    vi.advanceTimersByTime(1000);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });

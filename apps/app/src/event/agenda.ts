@@ -1,5 +1,8 @@
 import {
   memberSessionListSchema,
+  formatTimeWindow,
+  toLocalInput,
+  type Language,
   sessionRegisterSchema,
   type LocalizedText,
   type MemberSession,
@@ -8,6 +11,20 @@ import type { AuthedResult, Session } from "#src/api/session.ts";
 import { textIn } from "#src/i18n/text.ts";
 
 type Requester = Pick<Session, "request">;
+
+/** The timeline labels the local day once. Overnight sessions still show both calendar dates. */
+export function sessionTime(session: MemberSession, zone: string, language: Language) {
+  const starts = new Date(session.startsAt);
+  const ends = new Date(session.endsAt);
+  const start = toLocalInput(starts, zone);
+  const end = toLocalInput(ends, zone);
+  const day = start.slice(0, 10);
+  const hours =
+    day === end.slice(0, 10)
+      ? `${start.slice(11)}–${end.slice(11)}`
+      : formatTimeWindow(starts, ends, zone, language);
+  return { day, hours };
+}
 
 export type AgendaRead =
   | Readonly<{ kind: "agenda"; sessions: readonly MemberSession[] }>

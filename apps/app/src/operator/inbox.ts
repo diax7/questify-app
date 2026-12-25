@@ -1,6 +1,7 @@
-import type { LocalizedText, TicketKind } from "@questify/shared";
+import type { TicketKind } from "@questify/shared";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
+import { removedOr, type Common, type Removed } from "#src/operator/answers.ts";
 
 type Requester = Pick<Session, "request">;
 
@@ -18,6 +19,8 @@ export type InboxItem = Readonly<{
   /** A word-list hit (FR-1628). */
   marked: boolean;
   ticketKind: TicketKind | null;
+  /** A photo waits in it; an older server does not say. */
+  hasPhoto?: boolean | undefined;
 }>;
 
 export type Inbox = Readonly<{
@@ -57,6 +60,7 @@ const ITEM_FIELDS: Readonly<Record<keyof InboxItem, (value: unknown) => boolean>
   preview: nullableText,
   marked: (value) => typeof value === "boolean",
   ticketKind: (value) => value === null || isTicketKind(value),
+  hasPhoto: (value) => value === undefined || typeof value === "boolean",
 };
 
 const isItem = (value: unknown): value is InboxItem =>
@@ -142,6 +146,8 @@ export type OperatorTicket = Readonly<{
   outcome: "answered" | "solved" | null;
   reply: string | null;
   createdAt: string;
+  /** The photo's link for five minutes; null without one, and nothing from an older server. */
+  photoUrl?: string | null | undefined;
 }>;
 
 const isTicketQuest = (value: unknown) =>
@@ -161,6 +167,7 @@ const TICKET_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
   status: isTicketStatus,
   reply: nullableText,
   createdAt: isText,
+  photoUrl: (value) => value === undefined || nullableText(value),
 };
 
 const isTicket = (value: unknown): value is OperatorTicket =>
@@ -171,16 +178,28 @@ export function ticketOf(body: unknown): OperatorTicket | undefined {
   return isTicket(ticket) ? ticket : undefined;
 }
 
+/** One request, or that it is no longer the operator's to answer. */
+export type TicketRead =
+  | Readonly<{ kind: "ticket"; ticket: OperatorTicket }>
+  | Readonly<{ kind: "moved" }>
+  | Removed
+  | Readonly<{ kind: "failed" }>;
+
 export async function fetchTicket(
   session: Requester,
   eventId: string,
   ticketId: string,
-): Promise<OperatorTicket | undefined> {
+): Promise<TicketRead> {
   const answer = await session.request({
     method: "GET",
     path: `${eventPath(eventId)}/tickets/${encodeURIComponent(ticketId)}`,
   });
-  return answer.kind === "ok" ? ticketOf(answer.body) : undefined;
+  if (answer.kind !== "ok") {
+    if (answer.kind === "error" && answer.code === "not_found") return { kind: "moved" };
+    return removedOr(answer).kind === "removed" ? { kind: "removed" } : { kind: "failed" };
+  }
+  const ticket = ticketOf(answer.body);
+  return ticket === undefined ? { kind: "failed" } : { kind: "ticket", ticket };
 }
 
 export type AnswerResult =
@@ -189,23 +208,16 @@ export type AnswerResult =
   | Readonly<{ kind: "gone" }>
   /** The request is no longer the operator's (escalated to Questify, T-312) or gone: back to the list. */
   | Readonly<{ kind: "moved" }>
-  | Readonly<{ kind: "refused"; message: LocalizedText | null }>
-  | Readonly<{ kind: "network" }>
-  | Readonly<{ kind: "signed_out" }>;
+  | Removed
+  | Common;
 
 export function answerResult(answer: AuthedResult): AnswerResult {
-  if (answer.kind === "signed_out" || answer.kind === "network") {
-    return { kind: answer.kind };
-  }
+  if (answer.kind === "ok") return { kind: "done" };
   if (answer.kind === "error") {
-    if (answer.code === "not_found") {
-      return { kind: "moved" };
-    }
-    return answer.code === "already_closed"
-      ? { kind: "gone" }
-      : { kind: "refused", message: answer.message };
+    if (answer.code === "not_found") return { kind: "moved" };
+    if (answer.code === "already_closed") return { kind: "gone" };
   }
-  return { kind: "done" };
+  return removedOr(answer);
 }
 
 /** Replies (one reply closes it) or, with a null reply, marks it solved; the key is kept for a retry. */

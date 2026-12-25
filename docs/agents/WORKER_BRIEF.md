@@ -4,12 +4,13 @@ Read by every worker the coordinator starts (CLAUDE.md, "How work runs"). You bu
 then reply and stop.
 
 ## Ground rules
-- **Model and reasoning (ADR-265):** GPT-6.1 Sol (`gpt-6.1-sol`, pinned in `config.toml`) for everything;
-  GPT-6 Luna at High is allowed only for purely mechanical edits. High for the coordinator, all plans, all reviews
-  and core builds; Medium for standard builds; Max only for the riskiest reviews. Every review, including a
-  re-review, uses a fresh session or subagent, never the code author.
-- Repo: this folder, branch `main` (already checked out). Never switch branches, never push (the coordinator
-  pushes), never open PRs. Commit locally on main.
+- **Finish program (ADR-844), read first:** the design source is `docs/design/LANTERN_TRAIL.md`; one picture has one meaning (use the art
+  registry, never a raw `require` of an image in a screen); no explaining text (ADR-370): an empty or error screen gets a picture, a short title
+  and one action; Arabic mirrors English in size, alignment and weight. Commits, code comments and docs never carry an AI name or
+  "co-authored" line.
+- Repo: your own worktree and branch, as the coordinator's prompt says. Never work in another worktree or in `/home/deploy/questify-app`. Never
+  push, merge or open PRs: the coordinator integrates. Touch only the files your prompt gives you; if you need another file, say so in the reply.
+- Every review, including a re-review, uses a fresh session, never the code author.
 - Follow `CLAUDE.md` and its read order, but read only what your task needs. Standards: `docs/rules.md`,
   `docs/QUALITY_BASELINE.md`. Copy patterns from the nearest finished task (latest plans in `docs/plans/`,
   latest migrations in `apps/api/migrations/`).
@@ -23,7 +24,8 @@ then reply and stop.
 - A task too big for one worker: split it in `docs/TASKS.md` (T-xxx, T-xxxb…) with a recorded reason.
 - Test first where practical. Migrations: deny by default, outsider and cross-tenant suites updated
   (`apps/api/test/security/*`), DB tests for every refusal and race. Arabic and English for every string
-  (`packages/shared/src/i18n/messages.ts`), RTL, Western digits.
+  (in `packages/shared/src/i18n/`: the file of its area in `areas/`, else `app.ts` when the app or shared code names it, `pages.ts`
+  when only the web does; the app is built without the latter), RTL, Western digits.
 - Functions ≤100 lines. Absolute imports. No commented-out code.
 - **Deployed migrations are frozen.** Never edit a migration CranL has run (see STATE.md for the deployed
   number); write a new one. Only undeployed migrations may be edited in place.
@@ -33,8 +35,9 @@ then reply and stop.
   `Object.groupBy`, the new Set methods, `structuredClone`); `apps/app/src/hermes-runtime.test.ts` enforces it.
 
 ## Local checks (Docker is running)
-- `TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres`
-- `TEST_REDIS_URL=redis://127.0.0.1:56379`
+- Use the database and Redis addresses in the coordinator's prompt (`TEST_DATABASE_URL`, `TEST_REDIS_URL`). On the finish-program server they are
+  `postgres://postgres:postgres@127.0.0.1:57533/postgres` and `redis://127.0.0.1:57579` (containers `qx-test-pg12`, `qx-test-redis`).
+  A test database is a copy of a migrated one, built once for each state of `apps/api/migrations` (`test/support/template-db.ts`).
 - The PC's Docker is shared with other projects (B7R and its Supabase stack). Remove only the containers, images and
   databases you created, by name. **Never** run `docker system|volume|image|container prune` or any other
   machine-wide clean-up (2026-11-04: a worker's `docker volume prune` removed 54 unused volumes of every project).
@@ -46,6 +49,8 @@ then reply and stop.
   only `layout.spec.ts` plus the specs of the area you changed (`node scripts/ci-scope.mjs` names them, or the specs
   you touched); at most one targeted rerun.
   `npx expo export` when app screens change.
+- **Screens you change must be seen.** Capture each changed screen at 390 and 320 wide (web pages also at 1440), Arabic and English, with
+  reduced motion once, and look at the pictures before you report.
 - Before reporting a task done, run the full `npx vitest run` ONCE with both URLs set, into a log file, and read
   only the summary line: list-style guards (`test/db/rehearsal.int.test.ts`, the security suites, the community gate
   map) fail on any new table or function. Between edits run only the touched suites, types and lint; do not re-run

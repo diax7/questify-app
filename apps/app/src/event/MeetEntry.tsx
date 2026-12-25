@@ -1,183 +1,172 @@
-import { formatNumber, type Theme } from "@questify/shared";
-import { router } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { EXPEDITION as c, formatNumber } from "@questify/shared";
+import { useEffect, useRef, useState } from "react";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { api } from "#src/api/app-session.ts";
 import { AppText } from "#src/components/AppText.tsx";
+import { Card } from "#src/components/Card.tsx";
 import { Button } from "#src/components/Controls.tsx";
+import { InfoTip } from "#src/components/InfoTip.tsx";
+import { Meter } from "#src/components/Meter.tsx";
 import { QrCode } from "#src/components/QrCode.tsx";
-import { completedText } from "#src/event/amount.ts";
-import { useEvent, useTerms } from "#src/event/EventContext.tsx";
-import {
-  MEET_POLL,
-  meetRefusalText,
-  nextPoll,
-  readPassState,
-  showMeetPass,
-  type PassAnswer,
-} from "#src/event/meet.ts";
-import type { Quest } from "#src/event/quests-api.ts";
-import { outcomeText } from "#src/event/outcome-text.ts";
+import { Tag } from "#src/components/Tag.tsx";
+import { TimeBar } from "#src/components/TimeBar.tsx";
+import type { EntryProps } from "#src/event/entry.ts";
+import { useEvent } from "#src/event/EventContext.tsx";
+import { MEET_POLL, nextPoll, readPassState, showMeetPass } from "#src/event/meet.ts";
+import type { Refused } from "#src/event/outcome-text.ts";
+import { paidExtrasOf, type Quest } from "#src/event/quests-api.ts";
+import { SendButton } from "#src/event/SendButton.tsx";
+import { useSettling } from "#src/event/sending.ts";
+import { useRefusal } from "#src/event/use-refusal.ts";
+import { openProof } from "#src/event/Verification.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
+import { Bone } from "#src/motion/Skeleton.tsx";
 
-type Shown = Extract<PassAnswer, { kind: "pass" }>;
+type Shown = Readonly<{ code: string; shownAt: number }>;
 
-/**
- * The shown code (ADR-209): drawn while its minute lasts, with a bar that empties; its state is read every 2 seconds
- * (5 after a 429) and never past its minute. An expired code is replaced at once while the screen stays open; a used
- * one ends with "You met @name".
- */
-function ShownCode({
-  quest,
-  onMet,
-  onStop,
-}: Readonly<{
-  quest: Quest;
-  onMet: (text: string) => void;
-  onStop: (text: string | null) => void;
-}>) {
-  const { t, language } = useI18n();
-  const terms = useTerms();
-  const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const [shown, setShown] = useState<Shown | undefined>(undefined);
-  const [now, setNow] = useState(Date.now());
-  const live = useRef(true);
+type Meeting = Readonly<{ username: string; points: number }>;
 
-  const fresh = useCallback(async () => {
-    const answer = await showMeetPass(api.session, quest.id);
-    if (!live.current) {
-      return;
-    }
-    if (answer.kind === "pass") {
-      setShown(answer);
-      return;
-    }
-    onStop(
-      answer.kind === "meet_refused"
-        ? meetRefusalText(answer, t)
-        : (outcomeText(answer, t, language, terms) ?? t("meet.failed")),
-    );
-  }, [quest.id, onStop, t, language, terms]);
+type Told = Readonly<{ onMet: (who: Meeting) => void; onRefused: (answer: Refused) => void }>;
 
+/** A code for one minute, then the next, for as long as it is shown; and word of whoever scanned it (ADR-209). */
+function useMeetCode(questId: string, told: Told): Shown | null {
+  const [shown, setShown] = useState<Shown | null>(null);
+  const tell = useRef(told);
+  tell.current = told;
   useEffect(() => {
-    live.current = true;
-    void fresh();
-    return () => {
-      live.current = false;
-    };
-  }, [fresh]);
-
-  useEffect(() => {
-    const ticking = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(ticking);
-  }, []);
-
-  useEffect(() => {
-    if (shown === undefined) {
-      return undefined;
-    }
-    const shownAt = Date.now();
+    let here = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = async (wait: number) => {
-      timer = setTimeout(async () => {
-        const state = await readPassState(api.session, shown.passId);
-        if (!live.current) {
-          return;
-        }
-        if (state.state === "used") {
-          onMet(
-            `${t("meet.youMet", { name: state.username })} · ${completedText(t, terms, language, state.points)}`,
-          );
-          return;
-        }
-        const next = nextPoll(state, shownAt, Date.now());
-        if (next === null) {
-          void fresh();
-          return;
-        }
-        void poll(next);
-      }, wait);
-    };
-    void poll(MEET_POLL.everyMs);
-    return () => {
-      if (timer !== undefined) {
-        clearTimeout(timer);
+    const show = async () => {
+      const answer = await showMeetPass(api.session, questId);
+      if (!here) return;
+      if (answer.kind !== "pass") {
+        tell.current.onRefused(answer);
+        return;
       }
+      const shownAt = Date.now();
+      setShown({ code: answer.code, shownAt });
+      const look = async () => {
+        const state = await readPassState(api.session, answer.passId);
+        if (!here) return;
+        if (state.state === "used") {
+          tell.current.onMet(state);
+          return;
+        }
+        const wait = nextPoll(state, shownAt, Date.now());
+        if (wait === null) void show();
+        else timer = setTimeout(() => void look(), wait);
+      };
+      timer = setTimeout(() => void look(), MEET_POLL.everyMs);
     };
-  }, [shown, fresh, onMet, t, terms, language]);
+    void show();
+    return () => {
+      here = false;
+      clearTimeout(timer);
+    };
+  }, [questId]);
+  return shown;
+}
 
-  if (shown === undefined) {
-    return <AppText muted>{t("common.loading")}</AppText>;
-  }
-  const left = Math.max(0, Date.parse(shown.expiresAt) - now);
-  const share = Math.min(1, left / MEET_POLL.codeMs);
+/** The player's code, large, on white, with the time until the next one. */
+function CodeCard({
+  questId,
+  onClose,
+  ...told
+}: Told & Readonly<{ questId: string; onClose: () => void }>) {
+  const { t } = useI18n();
+  const { width } = useWindowDimensions();
+  const shown = useMeetCode(questId, told);
+  const met = useSettling();
+  const size = Math.min(280, width - 104);
+  const title = t("meet.codeTitle");
   return (
-    <View style={styles.code}>
-      <AppText variant="title">{t("meet.codeTitle")}</AppText>
-      <QrCode text={shown.code} size={Math.min(width - 64, 320)} label={t("meet.codeTitle")} />
-      <View style={styles.track} accessibilityRole="progressbar">
-        <View style={[styles.bar, { width: `${Math.round(share * 100)}%` }]} />
+    <Card style={s.card}>
+      <InfoTip info={t("meet.codeHelp")} subject={title}>
+        <AppText variant="title" accessibilityRole="header">
+          {title}
+        </AppText>
+      </InfoTip>
+      <View style={s.plate}>
+        {shown === null ? (
+          <Bone width={size} height={size} radius={8} />
+        ) : (
+          <QrCode text={shown.code} size={size} label={title} />
+        )}
       </View>
-      <AppText muted>{t("meet.codeHelp")}</AppText>
-      <Button kind="quiet" label={t("common.close")} onPress={() => onStop(null)} />
-    </View>
+      {shown === null ? null : (
+        <TimeBar endsAt={shown.shownAt + MEET_POLL.codeMs} of={MEET_POLL.codeMs} />
+      )}
+      <Button kind="quiet" label={t("common.close")} busy={met} onPress={onClose} />
+    </Card>
   );
 }
 
-/**
- * A meet quest in the quest sheet (FR-212, FR-213): how many people the player met of the quest's cap and today's,
- * "Show my code" (a one-minute code the other player scans) and "Scan their code" (the scanner).
- */
-export function MeetEntry({ quest, onPaid }: Readonly<{ quest: Quest; onPaid: () => void }>) {
+/** How many people the player has met, of all that count and of today's. */
+function Met({ quest }: Readonly<{ quest: Quest }>) {
   const { t, language } = useI18n();
-  const { eventId } = useEvent();
-  const [showing, setShowing] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
-  const met = useCallback(
-    (text: string) => {
-      setShowing(false);
-      setSaid(text);
-      onPaid();
-    },
-    [onPaid],
-  );
-  const stop = useCallback((text: string | null) => {
-    setShowing(false);
-    setSaid(text);
-  }, []);
   const number = (value: number) => formatNumber(value, language);
+  const { done, repeatCap, meet } = quest;
+  const progress = t("meet.progress", { done: number(done), cap: number(repeatCap) });
   return (
     <>
-      <AppText>
-        {t("meet.progress", { done: number(quest.done), cap: number(quest.repeatCap) })}
-      </AppText>
-      {quest.meet === null ? null : (
-        <AppText muted>
-          {t("meet.today", { count: number(quest.meet.today), cap: number(quest.meet.dailyCap) })}
+      <View style={s.line}>
+        <AppText variant="label" style={s.words}>
+          {progress}
         </AppText>
-      )}
-      {said === null ? null : <AppText accessibilityRole="alert">{said}</AppText>}
-      {showing ? <ShownCode quest={quest} onMet={met} onStop={stop} /> : null}
-      {quest.state === "open" && !showing ? (
+        {meet === null ? null : (
+          <Tag
+            icon="today-outline"
+            label={t("meet.today", { count: number(meet.today), cap: number(meet.dailyCap) })}
+          />
+        )}
+      </View>
+      <Meter value={done} goal={repeatCap} label={progress} />
+    </>
+  );
+}
+
+/** Meeting other players (FR-212, FR-213): one shows a code, the other scans it, and both are paid. */
+export function MeetEntry({ quest, onPaid, onRefused, onPlay }: EntryProps) {
+  const { t } = useI18n();
+  const { eventId } = useEvent();
+  const [showing, setShowing] = useState(false);
+  const { refuse, ...refusal } = useRefusal();
+  const show = (on: boolean) => {
+    setShowing(on);
+    onPlay(on);
+  };
+  if (showing) {
+    return (
+      <CodeCard
+        questId={quest.id}
+        onClose={() => show(false)}
+        // The code stays where it is until the seal takes its place.
+        onMet={({ username, points }) => onPaid({ ...paidExtrasOf({}), points, met: { username } })}
+        onRefused={(answer) => {
+          show(false);
+          refuse(answer);
+          onRefused(answer);
+        }}
+      />
+    );
+  }
+  return (
+    <>
+      <Met quest={quest} />
+      {quest.state === "open" ? (
         <>
-          <Button
+          <SendButton
+            refusal={refusal}
             label={t("meet.show")}
             onPress={() => {
-              setSaid(null);
-              setShowing(true);
+              refuse(null);
+              show(true);
             }}
           />
           <Button
             kind="quiet"
             label={t("meet.scan")}
-            onPress={() =>
-              router.push({
-                pathname: "/event/[eventId]/scan-quest",
-                params: { eventId, quest: quest.id },
-              })
-            }
+            onPress={() => openProof("scan", eventId, quest.id)}
           />
         </>
       ) : null}
@@ -185,14 +174,15 @@ export function MeetEntry({ quest, onPaid }: Readonly<{ quest: Quest; onPaid: ()
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  code: { gap: theme.spacing.md, alignItems: "center" as const },
-  track: {
-    width: "100%" as const,
-    height: 6,
-    borderRadius: theme.radius.lg,
-    backgroundColor: theme.colors.border,
-    overflow: "hidden" as const,
+const s = StyleSheet.create({
+  card: { alignItems: "center", gap: 14 },
+  plate: {
+    padding: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: c.rule,
+    backgroundColor: "#FFFFFF",
   },
-  bar: { height: 6, backgroundColor: theme.colors.primaryAction },
+  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 },
+  words: { flexGrow: 1 },
 });

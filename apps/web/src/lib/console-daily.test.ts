@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   SCHEDULE_DAYS,
   addDays,
+  coveredUntil,
+  firstPeriods,
   formatDay,
   formatPeriod,
   hasStarted,
-  hasWarning,
+  periodText,
   questifyDayOf,
   readCadenceChange,
   readDailyConsole,
@@ -25,6 +27,33 @@ const status = {
   challenge: { ...cadence, ...cover },
   word: { ...cadence, ar: cover, en: cover },
 };
+
+describe("periodText", () => {
+  it("shows a day with its weekday and a week by its first and last day, without a year", () => {
+    // The comma after the weekday and the space around the dash come and go with the version of the date library.
+    expect(periodText("2026-12-27", "2026-12-27", "en")).toMatch(/^Sun,? 27 Dec$/);
+    expect(periodText("2026-12-20", "2026-12-26", "en")).toMatch(/^20\s?–\s?26 Dec$/);
+    expect(periodText("2026-12-27", "2027-01-02", "en")).toBe("27 Dec – 2 Jan");
+    expect(periodText("2026-12-27", "2027-01-02", "ar")).toBe("27 ديسمبر – 2 يناير");
+  });
+});
+
+describe("coveredUntil", () => {
+  it("is the last day with content, counted with today", () => {
+    expect(coveredUntil("2026-12-24", 1)).toBe("2026-12-24");
+    expect(coveredUntil("2026-12-24", 15)).toBe("2027-01-07");
+    expect(coveredUntil("2026-12-24", 0)).toBeNull();
+  });
+});
+
+describe("firstPeriods", () => {
+  it("shows the filled periods and the first empty one after them, at most eight", () => {
+    expect(firstPeriods([])).toBe(1);
+    expect(firstPeriods([true, true, false, false])).toBe(3);
+    expect(firstPeriods([true, false, true, false])).toBe(4);
+    expect(firstPeriods(Array.from({ length: 20 }, () => true))).toBe(8);
+  });
+});
 
 describe("questifyDayOf", () => {
   it("keeps the 04:00 Riyadh boundary: 03:59 is still yesterday, 04:00 is today", () => {
@@ -160,7 +189,6 @@ describe("the other readers", () => {
 describe("warningsOf", () => {
   it("is quiet while every kind is covered", () => {
     expect(warningsOf(status)).toEqual([]);
-    expect(hasWarning(status)).toBe(false);
   });
 
   it("warns for the challenge and for each word language on its own", () => {
@@ -173,9 +201,6 @@ describe("warningsOf", () => {
       { kind: "challenge", language: null, coveredDays: 5, coveredPeriods: 1 },
       { kind: "word", language: "en", coveredDays: 5, coveredPeriods: 1 },
     ]);
-    expect(
-      hasWarning({ challenge: { ...cadence, ...cover }, word: { ...cadence, ar: low, en: cover } }),
-    ).toBe(true);
   });
 });
 

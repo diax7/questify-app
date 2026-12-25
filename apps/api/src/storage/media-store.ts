@@ -9,8 +9,9 @@ import {
   type StoredBlob,
   type StoredType,
 } from "#src/storage/client";
-import { createMediaCache, type MediaCache } from "#src/storage/media-cache";
+import { createMediaCache, createMissingCopies, type MediaCache } from "#src/storage/media-cache";
 import { checkLink, linkKeyOf, signLink } from "#src/storage/media-link";
+import { rowKeyOf, withSmallCopies } from "#src/storage/small";
 
 export type MediaStoreOptions = Readonly<{
   /** The public https origin that serves `/v1/media/*` (MEDIA_ORIGIN). */
@@ -53,12 +54,14 @@ function storageErrorOf(op: StoreOp, error: unknown): StorageError {
 /**
  * The media store over the media database's pool (ADR-839): every call is one statement through a definer, with the
  * pool's own timeouts. A put is tried once more after a connection error or a statement timeout (the same key and hash
- * are safe to repeat), never after MB409. Reads go through the cache first; deletes evict it.
+ * are safe to repeat), never after MB409. Reads go through the cache first, and a small copy that is not there is asked
+ * for once a minute; deletes evict the cache, and a picture never goes without its small copy (small.ts).
  */
 export function createMediaStore(pool: Pool, options: MediaStoreOptions): ObjectStore {
   const linkKey = linkKeyOf(options.secret);
   const cache = options.cache ?? createMediaCache();
   const now = options.now ?? Date.now;
+  const missing = createMissingCopies(now);
 
   const fail = (op: StoreOp, key: string, error: unknown): StorageError => {
     const failure = storageErrorOf(op, error);
@@ -74,6 +77,7 @@ export function createMediaStore(pool: Pool, options: MediaStoreOptions): Object
   const put = async (key: string, body: Buffer): Promise<void> => {
     const sha256 = createHash("sha256").update(body).digest();
     const values = [key, typeOfKey(key), sha256, body];
+    missing.forget(key);
     for (let tried = 1; ; tried += 1) {
       try {
         await pool.query("SELECT blob_put($1, $2, $3, $4) AS written", values);
@@ -87,6 +91,7 @@ export function createMediaStore(pool: Pool, options: MediaStoreOptions): Object
   const get = async (key: string): Promise<StoredBlob | undefined> => {
     const kept = cache.get(key);
     if (kept !== undefined) return kept;
+    if (missing.has(key)) return undefined;
     try {
       const { rows } = await pool.query<{
         content_type: StoredType;
@@ -95,7 +100,10 @@ export function createMediaStore(pool: Pool, options: MediaStoreOptions): Object
         body: Buffer;
       }>("SELECT * FROM blob_get($1)", [key]);
       const row = rows[0];
-      if (row === undefined) return undefined;
+      if (row === undefined) {
+        if (rowKeyOf(key) !== key) missing.add(key);
+        return undefined;
+      }
       const blob = {
         contentType: row.content_type,
         bytes: row.bytes,
@@ -109,7 +117,8 @@ export function createMediaStore(pool: Pool, options: MediaStoreOptions): Object
     }
   };
 
-  const deleteMany = async (keys: readonly string[]): Promise<number> => {
+  const deleteMany = async (named: readonly string[]): Promise<number> => {
+    const keys = withSmallCopies(named);
     cache.evict(keys);
     let gone = 0;
     for (let start = 0; start < keys.length; start += DELETE_BATCH) {

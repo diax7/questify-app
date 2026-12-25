@@ -1,15 +1,18 @@
-/** One exclusion-list entry: a phone (masked by the API) or an email domain. */
-export type Exclusion = Readonly<{ id: string; kind: "phone" | "email_domain"; value: string }>;
+import { isRecord } from "#src/lib/is-record.ts";
+import { errorCodeOf } from "#src/lib/sign-in-errors.ts";
 
-/** The list with a new entry first; an entry of the same id is replaced, not repeated. */
-export function withExclusionAdded(
-  current: readonly Exclusion[] | null,
-  added: Exclusion,
-): Exclusion[] {
-  return [added, ...(current ?? []).filter((entry) => entry.id !== added.id)];
+export const EXCLUSION_KINDS = ["phone", "email_domain"] as const;
+export type ExclusionKind = (typeof EXCLUSION_KINDS)[number];
+
+/** Somebody the ranking leaves out (FR-319): a phone, which the API shows by its last digits, or an email domain. */
+export type Exclusion = Readonly<{ id: string; kind: ExclusionKind; value: string }>;
+
+/** The whole list, as the API answers it; undefined for another shape. */
+export function readExclusions(body: unknown): readonly Exclusion[] | undefined {
+  return isRecord(body) && Array.isArray(body["exclusions"])
+    ? (body["exclusions"] as readonly Exclusion[])
+    : undefined;
 }
 
-/** The list without the entry of that id. */
-export function withoutExclusion(current: readonly Exclusion[] | null, id: string): Exclusion[] {
-  return (current ?? []).filter((row) => row.id !== id);
-}
+/** Whether the API refused what was typed, so the words belong under the field. */
+export const refusedValue = (body: unknown): boolean => errorCodeOf(body) === "invalid_exclusion";

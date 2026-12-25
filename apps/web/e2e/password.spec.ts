@@ -8,7 +8,7 @@ import {
   linkFor,
   signIn,
 } from "#e2e/mail.ts";
-import { openMenu } from "#e2e/nav.ts";
+import { openAccount } from "#e2e/nav.ts";
 
 const NEW_PASSWORD = "a brand new pass phrase 77";
 
@@ -35,24 +35,24 @@ test("resets a forgotten password from the emailed link, then signs in with the 
   };
   await fill(NEW_PASSWORD, `${NEW_PASSWORD}!`);
   await expect(
-    page.getByRole("alert").filter({ hasText: "The two passwords do not match." }),
+    page.getByRole("alert").filter({ hasText: "The two passwords don't match." }),
   ).toBeVisible();
   await fill(BREACHED_PASSWORD, BREACHED_PASSWORD);
   await expect(
     page.getByRole("alert").filter({ hasText: "appeared in a known data breach" }),
   ).toBeVisible();
   await fill(NEW_PASSWORD, NEW_PASSWORD);
-  await expect(page.getByRole("status")).toContainText("Your new password is saved.");
+  await expect(page.getByRole("status")).toContainText("Your new password is saved");
 
   await page.getByRole("link", { name: "Sign in" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Email sign-in code" }).click();
   await expect(
-    page.getByRole("alert").filter({ hasText: "The email or password is not correct." }),
+    page.getByRole("alert").filter({ hasText: "The email or password isn't correct." }),
   ).toBeVisible();
   await page.getByLabel("Password").fill(NEW_PASSWORD);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Email sign-in code" }).click();
   await page.getByRole("textbox", { name: "Sign-in code" }).fill(await codeFor(email));
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/en$/);
@@ -89,24 +89,24 @@ test("changes the password while signed in: this browser stays, the other is sig
     await freshAddress(elsewhere);
     await signIn(elsewhere, email);
 
-    await openMenu(page);
-    await page.getByRole("link", { name: "My account" }).click();
+    await (await openAccount(page)).getByRole("menuitem", { name: "My account" }).click();
     await expect(page).toHaveURL(/\/en\/account$/);
-    await page.getByLabel("Current password", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "Show password" }).first().click();
-    await expect(page.getByLabel("Current password", { exact: true })).toHaveAttribute(
-      "type",
-      "text",
-    );
-    await expect(page.getByRole("button", { name: "Hide password" }).first()).not.toHaveAttribute(
+    await page.getByRole("link", { name: "Change password" }).click();
+    const form = page.getByRole("dialog", { name: "Change password" });
+    const current = form.getByLabel("Current password", { exact: true });
+    await current.fill(PASSWORD);
+    await form.getByRole("button", { name: "Show password" }).first().click();
+    await expect(current).toHaveAttribute("type", "text");
+    await expect(form.getByRole("button", { name: "Hide password" }).first()).not.toHaveAttribute(
       "aria-pressed",
     );
-    await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
-    await page.getByLabel("Type the new password again", { exact: true }).fill(NEW_PASSWORD);
-    await page.getByRole("button", { name: "Save the password" }).click();
+    await form.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+    await form.getByLabel("Type the new password again", { exact: true }).fill(NEW_PASSWORD);
+    await form.getByRole("button", { name: "Save the password" }).click();
     await expect(page.getByRole("status")).toContainText("Your password is changed");
+    await expect(form).toBeHidden();
 
-    await elsewhere.goto("/en");
+    await elsewhere.goto("/en/account");
     await expect(elsewhere).toHaveURL(/\/en\/sign-in/);
     await page.reload();
     await expect(page).toHaveURL(/\/en\/account$/);
@@ -129,4 +129,32 @@ test.describe("an Arabic browser", () => {
     );
     expect(overflow).toBeLessThanOrEqual(0);
   });
+});
+
+test("replacing a reset link discards typed passwords and requires a fresh submit", async ({
+  page,
+}) => {
+  const submitted: string[] = [];
+  await page.route("**/v1/staff/auth/reset/confirm", async (route) => {
+    const { token } = route.request().postDataJSON() as { token: string };
+    submitted.push(token);
+    await route.fulfill({ status: 204 });
+  });
+  const first = "a".repeat(43);
+  const second = "b".repeat(43);
+  await page.goto(`/en/reset-password#token=${first}`);
+  const password = page.getByLabel("New password", { exact: true });
+  const again = page.getByLabel("Type the new password again", { exact: true });
+  await password.fill(NEW_PASSWORD);
+  await again.fill(NEW_PASSWORD);
+  await page.evaluate((token) => window.location.assign(`#token=${token}`), second);
+  await expect(password).toHaveValue("");
+  await expect(again).toHaveValue("");
+  await expect(page).toHaveURL(/\/en\/reset-password$/);
+  expect(submitted).toEqual([]);
+  await password.fill(NEW_PASSWORD);
+  await again.fill(NEW_PASSWORD);
+  await page.getByRole("button", { name: "Save the password" }).click();
+  await expect(page.getByRole("status")).toContainText("Your new password is saved");
+  expect(submitted).toEqual([second]);
 });

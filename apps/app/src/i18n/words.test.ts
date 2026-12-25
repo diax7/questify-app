@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TERMS,
@@ -23,6 +21,7 @@ const MISSIONS = readEventTerms({
   quest: { ar: { one: "مغامرة", many: "مغامرات" }, en: { one: "mission", many: "missions" } },
   category: { ar: { one: "مرحلة", many: "مراحل" }, en: { one: "stage", many: "stages" } },
   player: { ar: { one: "طالب", many: "طلاب" }, en: { one: "student", many: "students" } },
+  operator: { ar: { one: "مضيف", many: "مضيفون" }, en: { one: "host", many: "hosts" } },
 });
 
 const PRIZES = readEventTexts({
@@ -54,14 +53,16 @@ describe("withEventWords", () => {
   });
 
   it("does not let the renamed label leak into a text that merely uses the same word", () => {
-    expect(inEvent("en")("rewards.title")).toBe("Rewards");
+    expect(inEvent("en")("layout.action.shop")).toBe("Rewards");
   });
 });
 
+// That no text of the product hard-codes one of these words is checked over the whole catalogue, in
+// `packages/shared/src/i18n/event-words.test.ts`. Here: the app's own translator.
 describe("withWords", () => {
   it("shows Questify's own words when the event renames none", () => {
     expect(translatorFor(DEFAULT_TERMS, "en")("nav.quests")).toBe("Quests");
-    expect(translatorFor(DEFAULT_TERMS, "ar")("nav.quests")).toBe("مهام");
+    expect(translatorFor(DEFAULT_TERMS, "ar")("nav.quests")).toBe("المهام");
     expect(translatorFor(DEFAULT_TERMS, "en")("questsTab.notOpen.ended")).toBe(
       "This quest has ended.",
     );
@@ -76,17 +77,19 @@ describe("withWords", () => {
     expect(t("scanner.revealed", { name: "Vault" })).toBe("You found a secret stage: Vault");
   });
 
-  it("shows the Arabic words as the organizer typed them", () => {
+  it("shows the Arabic words as the organizer typed them, with their article only as the name of a tab", () => {
     const t = translatorFor(MISSIONS, "ar");
-    expect(t("nav.quests")).toBe("مغامرات");
+    expect(t("nav.quests")).toBe("المغامرات");
     expect(t("history.quest", { title: "ابحث عن الثعلب" })).toBe("مغامرة: ابحث عن الثعلب");
-    expect(t("eventHome.noRank")).toBe("أنجز مغامرة لتدخل الترتيب.");
+    expect(t("win.questReward")).toBe("هدية من مغامرة");
     expect(
       t("questsTab.summary", { currency: "جواهر", earned: 1, available: 9, finished: 2, total: 4 }),
-    ).toBe("جواهر: 1 / 9 · مغامرات: 2 / 4");
+    ).toBe("جواهر: 1 من 9 · مغامرات: 2 من 4");
   });
 
-  it("fills the player word into staff texts", () => {
+  it("fills the player and operator words into the texts of both", () => {
+    expect(translatorFor(MISSIONS, "en")("quests.showMyQr")).toBe("Show your code to the host");
+    expect(translatorFor(MISSIONS, "ar")("quests.showMyQr")).toBe("اعرض رمزك على مضيف");
     expect(translatorFor(MISSIONS, "en")("operator.noStations")).toBe(
       "No mission takes student codes yet. Ask the organizer to turn it on.",
     );
@@ -101,95 +104,11 @@ describe("withWords", () => {
   });
 
   it("leaves no event-word placeholder unfilled in any text", () => {
-    for (const language of ["ar", "en"] as const) {
+    const unfilled = /\{(quest|category|player|operator)(One|Many|Cap|OneCap|Heading)\}/;
+    const left = (["ar", "en"] as const).flatMap((language) => {
       const t = translatorFor(MISSIONS, language);
-      for (const key of Object.keys(MESSAGES)) {
-        expect(t(key as keyof typeof MESSAGES), key).not.toMatch(
-          /\{(quest|category|player)(One|Many|Cap|OneCap)\}/,
-        );
-      }
-    }
-  });
-});
-
-const ROOT = join(__dirname, "..", "..");
-const SCANNED = [
-  "app/operator",
-  "src/operator",
-  "app/event",
-  "src/event",
-  "src/components",
-  "src/nfc",
-  "src/screens",
-];
-
-function sourceFiles(directory: string): string[] {
-  return readdirSync(join(ROOT, directory), { withFileTypes: true, recursive: true })
-    .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name) && !/\.test\./.test(entry.name))
-    .map((entry) => join(entry.parentPath, entry.name));
-}
-
-/** The message keys a source file names as string literals, such as `t("quests.title")` or a table of reasons. */
-function keysNamedIn(files: readonly string[]): Set<string> {
-  const found = new Set<string>();
-  for (const file of files) {
-    for (const match of readFileSync(file, "utf8").matchAll(
-      /"([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)"/g,
-    )) {
-      const key = match[1] ?? "";
-      if (key in MESSAGES) {
-        found.add(key);
-      }
-    }
-  }
-  return found;
-}
-
-// A {placeholder} such as {quest} or {player} carries a name or a title, not a word, so it is not text.
-const prose = (text: string): string => text.replace(/\{[A-Za-z0-9]+\}/g, "");
-
-const HARD_CODED_AR = /مهم|فئ/;
-const HARD_CODED_EN = /\b(quests?|categor(?:y|ies))\b/i;
-
-// Questify-level texts that an event's words never reach (FR-942: Questify home keeps the defaults), with why.
-const QUESTIFY_LEVEL = new Set<string>(["locker.empty"]); // Lifetime locker, outside any event vocabulary.
-
-// "Player mode" is the app's mode beside staff mode, not the event's word for its people.
-const PLAYER_MODE = new Set<string>([
-  "operator.playerMode",
-  "operator.switchToPlayer",
-  "profile.public",
-]);
-
-describe("texts of staff mode and the event screens", () => {
-  const keys = new Set([
-    ...keysNamedIn(SCANNED.flatMap(sourceFiles)),
-    ...Object.keys(MESSAGES).filter((key) => key.startsWith("operator.")),
-  ]);
-
-  it("finds the texts these screens use", () => {
-    expect(keys.size).toBeGreaterThan(300);
-    expect(keys.has("operator.red.questNotOpen")).toBe(true);
-    expect(keys.has("questsTab.empty")).toBe(true);
-  });
-
-  it("never hard-codes 'quest' or 'category' where the event's word applies (FR-942)", () => {
-    const hardCoded = [...keys]
-      .filter((key) => !QUESTIFY_LEVEL.has(key))
-      .filter((key) => {
-        const text = MESSAGES[key as keyof typeof MESSAGES];
-        return HARD_CODED_AR.test(prose(text.ar)) || HARD_CODED_EN.test(prose(text.en));
-      });
-    expect(hardCoded).toEqual([]);
-  });
-
-  it("never hard-codes the player word where the event's applies (FR-941)", () => {
-    const hardCoded = [...keys]
-      .filter((key) => !PLAYER_MODE.has(key))
-      .filter((key) => {
-        const text = MESSAGES[key as keyof typeof MESSAGES];
-        return /لاعب/.test(prose(text.ar)) || /\bplayers?\b/i.test(prose(text.en));
-      });
-    expect(hardCoded).toEqual([]);
+      return Object.keys(MESSAGES).filter((key) => unfilled.test(t(key as keyof typeof MESSAGES)));
+    });
+    expect(left).toEqual([]);
   });
 });

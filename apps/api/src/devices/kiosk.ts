@@ -33,7 +33,8 @@ export type KioskReason =
   | "self_scan"
   | "paused";
 
-export type KioskPlayer = Readonly<{ username: string; avatar: string }>;
+/** `avatar` is what the player wears, `frame` the frame around it: null when none is worn. */
+export type KioskPlayer = Readonly<{ username: string; avatar: string; frame: string | null }>;
 
 /** What `POST /v1/device/kiosk-scans` answers: green, orange, or red with the reason and no one named. */
 export type KioskAnswer =
@@ -109,7 +110,7 @@ async function judge(
 /** Who the kiosk paid, for green and orange only (`kiosk_scan_subject`: a player of the kiosk's own event). */
 async function subjectOf(client: PoolClient, playerId: string): Promise<KioskPlayer | null> {
   const { rows } = await client.query<KioskPlayer>(
-    "SELECT username, avatar FROM kiosk_scan_subject($1)",
+    "SELECT username, avatar, frame FROM kiosk_scan_subject($1)",
     [playerId],
   );
   return rows[0] ?? null;

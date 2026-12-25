@@ -1,37 +1,34 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { isLanguage, translatorFor } from "#src/lib/language.ts";
-import { Muted } from "#src/ui/Feedback.tsx";
-import { PageHeader } from "#src/ui/PageHeader.tsx";
-import { Card } from "#src/ui/Section.tsx";
-import { AppShell } from "#src/ui/Shell.tsx";
+import { OutsideApp } from "#src/components/public/OutsideApp.tsx";
+import { isCodeShape } from "#src/lib/code-shape.ts";
+import { isLanguage } from "#src/lib/language.ts";
+import { closedPage } from "#src/lib/page-metadata.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string; token: string }> }>;
 
-/** Its URL holds a station's rotating code (T-309), which completes a quest when scanned in the app: never indexed. */
-export const metadata: Metadata = {
-  robots: { index: false, follow: false },
-  referrer: "no-referrer",
-};
+/**
+ * Its URL holds a station's rotating code (T-309), which completes a quest when scanned in the app: never indexed.
+ */
+export const generateMetadata = async ({ params }: Props): Promise<Metadata> =>
+  closedPage((await params).lang, "screen.landing.title");
 
 /**
- * What a phone camera opens when it scans a station's code outside the app (T-309, FR-314). It reads nothing and calls
- * nothing: it says to scan the code from the app's scanner, where the server checks it.
+ * What a phone camera opens when it scans a station's code outside the app (T-309, FR-314): the app's own scanner reads
+ * it, where the server checks it.
  */
 export default async function ScreenCodePage({ params }: Props) {
   const { lang, token } = await params;
-  // Only the shape of a signed code gets this page; anything else is not one of ours.
-  if (!isLanguage(lang) || !/^[A-Za-z0-9_-]{50}$/.test(token)) {
+  if (!isLanguage(lang) || !isCodeShape(token)) {
     notFound();
   }
-  const t = translatorFor(lang);
   return (
-    <AppShell area="public" language={lang} path={`/s/${token}`} signedIn={false} narrow>
-      <Card as="section" aria-labelledby="screen-code-title">
-        <PageHeader titleId="screen-code-title" title={t("screen.landing.title")} />
-        <p>{t("screen.landing")}</p>
-        <Muted>{t("scan.noApp")}</Muted>
-      </Card>
-    </AppShell>
+    <OutsideApp
+      language={lang}
+      path={`/s/${token}`}
+      art="quest-scan"
+      title="screen.landing.title"
+      fact="screen.landing"
+    />
   );
 }

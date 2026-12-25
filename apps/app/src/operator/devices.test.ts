@@ -3,6 +3,7 @@ import type { AuthedResult } from "#src/api/session.ts";
 import {
   claimDevice,
   codeGraceMs,
+  codeTurn,
   deviceStatusKey,
   devicesPageOf,
   fetchScreenCode,
@@ -29,10 +30,10 @@ function session(answer: AuthedResult) {
   };
 }
 const ok = (body: unknown): AuthedResult => ({ kind: "ok", status: 200, body }) as AuthedResult;
-const refused = (code: string): AuthedResult =>
+const refused = (code: string, status = 409): AuthedResult =>
   ({
     kind: "error",
-    status: 409,
+    status,
     code,
     message: { ar: "ع", en: "e" },
     details: {},
@@ -96,6 +97,9 @@ describe("the operator's device calls (T-309)", () => {
     expect(await claimDevice(session({ kind: "signed_out" }), EVENT, claim, "k")).toEqual({
       kind: "signed_out",
     });
+    // The server may have paired it after all: the same key asks again.
+    const unsure = session(refused("internal", 500));
+    expect(await claimDevice(unsure, EVENT, claim, "k")).toEqual({ kind: "network" });
     const two = session(ok(undefined));
     expect(await revokeDevice(two, EVENT, "d1")).toEqual({ kind: "revoked" });
     expect(two.asked[0]).toMatchObject({ path: "/v1/operator/events/e1/devices/d1/revoke" });
@@ -171,6 +175,30 @@ describe("the operator's device calls (T-309)", () => {
     });
     expect(await fetchScreenCode(session(refused("ability_off")), EVENT, "q1")).toMatchObject({
       code: "ability_off",
+    });
+  });
+});
+
+describe("the rotating code on the operator's phone (FR-314)", () => {
+  const code = { kind: "code", url: "u1", changesInMs: 30_000 } as const;
+  const held = { url: "u1", changesInMs: 30_000, at: 1000 };
+
+  it("shows a code and asks for the next one when it changes", () => {
+    expect(codeTurn(code, null, 1000, 0)).toEqual({ code: held, shut: null, askInMs: 30_000 });
+  });
+
+  it("keeps the code through a lost answer until its grace ends, then shows none", () => {
+    const lost = { kind: "network" } as const;
+    expect(codeTurn(lost, held, 1000 + 44_999, 0)).toMatchObject({ code: held, shut: null });
+    expect(codeTurn(lost, held, 1000 + 45_000, 0)).toMatchObject({ code: null, shut: null });
+    expect(codeTurn(lost, null, 0, 0)).toEqual({ code: null, shut: null, askInMs: 3000 });
+  });
+
+  it("takes the code away at once when the quest is shut, and says why", () => {
+    expect(codeTurn({ kind: "shut", shut: "paused" }, held, 1001, 0)).toEqual({
+      code: null,
+      shut: "device.shut.paused",
+      askInMs: 3000,
     });
   });
 });

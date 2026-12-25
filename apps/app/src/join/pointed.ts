@@ -33,36 +33,9 @@ export const pointedText = (
   return pointed.problem === null ? fallback : pointed.problem[language];
 };
 
-/** The route params that carry a refusal from sign-in to the card: its words, and the field it points at. */
-export const refusalParams = (outcome: JoinOutcome): Readonly<Record<string, string>> => {
-  if (outcome.kind !== "refused" && outcome.kind !== "invalid_answers") {
-    return {};
-  }
-  const words =
-    outcome.problem === null
-      ? {}
-      : { problemAr: outcome.problem.ar, problemEn: outcome.problem.en };
-  return outcome.kind === "invalid_answers" && outcome.field !== null
-    ? { ...words, problemField: outcome.field }
-    : words;
-};
-
-/** The refusal the card opens with, read back from those params. */
-export const refusalFromParams = (
-  params: Readonly<{ problemAr?: string; problemEn?: string; problemField?: string }>,
-): Refusal => {
-  const problem =
-    params.problemAr !== undefined && params.problemEn !== undefined
-      ? { ar: params.problemAr, en: params.problemEn }
-      : null;
-  return params.problemField === undefined || params.problemField === ""
-    ? { pointed: undefined, problem }
-    : { pointed: { field: params.problemField, problem }, problem: null };
-};
-
 /**
- * The refusal as the card shows it with its fields now: one pointing at a field the card no longer has (it changed
- * after sign-in) puts its words on the Problem line instead, so they are never lost.
+ * The refusal as the card shows it with its fields now: one pointing at a field the card does not have puts its words on
+ * the Problem line instead, so they are never lost.
  */
 export const refusalAmong = (refusal: Refusal, fields: readonly string[]): Refusal =>
   refusal.pointed === undefined || fields.includes(refusal.pointed.field)

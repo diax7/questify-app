@@ -1,6 +1,6 @@
 import type { LocalizedText } from "@questify/shared";
 import type { AuthedResult, Session } from "#src/api/session.ts";
-import { readJoinCard, type JoinCard } from "#src/join/join-api.ts";
+import { noCard, readJoinCard, type JoinCard, type NoCard } from "#src/join/join-api.ts";
 
 type Text = Readonly<{ ar: string | null; en: string | null }>;
 
@@ -14,7 +14,8 @@ export type RehearsalEvent = Readonly<{
 
 export type RehearsalCardAnswer =
   | Readonly<{ kind: "card"; event: RehearsalEvent; card: JoinCard }>
-  | Readonly<{ kind: "not_found" | "throttled" | "network" | "signed_out" }>;
+  | NoCard
+  | Readonly<{ kind: "signed_out" }>;
 
 export type RehearsalJoinAnswer =
   | Readonly<{ kind: "joined"; eventId: string; alreadyMember: boolean }>
@@ -46,16 +47,12 @@ export function readRehearsalEvent(value: unknown): RehearsalEvent | undefined {
     : undefined;
 }
 
-/** What a refused card read means: a 429 is throttled, a 404 is no such code, anything else a lost connection. */
-export const refusedCardKind = (status: number): "throttled" | "not_found" | "network" =>
-  status === 429 ? "throttled" : status === 404 ? "not_found" : "network";
-
 export function rehearsalCardAnswer(answer: AuthedResult): RehearsalCardAnswer {
   if (answer.kind === "signed_out" || answer.kind === "network") {
     return { kind: answer.kind };
   }
   if (answer.kind === "error") {
-    return { kind: refusedCardKind(answer.status) };
+    return noCard(answer);
   }
   const body = isRecord(answer.body) ? answer.body : {};
   const event = readRehearsalEvent(body["event"]);

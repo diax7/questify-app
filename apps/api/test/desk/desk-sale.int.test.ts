@@ -719,10 +719,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("desk sale (database)", () => {
       const sale = await offer(s.desk, s.event, s.player, s.reward);
       const mine = await call(
         s.player,
-        "SELECT sale_id, price, balance_after, desk_location_en FROM my_desk_sales()",
+        "SELECT sale_id, reward_id, price, balance_after, desk_location_en FROM my_desk_sales()",
       );
       expect(mine).toEqual([
-        { sale_id: sale.sale_id, price: 200, balance_after: "800", desk_location_en: "Hall B" },
+        {
+          sale_id: sale.sale_id,
+          reward_id: s.reward,
+          price: 200,
+          balance_after: "800",
+          desk_location_en: "Hall B",
+        },
       ]);
       await owner("UPDATE desk_sale SET offer_until = now() - interval '1 second' WHERE id = $1", [
         sale.sale_id,

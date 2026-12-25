@@ -1,6 +1,6 @@
 import { QUEST_CODE_HOSTS } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { readScan } from "#src/event/scan.ts";
+import { readScan, cameraOrigin } from "#src/event/scan.ts";
 
 const ID = "5f0c2b1e-8d4a-4c3b-9e7f-0a1b2c3d4e5f";
 const OWN = `https://${QUEST_CODE_HOSTS[0]}`;
@@ -34,4 +34,20 @@ describe("which printed forms a scan accepts", () => {
       }
     }
   }
+});
+
+it("limits local printed codes to the current rehearsal host and exact port", () => {
+  const local = "http://localhost:3297";
+  const signed = local + "/q/" + token(1);
+  expect(readScan(signed, cameraOrigin(null, local))).toMatchObject({ kind: "quest", questId: ID });
+  expect(readScan(local + "/s/" + token(7), local)).toMatchObject({ kind: "screen" });
+  expect(readScan(local + "/en/e/lantern", local)).toEqual({ kind: "join", code: "LANTERN" });
+  expect(readScan(signed, cameraOrigin(null))).toEqual({ kind: "other" });
+  expect(readScan(signed, cameraOrigin(null, "https://questify.nafes.com"))).toEqual({
+    kind: "other",
+  });
+  expect(readScan(signed, "http://localhost:3298")).toEqual({ kind: "other" });
+  expect(readScan(signed.replace(":3297", ":3297.evil.test"), local)).toEqual({ kind: "other" });
+  expect(readScan(signed.replace("/q/", "/s/"), local)).toEqual({ kind: "other" });
+  expect(cameraOrigin(STAGING, "http://example.test:3297")).toBe(STAGING);
 });

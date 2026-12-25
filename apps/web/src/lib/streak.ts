@@ -1,9 +1,9 @@
 import {
+  STREAK_BONUS_MAX,
   invalidStreakSchema,
   streakConflictSchema,
   streakSettingsBodySchema,
   streakSettingsSchema,
-  STREAK_BONUS_MAX,
   type MessageKey,
   type StreakField,
   type StreakSettings,
@@ -21,9 +21,11 @@ export const WEEKDAYS = [
   { day: 6, label: "events.streak.saturday" },
 ] as const satisfies ReadonlyArray<Readonly<{ day: number; label: MessageKey }>>;
 
+/** The most weekdays an event can be closed on: one is left to play. */
+export const MOST_CLOSED_WEEKDAYS = 6;
+
 /** What the form holds: the bonus as typed, so an empty box means "no bonus". */
 export type StreakDraft = Readonly<{
-  enabled: boolean;
   bonus: string;
   closedWeekdays: readonly number[];
   closedDays: readonly string[];
@@ -38,8 +40,15 @@ export function settingsOf(body: unknown): StreakSettings | undefined {
 }
 
 export const draftOf = (settings: StreakSettings): StreakDraft => ({
-  enabled: settings.enabled,
   bonus: settings.bonusPoints === null ? "" : String(settings.bonusPoints),
+  closedWeekdays: settings.closedWeekdays,
+  closedDays: settings.closedDays,
+});
+
+/** The streak turned on or off, with everything else as it is saved: the API takes the settings as a whole. */
+export const switched = (settings: StreakSettings, enabled: boolean): StreakSettingsBody => ({
+  enabled,
+  bonusPoints: settings.bonusPoints,
   closedWeekdays: settings.closedWeekdays,
   closedDays: settings.closedDays,
 });
@@ -58,27 +67,30 @@ function bonusOf(text: string): number | null | undefined {
   return Number.isInteger(value) && value >= 1 && value <= STREAK_BONUS_MAX ? value : undefined;
 }
 
-/** The request body for a draft, or the field to fix; the same schema the API checks with. */
-export function bodyOf(draft: StreakDraft): BodyCheck {
+/** The request body for a draft, the streak on or off as it is, or the field to fix; checked with the API's own schema. */
+export function bodyOf(draft: StreakDraft, enabled: boolean): BodyCheck {
   const bonusPoints = bonusOf(draft.bonus);
   if (bonusPoints === undefined) {
     return { ok: false, field: "bonusPoints" };
   }
   const parsed = streakSettingsBodySchema.safeParse({
-    enabled: draft.enabled,
+    enabled,
     bonusPoints,
     closedWeekdays: draft.closedWeekdays.toSorted((a, b) => a - b),
     closedDays: draft.closedDays,
   });
-  if (parsed.success) {
-    return { ok: true, body: parsed.data };
-  }
-  const field = String(parsed.error.issues[0]?.path[0] ?? "");
-  return {
-    ok: false,
-    field: field === "closedWeekdays" || field === "closedDays" ? field : "enabled",
-  };
+  return parsed.success
+    ? { ok: true, body: parsed.data }
+    : {
+        ok: false,
+        field:
+          parsed.error.issues[0]?.path[0] === "closedWeekdays" ? "closedWeekdays" : "closedDays",
+      };
 }
+
+/** Whether the form holds something the saved settings do not. */
+export const differs = (draft: StreakDraft, settings: StreakSettings): boolean =>
+  JSON.stringify(draft) !== JSON.stringify(draftOf(settings));
 
 export function toggleWeekday(draft: StreakDraft, day: number): StreakDraft {
   const closed = draft.closedWeekdays.includes(day)
@@ -119,59 +131,39 @@ export const removeClosedDay = (draft: StreakDraft, day: string): StreakDraft =>
 /** A closed date that has started: listed, but fixed. */
 export const hasStarted = (day: string, today: string): boolean => day <= today;
 
-/** A refusal in words: the message to show, and the day it names when it names one. */
-export type Refusal = Readonly<{ key: MessageKey; day?: string }>;
+/** What is wrong with a field: what to do about it, and the day those words name when they name one. */
+export type StreakProblem = Readonly<{ key: MessageKey; day?: string }>;
+export type StreakProblems = Readonly<
+  Partial<Record<"bonusPoints" | "closedWeekdays" | "closedDays", StreakProblem>>
+>;
 
-const CONFLICT_KEYS = {
-  single_day: "events.streak.refuse.singleDay",
-  day_started: "events.streak.refuse.dayStarted",
-  results_final: "events.streak.refuse.resultsFinal",
-  archived: "events.streak.refuse.archived",
-} as const satisfies Record<string, MessageKey>;
+/** What a field that is wrong says. */
+export const problemIn = (field: StreakField): StreakProblems =>
+  field === "enabled" ? {} : { [field]: { key: `events.streak.invalid.${field}` } };
 
-const INVALID_KEYS = {
-  bonusPoints: "events.streak.invalid.bonusPoints",
-  closedWeekdays: "events.streak.invalid.closedWeekdays",
-  closedDays: "events.streak.invalid.closedDays",
-  enabled: "events.streak.invalid.enabled",
-} as const satisfies Record<StreakField, MessageKey>;
-
-/** What a 409 `streak_conflict` or 422 `invalid_streak` says, or undefined for any other answer. */
-export function refusalOf(body: unknown): Refusal | undefined {
-  if (typeof body !== "object" || body === null) {
-    return undefined;
-  }
-  const { code, details } = body as { code?: unknown; details?: unknown };
-  if (code === "streak_conflict") {
-    const conflict = streakConflictSchema.safeParse(details);
-    return conflict.success
-      ? {
-          key: CONFLICT_KEYS[conflict.data.reason],
-          ...(conflict.data.day === undefined ? {} : { day: conflict.data.day }),
-        }
-      : undefined;
-  }
-  if (code === "invalid_streak") {
-    const invalid = invalidStreakSchema.safeParse(details);
-    return invalid.success ? { key: INVALID_KEYS[invalid.data.field] } : undefined;
-  }
-  return undefined;
+/** A value out of range, under its field. */
+function invalidIn(details: unknown): StreakProblems | undefined {
+  const { data } = invalidStreakSchema.safeParse(details);
+  return data === undefined || data.field === "enabled" ? undefined : problemIn(data.field);
 }
 
-export type Preview =
-  | Readonly<{ key: "events.streak.preview.off" | "events.streak.preview.plain" }>
-  | Readonly<{ key: "events.streak.preview.bonus"; points: number }>;
-
-/** What players will see with this draft: nothing, the streak alone, or the streak with its bonus. */
-export function previewOf(draft: StreakDraft): Preview {
-  if (!draft.enabled) {
-    return { key: "events.streak.preview.off" };
-  }
-  const points = bonusOf(draft.bonus);
-  return typeof points === "number"
-    ? { key: "events.streak.preview.bonus", points }
-    : { key: "events.streak.preview.plain" };
+/** A day that has begun since the page was opened, named under the dates. */
+function startedIn(details: unknown): StreakProblems | undefined {
+  const day = streakConflictSchema.safeParse(details).data?.day;
+  return day === undefined
+    ? undefined
+    : { closedDays: { key: "events.streak.refuse.dayStarted", day } };
 }
 
-/** An ISO date kept as a left-to-right run inside Arabic text. */
-export const isolatedDay = (day: string): string => `⁦${day}⁩`;
+/** What a refusal says about a field of the form; undefined for every other answer, which the page says as a whole. */
+export function refusedIn(body: unknown): StreakProblems | undefined {
+  const { code, details } = (body ?? {}) as { code?: unknown; details?: unknown };
+  switch (code) {
+    case "invalid_streak":
+      return invalidIn(details);
+    case "streak_conflict":
+      return startedIn(details);
+    default:
+      return undefined;
+  }
+}

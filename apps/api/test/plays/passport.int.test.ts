@@ -258,13 +258,18 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("passport quests over HTTP", ()
       const first = await stamp(token, one ?? "");
       expect(first.json()).toEqual({
         questId: quest.id,
+        eventId: event,
         stamped: true,
         done: 1,
         needed: 2,
         completed: null,
         rank: null,
       });
-      expect((await stamp(token, one ?? "")).json()).toMatchObject({ stamped: false, done: 1 });
+      expect((await stamp(token, one ?? "")).json()).toMatchObject({
+        eventId: event,
+        stamped: false,
+        done: 1,
+      });
       const list = await app("GET", `/v1/events/${event}/quests`, token);
       expect(list.json().categories[0].quests[0]).toMatchObject({
         id: quest.id,
@@ -283,6 +288,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("passport quests over HTTP", ()
       const key = randomUUID();
       const paid = await stamp(token, three ?? "", 1, key);
       expect(paid.json()).toMatchObject({
+        eventId: event,
         stamped: true,
         done: 2,
         completed: { points: 30, score: 30, replayed: false, levelUp: null, bonus: null },

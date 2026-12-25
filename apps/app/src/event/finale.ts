@@ -18,10 +18,3 @@ export function readFinale(value: unknown): Finale | null {
   }
   return null;
 }
-
-/** The phone's key for "this event's finale celebration was seen". */
-export const finaleSeenKey = (eventId: string): string => `questify.finaleSeen.${eventId}`;
-
-/** Whether the full-screen celebration plays: the winners are revealed and this phone has not shown it for the event. */
-export const celebrates = (finale: Finale | null, seen: boolean): boolean =>
-  finale !== null && !seen;

@@ -40,7 +40,7 @@ T-303 as listed is five quest types plus two fair-play flags. It is split by wha
 - **Staff confirm at the station.** `operator_stations` (0026:737) lists `challenge` quests beside `scan_qr` ones
   with `my_qr`, marked as a challenge; the operator picks the quest and scans My QR; the existing 10-second guard, open
   checks, `can_play` and FR-909 limits apply unchanged. No player "request confirmation" queue in T-303.
-- **Owner and editor** confirm from the dashboard through manual awards (T-0030's path, method `manual`), unchanged.
+- **Owner and editor** confirm from the dashboard through manual awards (migration 0030's path, method `manual`), unchanged.
 - **App (player):** the quest sheet says "A staff member confirms this challenge" with a button to My QR; no scan
   button. **App (operator):** the station list shows a challenge label. **Dashboard:** the builder's challenge type.
 

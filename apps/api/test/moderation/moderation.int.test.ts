@@ -92,8 +92,17 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("players, bans and exclusions o
       ...(payload === undefined ? {} : { payload }),
     });
 
+  const stand = (enrollment: string, status: string) =>
+    owner("UPDATE enrollment SET status = $2 WHERE id = $1", [enrollment, status]);
+  const openCase = (enrollment: string) =>
+    owner<{ id: string }>(
+      `INSERT INTO flag (organizer_id, event_id, enrollment_id, kind)
+       SELECT organizer_id, event_id, id, 'burst' FROM enrollment WHERE id = $1 RETURNING id::text`,
+      [enrollment],
+    );
+
   describe("the players list", () => {
-    it("shows each player's disclosed details only, page by page, to the owner and editors", async () => {
+    it("shows each player's disclosed details only, newest first and page by page, to the owner and editors", async () => {
       const event = await newEvent();
       const made = [
         await newPlayer(event, "Noura_M"),
@@ -104,12 +113,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("players, bans and exclusions o
       for (const cookie of [ownerCookie, editorCookie]) {
         const all = await call("GET", `/events/${event}/players`, cookie);
         expect(all.statusCode).toBe(200);
-        expect(all.json<{ players: Row[] }>().players.map((p) => p["enrollmentId"])).toEqual(made);
+        expect(all.json<{ players: Row[] }>().players.map((p) => p["enrollmentId"])).toEqual(
+          made.toReversed(),
+        );
         expect(Object.keys(all.json<{ players: Row[] }>().players[0] ?? {}).toSorted()).toEqual(
           [
             "answers",
             "avatar",
             "enrollmentId",
+            "frame",
             "joinedAt",
             "openFlag",
             "redeemPaused",
@@ -131,7 +143,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("players, bans and exclusions o
         players: Row[];
         nextCursor: string | null;
       }>();
-      expect(rest).toMatchObject({ players: [{ enrollmentId: made[3] }], nextCursor: null });
+      expect(rest).toMatchObject({ players: [{ enrollmentId: made[0] }], nextCursor: null });
       expect(
         (await call("GET", `/events/${event}/players?q=%20noura%20`)).json<{ players: Row[] }>()
           .players,
@@ -141,6 +153,110 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("players, bans and exclusions o
           400,
         );
       }
+    });
+
+    it("answers the players with one standing, and refuses a standing it does not know", async () => {
+      const event = await newEvent();
+      const [plays, waits, out, gone] = [
+        await newPlayer(event),
+        await newPlayer(event),
+        await newPlayer(event),
+        await newPlayer(event),
+      ];
+      await stand(waits, "pending");
+      await stand(out, "banned");
+      await stand(gone, "left");
+      const listed = async (query: string) =>
+        (await call("GET", `/events/${event}/players${query}`)).json<{ players: Row[] }>().players;
+      expect((await listed("")).map((p) => p["enrollmentId"])).toEqual([gone, out, waits, plays]);
+      expect(await listed("?status=active")).toMatchObject([{ enrollmentId: plays }]);
+      expect(await listed("?status=pending")).toMatchObject([
+        { enrollmentId: waits, status: "pending" },
+      ]);
+      expect(await listed("?status=banned&limit=1")).toMatchObject([{ enrollmentId: out }]);
+      expect(await listed("?status=banned&q=nobody")).toEqual([]);
+      for (const status of ["left", "", "ACTIVE"]) {
+        expect(
+          (await call("GET", `/events/${event}/players?status=${status}`)).statusCode,
+          status,
+        ).toBe(400);
+      }
+    });
+
+    it("answers the players with an open case, whatever their standing", async () => {
+      const event = await newEvent();
+      const [, seen, cleared, out] = [
+        await newPlayer(event),
+        await newPlayer(event),
+        await newPlayer(event),
+        await newPlayer(event),
+      ];
+      await stand(out, "banned");
+      const [first, closed, second] = [
+        (await openCase(seen))[0]?.id,
+        (await openCase(cleared))[0]?.id,
+        (await openCase(out))[0]?.id,
+      ];
+      await owner(
+        "UPDATE flag SET status = 'cleared', resolution = 'cleared', resolved_at = now() WHERE id = $1",
+        [closed],
+      );
+      const answer = await call("GET", `/events/${event}/players?status=flagged`);
+      expect(answer.json<{ players: Row[] }>().players).toMatchObject([
+        { enrollmentId: out, status: "banned", openFlag: second },
+        { enrollmentId: seen, status: "active", openFlag: first },
+      ]);
+    });
+
+    it("begins a search with the player whose whole username it is, and names nobody twice", async () => {
+      const event = await newEvent();
+      const older = [await newPlayer(event, "Layla_a"), await newPlayer(event, "layla_b")];
+      const exact = await newPlayer(event, "Layla");
+      const others = [await newPlayer(event, "layla_c"), ...older.toReversed()];
+      type Page = { players: Row[]; nextCursor: string | null };
+      const search = async (query: string): Promise<string[]> => {
+        const names: string[] = [];
+        let from = "";
+        do {
+          const page = (
+            await call("GET", `/events/${event}/players?q=LAYLA${query}${from}`)
+          ).json<Page>();
+          names.push(...page.players.map((player) => String(player["enrollmentId"])));
+          from = page.nextCursor === null ? "" : `&cursor=${encodeURIComponent(page.nextCursor)}`;
+        } while (from !== "");
+        return names;
+      };
+      for (const limit of [1, 2, 3, 4, 100]) {
+        expect(await search(`&limit=${limit}`), `${limit} a page`).toEqual([exact, ...others]);
+      }
+      await stand(exact, "banned");
+      expect(await search("&status=active&limit=2")).toEqual(others);
+      expect(await search("&status=banned&limit=1")).toEqual([exact]);
+    });
+
+    it("answers one player with the line of the list, and 404 for one the reader may not see", async () => {
+      const [event, other] = [await newEvent(), await newEvent()];
+      const enrollment = await newPlayer(event);
+      const elsewhere = await newPlayer(other);
+      const { players } = (await call("GET", `/events/${event}/players`)).json<{
+        players: Row[];
+      }>();
+      for (const cookie of [ownerCookie, editorCookie]) {
+        const one = await call("GET", `/events/${event}/players/${enrollment}`, cookie);
+        expect([one.statusCode, one.json()]).toEqual([200, { player: players[0] }]);
+      }
+      const foreign = await newEvent(otherOrganizer);
+      const theirs = await newPlayer(foreign);
+      for (const path of [
+        `/events/${event}/players/${elsewhere}`,
+        `/events/${foreign}/players/${theirs}`,
+        `/events/${event}/players/${theirs}`,
+        `/events/${event}/players/${event}`,
+      ]) {
+        const answer = await call("GET", path);
+        expect([answer.statusCode, answer.json<Row>()["code"]], path).toEqual([404, "not_found"]);
+      }
+      expect((await call("GET", `/events/${event}/players/nobody`)).statusCode).toBe(400);
     });
 
     it("answers 404 for another organizer's event and one outside an editor's events", async () => {
@@ -157,6 +273,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("players, bans and exclusions o
       );
       const limited = await signInFully(test, limitedEmail);
       expect((await call("GET", `/events/${event}/players`, limited)).statusCode).toBe(404);
+      const hidden = await newPlayer(event);
+      expect((await call("GET", `/events/${event}/players/${hidden}`, limited)).statusCode).toBe(
+        404,
+      );
       expect((await call("GET", `/events/${event}/exclusions`, limited)).statusCode).toBe(404);
       expect((await call("GET", `/events/${elsewhere}/players`, limited)).statusCode).toBe(200);
     });

@@ -5,6 +5,7 @@ import {
   type Language,
 } from "@questify/shared";
 import type { PostResult } from "#src/lib/post-json.ts";
+import { waitIn } from "#src/lib/retry-after.ts";
 
 /** The recipient's token in a page's fragment (`#` and the 22 characters), or undefined when there is none. */
 export function tokenFromHash(hash: string): string | undefined {
@@ -16,7 +17,7 @@ export type Landing =
   | Readonly<{ kind: "reading" }>
   | Readonly<{ kind: "missing" }>
   | Readonly<{ kind: "ended" }>
-  | Readonly<{ kind: "throttled" }>
+  | Readonly<{ kind: "throttled"; wait: number | null }>
   | Readonly<{ kind: "unavailable" }>
   | Readonly<{ kind: "found"; event: InvitationOpen["event"] }>;
 
@@ -35,7 +36,7 @@ export function landingOf(result: PostResult): Landing {
     case 400:
       return { kind: "missing" };
     case 429:
-      return { kind: "throttled" };
+      return { kind: "throttled", wait: waitIn(result.body) };
     default:
       return { kind: "unavailable" };
   }

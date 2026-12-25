@@ -9,6 +9,8 @@ import {
   parseWordLines,
   questionBodyOf,
   questionDraftOf,
+  questionGaps,
+  questionGroupOf,
   shownRefusals,
   wordBodyOf,
   type QuestionDraft,
@@ -29,6 +31,26 @@ const draft: QuestionDraft = {
   ],
   answer: "1",
 };
+
+describe("questionGaps", () => {
+  it("names every text that is still missing, an answer by its place and language", () => {
+    expect(questionGaps(draft)).toEqual([]);
+    const half = {
+      ...draft,
+      promptEn: "  ",
+      options: [{ ar: "", en: "Riyadh" }, draft.options[1]!],
+    };
+    expect(questionGaps(half)).toEqual(["promptEn", "0-ar"]);
+  });
+});
+
+describe("questionGroupOf", () => {
+  it("tells the free questions from those in a challenge and those out of use", () => {
+    expect(questionGroupOf({ status: "ready", scheduledOn: null })).toBe("free");
+    expect(questionGroupOf({ status: "ready", scheduledOn: "2026-12-27" })).toBe("used");
+    expect(questionGroupOf({ status: "retired", scheduledOn: "2026-12-20" })).toBe("retired");
+  });
+});
 
 describe("questionBodyOf", () => {
   it("sends the right option as a number", () => {

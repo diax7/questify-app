@@ -1,0 +1,154 @@
+/* The page of the winners: the steps after an event, what the reveal does, and the moment after it. */
+
+/* One row at every width: a lantern for each step, lit once it is done, and one line under all of them. */
+.closing {
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.steps {
+  display: flex;
+  margin: 0;
+  padding: var(--space-lg) var(--space-sm);
+  list-style: none;
+}
+
+.until {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin: 0 var(--space-lg);
+  padding-block: var(--space-md);
+  border-block-start: 1px solid var(--divider);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.until > svg {
+  flex: none;
+  color: var(--brass);
+}
+
+.step {
+  --lantern: 48px;
+
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+  padding-inline: var(--space-xs);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  text-align: center;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.step > img {
+  inline-size: var(--lantern);
+  block-size: var(--lantern);
+  object-fit: contain;
+}
+
+/* The way from the lantern before to this one. */
+.step + .step::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(var(--lantern) / 2);
+  inset-inline-end: calc(50% + var(--lantern) / 2 + var(--space-xs));
+  inline-size: calc(100% - var(--lantern) - 2 * var(--space-xs));
+  border-block-start: 3px dotted color-mix(in srgb, var(--color-text) 24%, transparent);
+}
+
+.step[data-state="done"] + .step::before {
+  border-color: var(--brass);
+}
+
+.step > strong {
+  color: var(--color-text);
+  font-size: var(--text-md);
+}
+
+/* How many prizes still wait: the number over its word, beside it where there is room. */
+.waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.waiting > b {
+  color: var(--color-text);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+}
+
+@media (min-width: 40rem) {
+  .waiting {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-sm);
+  }
+}
+
+.step[data-state="later"] > img {
+  opacity: 0.6;
+}
+
+.step[data-state="later"] > strong {
+  color: var(--color-text-muted);
+}
+
+/* The one to do now stands on a light of its own. */
+.step[data-state="now"] > img {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--gleam) 70%, transparent),
+    transparent
+  );
+}
+
+/* The moment the winners are known: the fennec with the crown, then the third, the second and the first. */
+.moment {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
+.moment > :last-child {
+  align-self: stretch;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .moment li {
+    animation: arrive 480ms ease-out both;
+  }
+
+  .moment li[data-rank="3"] {
+    animation-delay: 200ms;
+  }
+
+  .moment li[data-rank="2"] {
+    animation-delay: 700ms;
+  }
+
+  .moment li[data-rank="1"] {
+    animation-delay: 1200ms;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+}

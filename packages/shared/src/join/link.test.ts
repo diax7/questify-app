@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { JOIN_LINK_HOSTS, joinLink, parseJoinLink } from "#src/join/link";
+import { JOIN_LINK_HOSTS, calendarLink, joinLink, parseJoinLink } from "#src/join/link";
 
 describe("parseJoinLink", () => {
   it("reads a bare code in any case, trimmed", () => {
@@ -16,9 +16,36 @@ describe("parseJoinLink", () => {
     }
   });
 
+  it("reads the code from the address of the event's rules as well", () => {
+    for (const host of JOIN_LINK_HOSTS) {
+      expect(parseJoinLink(`https://${host}/ar/e/abc234/rules`)).toBe("ABC234");
+      expect(parseJoinLink(`https://${host}/en/e/ABC234/rules/?utm=poster`)).toBe("ABC234");
+    }
+  });
+
+  it("accepts only the exact additional web origin for pasted event links", () => {
+    const origin = "http://localhost:3297";
+    expect(parseJoinLink(origin + "/ar/e/lantern?utm=poster", origin)).toBe("LANTERN");
+    expect(parseJoinLink(origin + "/ar/e/lantern")).toBeNull();
+    for (const text of [
+      "http://localhost:3298/en/e/ABCD",
+      "https://localhost:3297/en/e/ABCD",
+      "http://localhost:3297/en/q/ABCD",
+      "http://user@localhost:3297/en/e/ABCD",
+      "http://localhost:3297.evil.test/en/e/ABCD",
+    ]) {
+      expect(parseJoinLink(text, origin)).toBeNull();
+    }
+  });
+
   it("makes links it reads back", () => {
     expect(parseJoinLink(joinLink("ABC234", "ar"))).toBe("ABC234");
     expect(joinLink("ABC234", "en")).toBe("https://questify.nafes.com/en/e/ABC234");
+  });
+
+  it("makes the calendar file's link on the same host, and does not take it for an invitation", () => {
+    expect(calendarLink("ABC234", "ar")).toBe("https://questify.nafes.com/ar/calendar/ABC234");
+    expect(parseJoinLink(calendarLink("ABC234", "en"))).toBeNull();
   });
 
   it("builds links on questify.nafes.com and still reads the old questify.sa ones (ADR-838)", () => {
@@ -41,6 +68,9 @@ describe("parseJoinLink", () => {
       "https://questify.sa/fr/e/ABC234",
       "https://questify.sa/ar/q/ABC234",
       "https://questify.sa/ar/e/ABC234/more",
+      "https://questify.sa/ar/e/ABC234/rules/more",
+      "https://questify.sa/ar/e/ABC234/rulesx",
+      "https://questify.sa/ar/e/ABC234/RULES",
       "https://questify.sa/x/ar/e/ABC234",
       "https://questify.sa/ar/e/AB",
       "https://user@questify.sa:8443/ar/e/ABC234x!",

@@ -6,7 +6,9 @@ import {
   citySchema,
   ownEventSchema,
   ownEventsSchema,
+  passportLogoPath,
   publicStampSchema,
+  stampLogoPath,
 } from "#src/questify/events";
 
 const accepts = (schema: z.ZodType, value: unknown) => schema.safeParse(value).success;
@@ -106,6 +108,13 @@ describe("ownEventSchema", () => {
         expect(accepts(ownEventSchema, { ...event, [field]: value })).toBe(false);
   });
 
+  it("says whether the event has a logo, when the server knows it", () => {
+    expect(ownEventSchema.parse({ ...event, logo: true })).toEqual({ ...event, logo: true });
+    expect(ownEventSchema.parse(event).logo).toBeUndefined();
+    expect(accepts(ownEventSchema, { ...event, logo: UUID })).toBe(false);
+    expect(passportLogoPath(UUID)).toBe(`/v1/me/passport/${UUID}/logo`);
+  });
+
   it("needs the timezone as text and the times as text or null", () => {
     expect(accepts(ownEventSchema, { ...event, timezone: undefined })).toBe(false);
     expect(accepts(ownEventSchema, { ...event, startsAt: undefined })).toBe(false);
@@ -133,8 +142,21 @@ describe("publicStampSchema", () => {
   it("keeps the four fields of a stamp and drops anything about the player's score or event", () => {
     expect(publicStampSchema.parse(stamp)).toEqual(stamp);
     expect(
-      publicStampSchema.parse({ ...stamp, eventId: UUID, score: 90, memberStatus: "active" }),
+      publicStampSchema.parse({
+        ...stamp,
+        eventId: UUID,
+        score: 90,
+        memberStatus: "active",
+        logo: true,
+      }),
     ).toEqual(stamp);
+  });
+
+  it("names the logo of an event everybody may see, null for any other, nothing from an older server", () => {
+    for (const logoId of [UUID, null])
+      expect(publicStampSchema.parse({ ...stamp, logoId })).toEqual({ ...stamp, logoId });
+    expect(accepts(publicStampSchema, { ...stamp, logoId: "../me" })).toBe(false);
+    expect(stampLogoPath(UUID)).toBe(`/v1/public/logos/${UUID}`);
   });
 
   it("takes the date as exactly YYYY-MM-DD and the rank as positive or null", () => {

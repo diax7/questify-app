@@ -1,4 +1,4 @@
-import { ConsoleNameAllow } from "#src/components/ConsoleNameAllow.tsx";
+import { AllowedWordsPage } from "#src/components/console/WordsPage.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
@@ -7,5 +7,5 @@ type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 export default async function ConsoleNameAllowPage({ params }: Props) {
   const { lang } = await params;
   const page = await consolePage(lang);
-  return <ConsoleNameAllow language={page.language} />;
+  return <AllowedWordsPage language={page.language} />;
 }

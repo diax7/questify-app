@@ -133,16 +133,24 @@ export type FoundPlayer = Readonly<{
   username: string;
   avatar: string;
   active: boolean;
+  /** Set while the event shows full names to its team (FR-1842), as after a scan. */
+  fullName: string | null;
 }>;
 
 /**
  * FR-308: an operator finds one member of the event by exact username or phone. Every find counts toward the
- * operator's limit before it runs (it can name a phone number's owner), refused or not.
+ * operator's limit before it runs (it can name a phone number's owner), refused or not. One by phone also leaves an
+ * audit row (`operator.player_search`): who, the event and whether it named a member, never the number.
  */
 export async function findPlayer(
   deps: AwardsDeps,
   operatorId: string,
-  request: Readonly<{ eventId: string; username: string | null; phone: string | null }>,
+  request: Readonly<{
+    eventId: string;
+    username: string | null;
+    phone: string | null;
+    requestId: string;
+  }>,
 ): Promise<
   AwardDone<FoundPlayer | null> | Readonly<{ kind: "throttled"; retryAfterSeconds: number }>
 > {
@@ -165,10 +173,11 @@ export async function findPlayer(
     return { kind: "throttled", retryAfterSeconds: window.retryAfterSeconds };
   }
   return run(deps, { playerId: operatorId }, async (client) => {
-    const { rows } = await client.query("SELECT * FROM operator_find_player($1, $2, $3)", [
+    const { rows } = await client.query("SELECT * FROM operator_find_player($1, $2, $3, $4)", [
       request.eventId,
       request.username,
       request.phone,
+      request.requestId,
     ]);
     const row = rows[0];
     return row === undefined
@@ -178,6 +187,7 @@ export async function findPlayer(
           username: String(row["username"]),
           avatar: String(row["avatar"]),
           active: row["active"] === true,
+          fullName: nullable(row["full_name"]),
         };
   });
 }
@@ -187,7 +197,8 @@ export type AwardForm = Readonly<{
   capDay: number;
   leftToday: number;
   live: boolean;
-  quests: readonly Readonly<{ id: string; title: Bilingual; points: number }>[];
+  /** `type`: the quest's kind, by the name a station and the public card give it. */
+  quests: readonly Readonly<{ id: string; title: Bilingual; points: number; type: string }>[];
 }>;
 
 /** What the operator's award form shows (FR-310): the caps, what is left today, the quests they may award. */
@@ -209,6 +220,7 @@ export function awardForm(
         id: String(row["quest_id"]),
         title: text(row["title_ar"], row["title_en"]),
         points: Number(row["points"]),
+        type: String(row["type"]),
       })),
     };
   });

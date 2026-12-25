@@ -1,5 +1,6 @@
 import type { Language } from "@questify/shared";
 import { readActivation, type ActivationView } from "#src/lib/activation.ts";
+import { isolate } from "#src/lib/language.ts";
 
 const EVENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -7,6 +8,28 @@ const EVENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 export function isEventId(value: string): boolean {
   return EVENT_ID.test(value);
 }
+
+/** A mark nobody sees: the first strong letter of a line decides which way the line reads. */
+const PAGE_WAY = { ar: "\u200F", en: "\u200E" } as const;
+/** Where the line breaks, the dot stays behind the part before it: none begins with one. */
+const DOT = "\u00A0· ";
+
+/**
+ * Names, times and reasons on the one line under a row's name (its `quote`). It reads the page's way whatever language
+ * its parts are in; each part keeps its own.
+ */
+export function underLine(
+  language: Language,
+  parts: readonly (string | null | undefined)[],
+): string | undefined {
+  const given = parts.filter((part) => typeof part === "string" && part !== "");
+  return given.length === 0
+    ? undefined
+    : `${PAGE_WAY[language]}${given.map((part) => isolate(String(part))).join(DOT)}`;
+}
+
+/** A part made of a name and its value: it reads the page's way too, whatever language the name is in. */
+export const pageWay = (language: Language, text: string): string => `${PAGE_WAY[language]}${text}`;
 
 type Text = Readonly<{ ar: string | null; en: string | null }>;
 
@@ -32,6 +55,8 @@ export type ConsoleEvent = ActivationView &
       endsAt: string | null;
       organizer: Readonly<{ id: string; name: string }>;
       ownerEmail: string | null;
+      /** Where it takes place; absent for an online event. */
+      venue?: Text | null;
     }>;
   }>;
 

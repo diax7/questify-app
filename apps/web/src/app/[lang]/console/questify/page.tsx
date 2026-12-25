@@ -1,4 +1,4 @@
-import { ConsoleQuestify } from "#src/components/ConsoleQuestify.tsx";
+import { QuestifyPage } from "#src/components/console/QuestifyPage.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
@@ -7,5 +7,5 @@ type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 export default async function ConsoleQuestifyPage({ params }: Props) {
   const { lang } = await params;
   const page = await consolePage(lang);
-  return <ConsoleQuestify language={page.language} />;
+  return <QuestifyPage language={page.language} />;
 }

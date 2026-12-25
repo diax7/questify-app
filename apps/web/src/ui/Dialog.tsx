@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useId, type ReactNode, type RefObject } from "react";
 import styles from "#src/ui/surface.module.css";
+import { ToastOutlet } from "#src/ui/Toast.tsx";
+import { useModal } from "#src/ui/use-modal.ts";
 
 /**
- * A modal sheet over the page: a heading that takes focus when it opens, its content, then its buttons (Cancel first,
- * the action last). It is a native modal `<dialog>`, so the browser makes the rest of the page (top bar, navigation,
- * skip link) unreachable by keyboard, pointer and screen reader while it is open. Escape cancels unless `busy`, and
- * focus goes back to the control that opened it when it closes.
+ * A question over the page: a heading that takes focus when it opens, its content, then its buttons (Cancel first, the
+ * action last). Escape cancels unless `busy`, and focus goes back to the control that opened it (`useModal`). For a form
+ * beside a list use a `Drawer`.
  */
 export function Dialog({
   title,
@@ -16,6 +17,7 @@ export function Dialog({
   role = "alertdialog",
   cancel,
   busy = false,
+  first,
   actions,
   children,
 }: Readonly<{
@@ -26,34 +28,14 @@ export function Dialog({
   role?: "dialog" | "alertdialog";
   cancel: () => void;
   busy?: boolean;
+  /** The control that takes the focus when it opens; the heading does without it. */
+  first?: RefObject<HTMLElement | null> | undefined;
   actions: ReactNode;
   children?: ReactNode;
 }>) {
   const ownId = useId();
   const id = titleId ?? ownId;
-  const dialog = useRef<HTMLDialogElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    const opener = document.activeElement;
-    if (element !== null && !element.open) {
-      element.showModal();
-    }
-    heading.current?.focus();
-    return () => {
-      element?.close();
-      if (opener instanceof HTMLElement && opener.isConnected) {
-        opener.focus();
-      }
-    };
-  }, []);
-  // Escape (and a phone's Back button) asks the browser to close the dialog; the page decides instead, so a busy
-  // dialog stays open and a cancelled one is unmounted by its owner.
-  const askToCancel = () => {
-    if (!busy) {
-      cancel();
-    }
-  };
+  const { dialog, heading, keys } = useModal({ cancel, busy, first });
   return (
     <dialog
       ref={dialog}
@@ -61,22 +43,14 @@ export function Dialog({
       aria-labelledby={id}
       aria-describedby={describedById}
       className={styles.dialog}
-      onKeyDown={(pressed) => {
-        if (pressed.key === "Escape") {
-          pressed.preventDefault();
-          askToCancel();
-        }
-      }}
-      onCancel={(asked) => {
-        asked.preventDefault();
-        askToCancel();
-      }}
+      {...keys}
     >
       <h2 id={id} ref={heading} tabIndex={-1} className={styles.sectionTitle}>
         {title}
       </h2>
       {children}
       <div className={`${styles.toolbar} ${styles.toolbarEnd}`}>{actions}</div>
+      <ToastOutlet />
     </dialog>
   );
 }

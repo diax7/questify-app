@@ -1,0 +1,909 @@
+/* The event on paper (T-608, FR-1208, ADR-393): one sheet of A4 that stands on its own, and one with the tables behind it.
+   Every size in it is told in the sheet's own type size. On a wide screen it lies there as it is printed; on a narrow one
+   the same parts follow each other. */
+
+.desk {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-xl);
+}
+
+.sheet {
+  --edge: 1.25rem;
+  --hair: 1px solid color-mix(in srgb, var(--brass) 38%, white);
+  display: flex;
+  flex-direction: column;
+  gap: 1.75em;
+  inline-size: 100%;
+  max-inline-size: 46rem;
+  overflow: clip;
+  border-radius: var(--radius-md);
+  background: white;
+  box-shadow: var(--shadow-md);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sheet:lang(ar) {
+  line-height: 1.6;
+}
+
+.sheet > :not(.cover) {
+  margin-inline: var(--edge);
+}
+
+.sheet :is(h2, h3, p, ol, ul, dl, dd) {
+  margin: 0;
+  padding: 0;
+}
+
+.sheet :is(ol, ul) {
+  list-style: none;
+}
+
+.sheet h3 {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.2em;
+  font-weight: var(--weight-display);
+  line-height: 1.3;
+}
+
+.sheet small {
+  color: var(--color-text-muted);
+  font-size: 0.875em;
+}
+
+.sheet img {
+  flex: none;
+}
+
+/* The picture of the event, and on it what it was. */
+.cover {
+  position: relative;
+  display: grid;
+  min-block-size: 17em;
+  border-block-end: 0.3em solid var(--brass);
+  color: var(--on-cover);
+}
+
+.cover > * {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+
+/* The picture fills the place and never makes it higher: the words do that. */
+.cover > [data-cover] {
+  block-size: 0;
+  min-block-size: 100%;
+}
+
+.rehearsal {
+  z-index: 1;
+  place-self: start end;
+  margin: 1em var(--edge);
+}
+
+/* The night under the words fades out over them. */
+.title {
+  --fade: 5em;
+  position: relative;
+  align-self: end;
+  display: flex;
+  align-items: flex-end;
+  gap: 1.1em;
+  margin-block-start: 1em;
+  padding: var(--fade) var(--edge) 1.2em;
+  background: linear-gradient(to top, var(--under-words) calc(100% - var(--fade)), transparent);
+}
+
+.title > div {
+  min-inline-size: 0;
+}
+
+.sheet .cover h2 {
+  color: inherit;
+  font-family: var(--font-display);
+  font-size: 2.1em;
+  font-weight: var(--weight-display);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.sheet:lang(ar) .cover h2 {
+  line-height: 1.45;
+}
+
+.sheet .cover h2[data-long] {
+  font-size: 1.5em;
+}
+
+.organizer {
+  color: var(--on-cover-label);
+  font-weight: var(--weight-medium);
+}
+
+/* The days, and beside them how far the numbers go. */
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1em;
+}
+
+.when > span + span {
+  color: var(--on-cover-label);
+}
+
+/* A logo keeps its own shape on a white tile: whatever its colours are, they were made for paper. */
+.logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-inline-size: 5em;
+  max-inline-size: 10em;
+  block-size: 5em;
+  padding: 0.5em;
+  border-radius: 0.6em;
+  background: white;
+}
+
+.logo:empty {
+  display: none;
+}
+
+.logo img {
+  max-inline-size: 100%;
+  max-block-size: 4em;
+  object-fit: contain;
+}
+
+/* Four numbers: the first is the event's own and the largest, the others are its people. */
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25em 0.75em;
+}
+
+.numbers > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  min-inline-size: 0;
+}
+
+.numbers > div:first-child {
+  grid-column: 1 / -1;
+}
+
+.numbers dd {
+  color: var(--pine);
+  font-family: var(--font-display);
+  font-size: 1.6em;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: var(--weight-display);
+  line-height: 1.25;
+}
+
+.numbers > div:first-child dd {
+  font-size: 2.6em;
+  line-height: 1.15;
+}
+
+.numbers dd > small {
+  margin-inline-start: 0.4em;
+  font-size: 0.62em;
+}
+
+.numbers dt {
+  color: var(--color-text-muted);
+  font-size: 0.875em;
+  line-height: 1.35;
+}
+
+/* How the event went. Room is kept beside the curve for its numbers, over it for the peak, under it for the times. */
+.evening {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 15em;
+}
+
+/* The days of an event with few finished quests, side by side on one line. */
+.sheet .days {
+  flex: 1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-block-start: 0.9em;
+}
+
+.days li {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  text-align: center;
+}
+
+.days li > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-inline: 0.3em;
+  border-block-end: 1px solid color-mix(in srgb, var(--ink) 25%, white);
+}
+
+.days small {
+  padding-block-start: 0.4em;
+}
+
+.dayBar {
+  inline-size: min(100%, 4em);
+  block-size: calc(var(--height) * (100% - 1.9em) / 100);
+  border-radius: 0.3em 0.3em 0 0;
+  background: var(--pine);
+}
+
+.dayCount {
+  font-family: var(--font-display);
+  font-size: 1.2em;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: var(--weight-display);
+  line-height: 1.3;
+}
+
+/* A number that is not told is words, in the size of the sheet. */
+.dayCount[data-words] {
+  font-family: inherit;
+  font-size: 1em;
+  font-weight: var(--weight-regular);
+}
+
+.plot {
+  position: relative;
+  flex: 1;
+  margin-block: 2.6em 1.9em;
+  margin-inline: 2.6em 1.4em;
+}
+
+.plot > svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+.line {
+  fill: none;
+  stroke: var(--pine);
+  stroke-width: 2.25px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.tick {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: var(--y);
+  border-block-start: 1px solid color-mix(in srgb, var(--ink) 12%, white);
+}
+
+.tick small {
+  position: absolute;
+  inset-inline-end: calc(100% + 0.6em);
+  translate: 0 -50%;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.day {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--x);
+  border-inline-start: 1px dashed color-mix(in srgb, var(--brass) 55%, white);
+}
+
+.plot .name {
+  position: absolute;
+  inset-block-start: calc(100% + 0.5em);
+  inset-inline-start: var(--x);
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+.peak {
+  position: absolute;
+  inset-block-start: var(--y);
+  inset-inline-start: var(--x);
+  inline-size: 0.75em;
+  block-size: 0.75em;
+  translate: -50% -50%;
+  border: 0.14em solid white;
+  border-radius: 50%;
+  background: var(--brass);
+}
+
+.peak > span {
+  position: absolute;
+  inset-block-end: calc(100% + 0.25em);
+  inset-inline-start: 50%;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  padding-inline: 0.35em;
+  background: white;
+  line-height: 1.3;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+.peak[data-side="start"] > span {
+  inset-inline-start: 0;
+  translate: none;
+}
+
+.peak[data-side="end"] > span {
+  inset-inline: auto 0;
+  translate: none;
+}
+
+.peak strong {
+  font-family: var(--font-display);
+  font-size: 1.2em;
+  font-weight: var(--weight-display);
+}
+
+/* What people did most, and what they took home. */
+.lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.75em;
+}
+
+.lists ol {
+  display: grid;
+  gap: 0.9em;
+  margin-block-start: 0.9em;
+}
+
+/* The line under a name is kept free where there is no bar, so the names of both lists stand on the same height. */
+.row {
+  display: grid;
+  grid-template: auto 0.35em / auto minmax(0, 1fr) auto;
+  column-gap: 0.8em;
+  row-gap: 0.25em;
+  align-items: end;
+}
+
+.row > :first-child {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.rowName {
+  line-height: 1.3;
+}
+
+.row > strong {
+  font-family: var(--font-display);
+  font-size: 1.15em;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: var(--weight-display);
+  line-height: 1.2;
+}
+
+.bar {
+  grid-column: 2 / -1;
+  display: block;
+  block-size: 0.35em;
+  border-radius: 1em;
+  background: color-mix(in srgb, var(--ink) 9%, white);
+}
+
+.bar > span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--pine);
+}
+
+[data-tone="brass"] .bar > span {
+  background: var(--brass);
+}
+
+/* The prizes of the first ranks, in one line with their trophy. */
+.ranks {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.8em;
+  align-items: center;
+}
+
+.ranks > img {
+  grid-row: 1 / span 3;
+}
+
+.ranks > strong {
+  font-weight: var(--weight-medium);
+}
+
+/* The sponsors, in the middle of the paper: this part is theirs. */
+.thanks {
+  display: grid;
+  justify-items: center;
+  gap: 0.9em;
+  padding-block-start: 1.4em;
+  border-block-start: var(--hair);
+  text-align: center;
+}
+
+.sheet .thanks {
+  padding-block-start: 1.4em;
+}
+
+.thanks > ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1.4em 2em;
+}
+
+.thanks li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  max-inline-size: 11em;
+}
+
+.thanks li > div {
+  display: grid;
+  place-items: center;
+  max-inline-size: 100%;
+  min-block-size: 3.4em;
+}
+
+/* What a sponsor is linked to, and what came of it. */
+.thanks li > p {
+  max-inline-size: 100%;
+  margin-block-start: 0.45em;
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+}
+
+.thanks li > small {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 0.8em;
+}
+
+.thanks img {
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: 3.4em;
+  object-fit: contain;
+}
+
+.thanks strong {
+  font-family: var(--font-display);
+  font-size: 1.15em;
+  font-weight: var(--weight-display);
+}
+
+/* What the paper is, and from when. */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25em 1em;
+  margin-block-start: auto;
+  padding-block: 0.8em;
+  border-block-start: var(--hair);
+  color: var(--color-text-muted);
+  font-size: 0.875em;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+}
+
+/* The second sheet: everything that was counted. */
+.sheet[data-tables] {
+  gap: 1.5em;
+  padding-block-start: 1.5em;
+}
+
+.sheet[data-tables] > h2 {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.5em;
+  font-weight: var(--weight-display);
+  line-height: 1.3;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.5em 2em;
+  align-items: start;
+}
+
+.table {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.table :is(th, td) {
+  inline-size: 24%;
+  padding: 0.3em 0;
+  padding-inline-start: 0.75em;
+  border-block-end: 1px solid color-mix(in srgb, var(--ink) 9%, white);
+  font-weight: var(--weight-regular);
+  text-align: end;
+  vertical-align: baseline;
+}
+
+.table :is(th, td):first-child {
+  inline-size: auto;
+  padding-inline-start: 0;
+  text-align: start;
+}
+
+.table[data-columns="1"] :is(th, td):last-child {
+  inline-size: 40%;
+}
+
+.table[data-words] :is(th, td):nth-child(2) {
+  text-align: start;
+}
+
+/* A table that stands on the sheet itself keeps to its edges, like everything else on it. */
+.sheet > .table {
+  inline-size: calc(100% - 2 * var(--edge));
+}
+
+.table td {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.table td:only-child,
+.table thead th {
+  color: var(--color-text-muted);
+  font-size: 0.875em;
+}
+
+.table thead th {
+  border-block-end: var(--hair);
+}
+
+.table thead th:first-child {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.2em;
+  font-weight: var(--weight-display);
+}
+
+.surveys dl > div {
+  margin-block-start: 0.6em;
+}
+
+.surveys dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1em;
+}
+
+.surveys dl > div > div {
+  inline-size: 100%;
+  padding-block: 0.3em;
+  border-block-end: 1px solid color-mix(in srgb, var(--ink) 9%, white);
+}
+
+.surveys [data-survey] {
+  font-weight: var(--weight-strong);
+}
+
+/* The page of the report is the paper itself, to its edges. It has a name of its own, so the other things a team prints
+   keep their margins. */
+@page report {
+  size: A4;
+  margin: 0;
+}
+
+/* As it is printed: 210 by 297 millimetres, and nothing on it can make it longer. The picture and the curve share the
+   room that the rest leaves. */
+@media print, screen and (min-width: 72rem) {
+  .sheet {
+    --edge: 12mm;
+    gap: 5.5mm;
+    inline-size: 210mm;
+    max-inline-size: none;
+    block-size: 296.5mm;
+    overflow: hidden;
+    border-radius: 0;
+    font-size: 9.5pt;
+  }
+
+  .sheet:lang(ar) {
+    line-height: 1.5;
+  }
+
+  .cover {
+    flex: 1.4 1 62mm;
+    min-block-size: 0;
+    max-block-size: 118mm;
+    border-block-end-width: 1mm;
+  }
+
+  .title {
+    padding-block-end: 6mm;
+  }
+
+  .sheet .cover h2 {
+    font-size: 27pt;
+  }
+
+  .sheet .cover h2[data-long] {
+    font-size: 18pt;
+  }
+
+  .organizer,
+  .title p {
+    font-size: 11pt;
+  }
+
+  .logo {
+    min-inline-size: 22mm;
+    max-inline-size: 44mm;
+    block-size: 22mm;
+    padding: 2mm;
+    border-radius: 2mm;
+  }
+
+  .logo img {
+    max-block-size: 18mm;
+  }
+
+  .numbers {
+    display: flex;
+    gap: 0;
+  }
+
+  /* The names of the numbers stand on one line, whatever the size of what is over them. */
+  .numbers > div {
+    flex: 1 1 0;
+    justify-content: flex-start;
+    padding-inline: 4mm;
+    border-inline-start: var(--hair);
+  }
+
+  .numbers > div:first-child {
+    flex-grow: 1.2;
+    padding-inline-start: 0;
+    border: none;
+  }
+
+  /* As large as the longest of the four allows. */
+  .numbers dd {
+    font-size: min(21pt, 58mm / var(--longest));
+  }
+
+  .numbers > div:first-child dd {
+    font-size: min(38pt, 84mm / var(--longest));
+    line-height: 1;
+  }
+
+  .numbers dt {
+    font-size: 8.5pt;
+  }
+
+  .evening {
+    flex: 1 1 48mm;
+    min-block-size: 0;
+    max-block-size: 88mm;
+  }
+
+  .evening[data-kind="days"] {
+    max-block-size: 58mm;
+  }
+
+  .plot {
+    margin-block: 9mm 5.5mm;
+    margin-inline: 9mm 4mm;
+  }
+
+  .line {
+    stroke-width: 0.55mm;
+  }
+
+  .lists {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10mm;
+  }
+
+  .lists ol {
+    gap: 0;
+    margin-block-start: 2mm;
+  }
+
+  .row {
+    block-size: 10.6mm;
+    align-content: center;
+    row-gap: 1mm;
+  }
+
+  /* Without a curve or days above them the lists have their room too. */
+  .lists[data-alone] .row {
+    block-size: 13mm;
+  }
+
+  .rowName,
+  .ranks p,
+  .thanks p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ranks {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    column-gap: 3mm;
+  }
+
+  .ranks > img {
+    grid-row: auto;
+  }
+
+  .sheet .ranks h3 {
+    font-size: 11pt;
+  }
+
+  .thanks {
+    gap: 3mm;
+    padding-block-start: 5mm;
+  }
+
+  /* Columns of one width, so what stands under the logos has its own place under each. */
+  .thanks > ul {
+    --between: 6mm;
+    gap: 3mm var(--between);
+  }
+
+  .thanks li {
+    flex: 0 1 calc((100% - (var(--columns) - 1) * var(--between)) / var(--columns));
+    max-inline-size: 48mm;
+  }
+
+  .thanks li > div {
+    max-inline-size: 30mm;
+    min-block-size: 11mm;
+  }
+
+  .thanks img {
+    block-size: 11mm;
+  }
+
+  .thanks [data-few] li > div {
+    max-inline-size: 42mm;
+    min-block-size: 16mm;
+  }
+
+  .thanks [data-few] img {
+    block-size: 16mm;
+  }
+
+  .thanks li > p {
+    margin-block-start: 1mm;
+    font-size: 8.5pt;
+  }
+
+  .thanks li > small {
+    font-size: 8pt;
+  }
+
+  .thanks [data-few] li > p {
+    font-size: inherit;
+  }
+
+  .thanks strong {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.2;
+  }
+
+  .foot {
+    flex-wrap: nowrap;
+    padding-block: 2.5mm 5mm;
+    font-size: 8pt;
+  }
+
+  .sheet[data-tables] {
+    gap: 4.5mm;
+    padding-block-start: 11mm;
+    font-size: 8.5pt;
+  }
+
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10mm;
+  }
+
+  .table :is(th, td) {
+    block-size: 4.9mm;
+    padding-block: 0;
+    vertical-align: middle;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .surveys dl > div {
+    margin-block-start: 0;
+  }
+
+  .surveys dl div {
+    flex-wrap: nowrap;
+  }
+
+  .surveys dl > div {
+    flex-wrap: wrap;
+  }
+
+  .surveys dl > div > div {
+    padding-block: 0;
+  }
+
+  .surveys :is(dt, dd) {
+    block-size: 4.9mm;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* Only the paper is printed, whatever stands around it: what is neither a sheet, nor in one, nor around one, is gone, and
+   what is around one keeps no room of its own. */
+@media print {
+  :global(body):has(.sheet) :not(:has(.sheet), .sheet, .sheet *) {
+    display: none;
+  }
+
+  :global(body):has(.sheet),
+  :global(body) :has(.sheet) {
+    display: block;
+    max-inline-size: none;
+    min-block-size: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: white;
+    overflow: visible;
+    container-type: normal;
+  }
+
+  .sheet {
+    page: report;
+    break-inside: avoid;
+    break-after: page;
+    box-shadow: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .sheet:last-child {
+    break-after: auto;
+  }
+}

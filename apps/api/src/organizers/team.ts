@@ -10,11 +10,16 @@ import { reasonOf, say, type Caller } from "#src/auth/sign-in";
 import { BUCKETS, countRecent, record, tryLock } from "#src/auth/throttle";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
+import { onlyRow } from "#src/db/rows";
+import { tellOwners } from "#src/organizers/owner-notices";
 import type { OrganizerContext } from "#src/organizers/store";
 import { teamSeat } from "#src/organizers/store";
 
-/** Who acts: the signed-in owner (or member) and the organizer from the URL, checked by the scope's hook. */
-export type Actor = OrganizerContext & Readonly<{ email: string }>;
+/**
+ * Who acts: the signed-in owner (or member), their own session's hash, and the organizer from the URL, checked by the
+ * scope's hook.
+ */
+export type Actor = OrganizerContext & Readonly<{ email: string; tokenHash: string }>;
 
 export type InviteResult =
   | Readonly<{ kind: "invited"; id: string }>
@@ -25,7 +30,9 @@ export type InviteResult =
         | "already_member"
         | "invalid_scope"
         | "mail_cap"
-        | "pending_full";
+        | "owner_only"
+        | "pending_full"
+        | "reauth_required";
     }>
   | Readonly<{ kind: "email_unavailable" }>
   | Readonly<{ kind: "throttled"; retryAfterSeconds: number }>;
@@ -40,7 +47,9 @@ export type InviteInput = Readonly<{
 
 export type ChangeResult =
   | Readonly<{ kind: "done" }>
-  | Readonly<{ kind: "not_found" | "owner_required" | "invalid_scope" }>;
+  | Readonly<{
+      kind: "not_found" | "owner_only" | "owner_required" | "invalid_scope" | "reauth_required";
+    }>;
 
 export type Team = Readonly<{
   invite: (actor: Actor, input: InviteInput, caller: Caller) => Promise<InviteResult>;
@@ -63,6 +72,22 @@ const inContext = <T>(deps: PasswordDeps, actor: Actor, work: (client: PoolClien
     withRequestContext(client, teamSeat(actor), () => work(client)),
   );
 
+/** A step for the present owner alone. The database refuses it (QE403) when the organizer changed hands meanwhile. */
+async function asOwner<T>(
+  deps: PasswordDeps,
+  actor: Actor,
+  work: (client: PoolClient) => Promise<T>,
+): Promise<T | Readonly<{ kind: "owner_only" }>> {
+  try {
+    return await inContext(deps, actor, work);
+  } catch (error) {
+    if ((error as { code?: string }).code === "QE403") {
+      return { kind: "owner_only" };
+    }
+    throw error;
+  }
+}
+
 async function scopeIsValid(
   client: PoolClient,
   organizerId: string,
@@ -84,7 +109,7 @@ async function scopeIsValid(
 }
 
 type Admitted =
-  | Readonly<{ kind: "admitted"; organizerName: string }>
+  | Readonly<{ kind: "admitted"; organizerName: string; counted: Buffer }>
   | Exclude<InviteResult, { kind: "invited" | "email_unavailable" }>;
 
 /**
@@ -104,7 +129,10 @@ export function capRefusal(
     : undefined;
 }
 
-/** The checks before an invite exists: the email, the limit, membership, pending and daily caps. */
+/**
+ * The checks before an invite exists: the event limit, membership, pending and daily caps. `counted` is the key this
+ * organizer's invites are counted under, once there is one to count.
+ */
 async function admitInvite(
   deps: PasswordDeps,
   client: PoolClient,
@@ -147,8 +175,68 @@ async function admitInvite(
   if (capped !== undefined) {
     return capped;
   }
-  await record(client, BUCKETS.inviteOrganizer, key);
-  return { kind: "admitted", organizerName: fact.name };
+  return { kind: "admitted", organizerName: fact.name, counted: key };
+}
+
+type NewInvite = InviteInput & Readonly<{ tokenHash: string }>;
+
+/** Writes an editor's invite, in place of an earlier one to the same address. @returns its id. */
+async function inviteEditor(
+  client: PoolClient,
+  actor: Actor,
+  input: NewInvite,
+  caller: Caller,
+): Promise<string> {
+  await client.query("DELETE FROM organizer_invite WHERE organizer_id = $1 AND email = $2", [
+    actor.organizerId,
+    input.email,
+  ]);
+  const { rows } = await client.query<{ id: string }>(
+    `INSERT INTO organizer_invite (organizer_id, email, role, event_scope, token_hash, invited_by, expires_at)
+     VALUES ($1, $2, 'editor', $3::uuid[], decode($4, 'hex'), $5, now() + make_interval(secs => $6)) RETURNING id`,
+    [
+      actor.organizerId,
+      input.email,
+      input.eventScope === undefined ? null : [...new Set(input.eventScope)],
+      input.tokenHash,
+      actor.staffUserId,
+      L.inviteValiditySeconds,
+    ],
+  );
+  const { id } = onlyRow(rows, "organizer_invite");
+  await recordAudit(client, {
+    actor: { type: "staff", id: actor.staffUserId },
+    action: "organizer.member.invite",
+    target: { type: "organizer_invite", id },
+    organizerId: actor.organizerId,
+    after: { role: "editor", limitedToEvents: input.eventScope?.length ?? null },
+    requestId: caller.requestId,
+  });
+  return id;
+}
+
+/**
+ * Writes the next owner's invite, in place of an earlier one, and its audit entry (`owner_invite`): the database takes it
+ * from the owner's fresh session only (ADR-859). @returns its id, or undefined when the session is not fresh.
+ */
+async function inviteOwner(
+  client: PoolClient,
+  actor: Actor,
+  input: NewInvite,
+  caller: Caller,
+): Promise<string | undefined> {
+  const { rows } = await client.query<{ invite_id: string | null }>(
+    "SELECT invite_id FROM owner_invite(decode($1, 'hex'), $2, $3, decode($4, 'hex'), $5, $6)",
+    [
+      actor.tokenHash,
+      actor.organizerId,
+      input.email,
+      input.tokenHash,
+      L.inviteValiditySeconds,
+      caller.requestId ?? null,
+    ],
+  );
+  return onlyRow(rows, "owner_invite").invite_id ?? undefined;
 }
 
 /** Invites an editor (with an optional event limit) or the next owner. Re-inviting an email replaces its invite. */
@@ -166,38 +254,17 @@ async function invite(
     return { kind: "self" };
   }
   const token = generateToken();
-  const opened = await inContext(deps, actor, async (client) => {
+  const opened = await asOwner(deps, actor, async (client) => {
     const admitted = await admitInvite(deps, client, actor, { ...input, email });
     if (admitted.kind !== "admitted") {
       return admitted;
     }
-    await client.query(
-      `DELETE FROM organizer_invite
-       WHERE organizer_id = $1 AND (email = $2 OR ($3 = 'owner' AND role = 'owner'))`,
-      [actor.organizerId, email, input.role],
-    );
-    const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO organizer_invite (organizer_id, email, role, event_scope, token_hash, invited_by, expires_at)
-       VALUES ($1, $2, $3, $4::uuid[], decode($5, 'hex'), $6, now() + make_interval(secs => $7)) RETURNING id`,
-      [
-        actor.organizerId,
-        email,
-        input.role,
-        input.eventScope === undefined ? null : [...new Set(input.eventScope)],
-        token.hash,
-        actor.staffUserId,
-        L.inviteValiditySeconds,
-      ],
-    );
-    const id = rows[0]?.id ?? "";
-    await recordAudit(client, {
-      actor: { type: "staff", id: actor.staffUserId },
-      action: input.role === "owner" ? "organizer.owner.invite" : "organizer.member.invite",
-      target: { type: "organizer_invite", id },
-      organizerId: actor.organizerId,
-      after: { role: input.role, limitedToEvents: input.eventScope?.length ?? null },
-      requestId: caller.requestId,
-    });
+    const write = input.role === "owner" ? inviteOwner : inviteEditor;
+    const id = await write(client, actor, { ...input, email, tokenHash: token.hash }, caller);
+    if (id === undefined) {
+      return { kind: "reauth_required" } as const;
+    }
+    await record(client, BUCKETS.inviteOrganizer, admitted.counted);
     return { kind: "opened", id, organizerName: admitted.organizerName } as const;
   });
   if (opened.kind !== "opened") {
@@ -249,8 +316,9 @@ async function sendInvite(
       ...inviteEmail({
         organizerName: sent.organizerName,
         role: sent.role,
-        link: `${deps.dashboardOrigin}/${sent.lang}/invite#token=${sent.token}`,
+        linkFor: (language) => `${deps.dashboardOrigin}/${language}/invite#token=${sent.token}`,
         validForDays: L.inviteValiditySeconds / 86_400,
+        lang: sent.lang,
       }),
     });
   } catch (error) {
@@ -259,6 +327,10 @@ async function sendInvite(
     return { kind: "email_unavailable" };
   }
   say(deps, caller, "staff.invite_sent", { user: actor.staffUserId });
+  if (sent.role === "owner") {
+    const change = { step: "invited", owner: actor.email, invited: sent.email } as const;
+    tellOwners(deps, { id: actor.organizerId, name: sent.organizerName }, change, caller);
+  }
   return { kind: "invited", id: sent.id };
 }
 
@@ -330,39 +402,66 @@ async function setScope(
 }
 
 /**
- * Removes an editor (by the owner) or the caller (leaving). The entry is written before the row goes: once the
- * membership is gone, the database no longer lets the person write in the organizer's name.
+ * The owner removes an editor (`remove_member`): at once, or from a fresh session only when the person once owned the
+ * organizer (ADR-859), who is then told, as the owner is.
  */
 async function removeMember(
   deps: PasswordDeps,
   actor: Actor,
   staffUserId: string,
-  action: "organizer.member.remove" | "organizer.member.leave",
   caller: Caller,
 ): Promise<ChangeResult> {
+  const answer = await asOwner(deps, actor, async (client) => {
+    const { rows } = await client.query<{
+      kind: "removed" | "not_found" | "reauth_required";
+      name: string;
+      former: string | null;
+    }>(
+      `SELECT outcome AS kind, org_name AS name, former_owner AS former
+       FROM remove_member(decode($1, 'hex'), $2, $3, $4)`,
+      [actor.tokenHash, actor.organizerId, staffUserId, caller.requestId ?? null],
+    );
+    return onlyRow(rows, "remove_member");
+  });
+  if (answer.kind !== "removed") {
+    return { kind: answer.kind };
+  }
+  const { name, former } = answer;
+  if (former !== null) {
+    const change = { step: "removed", owner: actor.email, former } as const;
+    tellOwners(deps, { id: actor.organizerId, name }, change, caller);
+  }
+  return { kind: "done" };
+}
+
+/**
+ * The caller leaves the team. The entry is written before the row goes: once the membership is gone, the database no
+ * longer lets the person write in the organizer's name.
+ */
+async function leaveTeam(deps: PasswordDeps, actor: Actor, caller: Caller): Promise<ChangeResult> {
   return inContext(deps, actor, async (client) => {
     const { rows } = await client.query(
       `SELECT 1 FROM organizer_member
        WHERE organizer_id = $1 AND staff_user_id = $2 AND role = 'editor'`,
-      [actor.organizerId, staffUserId],
+      [actor.organizerId, actor.staffUserId],
     );
     if (rows.length !== 1) {
       return { kind: "not_found" } as const;
     }
     await recordAudit(client, {
       actor: { type: "staff", id: actor.staffUserId },
-      action,
-      target: { type: "staff_user", id: staffUserId },
+      action: "organizer.member.leave",
+      target: { type: "staff_user", id: actor.staffUserId },
       organizerId: actor.organizerId,
       requestId: caller.requestId,
     });
     const { rowCount } = await client.query(
       "DELETE FROM organizer_member WHERE organizer_id = $1 AND staff_user_id = $2 AND role = 'editor'",
-      [actor.organizerId, staffUserId],
+      [actor.organizerId, actor.staffUserId],
     );
     // The row changed since it was read (an ownership transfer): throwing rolls the entry back with it.
     if (rowCount !== 1) {
-      throw new Error("The member changed while being removed; nothing was removed.");
+      throw new Error("The member changed while leaving; nothing was removed.");
     }
     return { kind: "done" } as const;
   });
@@ -378,10 +477,8 @@ export function createTeam(deps: PasswordDeps): Team {
     remove: async (actor, staffUserId, caller) =>
       staffUserId === actor.staffUserId
         ? { kind: "owner_required" }
-        : removeMember(deps, actor, staffUserId, "organizer.member.remove", caller),
+        : removeMember(deps, actor, staffUserId, caller),
     leave: async (actor, role, caller) =>
-      role === "owner"
-        ? { kind: "owner_required" }
-        : removeMember(deps, actor, actor.staffUserId, "organizer.member.leave", caller),
+      role === "owner" ? { kind: "owner_required" } : leaveTeam(deps, actor, caller),
   };
 }

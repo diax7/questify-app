@@ -90,7 +90,8 @@ async function readEvent(
     status_now: BuilderEvent["statusNow"];
   }>(
     `SELECT id, timezone, event_status_now(status, starts_at, ends_at) AS status_now
-     FROM event WHERE organizer_id = $1 AND id = $2${lock ? " FOR NO KEY UPDATE" : ""}`,
+     FROM event WHERE organizer_id = $1 AND id = $2 AND organizer_id = app_organizer_id()
+       AND in_event_scope(id, app_event_scope())${lock ? " FOR NO KEY UPDATE" : ""}`,
     [actor.organizerId, eventId],
   );
   const row = rows[0];
@@ -118,7 +119,7 @@ function refusalOfError(error: unknown): SetRefusal | undefined {
  * Runs `work` on the path's event as the caller (not found outside their organizer and event limit), in one
  * transaction. `lock` takes the event the way a builder write does.
  */
-async function inEvent<T>(
+export async function inEvent<T>(
   pool: Pool,
   actor: Actor,
   eventId: string,

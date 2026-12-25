@@ -8,7 +8,7 @@ import {
   nameNoticeOf as noticeAudience,
   parseLimit,
 } from "@questify/shared";
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
   cannotLeave,
@@ -44,11 +44,13 @@ import {
   myInvitations,
   questsByCode,
   rulesByCode,
+  type Guesser,
   type JoinAnswers,
   type JoinDeps,
   type JoinOutcome,
   type NameSetting,
 } from "#src/join/join";
+import { visitingPlayer } from "#src/players/guard";
 import type { SettingsService } from "#src/settings/service";
 
 /** The join routes' dependencies: the settings hide a switched-off quest type from the public quest list (T-303). */
@@ -59,11 +61,11 @@ type Throttled = Readonly<{ kind: "throttled"; retryAfterSeconds: number }>;
 /**
  * The public list per address bucket (audit hardening, hunter-edge 2): the list needs no sign-in and holds a pooled
  * connection per request. Generous, because a venue's phones share one address behind its NAT and each page load asks
- * once or twice; a bot is stopped, a crowd is not.
+ * once or twice: 20 a second is a hall opening Explore together (ADR-847); a bot is stopped, a crowd is not.
  */
 export const PUBLIC_LIST_LIMIT: DeviceLimit = {
   bucket: BUCKETS.publicList,
-  max: 240,
+  max: 1200,
   windowSeconds: 60,
 };
 
@@ -209,9 +211,15 @@ function afterIdOf(cursor: string | undefined): string | null {
 
 /**
  * Browsing before sign-in (FR-104, FR-105, FR-111): the public list, one event's join card by its code, and a public
- * or unlisted event's quests. Wrong codes count against the address; right ones cost nothing (T-111).
+ * or unlisted event's quests. Wrong codes count against the address, or against the player when the request carries
+ * their session (ADR-847); right ones cost nothing (T-111).
  */
 function registerBrowseRoutes(app: FastifyInstance, deps: BrowseDeps): void {
+  const guesserOf = async (request: FastifyRequest): Promise<Guesser> => ({
+    playerId: await visitingPlayer(request, deps.pool),
+    address: request.ip,
+  });
+
   app.get("/v1/public/events", { config: { access: "public" } }, async (request, reply) => {
     const query = parse(listQuery, request.query);
     let limit: number;
@@ -242,7 +250,8 @@ function registerBrowseRoutes(app: FastifyInstance, deps: BrowseDeps): void {
     "/v1/public/events/:joinCode",
     { config: { access: "public" } },
     async (request, reply) => {
-      const event = await findByCode(deps, request.ip, codeOf(request.params));
+      const code = codeOf(request.params);
+      const event = await findByCode(deps, await guesserOf(request), code);
       if (isThrottled(event)) {
         return throttled(reply, event.retryAfterSeconds);
       }
@@ -257,7 +266,8 @@ function registerBrowseRoutes(app: FastifyInstance, deps: BrowseDeps): void {
     "/v1/public/events/:joinCode/rules",
     { config: { access: "public" } },
     async (request, reply) => {
-      const found = await rulesByCode(deps, request.ip, codeOf(request.params));
+      const code = codeOf(request.params);
+      const found = await rulesByCode(deps, await guesserOf(request), code);
       if (isThrottled(found)) {
         return throttled(reply, found.retryAfterSeconds);
       }
@@ -272,7 +282,8 @@ function registerBrowseRoutes(app: FastifyInstance, deps: BrowseDeps): void {
     "/v1/public/events/:joinCode/quests",
     { config: { access: "public" } },
     async (request, reply) => {
-      const categories = await questsByCode(deps, request.ip, codeOf(request.params));
+      const code = codeOf(request.params);
+      const categories = await questsByCode(deps, await guesserOf(request), code);
       if (isThrottled(categories)) {
         return throttled(reply, categories.retryAfterSeconds);
       }
@@ -288,7 +299,7 @@ function registerBrowseRoutes(app: FastifyInstance, deps: BrowseDeps): void {
 }
 
 type JoinBody = z.infer<typeof joinBody>;
-type JoinEntry = Readonly<{ playerId: string; address: string; answers: JoinAnswers }>;
+type JoinEntry = Readonly<{ playerId: string; answers: JoinAnswers }>;
 
 /** An invitation names the event and no code (FR-133). */
 function joinInvitedBy(deps: BrowseDeps, entry: JoinEntry, body: JoinBody): Promise<JoinOutcome> {
@@ -320,7 +331,6 @@ function joinByCodeFrom(
   }
   return joinByCode(deps, {
     playerId: entry.playerId,
-    address: entry.address,
     code: body.joinCode,
     via,
     cardVersion: body.cardVersion,
@@ -351,11 +361,7 @@ export function registerJoinRoutes(app: FastifyInstance, deps: BrowseDeps): void
       if (body.cardVersion !== joinCard().version) {
         throw joinCardStale({ card: cardInForce() });
       }
-      const entry = {
-        playerId: player.id,
-        address: request.ip,
-        answers: cleanAnswers(body.answers),
-      };
+      const entry = { playerId: player.id, answers: cleanAnswers(body.answers) };
       const result =
         body.via === "invite"
           ? await joinInvitedBy(deps, entry, body)

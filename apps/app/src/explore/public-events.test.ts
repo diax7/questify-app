@@ -1,8 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "#src/api/client.ts";
-import { fetchPublicPage, listedEvents, retryCursor } from "#src/explore/public-events.ts";
+import { appendEvents, fetchPublicPage, listedEvents } from "#src/explore/public-events.ts";
 
-const event = (id: string) => ({ id, joinCode: id.toUpperCase(), name: { ar: null, en: id } });
+const sent = (id: string) => ({ id, joinCode: id.toUpperCase(), name: { ar: null, en: id } });
+/** How an entry that says no more than its name is read. */
+const event = (id: string) => ({
+  ...sent(id),
+  venue: { ar: null, en: null },
+  timezone: "Asia/Riyadh",
+  startsAt: null,
+  endsAt: null,
+  statusNow: "scheduled",
+  banner: null,
+});
 const ok = (body: unknown): ApiResult => ({
   kind: "ok",
   status: 200,
@@ -18,8 +28,8 @@ const clientAnswering = (...answers: ApiResult[]) => {
 describe("fetchPublicPage", () => {
   it("reads the first page without a cursor and the next one with its cursor encoded", async () => {
     const client = clientAnswering(
-      ok({ events: [event("a")], nextCursor: "c/1" }),
-      ok({ events: [event("b")], nextCursor: "" }),
+      ok({ events: [sent("a")], nextCursor: "c/1" }),
+      ok({ events: [sent("b")], nextCursor: "" }),
     );
     await expect(fetchPublicPage(client, null)).resolves.toEqual({
       kind: "page",
@@ -58,39 +68,36 @@ describe("fetchPublicPage", () => {
   });
 });
 
-describe("a failed later page", () => {
-  it("is retried from the cursor of the last good page, then the list carries on", async () => {
-    const client = clientAnswering(
-      ok({ events: [event("a")], nextCursor: "c1" }),
-      { kind: "network" },
-      ok({ events: [event("b")], nextCursor: null }),
-    );
-    const first = await fetchPublicPage(client, null);
-    if (first.kind !== "page") throw new Error("the first page should load");
-    expect(await fetchPublicPage(client, first.next)).toEqual({ kind: "failed" });
-    const cursor = retryCursor(first.events, first.next);
-    expect(cursor).toBe("c1");
-    expect(await fetchPublicPage(client, cursor)).toMatchObject({
-      kind: "page",
-      events: [event("b")],
-    });
-    expect(client.request).toHaveBeenLastCalledWith({
-      method: "GET",
-      path: "/v1/public/events?cursor=c1",
-    });
-  });
-
-  it("is a first-page retry while nothing has loaded", () => {
-    expect(retryCursor(undefined, null)).toBeNull();
-    expect(retryCursor([], null)).toBeNull();
+describe("a later page", () => {
+  it("stands behind the ones before it, and an event only once", () => {
+    const shown = [event("a"), event("b")];
+    expect(appendEvents(shown, [event("b"), event("c")]).map(({ id }) => id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(appendEvents([], [event("a")])).toEqual([event("a")]);
+    expect(appendEvents(shown, [])).toEqual(shown);
   });
 });
 
 describe("listedEvents", () => {
   it("keeps entries with an id, a join code and a name, and drops the rest", () => {
-    expect(listedEvents([event("a"), { id: 1 }, null, { ...event("b"), name: "x" }])).toEqual([
+    expect(listedEvents([sent("a"), { id: 1 }, null, { ...sent("b"), name: "x" }])).toEqual([
       event("a"),
     ]);
     expect(listedEvents("nope")).toEqual([]);
+  });
+
+  it("reads where and when it is, and asks for a picture only where there is one", () => {
+    const venue = { ar: null, en: "Old Town" };
+    const startsAt = "2027-01-02T13:00:00.000Z";
+    const [pictured, plain] = listedEvents([
+      { ...sent("a"), venue, startsAt, statusNow: "live", branding: { banner: "a.webp" } },
+      { ...sent("b"), branding: { banner: null } },
+    ]);
+    expect(pictured).toMatchObject({ venue, startsAt, statusNow: "live" });
+    expect(pictured?.banner).toContain("/A/");
+    expect(plain?.banner).toBeNull();
   });
 });

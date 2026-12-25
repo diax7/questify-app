@@ -10,8 +10,6 @@ const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
  * database is shared by the runs, so each project publishes its own, later version (seconds since the epoch) and writes its
  * own help article.
  */
-const ARTICLE = { desktop: "e2e-desktop", phone: "e2e-phone" } as const;
-const articleOf = (project: string) => (project === "phone" ? ARTICLE.phone : ARTICLE.desktop);
 
 async function asAdmin(page: Page, project: string): Promise<void> {
   await openBuilder(page, project);
@@ -28,6 +26,10 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** A version in a sentence of the page: signs nobody sees keep it in its own direction. */
+const saying = (before: string, version: string, after = ""): RegExp =>
+  new RegExp(`${before} .?${version.replaceAll(".", "\\.")}.?${after}`);
+
 test("in English a new version of the guidelines is published, in force at once, and a lower one is refused", async ({
   page,
 }, info) => {
@@ -35,7 +37,8 @@ test("in English a new version of the guidelines is published, in force at once,
   await asAdmin(page, info.project.name);
   await page.goto("/en/console/legal");
   await expect(page.getByRole("heading", { name: "Legal and help", level: 1 })).toBeVisible();
-  await expect(page.getByTestId("legal-card")).toHaveCount(6);
+  const rows = page.getByRole("list", { name: /^(Players|Organizers)$/ }).getByRole("listitem");
+  await expect(rows).toHaveCount(6);
 
   const now = new Date();
   const version = [
@@ -43,36 +46,51 @@ test("in English a new version of the guidelines is published, in force at once,
     now.getUTCDate() * 100 + now.getUTCHours(),
     now.getUTCMinutes() * 100 + now.getUTCSeconds(),
   ].join(".");
-  const card = page.locator('[data-testid="legal-card"][data-id="community_guidelines"]');
-  await card.getByRole("button", { name: "New version of Community guidelines" }).click();
-  await card.getByLabel("Version number").fill("v1");
-  await expect(card.getByText("can't be saved")).toHaveCount(0);
-  await expect(card.getByRole("button", { name: "Publish version" })).toBeDisabled();
-  await card.getByLabel("Version number").fill(version);
-  await card.getByLabel("Arabic text").fill("## إرشادات المجتمع\n\nكن لطيفًا.");
-  await card.getByLabel("English text").fill("## Community guidelines\n\nBe kind.");
-  await card.getByRole("button", { name: "Publish version" }).click();
-  await card.getByRole("button", { name: "Publish version" }).click();
-  await expect(page.getByText(`Version ${version} is published and in force.`)).toBeVisible();
-  await expect(card.getByText(`In force: ${version}`)).toBeVisible();
-  await expect(card.getByTestId("legal-version").first()).toContainText(`v${version}`);
+  const row = rows.filter({ hasText: "Community guidelines" });
+  const drawer = page.getByRole("dialog", { name: "New version of Community guidelines" });
+  const publish = drawer.getByRole("button", { name: "Publish version" });
+  const asked = page.getByRole("alertdialog", {
+    name: saying("Publish .?Community guidelines.?, version", version, "\\?"),
+  });
+  await row.getByRole("button", { name: "New version of Community guidelines" }).click();
+  await drawer.getByLabel("Version number").fill("v1");
+  await publish.click();
+  await expect(drawer.getByText("Write a version like 1.2.")).toBeVisible();
+  await expect(drawer.getByLabel("Version number")).toBeFocused();
+  await drawer.getByLabel("Version number").fill(version);
+  await drawer
+    .getByLabel("Arabic text")
+    .fill("## إرشادات المجتمع\n\nكن لطيفًا مع {{PLACE_TO_FILL}}.");
+  await drawer.getByLabel("English text").fill("## Community guidelines\n\nBe kind.");
+  await publish.click();
+  // A place nobody filled in yet is named under its text, and nothing is asked or sent.
+  await expect(drawer.getByText("Fill these places in the text first")).toContainText(
+    "PLACE_TO_FILL",
+  );
+  await drawer.getByLabel("Arabic text").fill("## إرشادات المجتمع\n\nكن لطيفًا.");
+  await publish.click();
+  await asked.getByRole("button", { name: "Publish version" }).click();
+  await expect(page.getByText(saying("Version", version, " published"))).toBeVisible();
+  await expect(drawer).toBeHidden();
+  await expect(row).toContainText(version);
+  await expect(row).not.toContainText("Not published");
 
   await page.goto("/en/legal/community_guidelines");
-  await expect(page.getByText(`v${version}`)).toBeVisible();
+  await expect(page.getByText(`Version ${version} · `)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Community guidelines" })).toBeVisible();
   await expect(page.getByText("Be kind.")).toBeVisible();
   await page.goto("/ar/legal/community_guidelines");
   await expect(page.getByText("كن لطيفًا.")).toBeVisible();
 
-  await page.goto("/en/console/legal");
-  const again = page.locator('[data-testid="legal-card"][data-id="community_guidelines"]');
-  await again.getByRole("button", { name: "New version of Community guidelines" }).click();
-  await again.getByLabel("Version number").fill("1");
-  await again.getByLabel("Arabic text").fill("نص");
-  await again.getByLabel("English text").fill("Text");
-  await again.getByRole("button", { name: "Publish version" }).click();
-  await again.getByRole("button", { name: "Publish version" }).click();
-  await expect(page.getByText("The version must be later than the one in force.")).toBeVisible();
+  // The drawer has an address of its own, and the API's refusal stands under the version.
+  await page.goto("/en/console/legal?edit=community_guidelines");
+  await drawer.getByRole("button", { name: "Fill with the current text" }).click();
+  await expect(drawer.getByLabel("English text")).toHaveValue(/Be kind\./);
+  await drawer.getByLabel("Version number").fill("1");
+  await publish.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Publish version" }).click();
+  await expect(drawer.getByText("The version must be later than the one in force.")).toBeVisible();
+  await expect(drawer.getByLabel("English text")).toHaveValue(/Be kind\./);
   await expectNoSidewaysScroll(page);
 });
 
@@ -80,7 +98,7 @@ test("in Arabic the help article of one language shows to both readers, marked f
   page,
 }, info) => {
   test.setTimeout(120_000);
-  const id = articleOf(info.project.name);
+  const question = `Where is the desk ${info.project.name} ${Date.now()}?`;
   await asAdmin(page, info.project.name);
   await page.goto("/ar/console/legal");
   await expect(page.getByRole("heading", { name: "الوثائق والمساعدة", level: 1 })).toBeVisible();
@@ -88,35 +106,33 @@ test("in Arabic the help article of one language shows to both readers, marked f
   await page.getByRole("button", { name: "المساعدة والأسئلة الشائعة" }).click();
 
   await page.getByRole("button", { name: "مقال جديد" }).click();
-  const form = page.getByRole("region", { name: "مقال جديد" });
-  await form.getByLabel("المعرّف", { exact: false }).fill(id);
-  await form.getByLabel("السؤال · الإنجليزية").fill(`Where is the desk ${id}?`);
-  await form.getByLabel("الجواب · الإنجليزية").fill("At the main gate.");
-  await expect(form.getByRole("button", { name: "حفظ" })).toBeEnabled();
-  await form.getByLabel("يظهر للجميع").check();
-  await form.getByRole("button", { name: "حفظ" }).click();
-  await expect(page.getByText("حُفظ التغيير.")).toBeVisible();
-  const card = page.locator(`[data-testid="help-card"][data-id="${id}"]`);
-  await expect(card.getByText("ظاهر")).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "مقال جديد" });
+  await drawer.getByLabel("السؤال بالإنجليزية").fill(question);
+  await drawer.getByLabel("الجواب بالإنجليزية").fill("At the main gate.");
+  await drawer.getByLabel("القسم", { exact: true }).selectOption({ label: "المشكلات" });
+  await expect(drawer.getByRole("checkbox", { name: "يظهر للجميع" })).toBeChecked();
+  await drawer.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  const listed = page.getByRole("listitem").filter({ hasText: question });
+  await expect(listed).toContainText("المشكلات");
+  await expect(listed).toContainText("بالإنجليزية فقط");
 
   await page.goto("/ar/help");
-  const article = page.getByRole("article").filter({ hasText: `Where is the desk ${id}?` });
+  const article = page.getByRole("article").filter({ hasText: question });
   await expect(article).toBeVisible();
   await expect(article.getByText("متاح بالإنجليزية فقط")).toBeVisible();
   await expect(article).toHaveAttribute("dir", "ltr");
   await page.goto("/en/help");
-  const english = page.getByRole("article").filter({ hasText: `Where is the desk ${id}?` });
+  const english = page.getByRole("article").filter({ hasText: question });
   await expect(english).toBeVisible();
   await expect(english.getByText("Only in English")).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 
-  await page.goto("/ar/console/legal");
-  await page.getByRole("button", { name: "المساعدة والأسئلة الشائعة" }).click();
-  const row = page.locator(`[data-testid="help-card"][data-id="${id}"]`);
-  await row.getByRole("button", { name: /^تعديل / }).click();
-  await row.getByLabel("يظهر للجميع").uncheck();
-  await row.getByRole("button", { name: "حفظ" }).click();
-  await expect(row.getByText("مخفي")).toBeVisible();
+  // Its row hides it; the bar below keeps the change until it is saved.
+  await page.goto("/ar/console/legal?tab=faq");
+  await page.getByRole("checkbox", { name: `إظهار ${question}` }).click();
+  await page.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(page.getByText("حُفظت", { exact: true })).toBeVisible();
   await page.goto("/en/help");
-  await expect(page.getByText(`Where is the desk ${id}?`)).toHaveCount(0);
+  await expect(page.getByText(question)).toHaveCount(0);
 });

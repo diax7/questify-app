@@ -2,10 +2,10 @@ import {
   checkQuestifyHome,
   homeLayoutAdminSchema,
   readQuestifyHome,
-  type MessageKey,
+  sameQuestifyHome,
   type QuestifyHome,
 } from "@questify/shared";
-import { problemOf } from "#src/lib/home-content-editor.ts";
+import { problemOf, type ContentFault } from "#src/lib/home-content-editor.ts";
 
 /** The console's editor of Questify home (T-713, FR-1838): one document, read and saved at one address. */
 export const HOME_LAYOUT_API = "/v1/admin/catalog/home-layout";
@@ -25,11 +25,25 @@ export function readHomeLayout(body: unknown): HomeLayoutRow | undefined {
 }
 
 /**
- * What is wrong with the draft, in the admin's words: the first problem the shared check finds (a slide with no title, a
- * link that is not https), or null when it can be saved. Reordering and showing cannot go wrong, so only the slides speak.
+ * What is wrong with the draft, in the admin's words, and in which field of which slide: the first problem the shared
+ * check finds (a slide with no title, a link that is not https), or null when it can be saved. Reordering and showing
+ * cannot go wrong, so only the slides speak.
  */
-export function homeProblem(draft: QuestifyHome): Readonly<{ key: MessageKey; n: number }> | null {
+export function bannerFault(
+  draft: QuestifyHome,
+): Pick<ContentFault, "entry" | "field" | "says"> | null {
   const checked = checkQuestifyHome(draft);
   const issue = checked.ok ? undefined : checked.issues[0];
-  return issue === undefined ? null : problemOf(`content.${issue.path}`);
+  if (issue === undefined) {
+    return null;
+  }
+  const says = problemOf(`content.${issue.path}`);
+  const [part = "", place, ...rest] = issue.path.split(".");
+  // A text is refused as a whole, or in one of its languages: either way it is the same field.
+  const field = rest.filter((step) => step !== "ar" && step !== "en").at(-1) ?? part;
+  return { entry: part === "banner" && place !== undefined ? Number(place) : null, field, says };
 }
+
+/** Which blocks there are, in what order, and which are shown; the banner is saved from its own drawer. */
+export const sameOrder = (a: QuestifyHome, b: QuestifyHome): boolean =>
+  sameQuestifyHome({ ...a, banner: [] }, { ...b, banner: [] });

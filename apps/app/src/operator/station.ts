@@ -26,6 +26,22 @@ export function pendingInviteOf(params: Readonly<Record<string, unknown>>): stri
   return typeof invite === "string" && TOKEN.test(invite) ? invite : undefined;
 }
 
+/** Between which moments a scan counts at a station; null for a time that is not set, or not told by an older server. */
+export type Hours = Readonly<{ opensAt: string | null; closesAt: string | null }>;
+
+/** What a station's hours say now: from when a scan counts, until when, or that it is over. Nothing when it is always open. */
+export function hoursNow(
+  { opensAt, closesAt }: Hours,
+  now: number,
+):
+  | Readonly<{ key: "crew.from" | "town.until"; at: string }>
+  | Readonly<{ key: "town.ended" }>
+  | null {
+  if (closesAt !== null && Date.parse(closesAt) <= now) return { key: "town.ended" };
+  if (opensAt !== null && Date.parse(opensAt) > now) return { key: "crew.from", at: opensAt };
+  return closesAt === null ? null : { key: "town.until", at: closesAt };
+}
+
 /** A My QR is its bare token (ADR-137): the station sends anything that has its shape and lets the server judge. */
 export function isPlayerCode(text: string): boolean {
   return TOKEN.test(text.trim());
@@ -117,64 +133,6 @@ export function stationResult(body: unknown): StationResult | undefined {
     default:
       return undefined;
   }
-}
-
-/** The same code at the same station within this time is the camera reading it again, not a new scan. */
-export const REPEAT_MS = 5000;
-
-export type LastScan = Readonly<{ code: string; questId: string; at: number }> | null;
-
-/**
- * FR-923 with a fixed My QR: a code held up stays one scan until it leaves for 5 seconds or the station changes. The
- * window slides: the caller refreshes `at` on every repeat read (`held`), so a phone held up for a minute is one scan.
- */
-export function isRepeat(last: LastScan, code: string, questId: string, now: number): boolean {
-  return (
-    last !== null && last.code === code && last.questId === questId && now - last.at < REPEAT_MS
-  );
-}
-
-/** One key per code and station until the server gives a definite answer: a retry after a lost reply never pays twice. */
-export type Attempt = Readonly<{ code: string; questId: string; key: string }> | null;
-
-/** What the station remembers between camera reads: the mode it was in, the last code and its key. */
-export type ScanMemory = Readonly<{ practice: boolean; last: LastScan; attempt: Attempt }>;
-
-/**
- * The memory for a read in this mode. A mode change forgets the last code (CTO plan review, MAJOR-1): a code still in
- * front of the camera after leaving practice is scanned again, for real, and paid; one practised after a real scan is
- * practised. The pending key stays (CTO code review, MINOR-1): a real scan whose reply was lost keeps its key across a
- * toggle, so its retry replays rather than pays twice; a key made in practice never reached the server.
- */
-export function memoryIn(memory: ScanMemory, practice: boolean): ScanMemory {
-  return memory.practice === practice ? memory : { ...memory, practice, last: null };
-}
-
-/**
- * The key a scan of this code sends, and the memory after sending it. A real scan reuses its pending key for the same
- * code and station; a practice scan sends no key and leaves a real scan's pending key alone (CTO code review, MINOR-1).
- */
-export function attemptFor(
-  memory: ScanMemory,
-  scan: Readonly<{ code: string; questId: string }>,
-  fresh: () => string,
-): Readonly<{ memory: ScanMemory; key: string }> {
-  if (memory.practice) {
-    return { memory, key: "" };
-  }
-  const prior = memory.attempt;
-  const key = prior?.code === scan.code && prior.questId === scan.questId ? prior.key : fresh();
-  return { memory: { ...memory, attempt: { ...scan, key } }, key };
-}
-
-/** The memory after a definite answer: a real scan's key is done; a practice answer settles no real key. */
-export function answered(memory: ScanMemory): ScanMemory {
-  return memory.practice ? memory : { ...memory, attempt: null };
-}
-
-/** The last scan after a repeat read: the same scan, seen again now (the window slides). */
-export function held(last: NonNullable<LastScan>, now: number): NonNullable<LastScan> {
-  return { ...last, at: now };
 }
 
 /** The player a My QR names (format 0x02, ADR-137), read on the phone only to match a cached code to its account. */

@@ -5,7 +5,13 @@ import {
   sessionExpired,
   unauthenticated,
 } from "#src/auth/http-errors";
-import { SESSION_COOKIE, clearedSessionCookie, readCookie, type Sessions } from "#src/auth/session";
+import {
+  BACKGROUND_HEADER,
+  SESSION_COOKIE,
+  clearedSessionCookie,
+  readCookie,
+  type Sessions,
+} from "#src/auth/session";
 import type { Surface } from "#src/auth/staff-store";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -114,7 +120,7 @@ export function requireSurface(request: FastifyRequest, surface: Surface): void 
 
 /**
  * Accepts the request only with a live staff session, and records who it is on the request. A dead session's
- * cookie is cleared.
+ * cookie is cleared. A request a page's timer made (`BACKGROUND_HEADER`) is checked the same way and renews nothing.
  *
  * @throws HttpError `unauthenticated` (no session) or `session_expired`.
  */
@@ -127,7 +133,9 @@ export async function requireSession(
   if (token === undefined) {
     throw unauthenticated();
   }
-  const result = await sessions.authenticate(token);
+  const result = await sessions.authenticate(token, {
+    background: request.headers[BACKGROUND_HEADER] === "1",
+  });
   if (result.kind === "valid") {
     request.staff = {
       account: result.account,

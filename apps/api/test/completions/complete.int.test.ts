@@ -158,6 +158,34 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("completing a quest (T-105)", (
       });
     });
 
+    it("answers the event of the quest, for a player in two events", async () => {
+      const { id, token } = await newPlayer();
+      const [other] = await owner<{ id: string }>(
+        `INSERT INTO event (organizer_id, join_code, name_en, status, starts_at, ends_at)
+         VALUES ($1, 'OTHER7', 'Other', 'live', now() - interval '1 hour', now() + interval '1 day') RETURNING id`,
+        [ids.orgA],
+      );
+      await owner(
+        "INSERT INTO enrollment (organizer_id, event_id, player_id) VALUES ($1, $2, $3)",
+        [ids.orgA, other?.id, id],
+      );
+      const [theirs] = await owner<{ id: string }>(
+        `INSERT INTO quest (event_id, category_id, type, title_en, points)
+         SELECT event_id, id, 'scan_qr', 'Elsewhere', 25 FROM category WHERE event_id = $1 RETURNING id`,
+        [other?.id],
+      );
+      const here = await newQuest({ points: 40 });
+      expect((await complete(token, here, scan(here))).json()).toMatchObject({
+        eventId: ids.eventA,
+        score: 40,
+      });
+      const elsewhere = theirs?.id ?? "";
+      expect((await complete(token, elsewhere, scan(elsewhere))).json()).toMatchObject({
+        eventId: other?.id,
+        score: 25,
+      });
+    });
+
     it("answers the category bonus the last quest paid, the same on a replay (T-304)", async () => {
       const { token } = await newPlayer();
       const [group] = await owner<{ id: string }>(

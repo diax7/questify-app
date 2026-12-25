@@ -1,4 +1,9 @@
 import type { TicketKind } from "@questify/shared";
+import { isRecord } from "#src/lib/is-record.ts";
+import type { RowsPage } from "#src/lib/use-console-pages.ts";
+
+/** Questify's own queue of help requests (T-312, FR-1823). */
+export const TICKETS_API = "/v1/admin/tickets";
 
 type Text = Readonly<{ ar: string | null; en: string | null }>;
 
@@ -43,12 +48,6 @@ export type ConsoleCounts = Readonly<{
   openEscalated: number;
 }>;
 
-export type ConsoleTicketPage = Readonly<{
-  tickets: ConsoleTicketRow[];
-  nextCursor: string | null;
-  counts: ConsoleCounts;
-}>;
-
 /** One ticket with its full text, the reply and the notes (`GET /v1/admin/tickets/{id}`). */
 export type ConsoleTicketDetail = Omit<ConsoleTicketRow, "preview" | "escalation"> &
   Readonly<{
@@ -62,17 +61,16 @@ export type ConsoleTicketDetail = Omit<ConsoleTicketRow, "preview" | "escalation
     answeredBy: string | null;
   }>;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
 const isCounts = (value: unknown): value is ConsoleCounts =>
   isRecord(value) &&
   ["open", "closed", "openDirect", "openEscalated"].every(
     (name) => typeof value[name] === "number",
   );
 
-/** The queue's page; undefined when the answer is not the expected shape. */
-export function readConsoleTickets(value: unknown): ConsoleTicketPage | undefined {
+/** One page of the queue with the counts beside it; undefined when the answer is not the expected shape. */
+export function readConsoleTickets(
+  value: unknown,
+): RowsPage<ConsoleTicketRow, string, ConsoleCounts> | undefined {
   if (!isRecord(value) || !Array.isArray(value["tickets"]) || !isCounts(value["counts"])) {
     return undefined;
   }
@@ -85,13 +83,14 @@ export function readConsoleTickets(value: unknown): ConsoleTicketPage | undefine
       (row["status"] === "open" || row["status"] === "closed") &&
       typeof row["createdAt"] === "string",
   );
-  return valid ? (value as ConsoleTicketPage) : undefined;
-}
-
-/** The counts alone (the console home's link); undefined when unreadable. */
-export function readConsoleCounts(value: unknown): ConsoleCounts | undefined {
-  const counts = isRecord(value) ? value["counts"] : undefined;
-  return isCounts(counts) ? counts : undefined;
+  const next = value["nextCursor"];
+  return valid
+    ? {
+        rows: value["tickets"] as ConsoleTicketRow[],
+        next: typeof next === "string" ? next : null,
+        extra: value["counts"],
+      }
+    : undefined;
 }
 
 /** One ticket; undefined when the answer is not the expected shape. */

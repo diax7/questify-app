@@ -60,6 +60,30 @@ export function questionBodyOf(draft: QuestionDraft): Checked<DailyQuestionBody,
   };
 }
 
+/** The texts of a question that are still missing: `promptAr`, `promptEn`, and an answer's place with its language. */
+export function questionGaps({ promptAr, promptEn, options }: QuestionDraft): string[] {
+  const texts: [string, string][] = [
+    ["promptAr", promptAr],
+    ["promptEn", promptEn],
+    ...options.flatMap(({ ar, en }, at): [string, string][] => [
+      [`${at}-ar`, ar],
+      [`${at}-en`, en],
+    ]),
+  ];
+  return texts.filter(([, text]) => text.trim() === "").map(([name]) => name);
+}
+
+/** Where a question of the bank stands: free to choose, in a challenge past or to come, or out of use for good. */
+export function questionGroupOf({
+  status,
+  scheduledOn,
+}: Pick<AdminDailyQuestion, "status" | "scheduledOn">): "free" | "used" | "retired" {
+  if (status === "retired") {
+    return "retired";
+  }
+  return scheduledOn === null ? "free" : "used";
+}
+
 /** A question is free to schedule: ready, and in no challenge, or in the one being edited. */
 export const canPick = (question: AdminDailyQuestion, day: string | null): boolean =>
   question.status === "ready" && (question.scheduledOn === null || question.scheduledOn === day);

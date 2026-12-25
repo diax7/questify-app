@@ -94,6 +94,7 @@ const PLAYER_NAME_READS: Readonly<Record<string, string>> = {
   export_submissions: STAFF,
   flag_detail: STAFF,
   inbox_rows: STAFF,
+  operator_inbox: STAFF,
   join_requests: STAFF,
   kiosk_scan_subject: STAFF,
   manual_awards: STAFF,

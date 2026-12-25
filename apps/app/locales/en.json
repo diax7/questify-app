@@ -1,8 +1,10 @@
 {
   "ios": {
     "NSCameraUsageDescription": "Questify uses the camera to scan the QR codes at your event and to take photos you choose to send.",
-    "NSLocationWhenInUseUsageDescription": "Questify uses your location while the app is open to check you in at quest spots and to keep the game fair at your event. You can always scan the QR code instead.",
     "NFCReaderUsageDescription": "Questify reads the NFC tags at your event when you tap one in the app. You can always scan the QR code instead.",
-    "NSPhotoLibraryAddUsageDescription": "Questify saves your event recap image to Photos only when you choose Save Image."
+    "NSPhotoLibraryAddUsageDescription": "Questify saves the image of your story to Photos only when you choose Save Image.",
+    "NSPhotoLibraryUsageDescription": "Questify sends only the photo you choose to the event team. It never sees your other photos.",
+    "NSMicrophoneUsageDescription": "Questify only plays sounds. It never records you and never asks for the microphone.",
+    "NSFaceIDUsageDescription": "Questify keeps your sign-in in your phone's secure storage. It never asks for Face ID."
   }
 }

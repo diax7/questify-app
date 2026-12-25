@@ -1,5 +1,6 @@
-import { readEventTerms, type LocalizedText, type Word } from "@questify/shared";
+import { readEventTerms, type EventTerms, type LocalizedText } from "@questify/shared";
 import type { AuthedResult, Session } from "#src/api/session.ts";
+import { undecided } from "#src/api/undecided.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
 import { lockNoteOf, type CommunityLock } from "#src/event/unlock.ts";
 import { deskInfoOf, type DeskInfo } from "#src/operator/desk.ts";
@@ -20,9 +21,12 @@ export type ShopReward = Readonly<{
   tags: Readonly<{ new: boolean; limited: boolean; popular: boolean }>;
   /** The community goal still locking it (T-306c); null when open or from an older API. */
   communityLock: CommunityLock | null;
+  /** The picture the organizer gave it (C-03): an image id for the event's image door, or null for one of ours. */
+  image: string | null;
 }>;
 
 export type MyRedemption = Readonly<{
+  rewardId?: string;
   id: string;
   kind: string;
   name: Bilingual;
@@ -31,6 +35,8 @@ export type MyRedemption = Readonly<{
   reservedUntil: string | null;
   /** The player's live Collect (collect first), or null. */
   collectUntil: string | null;
+  /** When it was handed over, given back or ran out; null while it waits, and from an older API. */
+  endedAt: string | null;
   /** A delivered digital reward's code (FR-511); null for anything else, or when the server could not open it. */
   code: string | null;
   codeUnavailable: boolean;
@@ -40,6 +46,8 @@ export type MyRedemption = Readonly<{
   rank: number | null;
   /** Where it comes from (T-304d): the shop, a rank prize or a quest; only a shop item is the player's to cancel. */
   source: RedemptionSource;
+  /** The picture of its reward, also when that has left the shop since. */
+  image: string | null;
 }>;
 
 export type RedemptionSource = "shop" | "rank" | "quest";
@@ -77,8 +85,20 @@ export type ShopView = Readonly<{
 export type ShopAnswer =
   | Readonly<{ kind: "shop"; view: ShopView }>
   | Readonly<{ kind: "gone" }>
-  | Readonly<{ kind: "network" }>
+  /** No shop came. `refused` is the server's no, as for a shop that is switched off: asking again brings nothing. */
+  | Readonly<{ kind: "network"; refused?: true }>
   | Readonly<{ kind: "signed_out" }>;
+
+/** Whether nobody answered, so asking again may bring more. */
+export const noAnswer = (answer: ShopAnswer): boolean =>
+  answer.kind === "network" && answer.refused !== true;
+
+/**
+ * What the shop shows after a new answer. A lost connection never takes a shop away that is already there; the server's no
+ * does, for nothing on it is true any more. What the player still holds waits on Home (ADR-384).
+ */
+export const keepShop = (now: ShopAnswer | undefined, next: ShopAnswer): ShopAnswer =>
+  noAnswer(next) && now?.kind === "shop" ? now : next;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -119,6 +139,7 @@ function rewardOf(value: unknown): ShopReward | undefined {
       popular: tags["popular"] === true,
     },
     communityLock: lockNoteOf(value["communityLock"]),
+    image: stringOr(value["image"]),
   };
 }
 
@@ -127,6 +148,7 @@ function redemptionOf(value: unknown): MyRedemption | undefined {
     return undefined;
   }
   return {
+    ...(typeof value["rewardId"] === "string" ? { rewardId: value["rewardId"] } : {}),
     id: value["id"],
     kind: typeof value["kind"] === "string" ? value["kind"] : "item",
     name: textOf(value["name"]),
@@ -134,11 +156,13 @@ function redemptionOf(value: unknown): MyRedemption | undefined {
     status: value["status"],
     reservedUntil: stringOr(value["reservedUntil"]),
     collectUntil: stringOr(value["collectUntil"]),
+    endedAt: stringOr(value["endedAt"]),
     code: stringOr(value["code"]),
     codeUnavailable: value["codeUnavailable"] === true,
     testCode: value["testCode"] === true,
     rank: typeof value["rank"] === "number" ? value["rank"] : null,
     source: sourceOf(value["source"], typeof value["rank"] === "number" ? value["rank"] : null),
+    image: stringOr(value["image"]),
   };
 }
 
@@ -188,10 +212,15 @@ export async function fetchShop(
     const view = readShop(answer.body);
     return view === undefined ? { kind: "network" } : { kind: "shop", view };
   }
-  if (answer.kind === "signed_out") {
-    return { kind: "signed_out" };
+  if (answer.kind !== "error") {
+    return { kind: answer.kind };
   }
-  return answer.kind === "error" && answer.status === 404 ? { kind: "gone" } : { kind: "network" };
+  if (answer.status === 404) {
+    return { kind: "gone" };
+  }
+  return answer.status === 403 && !undecided(answer)
+    ? { kind: "network", refused: true }
+    : { kind: "network" };
 }
 
 /** What a reward's button offers this player now. The server decides again on Redeem; this only explains. */
@@ -261,11 +290,6 @@ export function sectionsOf(rewards: readonly ShopReward[]): string[] {
   ];
 }
 
-/** The rewards in a section, or all of them. */
-export function inSection(rewards: readonly ShopReward[], section: string | null): ShopReward[] {
-  return section === null ? [...rewards] : rewards.filter((r) => r.section === section);
-}
-
 /** Whole minutes left to pick up, never below zero (the server returns it once the time passes). */
 export function minutesLeft(reservedUntil: string | null, now: number): number {
   return reservedUntil === null
@@ -273,50 +297,67 @@ export function minutesLeft(reservedUntil: string | null, now: number): number {
     : Math.max(0, Math.ceil((Date.parse(reservedUntil) - now) / 60_000));
 }
 
-export type ShopCallAnswer =
-  | Readonly<{
-      kind: "done";
-      balance: number;
-      /** The code a digital redemption gave, when it gave one the server could open. */
-      code: string | null;
-      /** A rehearsal's test code (T-211). */
-      testCode: boolean;
-    }>
+/** How a call ends that did nothing, or of which nobody can say it: `network`, with the server's words if it had some. */
+export type NotDone =
   | Readonly<{ kind: "refused"; problem: LocalizedText | null }>
-  | Readonly<{ kind: "network" }>
+  | Readonly<{ kind: "network"; problem?: LocalizedText | null }>
   | Readonly<{ kind: "signed_out" }>;
 
-function callAnswer(answer: AuthedResult): ShopCallAnswer {
-  if (answer.kind === "ok") {
-    const body = isRecord(answer.body) ? answer.body : {};
-    const redemption = isRecord(body["redemption"]) ? body["redemption"] : {};
-    return {
-      kind: "done",
-      balance: numberOf(body["balance"]),
-      code: stringOr(redemption["code"]),
-      testCode: redemption["testCode"] === true,
-    };
-  }
+/** What the server confirmed about one redemption: its state, and what is left to spend and in stock after it. */
+export type Settled = Readonly<{
+  kind: "done";
+  /** As this answer gives it: its name and its reward are the list's to say. */
+  redemption: MyRedemption;
+  balance: number;
+  /** Null when the answer does not say. */
+  stockLeft: number | null;
+}>;
+
+export type ShopCallAnswer = Settled | NotDone;
+type GoalAnswer = Readonly<{ kind: "done"; goalRewardId: string | null }> | NotDone;
+
+function notDone(answer: Exclude<AuthedResult, { kind: "ok" }>): NotDone {
   if (answer.kind === "error") {
-    return { kind: "refused", problem: answer.message };
+    return { kind: undecided(answer) ? "network" : "refused", problem: answer.message };
   }
   return answer.kind === "signed_out" ? { kind: "signed_out" } : { kind: "network" };
 }
 
+/** What a call about one redemption came to. An answer that is not the API's own is as good as a lost one. */
+function callAnswer(answer: AuthedResult): ShopCallAnswer {
+  if (answer.kind !== "ok") {
+    return notDone(answer);
+  }
+  const body = isRecord(answer.body) ? answer.body : {};
+  const redemption = redemptionOf(body["redemption"]);
+  const { balance, stockLeft } = body;
+  if (redemption === undefined || typeof balance !== "number") {
+    return { kind: "network" };
+  }
+  return {
+    kind: "done",
+    redemption,
+    balance,
+    stockLeft: typeof stockLeft === "number" ? stockLeft : null,
+  };
+}
+
 /**
- * Reserves a reward (FR-506). The key is the tap's: a dropped connection retries with the same key and gets the first
- * answer; a new tap makes a new one, because the convention replays any answer, refusals too, for its key.
+ * Reserves a reward (FR-506) at the price on its button; the server refuses to take another one. One key for one wish: as
+ * long as nobody can say whether it happened (`network`), the next tap sends the same key and gets the reservation that was
+ * made, never a second one.
  */
 export async function reserveReward(
   session: Pick<Session, "request">,
-  rewardId: string,
+  { id, price }: Pick<ShopReward, "id" | "price">,
   key: string,
 ): Promise<ShopCallAnswer> {
   return callAnswer(
     await session.request({
       method: "POST",
-      path: `/v1/rewards/${encodeURIComponent(rewardId)}/reserve`,
+      path: `/v1/rewards/${encodeURIComponent(id)}/reserve`,
       headers: { "idempotency-key": key },
+      body: { price },
     }),
   );
 }
@@ -339,19 +380,26 @@ export async function setGoal(
   session: Pick<Session, "request">,
   eventId: string,
   rewardId: string | null,
-): Promise<ShopCallAnswer> {
-  return callAnswer(
-    await session.request({
-      method: "PUT",
-      path: `/v1/events/${encodeURIComponent(eventId)}/goal`,
-      body: { rewardId },
-    }),
-  );
+): Promise<GoalAnswer> {
+  const answer = await session.request({
+    method: "PUT",
+    path: `/v1/events/${encodeURIComponent(eventId)}/goal`,
+    body: { rewardId },
+  });
+  if (answer.kind !== "ok") {
+    return notDone(answer);
+  }
+  return isRecord(answer.body) && "goalRewardId" in answer.body
+    ? { kind: "done", goalRewardId: stringOr(answer.body["goalRewardId"]) }
+    : { kind: "network" };
 }
 
 /** What My QR shows (T-206): rewards ready at a desk or offered by one now, and whether to keep asking. */
 export type DeskItemNow = Readonly<{
+  /** The reservation's own id, as the event's shop lists it. */
   id: string;
+  /** Its event, whose shop knows its picture and what became of it; null from an older API. */
+  eventId: string | null;
   kind: string;
   name: Bilingual;
   state: "collecting" | "offered";
@@ -361,6 +409,10 @@ export type DeskItemNow = Readonly<{
 /** The desk's offer to sell (T-612, FR-1834): Pay takes the price and hands it over at once. */
 export type DeskSaleNow = Readonly<{
   id: string;
+  /** Its event, and the prize in that event's shop, which knows its picture; null from an older API. */
+  eventId: string | null;
+  rewardId: string | null;
+  kind: string;
   name: Bilingual;
   price: number;
   until: string | null;
@@ -371,8 +423,8 @@ export type DeskSaleNow = Readonly<{
   rules: Bilingual | null;
   /** The player paid for this reward at a desk in the last 2 minutes. */
   justBought: boolean;
-  /** The event's own currency word; the default until the API sends one. */
-  currency: Word;
+  /** The event's own currency, its word and its coin; the default until the API sends one. */
+  currency: EventTerms["currency"];
 }>;
 
 function saleOf(row: unknown): DeskSaleNow[] {
@@ -382,6 +434,9 @@ function saleOf(row: unknown): DeskSaleNow[] {
   return [
     {
       id: row["id"],
+      eventId: stringOr(row["eventId"]),
+      rewardId: stringOr(row["rewardId"]),
+      kind: stringOr(row["kind"]) ?? "item",
       name: textOf(row["name"]),
       price: numberOf(row["price"]),
       until: stringOr(row["offerUntil"]),
@@ -401,9 +456,12 @@ export async function fetchDeskItems(session: Pick<Session, "request">): Promise
       sales: readonly DeskSaleNow[];
       watch: boolean;
     }>
-  | Readonly<{ kind: "network" }>
+  | Readonly<{ kind: "network" | "signed_out" }>
 > {
   const answer = await session.request({ method: "GET", path: "/v1/me/desk-items" });
+  if (answer.kind === "signed_out") {
+    return { kind: "signed_out" };
+  }
   if (answer.kind !== "ok" || !isRecord(answer.body) || !Array.isArray(answer.body["items"])) {
     return { kind: "network" };
   }
@@ -412,7 +470,8 @@ export async function fetchDeskItems(session: Pick<Session, "request">): Promise
       ? [
           {
             id: row["id"],
-            kind: typeof row["kind"] === "string" ? row["kind"] : "item",
+            eventId: stringOr(row["eventId"]),
+            kind: stringOr(row["kind"]) ?? "item",
             name: textOf(row["name"]),
             state: row["state"] === "offered" ? "offered" : "collecting",
             until: stringOr(row["until"]),
@@ -424,21 +483,20 @@ export async function fetchDeskItems(session: Pick<Session, "request">): Promise
   return { kind: "items", items, sales, watch: answer.body["watch"] === true };
 }
 
-export type DeskCallAnswer =
-  | Readonly<{ kind: "done" }>
-  | Readonly<{ kind: "refused"; problem: LocalizedText | null }>
-  | Readonly<{ kind: "network" }>
-  | Readonly<{ kind: "signed_out" }>;
+export type DeskCallAnswer = Readonly<{ kind: "done" }> | NotDone;
 
-function deskAnswer(answer: AuthedResult): DeskCallAnswer {
-  if (answer.kind === "ok") {
-    return { kind: "done" };
-  }
-  if (answer.kind === "error") {
-    return { kind: "refused", problem: answer.message };
-  }
-  return answer.kind === "signed_out" ? { kind: "signed_out" } : { kind: "network" };
-}
+const deskAnswer = (answer: AuthedResult): DeskCallAnswer =>
+  answer.kind === "ok" ? { kind: "done" } : notDone(answer);
+
+/** That a prize changed hands is only the server's own word: an answer without it is as good as a lost one. */
+const handedOver = (answer: AuthedResult, status: string): DeskCallAnswer =>
+  answer.kind === "ok" && !(isRecord(answer.body) && answer.body["status"] === status)
+    ? { kind: "network" }
+    : deskAnswer(answer);
+
+/** That an offer is let go is said without a body, so another page's answer never passes for it. */
+const letGo = (answer: AuthedResult): DeskCallAnswer =>
+  answer.kind === "ok" && answer.status !== 204 ? { kind: "network" } : deskAnswer(answer);
 
 /** Collect (collect first): the reward is ready at the desk for 5 minutes. */
 export async function startCollect(
@@ -459,12 +517,13 @@ export async function acceptHandover(
   redemptionId: string,
   key: string,
 ): Promise<DeskCallAnswer> {
-  return deskAnswer(
+  return handedOver(
     await session.request({
       method: "POST",
       path: `/v1/redemptions/${encodeURIComponent(redemptionId)}/accept`,
       headers: { "idempotency-key": key },
     }),
+    "handed_over",
   );
 }
 
@@ -473,7 +532,7 @@ export async function declineHandover(
   session: Pick<Session, "request">,
   redemptionId: string,
 ): Promise<DeskCallAnswer> {
-  return deskAnswer(
+  return letGo(
     await session.request({
       method: "POST",
       path: `/v1/redemptions/${encodeURIComponent(redemptionId)}/decline`,
@@ -487,12 +546,13 @@ export async function acceptDeskSale(
   saleId: string,
   key: string,
 ): Promise<DeskCallAnswer> {
-  return deskAnswer(
+  return handedOver(
     await session.request({
       method: "POST",
       path: `/v1/desk-sales/${encodeURIComponent(saleId)}/accept`,
       headers: { "idempotency-key": key },
     }),
+    "accepted",
   );
 }
 
@@ -501,7 +561,7 @@ export async function declineDeskSale(
   session: Pick<Session, "request">,
   saleId: string,
 ): Promise<DeskCallAnswer> {
-  return deskAnswer(
+  return letGo(
     await session.request({
       method: "POST",
       path: `/v1/desk-sales/${encodeURIComponent(saleId)}/decline`,

@@ -5,6 +5,7 @@ import { withPreIdentityContext } from "#src/db/pre-identity";
 import {
   TEST_DATABASE_URL,
   addMember,
+  addStaffSession,
   createTestDatabase,
   seedTwoTenants,
   type TestDatabase,
@@ -380,10 +381,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("organizer team (database)", ()
         [unlimited],
       );
       const hash = await addInvite(already.rows[0]?.email as string);
+      const session = await addStaffSession(db.owner, unlimited);
       await expect(
         withPreIdentityContext(db.app, { kind: "invite", tokenHash: hash }, async ({ promote }) => {
           await promote(unlimited);
-          await db.app.query("SELECT accept_invite(NULL)");
+          await db.app.query("SELECT * FROM accept_invite($1, NULL)", [session]);
         }),
       ).rejects.toThrow(/already a member/);
     });

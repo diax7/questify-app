@@ -1,0 +1,19 @@
+/* An event's cover: the drawn one, and over it the picture its organizer uploaded. It fills the place it is given. */
+.cover {
+  display: grid;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  /* What the first moment shows, and words on a cover read on it as well. */
+  background: var(--night);
+}
+
+.cover > img {
+  grid-area: 1 / 1;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  object-fit: cover;
+}

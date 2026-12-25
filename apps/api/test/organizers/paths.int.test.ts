@@ -8,6 +8,7 @@ import type * as GateModule from "#src/auth/verify-gate";
 import type * as NamingModule from "#src/organizers/naming";
 import { AUTH_LIMITS } from "#src/auth/limits";
 import { BUCKETS } from "#src/auth/throttle";
+import { addAttempts, addressWindow, endCodeWaits } from "#test/support/attempts";
 import {
   browserHeaders,
   createStaff,
@@ -136,10 +137,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("T-101 rarer paths", () => {
     (
       await owner<{ resends: number }>("SELECT resends FROM staff_signup WHERE email = $1", [email])
     )[0]?.resends ?? -1;
-  const backdate = (email: string) =>
-    owner("UPDATE staff_signup SET last_sent_at = now() - interval '61 seconds' WHERE email = $1", [
-      email,
-    ]);
+  const backdate = async (email: string) => {
+    await owner(
+      "UPDATE staff_signup SET last_sent_at = now() - interval '61 seconds' WHERE email = $1",
+      [email],
+    );
+    await endCodeWaits(db.owner);
+  };
 
   describe("the day's mail budget", () => {
     it("serves requests one at a time at its edge: exactly the remaining two get through", async () => {
@@ -422,17 +426,21 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("T-101 rarer paths", () => {
       ]);
     });
 
-    it("links to the invite page in the language the owner asked for, Arabic when none was given", async () => {
+    it("starts with the language the owner asked for, Arabic when none was given, and links each half to its own page", async () => {
       const org = await newOrganizer();
       const english = newEmail("english");
       await call("POST", `/v1/organizers/${org.id}/invites`, org.cookie, {
         email: english,
         lang: "en",
       });
-      expect(test.mail.to(english).at(-1)?.text).toMatch(/\/en\/invite#token=/);
+      expect(test.mail.to(english).at(-1)?.text).toMatch(
+        /^You are invited to join .*\nAccept the invite: \S+\/en\/invite#token=.*\/ar\/invite#token=/s,
+      );
       const arabic = newEmail("arabic");
       await call("POST", `/v1/organizers/${org.id}/ownership`, org.cookie, { email: arabic });
-      expect(test.mail.to(arabic).at(-1)?.text).toMatch(/\/ar\/invite#token=/);
+      expect(test.mail.to(arabic).at(-1)?.text).toMatch(
+        /^دُعيت لتصبح مالك .*\nقبول الدعوة: \S+\/ar\/invite#token=.*\/en\/invite#token=/s,
+      );
       expect(
         (
           await call("POST", `/v1/organizers/${org.id}/invites`, org.cookie, {
@@ -507,30 +515,32 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("T-101 rarer paths", () => {
       expect(refused.json()).toMatchObject({ code: "invalid_scope" });
     });
 
-    it("records no removal when the member changed in between, and answers an error", async () => {
+    it("records no removal of a member who leaves at the same moment, and answers 404", async () => {
       const org = await newOrganizer();
       const editor = await createStaff(db.owner, { email: newEmail("slippery") });
       await owner(
         "INSERT INTO organizer_member (organizer_id, staff_user_id, role) VALUES ($1, $2, 'editor')",
         [org.id, editor],
       );
-      // A test-only trigger skips the delete, as if ownership had moved between the read and the delete.
-      await db.owner.query(`
-        CREATE FUNCTION test_keep_member() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
-        CREATE TRIGGER test_keep_member BEFORE DELETE ON organizer_member FOR EACH ROW
-          WHEN (OLD.staff_user_id = '${editor}') EXECUTE FUNCTION test_keep_member();`);
+      const [leaver] = await owner<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      await db.owner.query("BEGIN");
+      await owner("DELETE FROM organizer_member WHERE organizer_id = $1 AND staff_user_id = $2", [
+        org.id,
+        editor,
+      ]);
+      const removal = call("DELETE", `/v1/organizers/${org.id}/members/${editor}`, org.cookie);
       try {
-        const response = await call(
-          "DELETE",
-          `/v1/organizers/${org.id}/members/${editor}`,
-          org.cookie,
-        );
-        expect(response.statusCode).toBe(500);
+        await vi.waitFor(async () => {
+          const { rows } = await db.app.query(
+            "SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))",
+            [leaver?.pid],
+          );
+          expect(rows).toHaveLength(1);
+        }, 20_000);
       } finally {
-        await db.owner.query(
-          "DROP TRIGGER test_keep_member ON organizer_member; DROP FUNCTION test_keep_member();",
-        );
+        await db.owner.query("COMMIT");
       }
+      expect((await removal).statusCode).toBe(404);
       const audit = await owner(
         "SELECT 1 FROM audit_log WHERE organizer_id = $1 AND action = 'organizer.member.remove'",
         [org.id],
@@ -609,13 +619,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("T-101 rarer paths", () => {
         ).statusCode,
       ).toBe(410);
       const ip = freshIp();
-      for (let count = 0; count < 20; count += 1) {
-        await publicPost(
-          "/v1/staff/invites/inspect",
-          { token: "Y".repeat(43) },
-          { "x-forwarded-for": ip },
-        );
-      }
+      await addAttempts(db.owner, addressWindow(keys, BUCKETS.inviteAddress, ip), 299);
+      const last = await publicPost(
+        "/v1/staff/invites/inspect",
+        { token: "Y".repeat(43) },
+        { "x-forwarded-for": ip },
+      );
+      expect(last.statusCode).toBe(410);
       const blocked = await publicPost(
         "/v1/staff/invites/accept-new",
         { token: "Y".repeat(43), password: PASSWORD },

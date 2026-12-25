@@ -1,0 +1,85 @@
+/* The fennec (ADR-844). It blinks at uneven moments and really waves; only what moves comes and goes. */
+.guide {
+  position: relative;
+  display: block;
+  flex: none;
+  aspect-ratio: 1;
+}
+
+.picture {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+/* The drawing does not turn around with the page, so its eyes are placed by the left side in both languages. */
+.lids {
+  position: absolute;
+  max-inline-size: none;
+  opacity: 0;
+}
+
+.raised {
+  opacity: 0;
+}
+
+/* The arm points to the right, so it turns around where the page goes on to the left. */
+:global([dir="rtl"]) .points {
+  scale: -1 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lids {
+    animation: blink 7.4s step-end 1.8s infinite;
+  }
+
+  .raised {
+    animation: wave 9s step-end 0.5s infinite;
+  }
+
+  .resting {
+    animation: rest 9s step-end 0.5s infinite;
+  }
+}
+
+@keyframes blink {
+  0%,
+  44% {
+    opacity: 1;
+  }
+
+  1.8%,
+  45.8% {
+    opacity: 0;
+  }
+}
+
+@keyframes wave {
+  0%,
+  4%,
+  8% {
+    opacity: 1;
+  }
+
+  2%,
+  6%,
+  10% {
+    opacity: 0;
+  }
+}
+
+@keyframes rest {
+  0%,
+  4%,
+  8% {
+    opacity: 0;
+  }
+
+  2%,
+  6%,
+  10% {
+    opacity: 1;
+  }
+}

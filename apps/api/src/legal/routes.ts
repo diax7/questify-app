@@ -46,7 +46,7 @@ export function registerLegalRoutes(app: FastifyInstance, deps: Readonly<{ pool:
   });
 
   app.get("/v1/help", open, async (_request, reply): Promise<HelpPublic> => {
-    const { rows } = await deps.pool.query<{ r: unknown }>("SELECT help_articles() AS r");
+    const { rows } = await deps.pool.query<{ r: unknown }>("SELECT help_articles(true) AS r");
     reply.header("cache-control", SHARED_CACHE);
     return helpPublicSchema.parse({ articles: rows[0]?.r });
   });

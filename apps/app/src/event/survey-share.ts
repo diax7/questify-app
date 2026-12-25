@@ -169,9 +169,6 @@ export function shareText(message: string, link: string | null): string {
   return link === null ? message : `${message}\n${link}`;
 }
 
-/** The share sheet's answer pays only when the player shared (`sharedAction`); a dismissed sheet pays nothing. */
-export const shared = (action: string): boolean => action === "sharedAction";
-
 export async function fetchShare(
   session: Pick<Session, "request">,
   questId: string,

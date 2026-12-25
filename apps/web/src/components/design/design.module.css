@@ -1,0 +1,793 @@
+/* The Design pages: a form, and beside it the live phone that shows every choice. */
+.bench {
+  display: grid;
+  gap: var(--space-xl);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.work {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-inline-size: 0;
+}
+
+/* From here on both have room (`useRoomForPhone`). */
+@media (min-width: 80rem) {
+  .bench {
+    grid-template-columns: minmax(0, 40rem) auto;
+    justify-content: space-between;
+    gap: var(--space-xxl);
+  }
+}
+
+.beside {
+  position: sticky;
+  inset-block-start: calc(var(--header-height) + var(--strip, 0px) + var(--space-md));
+}
+
+/* ---------------------------------------------------------------- the top of a page */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-inline-size: 0;
+}
+
+/* The title's line stays under the top bar while the page scrolls below it, on paper that reaches over what stands out of
+   the column: a focus ring, a shadow. */
+.top {
+  --around: var(--space-sm);
+  position: sticky;
+  inset-block-start: calc(var(--header-height) + var(--strip, 0px));
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-block-start: calc(-1 * var(--around));
+  padding-block: var(--around);
+}
+
+.top::before,
+.top::after {
+  content: "";
+  position: absolute;
+  inset-inline: calc(-1 * var(--gutter));
+}
+
+.top::before {
+  inset-block: 0;
+  z-index: -1;
+  background: var(--color-background);
+}
+
+/* What scrolls under it fades, instead of being cut off at an edge nobody sees. */
+.top::after {
+  inset-block-start: 100%;
+  block-size: var(--space-md);
+  background: linear-gradient(var(--color-background), transparent);
+  pointer-events: none;
+}
+
+.top > header {
+  flex: 1;
+  padding: 0;
+  border: none;
+}
+
+/* The tabs stand right under the title, and the line under them is the head's own. */
+.tabs {
+  margin-block-start: calc(var(--space-xs) - var(--space-xl));
+}
+
+.tabs:empty {
+  display: none;
+}
+
+/* What takes the focus stops under that line. The room for it belongs to what scrolls there, not to the page: the line's own
+   buttons are in sight wherever it stands, and must not move the page when they take the focus. A dialog scrolls by itself. */
+html:has(.top) {
+  scroll-padding-block-start: calc(var(--header-height) + var(--strip, 0px));
+}
+
+.page > :not(.top) :not(dialog, dialog *) {
+  scroll-margin-block-start: 5.5rem;
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+/* From here on the phone stands beside the page. */
+@media (min-width: 80rem) {
+  .preview:is(.tools > *, .wayOn > *) {
+    display: none;
+  }
+}
+
+@media (max-width: 79.98rem) {
+  .phoneKeys {
+    display: none;
+  }
+
+  .tools {
+    --control-height: 3rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .top h1 {
+    font-size: var(--text-xl);
+  }
+
+  .top .preview {
+    padding-inline: var(--space-md);
+  }
+}
+
+/* The last step of a new event: the way to the live phone beside the step's way on, which stand at the bottom edge of a
+   phone. */
+.wayOn {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+@media (max-width: 40rem) {
+  .wayOn > a {
+    flex: 1;
+  }
+}
+
+/* With the page's menu at its end the title's line has no room on a narrow phone for the word as well: the picture of a phone
+   says it, and the word stays the button's name. */
+@media (max-width: 24.25rem) {
+  .full > .preview {
+    min-inline-size: var(--control-height);
+    justify-content: center;
+  }
+
+  .full > .preview > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 22rem) {
+  /* The smallest phone has room for the words on one line, and for no picture beside them. */
+  .preview:not(.full > *) > svg {
+    display: none;
+  }
+
+  /* With all four there the title keeps its word whole: less air between them, and the menu's own air goes over the edge. */
+  .top:has(.full) {
+    gap: var(--space-xs);
+  }
+
+  .full {
+    gap: var(--space-xs);
+    margin-inline-end: calc(-1 * var(--space-sm));
+  }
+}
+
+/* ---------------------------------------------------------------- choices with a picture */
+.choice {
+  position: relative;
+  color: var(--ink);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+/* The radio button itself lies over the whole choice, out of sight; the ring shows where the keyboard is. */
+.choice > input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.choice:has(> input:focus-visible) {
+  z-index: 1;
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* What the event has is marked in one way everywhere: a green line of 2 px and a tick in the corner. */
+.chosen {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  display: grid;
+  place-items: center;
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  color: var(--cream);
+  background: var(--pine);
+  border-radius: 50%;
+}
+
+.chosen > svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.choice:not(:has(> input:checked)) > .chosen {
+  display: none;
+}
+
+.lookPicture {
+  flex: none;
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.strip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+  border: var(--field-edge);
+  border-radius: var(--radius-sm);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-block-size: calc(var(--control-height) - 2px);
+  padding-inline: var(--space-md);
+}
+
+/* The press area takes in the strip's own edge. */
+.segment > input {
+  inset-block: -1px;
+  block-size: calc(100% + 2px);
+}
+
+.segment + .segment {
+  border-inline-start: var(--line);
+}
+
+.segment:first-child {
+  border-start-start-radius: calc(var(--radius-sm) - 1px);
+  border-end-start-radius: calc(var(--radius-sm) - 1px);
+}
+
+.segment:last-child {
+  border-start-end-radius: calc(var(--radius-sm) - 1px);
+  border-end-end-radius: calc(var(--radius-sm) - 1px);
+}
+
+.segment:hover {
+  background: color-mix(in srgb, var(--mist) 60%, var(--color-surface));
+}
+
+.segment:has(> input:checked) {
+  color: var(--pine);
+  background: var(--mist);
+  font-weight: var(--weight-strong);
+}
+
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-lg);
+}
+
+.settingName {
+  flex: 0 0 8rem;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  font-weight: var(--weight-medium);
+}
+
+@media (max-width: 40rem) {
+  .settingName {
+    flex-basis: 100%;
+  }
+}
+
+/* ---------------------------------------------------------------- the styles */
+.heading {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.styles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+@media (max-width: 40rem) {
+  .styles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.style {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  padding: 0;
+  overflow: clip;
+  font: inherit;
+  text-align: start;
+  color: var(--ink);
+  background: var(--color-surface);
+  border: var(--line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+
+.style:hover {
+  border-color: var(--pine);
+  box-shadow: var(--shadow-md);
+}
+
+.style:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.style[aria-pressed="true"] {
+  border-color: var(--pine);
+  box-shadow: 0 0 0 1px var(--pine);
+}
+
+.scene {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  block-size: 8.5rem;
+  overflow: clip;
+  background: radial-gradient(
+    circle at 50% 118%,
+    color-mix(in srgb, var(--accent) 48%, var(--cream)),
+    color-mix(in srgb, var(--accent) 16%, var(--cream)) 74%
+  );
+}
+
+/* A phone that goes on below the picture's edge. */
+.mini {
+  --tint: color-mix(in srgb, var(--accent) 45%, var(--cream));
+  --shade: color-mix(in srgb, var(--ink) 16%, var(--cream));
+  flex: none;
+  align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  inline-size: 5rem;
+  block-size: 7.75rem;
+  overflow: clip;
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-block-end: none;
+  border-radius: 14px 14px 0 0;
+}
+
+/* The first page of the event: the town, and the card with the next thing to do. */
+.town {
+  flex: 1;
+  inline-size: 100%;
+  min-block-size: 0;
+  object-fit: cover;
+  object-position: 50% 60%;
+}
+
+.next {
+  position: relative;
+  flex: none;
+  block-size: 2.25rem;
+  margin: -0.75rem 5px 0;
+  background:
+    linear-gradient(var(--accent) 0 0) 50% 78% / 80% 0.6rem no-repeat,
+    linear-gradient(var(--shade) 0 0) 24% 22% / 58% 4px no-repeat,
+    var(--color-surface);
+  border-radius: 6px 6px 0 0;
+}
+
+/* Every other page starts with its name. */
+.steps,
+.shelf,
+.places {
+  flex: 1;
+  display: grid;
+  padding: 1.15rem 6px 0;
+  background: linear-gradient(var(--shade) 0 0) no-repeat;
+  background-size: 45% 5px;
+  background-position: 6px 9px;
+}
+
+:is(.steps, .shelf, .places):dir(rtl) {
+  background-position: calc(100% - 6px) 9px;
+}
+
+/* The winners on their steps, the first in the middle. */
+.steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 2px;
+}
+
+.steps > span {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  block-size: 56%;
+  background: linear-gradient(var(--tint) 0 0) bottom / 100% calc(100% - 1.15rem) no-repeat;
+}
+
+.steps > :nth-child(2) {
+  block-size: 86%;
+  background-image: linear-gradient(var(--accent) 0 0);
+}
+
+.steps > :nth-child(3) {
+  block-size: 44%;
+}
+
+.steps img {
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+}
+
+/* Prizes on a shelf, each with its price. */
+.shelf {
+  grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: 2.6rem;
+  gap: 4px;
+}
+
+.shelf > span {
+  display: grid;
+  place-items: center;
+  padding-block-end: 9px;
+  background:
+    linear-gradient(var(--accent) 0 0) 50% calc(100% - 4px) / 56% 5px no-repeat,
+    var(--color-surface);
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+}
+
+.shelf img {
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+}
+
+/* Places without the points beside them. */
+.places {
+  align-content: start;
+  gap: 5px;
+}
+
+.places > span {
+  display: flex;
+  align-items: center;
+  block-size: 1.2rem;
+  padding-inline-start: 2px;
+  background:
+    linear-gradient(var(--shade) 0 0) 76% 50% / 54% 4px no-repeat,
+    var(--color-surface);
+  border-radius: 4px;
+}
+
+.places > span:dir(rtl) {
+  background-position:
+    24% 50%,
+    0 0;
+}
+
+.places > :first-child {
+  background-color: var(--tint);
+}
+
+.places img {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+/* The coin in the light its celebration gives. */
+.coin {
+  flex: 0 1 3.5rem;
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  color: var(--brass-ink);
+}
+
+.coin > * {
+  grid-area: 1 / 1;
+}
+
+.coin .lookPicture {
+  inline-size: 100%;
+  block-size: auto;
+  stroke-width: 1.2;
+}
+
+.coin img {
+  inline-size: 50%;
+  block-size: auto;
+}
+
+.styleName {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  padding-block: var(--space-xs);
+  padding-inline: var(--space-md);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+}
+
+/* ---------------------------------------------------------------- the colour and the coin */
+.colours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.colour {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-md) var(--space-lg);
+  border: var(--line-strong);
+  border-radius: var(--radius-pill);
+}
+
+.colour:hover,
+.coinChoice:hover {
+  border-color: var(--pine);
+}
+
+.colour:has(> input:checked) {
+  background: var(--mist);
+  border-color: var(--pine);
+  box-shadow: inset 0 0 0 1px var(--pine);
+  font-weight: var(--weight-strong);
+}
+
+/* On a pill the tick lies over the edge, clear of the colour's name. */
+.colour > .chosen {
+  inset-block-start: -7px;
+  inset-inline-end: -5px;
+}
+
+.coins {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 5.25rem));
+  gap: var(--space-sm);
+}
+
+.coinChoice {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: var(--line-strong);
+  border-radius: var(--radius-md);
+}
+
+.coinChoice img {
+  inline-size: 68%;
+  block-size: auto;
+}
+
+.coinChoice:has(> input:checked) {
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--brass) 34%, var(--color-surface)),
+    var(--color-surface) 72%
+  );
+  border-color: var(--pine);
+  box-shadow: inset 0 0 0 1px var(--pine);
+}
+
+/* What the points are called, beside the way to where that is written. */
+.coinName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-lg);
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+}
+
+/* ---------------------------------------------------------------- the words */
+/* One of it, and more of it: side by side on a phone too. */
+.forms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-md) var(--space-lg);
+}
+
+@media (max-width: 40rem) {
+  .forms {
+    column-gap: var(--space-sm);
+  }
+}
+
+/* ---------------------------------------------------------------- things in an order */
+/* The town, over what always stands on it. */
+.sky {
+  display: block;
+  inline-size: 100%;
+  block-size: 6.5rem;
+  object-fit: cover;
+  object-position: 50% 72%;
+  border-radius: var(--radius-md);
+}
+
+.grip {
+  position: relative;
+  /* Over the row's own press area. */
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  color: var(--color-text-muted);
+  border-radius: var(--radius-sm);
+  touch-action: none;
+  cursor: grab;
+}
+
+.grip:hover {
+  color: var(--pine);
+  background: var(--mist);
+}
+
+.lock {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  color: var(--color-text-muted);
+}
+
+/* The way to where something is switched stands where the switch would. */
+.way {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  font-weight: var(--weight-medium);
+}
+
+.order[data-carrying] {
+  user-select: none;
+}
+
+.order[data-carrying] .grip {
+  cursor: grabbing;
+}
+
+.order [data-held] {
+  z-index: 2;
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .order[data-carrying] li:not([data-held]) {
+    transition: translate 160ms ease;
+  }
+}
+
+.editor {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  padding-block: var(--space-sm) var(--space-xl);
+  padding-inline: var(--space-lg);
+}
+
+.editor + li {
+  border-block-start: var(--line);
+}
+
+.editorBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  min-inline-size: 0;
+}
+
+.editorBody > button {
+  align-self: flex-start;
+}
+
+/* ---------------------------------------------------------------- the bar at the bottom of the app, drawn as it is there */
+.dock {
+  display: flex;
+  align-items: end;
+  max-inline-size: 26rem;
+  padding: var(--space-sm);
+  background: var(--sand);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-lg);
+}
+
+.dockItem {
+  flex: 1 1 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  text-align: center;
+}
+
+.dockItem img {
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  object-fit: contain;
+}
+
+.dockItem span {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scan {
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  color: var(--cream);
+  background: var(--color-primary-action);
+  border-radius: 50%;
+}
+
+/* ---------------------------------------------------------------- an archived event */
+.fixed {
+  display: inline-grid;
+  gap: var(--space-xs);
+}
+
+.fixedCoin {
+  margin-inline-end: var(--space-sm);
+  vertical-align: middle;
+}
+
+.fixedPicture {
+  display: inline-block;
+  max-inline-size: 12rem;
+  max-block-size: 6rem;
+  margin-inline-end: var(--space-md);
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}

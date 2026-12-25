@@ -26,7 +26,7 @@ async function signInOn(page: Page, origin: string, email: string): Promise<void
   await page.goto(`${origin}/en/sign-in`);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Email sign-in code" }).click();
   await page
     .getByRole("textbox", { name: "Sign-in code" })
     .fill(await codeFor(email, previous, SPLIT_CODES_FILE));

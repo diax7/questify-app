@@ -1,4 +1,4 @@
-import { ConsoleHome } from "#src/components/ConsoleHome.tsx";
+import { HomePage } from "#src/components/console/HomePage.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
@@ -7,5 +7,5 @@ type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 export default async function ConsoleHomePage({ params }: Props) {
   const { lang } = await params;
   const page = await consolePage(lang);
-  return <ConsoleHome language={page.language} />;
+  return <HomePage language={page.language} />;
 }

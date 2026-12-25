@@ -30,6 +30,7 @@ const entry = (key: string, en: string) =>
   `  "${key}": {\n    ar: "عربي",\n    en: "${en}",\n  },\n`;
 const messagesFile = (...entries: string[]) =>
   `export const MESSAGES = {\n${entries.join("")}} as const;\n`;
+const I18N = "packages/shared/src/i18n";
 
 const scopeLines = (files: string[]) =>
   scopeOutput({ files, additive: new Set<string>() }, "base", ROOT).lines;
@@ -66,7 +67,7 @@ describe("planBrowserSpecs", () => {
   it("runs the layout check and the specs of the changed area for a panel and its text", () => {
     const result = plan(
       [
-        "apps/web/src/components/AnnouncementsPanel.tsx",
+        "apps/web/src/components/AnnouncementParts.tsx",
         "apps/web/src/lib/announcements.ts",
         "apps/api/src/announcements/routes.ts",
       ],
@@ -79,32 +80,41 @@ describe("planBrowserSpecs", () => {
     });
   });
 
-  it("runs the layout editor's spec for the screen styles, the preview pane and the info page and extra page editors", () => {
+  it("runs the specs of the three Design pages for what they share, their one draft and their one phone", () => {
     for (const file of [
-      "ScreenStyles.tsx",
-      "LayoutPreviewPane.tsx",
-      "InfoContentEditor.tsx",
-      "PageEditor.tsx",
-      "EntryList.tsx",
+      "apps/web/src/components/design/HomeOrder.tsx",
+      "apps/web/src/lib/design-draft.ts",
+      "apps/web/src/app/[lang]/organizers/[organizerId]/events/[eventId]/(design)/texts/page.tsx",
     ]) {
-      const result = plan([`apps/web/src/components/${file}`]);
-      expect(result.specs, file).toContain("layout-editor");
+      const { specs } = plan([file]);
+      expect(specs, file).toEqual(
+        expect.arrayContaining(["branding", "layout-editor", "texts", "terms"]),
+      );
     }
   });
 
-  it("runs the labels page's spec for its editor and its page, and for the phone preview it draws", () => {
+  it("runs the layout editor's spec for the editors of what an organizer writes", () => {
+    for (const file of ["InfoContentEditor.tsx", "PageEditor.tsx", "EntryList.tsx"]) {
+      const result = plan([`apps/web/src/components/${file}`]);
+      expect(result.specs, file).toContain("layout-editor");
+    }
+    expect(plan(["apps/web/src/lib/texts-editor.ts"]).specs).toContain("texts");
+  });
+
+  it("runs the live phone's own spec for its frame, what it is told and the policy that locks it in", () => {
     for (const file of [
-      "apps/web/src/components/EventTextsEditor.tsx",
-      "apps/web/src/lib/texts-editor.ts",
-      "apps/web/src/components/PreviewScreens.tsx",
+      "apps/web/src/components/phone/PhoneFrame.tsx",
+      "apps/web/src/lib/phone-line.ts",
+      "packages/shared/src/preview/messages.ts",
+      "apps/web/src/lib/security-headers.ts",
     ]) {
-      expect(plan([file]).specs, file).toContain("texts");
+      expect(plan([file]).specs, file).toContain("preview");
     }
   });
 
   it("runs the names spec for the join setup page and its helpers, and for the shared name rules (T-615)", () => {
     for (const file of [
-      "apps/web/src/components/JoinSetupPanel.tsx",
+      "apps/web/src/components/joining/RuleDrawers.tsx",
       "apps/web/src/lib/joining.ts",
       "packages/shared/src/join/names.ts",
       "apps/api/src/join/names.ts",
@@ -113,11 +123,33 @@ describe("planBrowserSpecs", () => {
     }
   });
 
+  it("runs the specs of every page that shares a folder's rows, drawers and forms", () => {
+    for (const [file, specs] of [
+      ["inbox/use-answered.ts", ["inbox", "help-desk", "submissions", "flags", "join-requests"]],
+      ["players/GiveDrawer.tsx", ["players", "awards"]],
+      ["run/RoomQuests.tsx", ["control-room"]],
+      ["onsite/InviteDrawer.tsx", ["operators", "operator-activity"]],
+      ["joining/LimitDrawer.tsx", ["audience", "names", "setup"]],
+      ["overview/WrapUp.tsx", ["event-day", "events"]],
+      ["quests/AnswersDrawer.tsx", ["quests", "survey-results"]],
+      ["quests/TagsDrawer.tsx", ["quests", "nfc-tags"]],
+    ] as const) {
+      expect(plan([`apps/web/src/components/${file}`]).specs, file).toEqual(
+        expect.arrayContaining([...specs]),
+      );
+    }
+  });
+
+  it("does not take a request for a quest", () => {
+    expect(plan(["apps/web/src/lib/join-requests.ts"]).specs).not.toContain("quests");
+    expect(plan(["apps/web/src/components/quests/QuestFields.tsx"]).specs).toContain("quests");
+  });
+
   it("runs the specs named by each changed area, once each, sorted", () => {
     const result = plan([
       "apps/web/src/components/StreakPanel.tsx",
-      "apps/web/src/components/SouvenirForm.tsx",
-      "apps/web/src/components/SouvenirCard.tsx",
+      "apps/web/src/components/souvenirs/SouvenirDrawer.tsx",
+      "apps/web/src/components/souvenirs/SouvenirRow.tsx",
     ]);
 
     expect(result).toEqual({ all: false, specs: [...LAYOUT_SPECS, "souvenirs", "streak"] });
@@ -160,6 +192,7 @@ describe("planBrowserSpecs", () => {
       "apps/api/migrations/0090_new_table.sql",
       "apps/web/public/brand/icon.png",
       "apps/api/src/home/routes.ts",
+      "apps/web/e2e/pages/build.ts",
     ]);
 
     expect(result).toEqual({ all: false, specs: [...LAYOUT_SPECS] });
@@ -177,6 +210,7 @@ describe("planBrowserSpecs", () => {
     ["a stylesheet of the kit", "apps/web/src/ui/form.module.css"],
     ["the global stylesheet", "apps/web/src/app/globals.css"],
     ["a layout", "apps/web/src/app/[lang]/console/layout.tsx"],
+    ["a part of an event's pages", "apps/web/src/components/organizer/FormDrawer.tsx"],
     ["the Playwright config", "apps/web/playwright.config.ts"],
     ["the web package", "apps/web/package.json"],
     ["the lockfile", "pnpm-lock.yaml"],
@@ -197,15 +231,15 @@ describe("planBrowserSpecs", () => {
 
   it("runs the whole suite when the changed areas need more specs than the cap", () => {
     const wide = plan([
-      "apps/web/src/components/QuestForm.tsx",
+      "apps/web/src/components/quests/QuestFields.tsx",
       "apps/web/src/components/ConsoleShell.tsx",
-      "apps/web/src/components/SouvenirForm.tsx",
+      "apps/web/src/components/souvenirs/SouvenirDrawer.tsx",
       "apps/web/src/components/StreakPanel.tsx",
-      "apps/web/src/components/TeamPanel.tsx",
+      "apps/web/src/components/team/TeamPage.tsx",
       "apps/web/src/components/TermsScope.tsx",
     ]);
 
-    expect(wide).toEqual({ all: true, reason: "22 specs across the changed areas" });
+    expect(wide).toEqual({ all: true, reason: "25 specs across the changed areas" });
     expect(MAX_AREA_SPECS).toBe(20);
   });
 
@@ -241,7 +275,15 @@ describe("planBrowserSpecs", () => {
     const layoutHelper = plan(["apps/web/e2e/layout.ts"], { importersOf });
     expect(layoutHelper).toEqual({
       all: false,
-      specs: [...LAYOUT_SPECS, "analytics", "navigation", "operator-activity"],
+      specs: [
+        ...LAYOUT_SPECS,
+        "analytics",
+        "event-day",
+        "navigation",
+        "operator-activity",
+        "prizes",
+        "public-pages",
+      ],
     });
 
     expect(plan(["apps/web/e2e/builder.ts"], { importersOf })).toEqual({
@@ -251,7 +293,7 @@ describe("planBrowserSpecs", () => {
   });
 });
 
-describe("messages.ts", () => {
+describe("the shipped texts", () => {
   it("lists changed and removed keys, and not new ones", () => {
     const before = messagesFile(
       entry("finale.title", "Finale"),
@@ -274,32 +316,34 @@ describe("messages.ts", () => {
     expect(changedMessageKeys(before, after)).toEqual(["quests.title"]);
   });
 
-  it("runs the specs of the area whose text changed", () => {
-    expect(
-      plan(["packages/shared/src/i18n/messages.ts"], { messageKeys: ["finale.title"] }),
-    ).toEqual({
+  it("sees no change in a text that only moved to another file, or in a comment", () => {
+    const finale = entry("finale.title", "Finale");
+    const home = entry("nav.home", "Home");
+    const before = messagesFile(finale, "  // the menu (T-401)\n", home);
+    const after = [messagesFile(home), messagesFile("  // the last hour\n", finale)].join("\n");
+
+    expect(changedMessageKeys(before, after)).toEqual([]);
+  });
+
+  const files = ["messages", "app", "pages"].map((name) => `${I18N}/${name}.ts`);
+
+  it.each(files)("runs the specs of the area whose text changed (%s)", (file) => {
+    expect(plan([file], { messageKeys: ["finale.title"] })).toEqual({
       all: false,
       specs: [...LAYOUT_SPECS, "finale"],
     });
   });
 
-  it("runs only the layout check when keys were only added", () => {
-    expect(plan(["packages/shared/src/i18n/messages.ts"], { messageKeys: [] })).toEqual({
-      all: false,
-      specs: [...LAYOUT_SPECS],
-    });
+  it.each(files)("runs only the layout check when keys were only added (%s)", (file) => {
+    expect(plan([file], { messageKeys: [] })).toEqual({ all: false, specs: [...LAYOUT_SPECS] });
   });
 
-  it("runs everything when the changed text belongs to no area, or cannot be compared", () => {
-    expect(
-      plan(["packages/shared/src/i18n/messages.ts"], { messageKeys: ["common.save"] }),
-    ).toEqual({
+  it.each(files)("runs everything for a text of no area, or an unknown change (%s)", (file) => {
+    expect(plan([file], { messageKeys: ["common.save"] })).toEqual({
       all: true,
       reason: 'the shared text "common.save" changed',
     });
-    expect(plan(["packages/shared/src/i18n/messages.ts"], { messageKeys: undefined }).all).toBe(
-      true,
-    );
+    expect(plan([file], { messageKeys: undefined }).all).toBe(true);
   });
 });
 
@@ -394,6 +438,47 @@ describe("the command", () => {
       git(repo, "add", ".");
       git(repo, "commit", "--quiet", "-m", "monitoring");
       expect(run(repo, base)).toMatch(/\nmonitoring=true\n$/);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
+const specsOf = (output: string) => /^specs=(.*)$/m.exec(output)?.[1];
+
+describe("the command, over a change of texts", () => {
+  const LAYOUT = "e2e/layout.spec.ts e2e/layout-check.spec.ts";
+
+  it("compares the one file of before with the lists it was split into, then list with list", () => {
+    const repo = mkdtempSync(join(tmpdir(), "ci-scope-"));
+    const save = (message: string) => {
+      git(repo, "add", ".");
+      git(repo, "commit", "--quiet", "-m", message);
+      return git(repo, "rev-parse", "HEAD").trim();
+    };
+    try {
+      git(repo, "init", "--quiet");
+      write(repo, "README.md", "no texts yet\n");
+      const empty = save("start");
+      const finale = entry("finale.title", "Finale");
+      write(repo, `${I18N}/messages.ts`, messagesFile(finale, entry("nav.home", "Home")));
+      const whole = save("one file");
+      expect(specsOf(run(repo, empty))).toBe("all");
+
+      write(repo, `${I18N}/messages.ts`, "export const MESSAGES = { ...APP, ...PAGES };\n");
+      write(repo, `${I18N}/app.ts`, messagesFile(entry("nav.home", "Home")));
+      write(repo, `${I18N}/pages.ts`, messagesFile(finale));
+      const split = save("split");
+      expect(specsOf(run(repo, whole))).toBe(LAYOUT);
+
+      write(repo, `${I18N}/pages.ts`, messagesFile(entry("finale.title", "The finale")));
+      save("reworded");
+      expect(specsOf(run(repo, split))).toBe(`${LAYOUT} e2e/finale.spec.ts`);
+      expect(specsOf(run(repo, whole))).toBe(`${LAYOUT} e2e/finale.spec.ts`);
+
+      write(repo, `${I18N}/app.ts`, messagesFile());
+      save("removed");
+      expect(specsOf(run(repo, split))).toMatch(/e2e\/navigation\.spec\.ts/);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }

@@ -6,27 +6,39 @@ import { addressBucket } from "#src/auth/normalize";
 import { reasonOf, say, type Caller } from "#src/auth/sign-in";
 import {
   BUCKETS,
+  clearKey,
   countRecent,
   countWindows,
   forget,
   record,
   recordMany,
+  waitForRoom,
   type Bucket,
+  type Limit,
 } from "#src/auth/throttle";
 import { onlyRow } from "#src/db/rows";
 
 export type Channel = "phone" | "email";
 export type Throttled = Readonly<{ kind: "throttled"; retryAfterSeconds: number }>;
+/** Why a code may not go now: a full window, or a code that went to the same contact less than a minute ago. */
+export type SendRefused =
+  | Throttled
+  | Readonly<{ kind: "resend_too_soon"; retryAfterSeconds: number }>;
 export type Unavailable = Readonly<{ kind: "sms_unavailable" | "email_unavailable" }>;
 type Contact = Readonly<{ channel: Channel; value: string }>;
 
-type Limit = Readonly<{ max: number; windowSeconds: number }>;
 /** Room a window earns (ADR-691): `perVerified` more for each row of `bucket` under the same key, up to `ceiling`. */
 type Earned = Readonly<{ bucket: Bucket; perVerified: number; ceiling: number }>;
 /** One sliding window a request is held against. */
 export type Count = Readonly<{ bucket: Bucket; key: Buffer; limit: Limit; earned?: Earned }>;
 
 const L = PLAYER_SIGN_IN_LIMITS;
+
+/** Where the codes sent from an address count: SMS and email apart, so a rush of one never closes the other (ADR-850). */
+const SENT: Readonly<Record<Channel, Bucket>> = {
+  phone: BUCKETS.playerCodeAddress,
+  email: BUCKETS.playerEmailCodeAddress,
+};
 
 /** Where a right code of the channel earns its address room: an SMS code earns SMS room, an email code email room. */
 const VERIFIED: Readonly<Record<Channel, Bucket>> = {
@@ -43,7 +55,10 @@ const earnedBy = (
   ceiling: limit.ceiling,
 });
 
-/** The windows every code sent counts in, first or resent (M3): the contact, the install, the client address. */
+/**
+ * The windows every code sent counts in, first or resent (M3): the contact, the install, the client address, and last
+ * the minute between two codes to one contact, the same for a contact with an account and without one.
+ */
 export function sendCounts(
   keys: AuthKeys,
   contact: Contact,
@@ -51,15 +66,16 @@ export function sendCounts(
   deviceId: string | undefined,
 ): Count[] {
   const contactKey = keys.contactThrottleKey(contact.value);
+  const perAddress = L.codesPerAddressHour[contact.channel];
   const counts: Count[] = [
     { bucket: BUCKETS.playerCodeContact, key: contactKey, limit: L.codesPerContactHour },
     // The same rows as the hour, in a longer window: one bucket per window would record every send twice.
     { bucket: BUCKETS.playerCodeContact, key: contactKey, limit: L.codesPerContactDay },
     {
-      bucket: BUCKETS.playerCodeAddress,
+      bucket: SENT[contact.channel],
       key: keys.addressKey(addressBucket(address)),
-      limit: L.codesPerAddressHour,
-      earned: earnedBy(contact.channel, L.codesPerAddressHour),
+      limit: perAddress,
+      earned: earnedBy(contact.channel, perAddress),
     },
   ];
   if (deviceId !== undefined) {
@@ -69,7 +85,36 @@ export function sendCounts(
       limit: L.codesPerDeviceHour,
     });
   }
+  counts.push({
+    bucket: BUCKETS.playerCodeWait,
+    key: contactKey,
+    limit: { max: 1, windowSeconds: L.resendSpacingSeconds },
+  });
   return counts;
+}
+
+/** Lets a contact have another code at once: its last one was typed, or never went out. */
+export async function endCodeWait(
+  client: PoolClient,
+  keys: AuthKeys,
+  contact: Contact,
+): Promise<void> {
+  await clearKey(client, BUCKETS.playerCodeWait, keys.contactThrottleKey(contact.value));
+}
+
+/**
+ * Lets contacts start again after support helped their account: the codes sent to them, the wrong ones typed for them and
+ * the minute between two codes are forgotten.
+ */
+export async function clearContactLimits(
+  client: PoolClient,
+  keys: Pick<AuthKeys, "contactThrottleKey">,
+  contacts: readonly string[],
+): Promise<void> {
+  await client.query("DELETE FROM auth_throttle WHERE bucket = ANY ($1) AND key = ANY ($2)", [
+    [BUCKETS.playerCodeContact, BUCKETS.playerFailContact, BUCKETS.playerCodeWait],
+    contacts.map((contact) => keys.contactThrottleKey(contact)),
+  ]);
 }
 
 /** The windows a wrong code counts in: the contact (15 minutes and a day) and the client address. */
@@ -87,38 +132,93 @@ export function failureCounts(keys: AuthKeys, contact: Contact, address: string)
   ];
 }
 
+/**
+ * The address's wrong codes as everything but sign-in counts them (a contact change, "confirm it's you", account
+ * deletion), at the ceiling: those flows earn no room of their own, and a lower limit would refuse a right code because
+ * of what the neighbours mistyped while signing in (ADR-850).
+ */
+export function addressFailures(keys: AuthKeys, address: string): Count {
+  const { ceiling, windowSeconds } = L.failuresPerAddress;
+  return {
+    bucket: BUCKETS.playerFailAddress,
+    key: keys.addressKey(addressBucket(address)),
+    limit: { max: ceiling, windowSeconds },
+  };
+}
+
 /** A window's limit with the room it earned: the earned rows are read only once the base is reached. */
 export function earnedLimit(base: number, earned: Earned, verified: number): number {
   return Math.min(earned.ceiling, base + earned.perVerified * verified);
+}
+
+/** What a window holds right now: its limit, with the room it earned. */
+async function roomOf(client: PoolClient, { key, limit, earned }: Count): Promise<number> {
+  if (earned === undefined) {
+    return limit.max;
+  }
+  const verified = await countRecent(client, earned.bucket, key, limit.windowSeconds);
+  return earnedLimit(limit.max, earned, verified.count);
+}
+
+/** How long until a window that holds `room` has space again; soon while it can still earn more (ADR-850). */
+async function waitOf(client: PoolClient, count: Count, room: number): Promise<number> {
+  const { bucket, key, limit, earned } = count;
+  const wait = await waitForRoom(client, bucket, key, {
+    max: room,
+    windowSeconds: limit.windowSeconds,
+  });
+  const longest =
+    earned !== undefined && room < earned.ceiling ? L.earningWaitSeconds : limit.windowSeconds;
+  // Stryker disable next-line LogicalOperator,NumericLiteral: defence in depth: a full window always has a row to wait for
+  return Math.min(wait ?? 1, longest);
 }
 
 /**
  * The first full window, with how long until it has room; undefined when every window has room. Every window is read
  * in one round trip; a window's earned room is read only once its base is reached.
  */
+async function fullWindow(
+  client: PoolClient,
+  counts: readonly Count[],
+): Promise<Readonly<{ bucket: Bucket; retryAfterSeconds: number }> | undefined> {
+  const used = await countWindows(
+    client,
+    counts.map(({ bucket, key, limit }) => ({ bucket, key, windowSeconds: limit.windowSeconds })),
+  );
+  for (const [i, count] of counts.entries()) {
+    const attempts = used[i] ?? 0;
+    if (attempts < count.limit.max) {
+      continue;
+    }
+    const room = await roomOf(client, count);
+    if (attempts >= room) {
+      return { bucket: count.bucket, retryAfterSeconds: await waitOf(client, count, room) };
+    }
+  }
+  return undefined;
+}
+
+/** Undefined when every window has room, else how long until the first full one has some. */
 export async function firstFull(
   client: PoolClient,
   counts: readonly Count[],
 ): Promise<Throttled | undefined> {
-  const windows = await countWindows(
-    client,
-    counts.map(({ bucket, key, limit }) => ({ bucket, key, windowSeconds: limit.windowSeconds })),
+  const full = await fullWindow(client, counts);
+  return full && { kind: "throttled", retryAfterSeconds: full.retryAfterSeconds };
+}
+
+/** The same for the windows of a code to send (`sendCounts`): the minute between two codes has its own answer. */
+export async function sendRefusal(
+  client: PoolClient,
+  counts: readonly Count[],
+): Promise<SendRefused | undefined> {
+  const full = await fullWindow(client, counts);
+  return (
+    full && {
+      kind: full.bucket === BUCKETS.playerCodeWait ? "resend_too_soon" : "throttled",
+      retryAfterSeconds: full.retryAfterSeconds,
+    }
   );
-  for (const [i, { key, limit, earned }] of counts.entries()) {
-    const window = windows[i];
-    // Stryker disable next-line ConditionalExpression: defence in depth: the query answers one row per window
-    if (window === undefined || window.count < limit.max) {
-      continue;
-    }
-    if (earned !== undefined) {
-      const verified = await countRecent(client, earned.bucket, key, limit.windowSeconds);
-      if (window.count < earnedLimit(limit.max, earned, verified.count)) {
-        continue;
-      }
-    }
-    return { kind: "throttled", retryAfterSeconds: window.retryAfterSeconds };
-  }
-  return undefined;
 }
 
 /** Records one attempt in each distinct bucket and key (two windows over one bucket share its rows), in one insert. */
@@ -144,7 +244,7 @@ export async function recordVerified(
   address: string,
 ): Promise<void> {
   const contactKey = keys.contactThrottleKey(contact.value);
-  const once = L.codesPerAddressHour.windowSeconds;
+  const once = L.codesPerAddressHour[contact.channel].windowSeconds;
   const seen = await countRecent(client, BUCKETS.playerVerifiedContact, contactKey, once);
   if (seen.count > 0) {
     return;

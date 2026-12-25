@@ -8,14 +8,17 @@ import {
   type AdminAccount,
   type AdminSession,
   type HealthFact,
+  type HealthFactKey,
+  type HealthReason,
   type HealthState,
+  type HealthTile,
   type HealthView,
   type Language,
+  type MessageKey,
   type PlatformNumbers,
 } from "@questify/shared";
 import { clockOf } from "#src/lib/console-organizers.ts";
 import type { Translate } from "#src/lib/language.ts";
-import type { IconName } from "#src/ui/Icon.tsx";
 
 /** The console's platform pages (T-709): health, numbers, and the admin accounts with their sessions. */
 export const HEALTH_API = "/v1/admin/health";
@@ -54,12 +57,97 @@ export function readAdminSessions(body: unknown): AdminSession[] | undefined {
   return parsed.success ? parsed.data.sessions : undefined;
 }
 
-/** The icon of a state: a tick, a triangle, a barred circle. The word beside it says the same, so colour is never alone. */
-export const STATE_ICON: Readonly<Record<HealthState, IconName>> = {
-  ok: "check",
-  warning: "alert",
-  down: "blocked",
+const WORST: readonly HealthState[] = ["down", "warning", "ok"];
+
+/** What is wrong stands on top; parts in the same state keep the order the API gives them. */
+export const worstFirst = <Part extends Readonly<{ state: HealthState }>>(
+  parts: readonly Part[],
+): Part[] => WORST.flatMap((state) => parts.filter((part) => part.state === state));
+
+/** The facts that say how much there is of a reason: how many are late, how long the oldest waits, what is not set up. */
+const FACTS_OF: Readonly<Record<HealthReason, readonly HealthFactKey[]>> = {
+  slow: ["databaseMs"],
+  overdue: ["eventsOverdue"],
+  oldest: ["oldest", "fanOutOldest"],
+  stuck: ["stuck", "souvenirStuck", "invitationsStuck"],
+  failing: ["fanOutFailing", "souvenirFailing"],
+  notSetUp: ["iosSetUp", "androidSetUp", "smsSetUp", "alertEmailSetUp"],
+  paused: ["paused"],
+  lowDelivery: ["deliveredPercent"],
 };
+
+const counts = ({ kind, value }: HealthFact): boolean =>
+  kind === "setup" ? value !== 1 : value !== null && value !== 0;
+
+/** What may be missing of a part that works: sign-in codes go out by text message, and offers do not. */
+const PARTLY: readonly HealthFactKey[] = ["promoSetUp"];
+
+/**
+ * What a part of the system says in one line: what is wrong with it and by how much, what is missing of it although it
+ * works, then its main figure.
+ */
+export function saidOf({ reasons, figure, facts }: HealthTile): readonly HealthFact[] {
+  const all = [figure, ...facts].filter(counts);
+  const wrong = reasons.flatMap((reason) =>
+    all.filter(({ key }) => FACTS_OF[reason].includes(key)),
+  );
+  const missing = all.filter(({ key }) => PARTLY.includes(key));
+  return [...new Set([...wrong, ...missing, figure])];
+}
+
+/** One topic of the platform's numbers, with the names of its figures. */
+export type Topic = Readonly<{
+  topic: MessageKey;
+  figures: readonly (readonly [name: MessageKey, value: number])[];
+}>;
+
+/** The platform's numbers by topic, in the order the page shows them. */
+export function topicsOf(numbers: PlatformNumbers): readonly Topic[] {
+  const { organizers, events, players, activity, staff } = numbers;
+  return [
+    {
+      topic: "console.numbers.group.organizers",
+      figures: [
+        ["console.numbers.organizersActive", organizers.active],
+        ["console.numbers.organizersPending", organizers.pending],
+        ["console.numbers.organizersPaused", organizers.paused],
+      ],
+    },
+    {
+      topic: "console.numbers.group.events",
+      figures: [
+        ["events.status.live", events.live],
+        ["events.status.scheduled", events.scheduled],
+        ["events.status.draft", events.draft],
+        ["events.status.ended", events.ended],
+        ["events.status.archived", events.archived],
+        ["console.numbers.eventsSuspended", events.suspended],
+      ],
+    },
+    {
+      topic: "console.numbers.group.players",
+      figures: [
+        ["console.numbers.playersActive", players.active],
+        ["console.numbers.playersJoinedWeek", players.joinedWeek],
+        ["console.numbers.playersBanned", players.banned],
+      ],
+    },
+    {
+      topic: "console.numbers.group.activity",
+      figures: [
+        ["console.numbers.playersInLiveEvents", activity.playersInLiveEvents],
+        ["console.numbers.entriesHour", activity.entriesHour],
+      ],
+    },
+    {
+      topic: "console.numbers.group.staff",
+      figures: [
+        ["console.numbers.staffAccounts", staff.accounts],
+        ["console.numbers.staffAdmins", staff.admins],
+      ],
+    },
+  ];
+}
 
 /** A count read through a cap shows `10,000+` once it reached the cap; the cap itself is one more than that. */
 export function cappedCount(value: number, language: Language, cap = HEALTH_COUNT_CAP): string {

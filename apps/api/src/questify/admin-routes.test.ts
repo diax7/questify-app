@@ -28,12 +28,17 @@ const questBody = { ...questPatch, campaignId: CAMPAIGN };
 type Seen = { sql: string; values: readonly unknown[] };
 let app: FastifyInstance;
 
-/** The console routes at the admin prefix over a pool answering every door with `answer` as its `r` column. */
-function build(answer: unknown = { ok: true }) {
+const LIST_SQL = "SELECT questify_admin_list() AS r";
+const FINISHES_SQL = "SELECT questify_finishes() AS r";
+
+/** The console routes at the admin prefix over a pool answering every door with `answer`, or its own, as its `r`. */
+function build(answer: unknown = { ok: true }, own: Readonly<Record<string, unknown>> = {}) {
   const seen: Seen[] = [];
   const { pool } = fakePool((sql, values) => {
     seen.push({ sql, values });
-    return { rows: [{ r: answer }] };
+    const known = own[sql];
+    if (known instanceof Error) throw known;
+    return { rows: [{ r: known ?? answer }] };
   });
   app = Fastify();
   registerConventions(app, {
@@ -70,13 +75,30 @@ afterEach(async () => {
 });
 
 describe("GET /v1/admin/questify", () => {
-  it("answers the door's list as the signed-in admin", async () => {
-    const list = { alwaysOn: [], campaigns: [] };
-    const { seen } = build(list);
+  const list = { alwaysOn: [{ id: QUEST, campaignId: null }], campaigns: [] };
+
+  it("answers the door's list as the signed-in admin, each quest with its rhythm and who finished it", async () => {
+    const { seen } = build(list, { [FINISHES_SQL]: { [QUEST]: 12 } });
     const response = await send("GET", "");
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual(list);
-    expect(seen).toEqual([{ sql: "SELECT questify_admin_list() AS r", values: [] }]);
+    expect(response.json()).toEqual({
+      alwaysOn: [{ id: QUEST, campaignId: null, rhythm: "once", finished: 12 }],
+      campaigns: [],
+    });
+    expect(seen).toEqual([
+      { sql: LIST_SQL, values: [] },
+      { sql: FINISHES_SQL, values: [] },
+    ]);
+  });
+
+  it("answers the list without the count when that could not be read", async () => {
+    build(list, { [FINISHES_SQL]: new Error("the count timed out") });
+    const response = await send("GET", "");
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      alwaysOn: [{ id: QUEST, campaignId: null, rhythm: "once" }],
+      campaigns: [],
+    });
   });
 
   it("answers 404 and asks nothing when the request carries no staff member", async () => {

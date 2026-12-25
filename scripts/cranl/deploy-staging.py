@@ -1,5 +1,6 @@
 """Staging deploy steps, used from the RUNBOOK's "Database and deploy". Run from scripts/cranl: python deploy-staging.py <step>."""
 import json
+import re
 import sys
 from cranl_api import call, clean, run_logged
 
@@ -33,7 +34,19 @@ elif step == "run":
     print("\n".join(lines))
 elif step == "unset":
     show("unset", *call("POST", f"/api/v1/apps/{API}/env/unset", {"keys": ["DATABASE_ADMIN_URL", "APP_ROLE_PASSWORD"]}))
+elif step == "release":
+    show("release", *call("PATCH", f"/api/v1/apps/{API}/env", {"variables": {"RELEASE_SHA": sys.argv[2]}}))
+elif step in ("rollback-api", "rollback-web"):
+    # The last good version starts again; nothing is built and no migration is undone (docs/RELEASE.md, "Going back").
+    app = API if step == "rollback-api" else WEB
+    if app == API:
+        # The marker is a setting of the app, not of the image: without this /healthz would keep naming the version left.
+        if len(sys.argv) != 3 or not re.fullmatch("[0-9a-f]{40}", sys.argv[2]):
+            sys.exit("rollback-api needs the full commit it goes back to: rollback-api <commit>")
+        show("release", *call("PATCH", f"/api/v1/apps/{API}/env", {"variables": {"RELEASE_SHA": sys.argv[2]}}))
+    show(step, *call("POST", f"/api/v1/apps/{app}/rollback", {"to": "previous", "wait": True, "timeout_seconds": 300}, timeout=360))
+    latest(app)
 elif step == "restart":
     show("restart", *call("POST", f"/api/v1/apps/{API}/lifecycle", {"action": "restart"}))
 else:
-    sys.exit(f"unknown step {step}: connect, deploy-api, deploy-web, run, unset, restart")
+    sys.exit(f"unknown step {step}: connect, deploy-api, deploy-web, run, release, unset, restart, rollback-api <commit>, rollback-web")

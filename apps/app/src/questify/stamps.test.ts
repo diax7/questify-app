@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { OwnEvent } from "@questify/shared";
-import { INTERESTS_METRIC } from "@questify/shared";
 import {
   clampedProgress,
+  canOpenRecap,
   emblemOf,
   endsIn,
-  opensInterests,
   stampState,
   stateText,
 } from "#src/questify/stamps.ts";
@@ -126,27 +125,16 @@ describe("clampedProgress", () => {
   });
 });
 
-const interestsCard = (patch: Partial<{ metric: string; done: boolean; progress: number }>) => ({
-  metric: INTERESTS_METRIC,
-  done: false,
-  progress: 0,
-  target: 1,
-  ...patch,
-});
-
-describe("opensInterests (T-407c)", () => {
-  it("offers the Interests screen for an interests quest not yet met", () => {
-    expect(opensInterests(interestsCard({}))).toBe(true);
-  });
-
-  it("shows the progress once it is met but not yet paid, and once it is done", () => {
-    expect(opensInterests(interestsCard({ progress: 1 }))).toBe(false);
-    expect(opensInterests(interestsCard({ progress: 1, done: true }))).toBe(false);
-    expect(opensInterests(interestsCard({ progress: 0, done: true }))).toBe(false);
-  });
-
-  it("never offers it for another metric", () => {
-    expect(opensInterests(interestsCard({ metric: "events" }))).toBe(false);
-    expect(opensInterests(interestsCard({ metric: "follow" }))).toBe(false);
+describe("recap links", () => {
+  it.each(["ended", "archived"] as const)(
+    "offers a recap to active members of an %s event",
+    (eventStatus) => {
+      expect(canOpenRecap({ eventStatus, memberStatus: "active" })).toBe(true);
+      for (const memberStatus of ["left", "removed", "banned"] as const)
+        expect(canOpenRecap({ eventStatus, memberStatus })).toBe(false);
+    },
+  );
+  it("does not link an unfinished event", () => {
+    expect(canOpenRecap({ memberStatus: "active", eventStatus: "live" })).toBe(false);
   });
 });

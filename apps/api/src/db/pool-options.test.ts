@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { IDLE_IN_TRANSACTION_TIMEOUT_MS, poolOptions } from "#src/db/pool-options";
+import {
+  IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  mediaPoolOptions,
+  poolOptions,
+} from "#src/db/pool-options";
 
 describe("poolOptions", () => {
   it("ends idle transactions after 10 s beside the lock limit, and keeps the statement limits", () => {
@@ -16,4 +20,14 @@ describe("poolOptions", () => {
       connectionTimeoutMillis: 3000,
     });
   });
+
+  it.each([
+    ["the API's", poolOptions({ databaseUrl: "postgres://x@y/z", databasePoolSize: 7 })],
+    ["the media", mediaPoolOptions("postgres://x@y/m")],
+  ])(
+    "asks a quiet connection of %s pool after 10 s whether it is still there",
+    (_name, options) => {
+      expect(options).toMatchObject({ keepAlive: true, keepAliveInitialDelayMillis: 10_000 });
+    },
+  );
 });

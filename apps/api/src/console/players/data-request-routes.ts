@@ -87,7 +87,7 @@ export function registerConsoleDataRequestRoutes(
   scope.get("/players/:playerId/pending", read, async (request, reply) => {
     const { playerId } = parse(playerParams, request.params);
     const who = await throttled(deps, request, reply, CONSOLE_PLAYER_READ_LIMIT);
-    return { pending: await readPendingHandovers(deps.pool, who, playerId) };
+    return { pending: await readPendingHandovers(deps.pool, who, playerId, request.id) };
   });
 
   scope.post("/players/:playerId/erase", change, async (request, reply) => {

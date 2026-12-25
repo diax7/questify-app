@@ -1,11 +1,11 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseAst } from "vitest/node";
 
 /**
  * Outside calls never follow a redirect (V15.3.2, ADR-701): every `fetch` call in the API, and in every server-side
- * file of the web (all of `apps/web/src` but client files, the forwarder and `post-json.ts`), passes
+ * file of the web (all of `apps/web/src` but client files, the forwarder and the browser's helpers), passes
  * `redirect: "error"`, so a hostile or hijacked provider cannot bounce a request, its bearer or its body somewhere
  * else. Parsed, not matched by text: a call counts when its callee is named like a fetch (`fetch`, `options.fetch`,
  * `request.fetchImpl ?? fetch`) or is a variable set from one (`const call = options.fetch ?? fetch`). The forwarder
@@ -13,16 +13,12 @@ import { parseAst } from "vitest/node";
  */
 
 /** Web files known to call the API from the server: the walk must find each of them. */
-const WEB_SERVER_CALLS = [
-  "event-card.ts",
-  "event-terms.ts",
-  "event-rules.ts",
-  "legal-api.ts",
-  "staff-api.ts",
-];
+const WEB_SERVER_CALLS = ["legal-api.ts", "public-door.ts", "staff-api.ts"];
 
 /** Web files left out of the walk: the forwarder (`"manual"`, see above) and the browser's own same-origin calls. */
-const WEB_NOT_SERVER_CALLS = new Set(["lib/forward.ts", "lib/post-json.ts"]);
+const WEB_NOT_SERVER_CALLS = new Set(["lib/forward.ts", "lib/post-json.ts", "lib/save-export.ts"]);
+/** Client files that call by themselves: the walk leaves them out by their directive. */
+const WEB_CLIENT_CALLS = ["components/ImageField.tsx", "components/useSignOut.tsx"];
 
 type Node = Readonly<Record<string, unknown>> & { type: string };
 
@@ -144,7 +140,7 @@ function sources(directory: string, extension: RegExp): string[] {
   });
 }
 
-/** Every web source file whose calls run on the server: all but the forwarder, the browser helper and client files. */
+/** Every web source file whose calls run on the server: all but the forwarder, the browser's helpers and client files. */
 function webServerSources(web: string): string[] {
   return sources(web, /\.tsx?$/u)
     .filter((path) => !WEB_NOT_SERVER_CALLS.has(relative(web, path).replaceAll("\\", "/")))
@@ -176,16 +172,12 @@ describe("outside calls never follow a redirect (ADR-701)", () => {
     }
   });
 
-  it("walks the web's server files and leaves out its client files, the forwarder and the browser helper", () => {
+  it("walks the web's server files and leaves out its client files, the forwarder and the browser's helpers", () => {
     const names = files.map((file) => file.name.replaceAll("\\", "/"));
     expect(names.some((name) => name.startsWith("web/app/"))).toBe(true);
-    for (const left of [
-      "web/lib/forward.ts",
-      "web/lib/post-json.ts",
-      "web/components/SignOutButton.tsx",
-      "web/components/AnalyticsExports.tsx",
-    ]) {
-      expect(names, left).not.toContain(left);
+    for (const left of [...WEB_NOT_SERVER_CALLS, ...WEB_CLIENT_CALLS]) {
+      expect(existsSync(join(web, left)), left).toBe(true);
+      expect(names, left).not.toContain(`web/${left}`);
     }
   });
 

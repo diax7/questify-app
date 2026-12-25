@@ -1,162 +1,155 @@
-import { formatNumber } from "@questify/shared";
+import { EXPEDITION as c, formatNumber } from "@questify/shared";
 import { useKeepAwake } from "expo-keep-awake";
-import { useEffect, useState } from "react";
-import { ScrollView, useWindowDimensions, View } from "react-native";
+import { useState } from "react";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { api } from "#src/api/app-session.ts";
+import { useSignal } from "#src/api/signal.ts";
+import { questArt } from "#src/art/meaning.ts";
 import { AppText } from "#src/components/AppText.tsx";
-import { BackButton } from "#src/components/BackButton.tsx";
 import { Button } from "#src/components/Controls.tsx";
 import { QrCode } from "#src/components/QrCode.tsx";
+import { Row, Rows } from "#src/components/Row.tsx";
 import { Screen } from "#src/components/Screen.tsx";
+import { StateView } from "#src/components/StateView.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
-import {
-  codeGraceMs,
-  fetchDevices,
-  fetchScreenCode,
-  nextCodeDelayMs,
-  shutKey,
-  type StationQuest,
-} from "#src/operator/devices.ts";
+import { Coming } from "#src/operator/Coming.tsx";
+import { fetchDevices, type StationQuest } from "#src/operator/devices.ts";
 import { useOperator } from "#src/operator/OperatorContext.tsx";
 import { PracticeLocked } from "#src/operator/Practice.tsx";
+import type { Result } from "#src/operator/ResultCover.tsx";
+import { pageOf, Tool, useTool } from "#src/operator/Tool.tsx";
+import { useScreenCode, type ScreenCodeRead } from "#src/operator/use-screen-code.ts";
 
-const RETRY_MS = 3000;
+/** In a browser without a wake lock there is nothing to let go of. */
+const AWAKE = { suppressDeactivateWarnings: true };
 
-/** What the phone shows: a code (and when it was fetched), why there is none, or a lost connection. */
-type Shown =
-  | Readonly<{ kind: "loading" }>
-  | Readonly<{ kind: "code"; url: string; changesInMs: number; at: number }>
-  | Readonly<{ kind: "shut"; shut: string }>
-  | Readonly<{ kind: "reconnecting" }>
-  | Readonly<{ kind: "refused"; text: string }>;
-
-/**
- * The code loop for one quest (FR-314): fetch, show, fetch again when it changes plus jitter, timed from each answer.
- * Without an answer the code stays only until its grace ends, then "Reconnecting…" and no code.
- */
-function useOperatorCode(eventId: string, questId: string): Shown {
-  const { language } = useI18n();
-  const [shown, setShown] = useState<Shown>({ kind: "loading" });
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let held: Extract<Shown, { kind: "code" }> | undefined;
-    const later = (ms: number) => {
-      timer = setTimeout(() => void read(), ms);
-    };
-    const read = async () => {
-      const answer = await fetchScreenCode(api.session, eventId, questId);
-      if (stopped) {
-        return;
-      }
-      if (answer.kind === "code") {
-        held = { kind: "code", url: answer.url, changesInMs: answer.changesInMs, at: Date.now() };
-        setShown(held);
-        later(nextCodeDelayMs(answer.changesInMs, Math.random()));
-      } else if (answer.kind === "shut") {
-        held = undefined;
-        setShown({ kind: "shut", shut: answer.shut });
-        later(RETRY_MS);
-      } else if (answer.kind === "refused" && answer.message !== null) {
-        setShown({ kind: "refused", text: answer.message[language] });
-      } else {
-        const alive = held !== undefined && Date.now() - held.at < codeGraceMs(held.changesInMs);
-        setShown(alive && held !== undefined ? held : { kind: "reconnecting" });
-        later(RETRY_MS);
-      }
-    };
-    void read();
-    return () => {
-      stopped = true;
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
-    };
-  }, [eventId, questId, language]);
-  return shown;
+/** Why there is no code, and the way to ask again. */
+function NoCode({
+  trouble,
+  again,
+  waits,
+}: Readonly<{ trouble: Result | null }> & Pick<ScreenCodeRead, "again" | "waits">) {
+  const { t } = useI18n();
+  const cut = useSignal() === "lost";
+  return (
+    <StateView
+      alert
+      size="section"
+      icon={trouble?.look === "red" ? "close-circle" : "cloud-offline"}
+      title={cut ? t("state.offline") : (trouble?.word ?? t("state.failed"))}
+      action={{ label: t("common.retry"), onPress: again, busy: waits }}
+    />
+  );
 }
 
-/** One quest's code, full width; it changes on its own every 30 seconds. */
+/** The code, or in its place what there is to know instead: the frame around it never changes its size. */
+function Code({ read: { shown, ...ask }, size }: Readonly<{ read: ScreenCodeRead; size: number }>) {
+  const { t } = useI18n();
+  if (shown === null) return <Coming />;
+  const { code, shut } = shown.turn;
+  if (code !== null) return <QrCode text={code.url} size={size} label={t("station.scan")} />;
+  if (shut !== null) return <StateView alert size="section" art="gate-closed" title={t(shut)} />;
+  return <NoCode trouble={shown.trouble} {...ask} />;
+}
+
+/** One quest's code as wide as the phone, to hold out to people. It changes by itself, and the phone stays awake. */
 function QuestCode({ quest }: Readonly<{ quest: StationQuest }>) {
   const { t, language } = useI18n();
-  const { eventId } = useOperator();
-  const { width } = useWindowDimensions();
-  // The screen stays on while a code is shown (expo-keep-awake ships with Expo; no new native module).
-  useKeepAwake();
-  const shown = useOperatorCode(eventId, quest.id);
-  const size = Math.min(width - 48, 420);
+  const { height, width } = useWindowDimensions();
+  const read = useScreenCode(quest.id);
+  useKeepAwake("rotating-qr", AWAKE);
+  const size = Math.round(Math.min(width - 60, height * 0.56, 440));
   return (
-    <View style={{ alignItems: "center", gap: 12 }}>
-      <AppText variant="title">{textIn(quest.title, language)}</AppText>
-      <AppText>{t("station.points", { points: formatNumber(quest.points, language) })}</AppText>
-      {shown.kind === "code" ? (
-        <QrCode text={shown.url} size={size} label={t("station.scan")} />
-      ) : null}
-      {shown.kind === "shut" ? (
-        <AppText accessibilityRole="alert">{t(shutKey(shown.shut))}</AppText>
-      ) : null}
-      {shown.kind === "reconnecting" ? (
-        <AppText accessibilityRole="alert">{t("device.reconnecting")}</AppText>
-      ) : null}
-      {shown.kind === "refused" ? <AppText accessibilityRole="alert">{shown.text}</AppText> : null}
-      {shown.kind === "loading" ? <AppText muted>{t("common.loading")}</AppText> : null}
+    <View style={s.quest}>
+      <AppText variant="title" style={s.centre}>
+        {textIn(quest.title, language)}
+      </AppText>
+      <AppText variant="label" style={s.centre}>
+        {t("station.points", { points: formatNumber(quest.points, language) })}
+      </AppText>
+      <View style={[s.frame, { width: size + 24, minHeight: size + 24 }]}>
+        <Code read={read} size={size} />
+      </View>
     </View>
   );
 }
 
 /**
- * Staff mode's Rotating QR (FR-314, FR-922): pick a quest with the screen QR (inside the operator's limit, with
- * `show_rotating_qr` on), then its code, which changes every 30 seconds, full screen on the operator's phone.
+ * Staff mode's Rotating QR (FR-314, FR-922): a quest with the screen QR inside the operator's limit, and its code, which
+ * changes every 30 seconds. The only quest there is opens at once.
  */
-function RotatingQrScreen() {
+function RotatingQr() {
   const { t, language } = useI18n();
   const { eventId } = useOperator();
-  const [quests, setQuests] = useState<readonly StationQuest[] | null>(null);
-  const [chosen, setChosen] = useState<StationQuest | null>(null);
-  useEffect(() => {
-    void fetchDevices(api.session, eventId).then((answer) => {
-      setQuests(answer.kind === "page" ? answer.page.quests : []);
-    });
-  }, [eventId]);
+  const tool = useTool((event) => fetchDevices(api.session, event));
+  const [chosen, choose] = useState<StationQuest | null>(null);
+  const quests = pageOf(tool)?.quests ?? [];
+  const several = quests.length > 1;
+  const quest = several ? chosen : quests[0];
+  const leave = `/operator/${eventId}/tools` as const;
+  const list = () => choose(null);
+  if (quest !== null && quest !== undefined)
+    return (
+      <Screen
+        title={t("operator.rotating")}
+        back={several ? list : leave}
+        scroll
+        footer={
+          several ? (
+            <Button kind="quiet" tall={56} label={t("operator.rotating.pick")} onPress={list} />
+          ) : undefined
+        }
+      >
+        <QuestCode key={quest.id} quest={quest} />
+      </Screen>
+    );
   return (
-    <Screen title={t("operator.rotating")} header={<BackButton />}>
-      <ScrollView contentContainerStyle={{ gap: 12 }}>
-        {quests === null ? <AppText muted>{t("common.loading")}</AppText> : null}
-        {quests?.length === 0 ? <AppText>{t("operator.devices.noQuests")}</AppText> : null}
-        {chosen === null && quests !== null && quests.length > 0 ? (
-          <>
-            <AppText variant="label">{t("operator.rotating.pick")}</AppText>
-            {quests.map((quest) => (
-              <Button
-                key={quest.id}
-                kind="quiet"
-                label={textIn(quest.title, language)}
-                onPress={() => setChosen(quest)}
-              />
-            ))}
-          </>
-        ) : null}
-        {chosen === null ? null : (
-          <>
-            <QuestCode quest={chosen} />
-            <Button
-              kind="quiet"
-              label={t("operator.rotating.pick")}
-              onPress={() => setChosen(null)}
-            />
-          </>
-        )}
-      </ScrollView>
+    <Screen title={t("operator.rotating")} back={leave} scroll pull={tool}>
+      <Tool read={tool} art={questArt("scan_qr").icon}>
+        {(page) =>
+          page.quests.length === 0 ? (
+            <StateView art={questArt("scan_qr").icon} title={t("operator.devices.noQuests")} />
+          ) : (
+            <Rows>
+              {page.quests.map((item) => (
+                <Row
+                  key={item.id}
+                  art={questArt("scan_qr").icon}
+                  title={textIn(item.title, language)}
+                  note={t("station.points", { points: formatNumber(item.points, language) })}
+                  onPress={() => choose(item)}
+                />
+              ))}
+            </Rows>
+          )
+        }
+      </Tool>
     </Screen>
   );
 }
 
 /** Locked while practice mode is on (ADR-250): this tool writes real records. */
-export default function RotatingQrScreenRoute() {
+export default function RotatingQrScreen() {
+  const { eventId } = useOperator();
   return (
-    <PracticeLocked title="operator.rotating" back={true}>
-      <RotatingQrScreen />
+    <PracticeLocked title="operator.rotating" back={`/operator/${eventId}/tools`}>
+      <RotatingQr />
     </PracticeLocked>
   );
 }
+
+const s = StyleSheet.create({
+  quest: { alignItems: "center", gap: 6 },
+  centre: { textAlign: "center" },
+  frame: {
+    marginTop: 8,
+    padding: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: c.gold,
+    backgroundColor: "#ffffff",
+  },
+});

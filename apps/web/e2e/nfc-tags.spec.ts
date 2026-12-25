@@ -1,30 +1,45 @@
 import { expect, test } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { openMore } from "#e2e/nav.ts";
+import { MORE_OPTIONS, addQuest, newQuest, openFold, openForm, save } from "#e2e/quest-form.ts";
 
 /**
- * NFC tags on the dashboard (T-308), in Arabic: a scan quest with its NFC tag ticked keeps its QR ticked and locked
- * with the backup hint, saves, and its edit form shows the Tags panel, empty until an operator writes a tag from the
- * app. A tag tapped outside the app lands on a page that says to tap it from the scanner, in either language.
+ * NFC tags on the dashboard (T-308), in Arabic: a scan quest with its NFC tag ticked keeps its QR ticked and locked,
+ * saves, and its menu leads to its tags, empty until an operator writes one from the app, and still does once NFC is
+ * switched off. A tag tapped outside the app lands on a page that says to tap it from the scanner, in either language.
  */
-test("ticks an NFC tag beside the QR and shows the quest's Tags panel", async ({ page }, info) => {
+test("ticks an NFC tag beside the QR and opens the quest's tags", async ({ page }, info) => {
   test.setTimeout(60_000);
   await openBuilder(page, info.project.name);
-  await page.getByRole("button", { name: "إضافة مهمة" }).click();
-  await page.getByLabel("العنوان بالعربية", { exact: true }).fill("بوابة البرج");
-  const qr = page.getByLabel("يمسح اللاعب رمز مهمة");
+  const form = await newQuest(page, "scan_qr", "بوابة البرج");
+  await openFold(form, MORE_OPTIONS);
+  const qr = form.getByRole("checkbox", { name: "مسح رمز مهمة بالجوال" });
   await qr.uncheck();
-  await page.getByLabel("يمسح المشغّل رمز اللاعب").check();
-  await page.getByLabel("يلمس اللاعب بطاقة NFC لمهمة").check();
+  await form.getByRole("checkbox", { name: "مسح رمز لاعب في المحطة" }).check();
+  await form.getByRole("checkbox", { name: "لمس بطاقة NFC بالجوال" }).check();
   await expect(qr).toBeChecked();
   await expect(qr).toBeDisabled();
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
+  await addQuest(form);
 
-  const quest = page.getByRole("listitem").filter({ hasText: "بوابة البرج" });
-  await quest.getByRole("button", { name: "تعديل" }).click();
-  const tags = page.getByRole("region", { name: "بطاقات NFC" });
+  const openTags = async (): Promise<void> =>
+    (await openMore(page, "بوابة البرج")).getByRole("menuitem", { name: "بطاقات NFC" }).click();
+  await openTags();
+  const tags = page.getByRole("dialog", { name: "بوابة البرج" });
+  await expect(tags.getByRole("heading", { name: "بطاقات NFC" })).toBeVisible();
   await expect(tags).toContainText("بطاقة أساسية: يمكن نسخها مثل رمز QR المطبوع.");
-  await expect(tags).toContainText("لا بطاقات بعد. يكتبها المشغّلون من وضع الطاقم في التطبيق.");
-  await expect(tags.getByRole("button", { name: "إلغاء كل البطاقات" })).toHaveCount(0);
+  await expect(tags.getByText("لا بطاقات بعد. تُكتب من التطبيق.")).toBeVisible();
+  // Nothing to take back yet, so nothing offers it.
+  await expect(tags.getByRole("button", { name: /^إجراءات أخرى/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(tags).toHaveCount(0);
+
+  // Tags already on a wall are still there to revoke when the quest stops taking them.
+  const off = await openForm(page, "بوابة البرج");
+  await openFold(off, MORE_OPTIONS);
+  await off.getByRole("checkbox", { name: "لمس بطاقة NFC بالجوال" }).uncheck();
+  await save(off);
+  await openTags();
+  await expect(tags.getByText("بطاقات NFC متوقفة")).toBeVisible();
 });
 
 test("a tag tapped outside the app lands on a page that says to tap it from the app", async ({

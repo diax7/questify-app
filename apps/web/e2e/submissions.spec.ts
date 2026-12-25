@@ -1,16 +1,27 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { expectFilter, pickFilter } from "#e2e/nav.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
+/** The submissions in sight, in the list of this name. */
+const rowsOf = (page: Page, list: string) =>
+  page.getByRole("list", { name: list, exact: true }).getByRole("listitem");
+
 /**
- * Submissions (T-301) on a live event: the owner reads the queue, approves one, rejects one only after giving a
- * reason, finds both under Reviewed, and removes the approved one with a reason, in Arabic.
+ * Submissions (T-301) on a live event, in Arabic: the owner opens the first one and approves it, the drawer turns to the
+ * next by itself, which is rejected only after giving a reason, here a usual one with one press; both stand under Reviewed,
+ * and the approved one is removed with a reason in the owner's own words.
  */
-test("the owner reviews and removes submissions", async ({ page, request }, info) => {
+test("the owner reviews one submission after the other, and removes one", async ({
+  page,
+  request,
+}, info) => {
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
   const eventId = /\/events\/([0-9a-f-]{36})\/quests/.exec(page.url())?.[1];
   const tag = `${info.project.name.slice(0, 2)}${Date.now() % 1_000_000}`;
+  const falcon = `@falcon_${tag}`;
+  const oryx = `@oryx_${tag}`;
   const control = `http://127.0.0.1:${CONTROL_PORT}`;
   const live = await request.post(`${control}/event-status`, { data: { eventId, status: "live" } });
   expect(live.status()).toBe(204);
@@ -24,37 +35,68 @@ test("the owner reviews and removes submissions", async ({ page, request }, info
   expect(seeded.status()).toBe(204);
 
   await page.goto(page.url().replace(/\/quests$/, "/submissions"));
-  await expect(page.getByRole("heading", { name: "المشاركات", level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: "بانتظار المراجعة" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  const items = page.getByTestId("submission");
-  await expect(items).toHaveCount(2);
+  await expect(page.getByRole("heading", { name: "الإجابات", level: 1 })).toBeVisible();
+  await expectFilter(page, "بانتظار المراجعة");
+  const waiting = rowsOf(page, "بانتظار المراجعة");
+  await expect(waiting).toHaveCount(2);
+  await expect(waiting.filter({ hasText: falcon })).toContainText("بنينا روبوتًا يرتب الكتب");
 
-  const falcon = items.filter({ hasText: `@falcon_${tag}` });
-  await expect(falcon).toContainText("بنينا روبوتًا يرتب الكتب");
-  await falcon.getByRole("button", { name: "اقبل" }).click();
-  await expect(items).toHaveCount(1);
+  await page.getByRole("button", { name: `مراجعة: ${falcon}` }).click();
+  const first = page.getByRole("dialog", { name: falcon });
+  await expect(first).toContainText("بنينا روبوتًا يرتب الكتب");
+  await first.getByRole("button", { name: "قبول", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "قُبلت الإجابة" })).toBeVisible();
+  // The same drawer goes on to the next one, and its name is read out as when it was opened.
+  const second = page.getByRole("dialog", { name: oryx });
+  await expect(second).toContainText("لا شيء");
+  await expect(second.getByRole("heading", { name: oryx })).toBeFocused();
 
-  const oryx = items.filter({ hasText: `@oryx_${tag}` });
-  await expect(oryx.getByRole("button", { name: "ارفض" })).toBeDisabled();
-  await oryx.getByLabel("سبب الرفض (يراه اللاعب)").fill("الإجابة قصيرة جدًا");
-  await oryx.getByRole("button", { name: "ارفض" }).click();
-  await expect(page.getByText("لا شيء هنا.")).toBeVisible();
+  await second.getByRole("button", { name: "رفض", exact: true }).click();
+  const why = page.getByRole("alertdialog", { name: "رفض الإجابة؟" });
+  // This quest takes no other answer afterwards.
+  await expect(why).toContainText("الرفض نهائي");
+  await why.getByRole("button", { name: "رفض", exact: true }).click();
+  await expect(why.getByText("اكتب السبب")).toBeVisible();
+  // A usual reason is one press: it stands in the field to be read or changed, and is sent with its key.
+  await why.getByRole("button", { name: "غير واضحة", exact: true }).click();
+  await expect(why.getByText("اكتب السبب")).toHaveCount(0);
+  await expect(why.getByRole("textbox", { name: "السبب" })).toHaveValue("غير واضحة");
+  const sent = page.waitForRequest(/\/submissions\/\d+\/review$/);
+  await why.getByRole("button", { name: "رفض", exact: true }).click();
+  expect((await sent).postDataJSON()).toEqual({
+    decision: "reject",
+    reason: "غير واضحة",
+    reasonKey: "unclear",
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "رُفضت الإجابة" })).toBeVisible();
+  await expect(page.getByText("لا شيء بانتظارك")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "الإجابات", level: 1 })).toBeFocused();
 
-  await page.getByRole("button", { name: "المراجَعة" }).click();
-  await expect(items).toHaveCount(2);
-  await expect(items.filter({ hasText: `@oryx_${tag}` })).toContainText("السبب: الإجابة قصيرة جدًا");
-  const approved = items.filter({ hasText: `@falcon_${tag}` });
-  await expect(approved).toContainText("مقبولة");
-  await approved.getByLabel("سبب الإزالة (يراه اللاعب)").fill("منقولة من الإنترنت");
-  await approved.getByRole("button", { name: "أزل المشاركة ونقاطها" }).click();
-  await expect(items.filter({ hasText: `@falcon_${tag}` })).toContainText("أُزيلت");
-  await expect(items.filter({ hasText: `@falcon_${tag}` })).toContainText(
-    "السبب: منقولة من الإنترنت",
-  );
+  await pickFilter(page, "رُوجعت");
+  const reviewed = rowsOf(page, "رُوجعت");
+  await expect(reviewed).toHaveCount(2);
+  await expect(reviewed.filter({ hasText: oryx })).toContainText("مرفوضة");
+  await page.getByRole("link", { name: oryx }).click();
+  await expect(second).toContainText("السبب: غير واضحة");
+  await second.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await expect(second).toHaveCount(0);
+
+  await expect(reviewed.filter({ hasText: falcon })).toContainText("مقبولة");
+  await page.getByRole("link", { name: falcon }).click();
+  await first.getByRole("button", { name: /^إجراءات أخرى/ }).click();
+  await page.getByRole("menuitem", { name: "إزالة الإجابة ونقاطها" }).click();
+  const remove = page.getByRole("alertdialog", { name: "إزالة الإجابة؟" });
+  await remove.getByRole("textbox", { name: "السبب" }).fill("منقولة من الإنترنت");
+  await remove.getByRole("button", { name: "إزالة", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "أُزيلت الإجابة" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(reviewed.filter({ hasText: falcon })).toContainText("أُزيلت");
+  await page.getByRole("link", { name: falcon }).click();
+  await expect(first).toContainText("السبب: منقولة من الإنترنت");
 });
+
+const AUTO = "مقبولة تلقائيًا";
 
 /**
  * "Mark these as read" is optimistic: the rows leave the list while the server is still answering, with the button
@@ -91,35 +133,36 @@ test("marking auto-approved submissions as read shows at once and rolls back on 
   });
 
   await page.goto(page.url().replace(/\/quests$/, "/submissions"));
-  await page.getByRole("button", { name: "قُبلت تلقائيًا ولم تُقرأ" }).click();
-  const items = page.getByTestId("submission");
+  await pickFilter(page, AUTO);
+  const items = rowsOf(page, AUTO);
   await expect(items).toHaveCount(2);
 
-  const mark = page.getByRole("button", { name: "علّم الظاهرة كمقروءة" });
+  const mark = page.getByRole("button", { name: "اعتبار الظاهر مقروءًا" });
   await mark.click();
   await expect(items).toHaveCount(0);
   await expect(mark).toHaveAttribute("aria-busy", "true");
-  await expect(page.getByText("لا شيء هنا.")).toBeHidden();
   answers[0]?.(503);
   await expect(items).toHaveCount(2);
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(mark).toBeFocused();
 
   await mark.click();
   await expect(items).toHaveCount(0);
   answers[1]?.(204);
-  await expect(page.getByText("لا شيء هنا.")).toBeVisible();
-  await expect(mark).toBeHidden();
+  await expect(page.getByRole("status").filter({ hasText: "عُدّت مقروءة" })).toBeVisible();
+  await expect(page.getByText("لا شيء بانتظارك")).toBeVisible();
+  await expect(mark).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "الإجابات", level: 1 })).toBeFocused();
 });
 
-/**
- * While a read mark waits for the server the other tabs and "More" are disabled, so a refusal puts the rows back on
- * the tab they came from and never under another filter.
- */
-test("the tabs and More wait while a read mark is in flight", async ({ page }, info) => {
+/** A read mark that is refused after another list was opened never puts its rows under that one. */
+test("a refused read mark leaves the list that was opened meanwhile alone", async ({
+  page,
+}, info) => {
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
   await page.route(/\/submissions\?filter=unseen/, (route) =>
-    route.fulfill({ json: { submissions: [seenRow("a"), seenRow("b")], nextCursor: "next" } }),
+    route.fulfill({ json: { submissions: [seenRow("a"), seenRow("b")], nextCursor: null } }),
   );
   const answers: Array<(status: number) => void> = [];
   const refused = new Promise<number>((resolve) => {
@@ -130,28 +173,21 @@ test("the tabs and More wait while a read mark is in flight", async ({ page }, i
   });
 
   await page.goto(page.url().replace(/\/quests$/, "/submissions"));
-  const unseen = page.getByRole("button", { name: "قُبلت تلقائيًا ولم تُقرأ" });
-  const pending = page.getByRole("button", { name: "بانتظار المراجعة" });
-  const more = page.getByRole("button", { name: "المزيد" });
-  await unseen.click();
-  const items = page.getByTestId("submission");
+  await pickFilter(page, AUTO);
+  const items = rowsOf(page, AUTO);
   await expect(items).toHaveCount(2);
-  await expect(more).toBeEnabled();
-
-  await page.getByRole("button", { name: "علّم الظاهرة كمقروءة" }).click();
+  await page.getByRole("button", { name: "اعتبار الظاهر مقروءًا" }).click();
   await expect(items).toHaveCount(0);
-  await expect(pending).toBeDisabled();
-  await expect(unseen).toBeDisabled();
-  await expect(more).toBeDisabled();
-  answers[0]?.(503);
-  await expect(items).toHaveCount(2);
-  await expect(unseen).toHaveAttribute("aria-pressed", "true");
-  await expect(pending).toBeEnabled();
-  await expect(more).toBeEnabled();
 
-  await pending.click();
-  await expect(pending).toHaveAttribute("aria-pressed", "true");
-  await expect(items.filter({ hasText: "@sam_a" })).toHaveCount(0);
+  await pickFilter(page, "بانتظار المراجعة");
+  await expect(page.getByText("لا شيء بانتظارك")).toBeVisible();
+  answers[0]?.(503);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(page.getByText("@sam_a")).toHaveCount(0);
+  await expect(page.getByText("لا شيء بانتظارك")).toBeVisible();
+
+  await pickFilter(page, AUTO);
+  await expect(items).toHaveCount(2);
 });
 
 /** One auto-approved submission as the queue lists it. */

@@ -473,7 +473,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("photo storage (database)", () 
       );
     });
 
-    it("shows the team the key and the player only the state", async () => {
+    it("gives the photo's key to the team and to the player who sent it, until the photo is gone", async () => {
       const event = await newEvent();
       const quest = await newQuest(event);
       const { player } = await member(event);
@@ -502,8 +502,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("photo storage (database)", () 
       const [own] = await query<Row>({ playerId: player }, "SELECT * FROM own_submissions($1)", [
         event,
       ]);
-      expect(own).toMatchObject({ kind: "photo", photo_gone: false });
-      expect(Object.values(own ?? {})).not.toContain(slot.key);
+      expect(own).toMatchObject({ kind: "photo", photo_key: slot.key, photo_gone: false });
+      const other = await member(event);
+      expect(
+        await query({ playerId: other.player }, "SELECT * FROM own_submissions($1)", [event]),
+      ).toEqual([]);
       await review(event, sent.submission_id, "reject");
       const [done] = await query<Row>(
         teamA(),
@@ -514,7 +517,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("photo storage (database)", () 
       const [after] = await query<Row>({ playerId: player }, "SELECT * FROM own_submissions($1)", [
         event,
       ]);
-      expect(after).toMatchObject({ status: "rejected", photo_gone: true });
+      expect(after).toMatchObject({ status: "rejected", photo_key: null, photo_gone: true });
     });
   });
 

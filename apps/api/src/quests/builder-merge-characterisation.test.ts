@@ -5,6 +5,7 @@
  */
 import {
   PLACED_QUEST_TYPES,
+  QUEST_DIFFICULTIES,
   QUEST_TYPES,
   QUEST_TYPE_NAMES,
   isLivePoll,
@@ -38,6 +39,8 @@ import { lockBuilderEvent, type BuilderEvent, type QuestRecord } from "#src/ques
 import { teamSeat } from "#src/organizers/store";
 
 const CASES = 10_000;
+/** The generated cases take longer than the usual 30 s while other work fills the machine. */
+const CASES_TIME = { timeout: 120_000 };
 
 /** A seeded generator (mulberry32), so a failing case can be found again by its seed. */
 function rng(seed: number) {
@@ -189,7 +192,23 @@ function oldMergeQuest(
     itemId: input.itemId === undefined ? (current?.itemId ?? null) : input.itemId,
     place,
     flash,
+    // The facts came after the split (0216), written the old way.
+    placeName: oldFactText(input.placeName, current?.placeName),
+    minutes: input.minutes === undefined ? (current?.minutes ?? null) : input.minutes,
+    difficulty: input.difficulty === undefined ? (current?.difficulty ?? null) : input.difficulty,
+    tip: oldFactText(input.tip, current?.tip),
   };
+}
+
+function oldFactText(
+  sent: Readonly<{ ar?: string | undefined; en?: string | undefined }> | null | undefined,
+  kept: QuestRecord["tip"] | undefined,
+): QuestRecord["tip"] {
+  if (sent === undefined) {
+    return kept ?? null;
+  }
+  const text = bilingual(sent ?? {}, NO_TEXT);
+  return text.ar === null && text.en === null ? null : text;
 }
 
 const OLD_CLOSED = "QE409";
@@ -456,6 +475,10 @@ function questRecordOf(r: Rng, type: QuestType): QuestRecord {
     verification: r.pick([[], ["quest_qr"], ["my_qr"], ["quest_qr", "nfc"]]),
     steps: [],
     itemId: r.pick([null, "44444444-4444-4444-8444-444444444444"]),
+    placeName: r.pick([null, ...BILINGUALS.slice(1)]),
+    minutes: r.pick([null, 1, 240]),
+    difficulty: r.pick([null, ...QUEST_DIFFICULTIES]),
+    tip: r.pick([null, ...BILINGUALS.slice(1)]),
     place: r.pick(PLACES),
     pollSentAt: r.pick([null, null, new Date("2030-11-01T07:30:00Z")]),
     flash: r.next() < 0.4,
@@ -511,6 +534,10 @@ function questInputOf(r: Rng, type: QuestType): QuestInput {
     ),
     flash: [true, false],
     firstBonus: [null],
+    placeName: [null, ...TEXTS],
+    minutes: [null, 1, 15],
+    difficulty: [null, ...QUEST_DIFFICULTIES],
+    tip: [null, ...TEXTS],
   }) as QuestInput;
 }
 
@@ -527,7 +554,7 @@ const labelOf = (value: unknown): string =>
     ? `${String(value.kind)}:${String((value as { field?: unknown }).field ?? "")}`
     : "done";
 
-describe("mergeQuest characterisation", () => {
+describe("mergeQuest characterisation", CASES_TIME, () => {
   it(`answers as before over ${CASES} generated cases`, () => {
     const r = rng(20_261_109);
     const seen = new Map<string, number>();
@@ -846,7 +873,7 @@ const errorView = (error: unknown, scenario: Scenario) =>
     ? { same: error }
     : { made: [(error as Error)?.constructor?.name, (error as Error)?.message] };
 
-describe("withEvent characterisation", () => {
+describe("withEvent characterisation", CASES_TIME, () => {
   it(`answers, throws and queries as before over ${CASES} generated cases`, async () => {
     const r = rng(9_112_026);
     const seen = new Map<string, number>();

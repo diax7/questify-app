@@ -31,56 +31,75 @@
   align-items: center;
   gap: var(--space-md);
   min-block-size: var(--header-height);
-  padding-inline: var(--space-lg);
+  padding-inline: var(--gutter);
+  padding-block-start: env(safe-area-inset-top);
   background: var(--color-navigation-bar);
-  color: var(--color-surface);
+  color: var(--ink);
+  border-block-end: var(--line);
 }
 
-/* The logo, and beside it the name of the area (Dashboard, Console); a player's page has the logo alone. */
-.brand {
+.brand,
+.name,
+.topEnd {
   display: inline-flex;
   align-items: center;
   gap: var(--space-sm);
-  min-inline-size: 0;
+}
+
+.brand {
+  min-inline-size: min(7rem, 42vw);
+  min-block-size: var(--control-height);
   color: inherit;
   text-decoration: none;
-  white-space: nowrap;
+  border-radius: var(--radius-sm);
+}
+
+.name {
+  gap: 0.22em;
+  font:
+    700 1.65rem / 1.15 var(--font-display),
+    Georgia,
+    serif;
+  letter-spacing: -0.055em;
+  word-spacing: 0.08em;
 }
 
 .logo {
-  display: block;
-  block-size: 32px;
-  inline-size: auto;
+  inline-size: 1.3em;
+  block-size: 1.3em;
   flex: none;
+  object-fit: contain;
 }
 
 .area {
-  padding-inline-start: var(--space-sm);
-  font-family: var(--font-display), var(--font-body), sans-serif;
-  font-weight: var(--weight-display);
-  font-size: var(--text-md);
-  border-inline-start: 1px solid color-mix(in srgb, var(--color-surface) 45%, transparent);
+  margin-inline-start: var(--space-sm);
+  padding-inline-start: var(--space-lg);
+  color: var(--color-navigation-inactive);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  border-inline-start: 1px solid var(--divider);
 }
 
 .topEnd {
   margin-inline-start: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
+  flex: none;
 }
 
-/* Links and buttons on the dark bar. */
-.topEnd a,
-.topEnd button,
+/* The bar's own controls, and never what they open: the account's menu and the question before signing out are drawn
+   inside them and keep their own look. */
+.topEnd > a,
+.topEnd > span > :is(a, button),
 .menuButton {
   display: inline-flex;
   align-items: center;
-  min-block-size: 40px;
+  justify-content: center;
+  min-block-size: var(--control-height);
+  min-inline-size: var(--control-height);
   padding-inline: var(--space-sm);
   font: inherit;
   font-weight: var(--weight-medium);
-  color: var(--color-surface);
-  background: none;
+  color: var(--ink);
+  background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   text-decoration: none;
@@ -88,35 +107,87 @@
   cursor: pointer;
 }
 
-.topEnd a:hover,
-.topEnd button:hover,
+.topEnd > a:hover,
+.topEnd > span > :is(a, button):hover,
 .menuButton:hover {
-  border-color: color-mix(in srgb, var(--color-surface) 45%, transparent);
+  color: var(--pine);
+  background-color: var(--mist);
 }
 
-/* The account links share the navigation's item class: on the dark bar they keep the bar's light text and take a
-   dark veil on hover, never the page's light background. */
-.topEnd .item {
-  background: none;
-  border-inline-start-width: 1px;
-}
-
-.topEnd .item:hover {
-  background: color-mix(in srgb, var(--color-text) 40%, transparent);
-}
-
-.topEnd :focus-visible,
-.menuButton:focus-visible {
-  outline-color: var(--color-navigation-active);
-}
-
-.menuButton {
+.menuButton,
+.topEnd > a,
+.topEnd > span > a,
+.topEnd > .organizers > button {
   gap: var(--space-xs);
-  border-color: color-mix(in srgb, var(--color-surface) 45%, transparent);
+  color: var(--pine);
+  border-color: var(--divider);
 }
 
-.desktopOnly {
-  display: none;
+/* The arrow of a button that opens a menu points down to it. */
+.organizers > button > svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  rotate: 90deg;
+}
+
+/* Questify's own console: a bar in the colour of the night and its name on brass, at every width, so nobody takes it for
+   an organizer's dashboard. */
+.shell[data-area="console"] {
+  --bar-edge: color-mix(in srgb, var(--cream) 34%, var(--night));
+}
+
+.shell[data-area="console"] .top {
+  color: var(--cream);
+  background: var(--night);
+  border-block-end-color: var(--night);
+}
+
+.shell[data-area="console"] .area {
+  flex: none;
+  padding: 0 var(--space-sm);
+  color: var(--night);
+  background: var(--brass);
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+.shell[data-area="console"] :is(.topEnd > a, .topEnd > span > :is(a, button), .menuButton) {
+  color: inherit;
+}
+
+.shell[data-area="console"] :is(.topEnd > a, .topEnd > span > a, .menuButton) {
+  border-color: var(--bar-edge);
+}
+
+.shell[data-area="console"] :is(.topEnd > a, .topEnd > span > :is(a, button), .menuButton):hover {
+  color: inherit;
+  background-color: color-mix(in srgb, var(--cream) 14%, var(--night));
+}
+
+.shell[data-area="console"]
+  :is(.brand, .topEnd > a, .topEnd > span > :is(a, button), .menuButton):focus-visible {
+  outline-color: var(--cream);
+}
+
+/* No network: under the top bar of every page, over a phone's menu. The column makes room for it (`--strip`). */
+.offline {
+  position: sticky;
+  inset-block-start: var(--header-height);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin: 0;
+  block-size: var(--strip);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+  background: var(--sand);
+  border-block-end: var(--line);
+}
+
+html:has(.shell .offline) {
+  --strip: 2.5rem;
 }
 
 .body {
@@ -135,161 +206,439 @@
   gap: var(--space-lg);
   position: fixed;
   inset-inline: 0;
-  inset-block: var(--header-height) 0;
+  inset-block: calc(var(--header-height) + var(--strip, 0px)) var(--live-bar, 0px);
   z-index: 20;
   overflow-y: auto;
-  padding: var(--space-lg);
+  padding: var(--space-lg) var(--gutter)
+    max(var(--space-lg), var(--edge, env(safe-area-inset-bottom)));
   background: var(--color-surface);
-}
-
-.phoneOnly {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  padding-block-start: var(--space-md);
-  border-block-start: var(--line);
+  overscroll-behavior: contain;
+  /* It takes the focus when it opens, as a place to go on from; its links and buttons show theirs. */
+  outline: none;
 }
 
 .main {
   flex: 1;
   min-inline-size: 0;
-  padding-block: var(--space-xl) calc(var(--space-xxl) * 2);
-  padding-inline: var(--space-lg);
+  padding-block: var(--space-xl)
+    calc(var(--space-xxl) * 2 + var(--live-bar, 0px) + var(--edge, env(safe-area-inset-bottom)));
+  padding-inline: var(--gutter);
+}
+
+/* The page's main action stands at the window's bottom edge on a phone: the last line of the page ends above it. */
+@media (max-width: 40rem) {
+  .main:has([data-primary-action]) {
+    padding-block-end: calc(
+      var(--space-xxl) * 4 + var(--live-bar, 0px) + var(--edge, env(safe-area-inset-bottom))
+    );
+  }
 }
 
 .content {
   max-inline-size: var(--content-max);
-  margin-inline-end: auto;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-xl);
 }
 
 .narrow {
-  max-inline-size: 28rem;
+  max-inline-size: 34rem;
 }
 
-/* Navigation groups and items. */
-.group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.groupLabel {
-  margin: 0 0 var(--space-xs);
-  padding-inline: var(--space-md);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-  color: var(--color-text-muted);
-  overflow-wrap: break-word;
-}
-
-.item {
+/* Under a public page: a quiet line of links, each tall enough for a finger. */
+.foot {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-xs) var(--space-sm);
+  justify-content: center;
+  column-gap: var(--space-lg);
+  padding-block: var(--space-sm) max(var(--space-sm), env(safe-area-inset-bottom));
+  padding-inline: var(--gutter);
+  border-block-start: var(--line);
+}
+
+.foot a {
+  display: inline-flex;
   align-items: center;
-  min-block-size: 40px;
-  padding-inline: var(--space-md);
-  border-radius: var(--radius-sm);
-  color: var(--color-text);
+  min-block-size: var(--control-height);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
   text-decoration: none;
-  font-weight: var(--weight-medium);
-  border-inline-start: 3px solid transparent;
 }
 
-/* A long label shares the line with its icon and wraps its own words; it drops below the icon only when it has under 6rem. */
-.itemLabel {
-  flex: 1 1 6rem;
-  min-inline-size: 0;
+.foot a:hover,
+.foot a[aria-current] {
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.item:hover {
-  background: var(--color-background);
+/* A public page that is one scene from edge to edge (`data-scene="night"`: Questify's first page). The frame leaves no
+   margins, and its bar and its foot stand in the same night. */
+.main:has(> .content > [data-scene="night"]) {
+  padding: 0;
 }
 
-.item[aria-current="page"] {
-  background: color-mix(in srgb, var(--color-navigation-active) 30%, var(--color-surface));
-  border-inline-start-color: var(--color-highlight);
-  font-weight: var(--weight-strong);
+.content:has(> [data-scene="night"]) {
+  max-inline-size: none;
+  gap: 0;
 }
 
-.phoneOnly .item,
-.phoneOnly button {
-  font: inherit;
-  font-weight: var(--weight-medium);
-  min-block-size: 40px;
-  padding-inline: var(--space-md);
-  background: none;
-  border: none;
-  color: var(--color-text);
-  text-align: start;
-  text-decoration: none;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
+.shell:has([data-scene="night"]) :is(.top, .foot) {
+  color: var(--cream);
+  background: var(--night);
+  border-color: var(--night);
 }
 
-/* Sign out in the sheet is an icon button that starts where the rows above start; its tooltip names it. */
-.phoneOnly button {
-  inline-size: auto;
-  justify-content: flex-start;
-  gap: var(--space-sm);
+/* The bar's own controls: the menu one of them opens is paper, as everywhere. */
+.shell:has([data-scene="night"]) :is(.topEnd > a, .topEnd > span > :is(a, button)) {
+  color: inherit;
+  border-color: color-mix(in srgb, var(--cream) 34%, var(--night));
+}
+
+.shell:has([data-scene="night"]) :is(.topEnd > a, .topEnd > span > :is(a, button)):hover {
+  color: inherit;
+  background-color: color-mix(in srgb, var(--cream) 14%, var(--night));
+}
+
+.shell:has([data-scene="night"]) .foot a {
+  color: color-mix(in srgb, var(--cream) 82%, var(--night));
+}
+
+.shell:has([data-scene="night"]) .foot a:is(:hover, [aria-current]) {
+  color: var(--cream);
+}
+
+.shell:has([data-scene="night"])
+  :is(.brand, .topEnd > a, .topEnd > span > :is(a, button), .foot a):focus-visible {
+  outline-color: var(--cream);
+}
+
+/* The join bar of an event's page stands at a phone's bottom edge: the last links end above it. */
+@media (max-width: 47.99rem) {
+  .shell:has([data-away]) .foot {
+    padding-block-end: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Inside an event the top bar says which one it is, wherever the column that says it has no room. Whatever opens over the
+   page (a drawer, a sheet, a question) starts under this bar, so the name stays in sight while someone writes to the
+   event. Said to the whole page: those stand outside the shell. */
+@media (max-width: 63.99rem) {
+  html:has(.shell [data-event-bar]) {
+    --clear-top: calc(var(--header-height) + var(--strip, 0px));
+    --panel-edge: 0px;
+  }
+
+  /* Its own buttons wait until that is closed. */
+  html:has(dialog:modal) .shell:has([data-event-bar]) :is(.menuButton, .topEnd) {
+    opacity: 0.35;
+  }
+}
+
+/* Its tooltip goes when the sheet it opens is there. */
+.shell:has(.sideOpen) .find > button::after {
+  content: none;
 }
 
 @media (max-width: 40rem) {
-  .area {
+  /* The logo and the Menu button show their picture alone: the line belongs to the event's name. */
+  .shell:has([data-event-bar]) .brand {
+    min-inline-size: var(--control-height);
+  }
+
+  .shell:has([data-event-bar]) .name > bdi {
     display: none;
+  }
+
+  .shell:has([data-event-bar]) .logo {
+    inline-size: 2rem;
+    block-size: 2rem;
+  }
+
+  /* In the console the search takes the room of the word. */
+  .menuButton {
+    position: relative;
+    padding: 0;
+  }
+
+  .menuWord {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .menuWord + span[class] {
+    position: absolute;
+    inset-block-start: -0.5rem;
+    inset-inline-end: -0.5rem;
+    min-block-size: 1.25rem;
+    min-inline-size: 1.25rem;
+  }
+
+  /* The live event's bar stands at the bottom edge. Everything else that stands there moves up by its height, and it
+     has a Menu button of its own. */
+  /* The bar takes the phone's own edge into its height, so what stands above the bar adds no room for it. Said to the whole
+     page: the one message (`ToastOutlet`) stands beside the shell. */
+  html:has(.shell [data-live-bar]) {
+    --live-bar: calc(3.5rem + env(safe-area-inset-bottom));
+    --edge: 0px;
+  }
+
+  .shell:has([data-live-bar]) .menuButton {
+    display: none;
+  }
+
+  .shell:not([data-area="console"]) .area {
+    display: none;
+  }
+
+  /* The lantern and "Console" say it all where there is no room for the letters too. */
+  .shell[data-area="console"] .name > bdi {
+    display: none;
+  }
+
+  .shell[data-area="console"] .brand {
+    min-inline-size: 0;
+    gap: var(--space-xs);
+  }
+
+  .top {
+    gap: var(--space-sm);
+  }
+
+  .name {
+    font-size: clamp(1.25rem, 6vw, 1.5rem);
+  }
+}
+
+@media (max-width: 22rem) {
+  /* The first page's bar also holds the organizers' button: the three stand closer, so all of it is on the screen. */
+  .shell:has([data-scene="night"]) :is(.top, .topEnd) {
+    gap: var(--space-xs);
+  }
+
+  .shell:has([data-scene="night"]) .brand {
+    min-inline-size: 0;
+  }
+
+  .shell:has([data-scene="night"]) .topEnd > span > button {
+    font-size: var(--text-sm);
   }
 }
 
 @media (min-width: 64rem) {
   .menuButton,
-  .phoneOnly {
+  .find {
     display: none;
-  }
-
-  .desktopOnly {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
   }
 
   .side,
   .sideOpen {
     position: sticky;
-    inset-block-start: var(--header-height);
+    inset-block-start: calc(var(--header-height) + var(--strip, 0px));
     align-self: flex-start;
     display: flex;
     flex-direction: column;
     gap: var(--space-md);
     flex: none;
     inline-size: var(--sidebar-width);
-    block-size: calc(100dvh - var(--header-height));
+    block-size: calc(100dvh - var(--header-height) - var(--strip, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
     padding: var(--space-md);
-    background: var(--color-surface);
+    background: var(--color-navigation-bar);
     border-inline-end: var(--line);
   }
 
-  /* Tighter rows for a pointer. The column is as tall as the screen and scrolls on its own when its links outgrow it,
-     so a page that adds a link never pushes the menu off the screen. */
-  .group {
-    gap: 0;
+  .main {
+    padding-block-start: var(--space-xxl);
+    padding-inline: var(--space-xxl);
   }
 
-  .item {
-    min-block-size: 30px;
+  .top {
+    padding-inline: var(--space-xl);
   }
 
-  .accountOnly {
+  /* A public page has one grid: its bar begins and ends where the page under it does. */
+  .shell[data-area="public"] .top {
+    --sides: var(--space-xxl);
+    padding-inline: max(var(--sides), (100% - var(--content-max)) / 2);
+  }
+
+  .shell:has([data-scene="night"]) .top {
+    --sides: var(--gutter);
+  }
+}
+
+/* A single transparent miniature alongside the active form or invitation. */
+.shell[data-entrance="true"] {
+  background: var(--color-navigation-bar);
+  position: relative;
+  isolation: isolate;
+}
+
+.shell[data-entrance="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 42% 31%, var(--cream), transparent 62%),
+    linear-gradient(165deg, transparent 10%, var(--sand));
+}
+
+.shell[data-entrance="true"] .top {
+  position: static;
+  background: transparent;
+  border: none;
+  padding-inline: max(var(--gutter), 5vw);
+}
+
+.shell[data-entrance="true"] .area {
+  display: none;
+}
+
+.shell[data-entrance="true"] .main {
+  display: grid;
+  padding-block: 0 max(var(--space-xxl), env(safe-area-inset-bottom));
+}
+
+.shell[data-entrance="true"] .content {
+  inline-size: 100%;
+  max-inline-size: 73rem;
+}
+
+.pass {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(46%, 31.5rem);
+  align-items: center;
+  gap: clamp(1rem, 5vw, 5rem);
+  padding-inline: var(--space-lg);
+  padding-block: var(--space-md) clamp(2rem, 7vh, 5rem);
+}
+
+.miniature {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  position: relative;
+  aspect-ratio: 1.35;
+  inline-size: 100%;
+}
+
+.miniature::before,
+.miniature::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inline-size: 78%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--divider);
+  mask-image: linear-gradient(black, transparent 82%);
+}
+
+.miniature::before {
+  background: radial-gradient(closest-side, var(--cream), var(--sand));
+}
+
+.miniature::after {
+  inline-size: 75%;
+  border-style: dashed;
+  background: repeating-conic-gradient(var(--divider) 0deg 1deg, transparent 1deg 9deg);
+  mask-image: radial-gradient(
+    closest-side,
+    transparent 92%,
+    black 92% 96%,
+    transparent 96% 99.3%,
+    black 99.3%
+  );
+  clip-path: inset(0 0 42%);
+}
+
+.miniature img {
+  display: block;
+  inline-size: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 8px color-mix(in srgb, var(--brass-ink) 12%, transparent));
+}
+
+.passBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  min-inline-size: 0;
+  padding: clamp(1.25rem, 3vw, 2.4rem);
+  background-color: var(--cream);
+  border: var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.passBody p {
+  margin-block: 0;
+}
+
+@media (max-width: 50rem) {
+  .pass {
+    grid-template-columns: minmax(0, 30rem);
+    justify-content: center;
+    align-content: start;
+    gap: var(--space-md);
+    padding: var(--space-sm) 0;
+  }
+
+  .miniature {
+    justify-self: center;
+    inline-size: min(72vw, 32svh, 19rem);
+  }
+
+  .pass:has(form) .miniature {
+    inline-size: min(55vw, 25svh, 15rem);
+  }
+
+  .passBody {
+    padding: clamp(var(--space-lg), 5vw, var(--space-xl));
+  }
+
+  .shell[data-entrance="true"] .top {
+    padding-inline: var(--gutter);
+  }
+}
+
+@media (max-height: 34rem) and (max-width: 50rem) {
+  .miniature {
     display: none;
   }
+}
 
-  .main {
-    padding-inline: var(--space-xxl);
+@media (prefers-reduced-motion: no-preference) {
+  .sideOpen {
+    animation: unfold 190ms ease-out;
+  }
+
+  @keyframes unfold {
+    from {
+      opacity: 0.55;
+      translate: 0 -0.5rem;
+    }
+  }
+
+  /* The lantern swings from its ring. */
+  .logo {
+    transform-origin: 50% 0;
+    transition: rotate 260ms ease-out;
+  }
+
+  .brand:hover .logo {
+    rotate: 9deg;
   }
 }
 
@@ -307,13 +656,19 @@
 /* A printed page (QR codes) is the content alone. */
 @media print {
   .top,
+  .offline,
   .side,
   .sideOpen,
+  .miniature,
   .skip {
     display: none;
   }
 
   .main {
+    padding: 0;
+  }
+
+  .pass {
     padding: 0;
   }
 }

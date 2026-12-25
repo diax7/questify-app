@@ -3,7 +3,7 @@
     "name": "Questify",
     "slug": "nafes",
     "scheme": "questify",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -15,13 +15,22 @@
     "ios": {
       "bundleIdentifier": "app.questify.mobile",
       "supportsTablet": false,
+      "icon": {
+        "light": "./assets/brand/icon.png",
+        "dark": "./assets/brand/icon-dark.png",
+        "tinted": "./assets/brand/icon-tinted.png"
+      },
+      "associatedDomains": ["applinks:questify.nafes.com"],
       "config": {
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
         "CFBundleLocalizations": ["ar", "en"],
-        "NSPhotoLibraryAddUsageDescription": "Questify saves your event recap image to Photos only when you choose Save Image."
+        "NSPhotoLibraryAddUsageDescription": "Questify saves the image of your story to Photos only when you choose Save Image.",
+        "NSPhotoLibraryUsageDescription": "Questify sends only the photo you choose to the event team. It never sees your other photos.",
+        "NSMicrophoneUsageDescription": "Questify only plays sounds. It never records you and never asks for the microphone.",
+        "NSFaceIDUsageDescription": "Questify keeps your sign-in in your phone's secure storage. It never asks for Face ID."
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -54,11 +63,12 @@
             ]
           },
           {
-            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePreciseLocation",
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeCoarseLocation",
             "NSPrivacyCollectedDataTypeLinked": true,
             "NSPrivacyCollectedDataTypeTracking": false,
             "NSPrivacyCollectedDataTypePurposes": [
-              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+              "NSPrivacyCollectedDataTypePurposeProductPersonalization",
+              "NSPrivacyCollectedDataTypePurposeDeveloperAdvertising"
             ]
           },
           {
@@ -67,6 +77,15 @@
             "NSPrivacyCollectedDataTypeTracking": false,
             "NSPrivacyCollectedDataTypePurposes": [
               "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeGameplayContent",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+              "NSPrivacyCollectedDataTypePurposeAnalytics"
             ]
           },
           {
@@ -101,6 +120,7 @@
             "NSPrivacyCollectedDataTypeTracking": false,
             "NSPrivacyCollectedDataTypePurposes": [
               "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+              "NSPrivacyCollectedDataTypePurposeAnalytics",
               "NSPrivacyCollectedDataTypePurposeDeveloperAdvertising"
             ]
           },
@@ -111,7 +131,16 @@
             "NSPrivacyCollectedDataTypePurposes": [
               "NSPrivacyCollectedDataTypePurposeAppFunctionality",
               "NSPrivacyCollectedDataTypePurposeAnalytics",
-              "NSPrivacyCollectedDataTypePurposeProductPersonalization"
+              "NSPrivacyCollectedDataTypePurposeProductPersonalization",
+              "NSPrivacyCollectedDataTypePurposeDeveloperAdvertising"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeCrashData",
+            "NSPrivacyCollectedDataTypeLinked": false,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
             ]
           },
           {
@@ -147,6 +176,7 @@
     },
     "android": {
       "package": "app.questify.mobile",
+      "allowBackup": false,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -155,13 +185,45 @@
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.ACCESS_BACKGROUND_LOCATION",
-        "android.permission.FOREGROUND_SERVICE_LOCATION"
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/adaptive-foreground.png",
         "backgroundImage": "./assets/brand/adaptive-background.png",
-        "backgroundColor": "#6C320B"
-      }
+        "monochromeImage": "./assets/brand/adaptive-monochrome.png",
+        "backgroundColor": "#FBF2DF"
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "category": ["BROWSABLE", "DEFAULT"],
+          "data": [
+            {
+              "scheme": "https",
+              "host": "questify.nafes.com",
+              "pathPrefix": "/ar/e/"
+            },
+            {
+              "scheme": "https",
+              "host": "questify.nafes.com",
+              "pathPrefix": "/en/e/"
+            },
+            {
+              "scheme": "https",
+              "host": "questify.nafes.com",
+              "path": "/ar/op"
+            },
+            {
+              "scheme": "https",
+              "host": "questify.nafes.com",
+              "path": "/en/op"
+            }
+          ]
+        }
+      ]
     },
     "web": {
       "output": "single",
@@ -171,8 +233,21 @@
       "baseUrl": "/play"
     },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "sitemap": false
+        }
+      ],
       "expo-font",
+      [
+        "expo-audio",
+        {
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
       [
         "expo-localization",
         {
@@ -186,49 +261,56 @@
         "expo-splash-screen",
         {
           "image": "./assets/brand/splash.png",
-          "imageWidth": 200,
+          "imageWidth": 180,
           "resizeMode": "contain",
-          "backgroundColor": "#6C320B"
+          "backgroundColor": "#FBF2DF"
         }
       ],
       "expo-status-bar",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/brand/notification-icon.png",
+          "color": "#164D41"
+        }
+      ],
       [
         "expo-camera",
         {
           "cameraPermission": "Questify uses the camera to scan the QR codes at your event and to take photos you choose to send.",
-          "microphonePermission": false,
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": false,
-          "cameraPermission": "Questify uses the camera to scan the QR codes at your event and to take photos you choose to send.",
-          "microphonePermission": false
+          "cameraPermission": "Questify uses the camera to scan the QR codes at your event and to take photos you choose to send."
         }
       ],
       [
-        "expo-location",
+        "./plugins/with-location.cjs",
         {
-          "locationWhenInUsePermission": "Questify uses your location while the app is open to check you in at quest spots and to keep the game fair at your event. You can always scan the QR code instead.",
-          "locationAlwaysAndWhenInUsePermission": false,
-          "locationAlwaysPermission": false,
-          "locationFullAccuracyPermission": false,
-          "motionUsagePermission": false,
-          "isIosBackgroundLocationEnabled": false,
-          "isAndroidBackgroundLocationEnabled": false,
-          "isAndroidForegroundServiceEnabled": false
+          "enabled": false
         }
       ],
       [
         "react-native-nfc-manager",
         {
           "nfcPermission": "Questify reads the NFC tags at your event when you tap one in the app. You can always scan the QR code instead.",
-          "includeNdefEntitlement": true
+          "includeNdefEntitlement": false
         }
-      ]
+      ],
+      [
+        "expo-dev-client",
+        {
+          "addGeneratedScheme": false
+        }
+      ],
+      "./plugins/with-splash-light.cjs",
+      "./plugins/with-no-copies.cjs",
+      "./plugins/with-r8.cjs",
+      "./plugins/with-oldest-android.cjs",
+      "./plugins/with-optional-camera.cjs"
     ],
     "extra": {
       "supportsRTL": true,

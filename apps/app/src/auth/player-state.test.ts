@@ -34,6 +34,9 @@ const profile = (id: string) => ({
     },
   },
 });
+const idle = async () => undefined;
+/** What every screen gets while the first profile is on its way. */
+const WAITING: PlayerState = { status: "signed_in", me: undefined, waiting: true };
 const issued = (id: string) => ({
   accessToken: `access-${id}`,
   refreshToken: `refresh-${id}`,
@@ -83,7 +86,7 @@ function fixture() {
   const session = createSession({ client, storage, now: () => 0 });
   const states: PlayerState[] = [];
   const clear = vi.fn(async () => undefined);
-  const loader = createPlayerLoader(session, (state) => states.push(state), clear);
+  const loader = createPlayerLoader(session, (state) => states.push(state), { clear, claim: idle });
   const stop = loader.watch();
   return {
     session,
@@ -101,6 +104,18 @@ function fixture() {
       return next;
     },
   };
+}
+
+const RENAMED = { username: "renamed" };
+const renamed = (id: string) => ({ ...profile(id), ...RENAMED });
+
+/** A player whose profile is on screen. */
+async function signedInAs(id: string) {
+  const f = fixture();
+  await f.session.start(issued(id));
+  f.next().response.resolve(ok(profile(id)));
+  await f.loader.reload();
+  return f;
 }
 
 /** Loads account A's profile with this `dailyStreak` in the answer and gives what the state holds. */
@@ -127,7 +142,11 @@ describe("the provider's account-bound profile loader", () => {
     expect(f.states.at(-1)).toEqual({ status: "signed_out", ended: false });
     old.response.resolve(ok(profile("A")));
     await loading;
-    expect(f.states).toEqual([{ status: "loading" }, { status: "signed_out", ended: false }]);
+    expect(f.states).toEqual([
+      WAITING,
+      { status: "loading" },
+      { status: "signed_out", ended: false },
+    ]);
     expect(f.clear).toHaveBeenCalledOnce();
   });
 
@@ -142,7 +161,7 @@ describe("the provider's account-bound profile loader", () => {
     await f.loader.reload();
     old.response.resolve(ok(profile("A")));
     await loading;
-    expect(f.states).toEqual([{ status: "loading" }]);
+    expect(f.states).toEqual([WAITING, { status: "loading" }]);
     f.logout.resolve(ok());
     await signingOut;
     expect(f.states.at(-1)).toEqual({ status: "signed_out", ended: false });
@@ -180,7 +199,7 @@ describe("the provider's account-bound profile loader", () => {
       const accepted = f.states.at(-1);
       old.response.resolve(late);
       await first;
-      expect(f.states).toEqual([accepted]);
+      expect(f.states).toEqual([WAITING, accepted]);
     },
   );
 
@@ -194,7 +213,7 @@ describe("the provider's account-bound profile loader", () => {
     expect(f.states.at(-1)).toEqual({ status: "signed_out", ended: true });
     old.response.resolve(ok(profile("A")));
     await loading;
-    expect(f.states).toEqual([{ status: "signed_out", ended: true }]);
+    expect(f.states).toEqual([WAITING, { status: "signed_out", ended: true }]);
     expect(f.clear).toHaveBeenCalledOnce();
   });
 
@@ -213,6 +232,113 @@ describe("the provider's account-bound profile loader", () => {
     });
   });
 
+  it("reads the profile again when the connection returns, but never throws away its first read", async () => {
+    const f = fixture();
+    await f.session.start(issued("A"));
+    const first = f.next();
+    const loading = f.loader.reload();
+    await first.started.promise;
+    f.loader.comeBack();
+    first.response.resolve({ kind: "network" });
+    await loading;
+    expect(f.states.at(-1)).toEqual({ status: "signed_in", me: undefined });
+    const second = f.next();
+    f.loader.comeBack();
+    await second.started.promise;
+    second.response.resolve(ok(profile("A")));
+    await vi.waitFor(() => {
+      expect(f.states.at(-1)).toMatchObject({ status: "signed_in", me: { id: "A" } });
+    });
+  });
+
+  it("sees no older profile after the one that the answer to a change holds", async () => {
+    const f = await signedInAs("A");
+    const older = f.next();
+    const reading = f.loader.reload();
+    await older.started.promise;
+    const sent = f.next();
+    const changing = f.loader.change(RENAMED);
+    await sent.started.promise;
+    sent.response.resolve(ok(renamed("A")));
+    expect(await changing).toEqual({ answer: ok(renamed("A")), settled: true });
+    older.response.resolve(ok(profile("A")));
+    await reading;
+    expect(f.states.at(-1)).toMatchObject({ status: "signed_in", me: RENAMED });
+    expect(f.loader.known()).toMatchObject(RENAMED);
+  });
+
+  it("reads the profile once more when it was read since the change was sent: that may know more", async () => {
+    const f = await signedInAs("A");
+    const sent = f.next();
+    const changing = f.loader.change(RENAMED);
+    await sent.started.promise;
+    const read = f.next();
+    const reading = f.loader.reload();
+    await read.started.promise;
+    const last = f.next();
+    sent.response.resolve(ok(renamed("A")));
+    await last.started.promise;
+    // Nobody can say whether this one was written before the change or after it.
+    read.response.resolve(ok(profile("A")));
+    await reading;
+    const now = { ...renamed("A"), notifications: { unread: 7 } };
+    last.response.resolve(ok(now));
+    expect(await changing).toMatchObject({ settled: true });
+    expect(f.loader.known()).toMatchObject({ ...RENAMED, notifications: { unread: 7 } });
+  });
+
+  it.each([{ kind: "network" } as const, failed(503), ok(null)])(
+    "reads what came of a change whose answer says nothing of the profile: %j",
+    async (answer) => {
+      const f = await signedInAs("A");
+      const [sent, read] = [f.next(), f.next()];
+      const changing = f.loader.change(RENAMED);
+      sent.response.resolve(answer);
+      await read.started.promise;
+      read.response.resolve(ok(renamed("A")));
+      expect(await changing).toEqual({ answer, settled: true });
+      expect(f.loader.known()).toMatchObject(RENAMED);
+    },
+  );
+
+  it("does not know what came of it while it cannot be read either, and knows it after a no", async () => {
+    const f = await signedInAs("A");
+    const before = f.loader.known();
+    for (const one of [f.next(), f.next()]) one.response.resolve({ kind: "network" });
+    expect(await f.loader.change(RENAMED)).toMatchObject({ settled: false });
+    f.next().response.resolve(failed(409));
+    expect(await f.loader.change(RENAMED)).toMatchObject({ settled: true });
+    expect(f.loader.known()).toBe(before);
+  });
+
+  it.each([ok(renamed("A")), { kind: "network" } as const])(
+    "leaves whoever has signed in since alone: %j",
+    async (answer) => {
+      const f = await signedInAs("A");
+      const sent = f.next();
+      const changing = f.loader.change(RENAMED);
+      await sent.started.promise;
+      await f.loader.signOut();
+      expect(f.loader.known()).toBeUndefined();
+      await f.session.start(issued("B"));
+      f.next().response.resolve(ok(profile("B")));
+      await f.loader.arrive();
+      const shown = f.states.length;
+      sent.response.resolve(answer);
+      expect(await changing).toMatchObject({ settled: false });
+      expect(f.states).toHaveLength(shown);
+      expect(f.loader.known()).toMatchObject({ id: "B", username: "B" });
+    },
+  );
+
+  it("asks for nothing on a return when nobody is signed in", async () => {
+    const f = fixture();
+    const loading = f.loader.reload();
+    await loading;
+    f.loader.comeBack();
+    expect(f.states).toEqual([{ status: "signed_out", ended: false }]);
+  });
+
   it("invalidates an outstanding load when the provider unmounts", async () => {
     const f = fixture();
     await f.session.start(issued("A"));
@@ -223,7 +349,7 @@ describe("the provider's account-bound profile loader", () => {
     old.response.resolve(ok(profile("A")));
     await loading;
     await f.loader.reload();
-    expect(f.states).toEqual([]);
+    expect(f.states).toEqual([WAITING]);
   });
 
   it("ignores an obsolete signed-in check before it can issue a request", async () => {
@@ -231,7 +357,8 @@ describe("the provider's account-bound profile loader", () => {
     const signedIn = deferred<boolean>();
     const session = { ...f.session, signedIn: () => signedIn.promise };
     const states: PlayerState[] = [];
-    const loader = createPlayerLoader(session, (state) => states.push(state), f.clear);
+    const things = { clear: f.clear, claim: idle };
+    const loader = createPlayerLoader(session, (state) => states.push(state), things);
     loader.watch();
     const loading = loader.reload();
     await loader.signOut();
@@ -250,6 +377,7 @@ function ordered(release: () => Promise<unknown>) {
     request: async () => ok(),
     signOut: async () => {
       calls.push("logout");
+      return true;
     },
     onEnded: () => () => undefined,
     onLegalHold: () => () => undefined,
@@ -257,8 +385,11 @@ function ordered(release: () => Promise<unknown>) {
   const loader = createPlayerLoader(
     session,
     (state) => states.push(state),
-    async () => {
-      calls.push("clear");
+    {
+      clear: async () => {
+        calls.push("clear");
+      },
+      claim: idle,
     },
     async () => {
       calls.push("release");

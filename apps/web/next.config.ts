@@ -28,6 +28,8 @@ const config: NextConfig = {
   // Next's own type pass needs the TypeScript 5 JS API, which the repo's TypeScript 7 does not have. Types are
   // checked by `pnpm typecheck` (tsc 7) in CI instead (T-011 plan, M2).
   typescript: { ignoreBuildErrors: true },
+  // `pnpm dev` only: a preview that runs for days keeps no cache on the disk. Tidying it up held every page for a minute at a time.
+  experimental: { turbopackFileSystemCacheForDev: process.env["DEV_DISK_CACHE"] !== "off" },
 };
 
 export default config;

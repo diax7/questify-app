@@ -1,4 +1,5 @@
 import { readScan } from "#src/event/scan.ts";
+import { rehearsalIn } from "#src/join/rehearsal-link.ts";
 import { inviteTokenOf } from "#src/operator/station.ts";
 
 /**
@@ -13,15 +14,19 @@ export type JoinScan =
 
 /**
  * Classifies a scanned text. An operator invite is checked first: it is how staff join an event, and the event
- * scanner's own classifier does not know it. Then the event scanner's classifier decides: a join link opens its join
- * card, any code that works inside an event (quest, station screen, passport step, hidden category, meet) says to open
- * the event first, and the rest is not a join code. No rehearsal QR exists (a rehearsal code is typed, T-211), so none
- * is read here.
+ * scanner's own classifier does not know it. The code of a rehearsal may stand alone here, as it is typed (T-211): its
+ * hyphen belongs to no other code. Then the event scanner's classifier decides: a join link opens its join card, any
+ * code that works inside an event (quest, station screen, passport step, hidden category, meet) says to open the event
+ * first, and the rest is not a join code.
  */
 export function classifyJoinScan(text: string, extraOrigin: string | null): JoinScan {
   const token = inviteTokenOf(text);
   if (token !== null) {
     return { kind: "invite", token };
+  }
+  const rehearsal = rehearsalIn(text);
+  if (rehearsal !== null) {
+    return { kind: "join", code: rehearsal };
   }
   const scan = readScan(text, extraOrigin);
   if (scan.kind === "join") {

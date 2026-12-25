@@ -275,7 +275,14 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("desk sale over HTTP", () => {
       expect(qr.json()).toMatchObject({
         watch: true,
         sales: [
-          { id: sale, price: 100, balanceAfter: 900, desk: { en: "Hall B" }, justBought: false },
+          {
+            id: sale,
+            rewardId: s.reward,
+            price: 100,
+            balanceAfter: 900,
+            desk: { en: "Hall B" },
+            justBought: false,
+          },
         ],
       });
       const paid = await pay(s, sale);
@@ -496,6 +503,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("desk sale over HTTP", () => {
           id: sale,
           eventId: s.event,
           event: { ar: "event-ar", en: "Desk Fest" },
+          rewardId: s.reward,
           kind: "item",
           name: { ar: "hoodie-ar", en: "Hoodie" },
           price: 100,

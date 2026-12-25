@@ -115,6 +115,13 @@ function perfectPlay(round: Issued): { inputs: MemoryInput[]; claimed: unknown }
   return { inputs, claimed: "result" in played ? played.result : null };
 }
 
+/** One pair found, then the round is over: legal play below any target. */
+function shortPlay(round: Issued): { inputs: MemoryInput[]; claimed: unknown } {
+  const inputs = perfectPlay(round).inputs.slice(0, 2);
+  const played = replay(memoryMatchV1, round.seed, round.params, inputs);
+  return { inputs, claimed: "result" in played ? played.result : null };
+}
+
 /**
  * Mini-games over HTTP (T-305): the sheet, a round issued on Play and its replayed key, the update answer, the result
  * replayed on the server and paid once, every refusal's answer, the reason never sent, the limits, the switch and the
@@ -330,6 +337,30 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-games over HTTP", () => {
     }
   });
 
+  it("pays a round played before the event's end and sent after it, and refuses one played on after it (FR-1809)", async () => {
+    const event = await newEvent();
+    const quest = await newQuest(event);
+    const [a, b] = [await newPlayer(event), await newPlayer(event)];
+    const [inTime, playedOn] = [await issuedEarlier(a, quest), await issuedEarlier(b, quest)];
+    await owner("UPDATE event SET ends_at = now() - interval '1 second' WHERE id = $1", [event]);
+    const paid = await send(a, inTime.roundId, perfectPlay(inTime));
+    expect(paid.statusCode, paid.body).toBe(200);
+    expect(paid.json()).toMatchObject({ verdict: "passed", points: 40, score: 40, rank: 1 });
+    expect(codeOf(await play(a, quest))).toEqual([403, "quest_not_open"]);
+    // The perfect play takes 1.8 seconds; here the event ended one second into it.
+    await owner(
+      `UPDATE event e SET ends_at = r.issued_at + interval '1 second' FROM game_round r
+       WHERE r.id = $1 AND e.id = r.event_id`,
+      [playedOn.roundId],
+    );
+    const refused = await send(b, playedOn.roundId, perfectPlay(playedOn));
+    expect([refused.statusCode, refused.json().details]).toEqual([
+      403,
+      { reason: "event_not_live" },
+    ]);
+    expect(await roundRow(playedOn.roundId)).toMatchObject({ status: "open", result_key: null });
+  });
+
   it("takes a 1,351-input catch body and refuses 1,352 as over the cap, and a passing claim over failing inputs", async () => {
     const event = await newEvent();
     const quest = await newQuest(event, { game: "catch", level: "hard", attempts: 3 });
@@ -429,18 +460,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-games over HTTP", () => {
     const quest = await newQuest(event, { level: "medium", attempts: 3 });
     const a = await newPlayer(event);
     const round = await issued(a, quest);
-    const inputs = perfectPlay(round).inputs.slice(0, 2);
-    const played = replay(memoryMatchV1, round.seed, round.params, inputs);
-    const short = await send(a, round.roundId, {
-      inputs,
-      claimed: "result" in played ? played.result : null,
-    });
+    const short = await send(a, round.roundId, shortPlay(round));
     expect(short.json()).toMatchObject({
       verdict: "short",
       result: { pairs: 1, moves: 1 },
       target: { pairs: 8, maxMoves: 20 },
       attemptsLeft: 2,
+      closed: false,
       completionId: null,
+      bonus: null,
       rank: null,
     });
     const b = await newPlayer(event);
@@ -573,6 +601,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-games over HTTP", () => {
       const paid = await send(a, round.roundId, perfectPlay(round));
       expect(paid.json()).toMatchObject({
         verdict: "passed",
+        closed: true,
         levelUp: { level: 2 },
         bonus: { points: 25 },
         item: { name: { en: "Badge" } },
@@ -580,6 +609,62 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-games over HTTP", () => {
     } finally {
       await owner("UPDATE platform_setting SET value = '{\"questXp\": 100}' WHERE key = 'xp'");
     }
+  });
+
+  it("says that the last try closed the quest and what the stage paid, the same on a repeat", async () => {
+    const event = await newEvent();
+    const quest = await newQuest(event, { attempts: 1 });
+    await owner("UPDATE category SET completion_bonus = 25 WHERE event_id = $1", [event]);
+    const a = await newPlayer(event);
+    const round = await issued(a, quest);
+    const body = shortPlay(round);
+    const key = { "idempotency-key": randomUUID() };
+    const last = {
+      verdict: "short",
+      attemptsLeft: 0,
+      closed: true,
+      completionId: null,
+      points: 0,
+      score: 25,
+      bonus: { points: 25, item: null },
+      rank: null,
+    };
+    expect((await send(a, round.roundId, body, key)).json()).toMatchObject({
+      ...last,
+      replayed: false,
+    });
+    clock += 25 * 60 * 60 * 1000;
+    expect((await send(a, round.roundId, body, key)).json()).toMatchObject({
+      ...last,
+      replayed: true,
+    });
+  });
+
+  it("never says the quest is closed while the last round is open, when an earlier result arrives again", async () => {
+    const event = await newEvent();
+    const quest = await newQuest(event, { attempts: 2 });
+    const a = await newPlayer(event);
+    const first = await issued(a, quest);
+    const key = { "idempotency-key": randomUUID() };
+    const again = async () => {
+      clock += 25 * 60 * 60 * 1000;
+      return (await send(a, first.roundId, shortPlay(first), key)).json();
+    };
+    expect(await again()).toMatchObject({ verdict: "short", attemptsLeft: 1, closed: false });
+    const second = await issued(a, quest);
+    expect(await again()).toMatchObject({
+      verdict: "short",
+      attemptsLeft: 0,
+      closed: false,
+      bonus: null,
+      replayed: true,
+    });
+    expect((await send(a, second.roundId, perfectPlay(second))).json()).toMatchObject({
+      verdict: "passed",
+      points: 40,
+      closed: true,
+    });
+    expect(await again()).toMatchObject({ verdict: "short", closed: true, bonus: null });
   });
 
   it("lets the owner switch mini-games off, which hides them and refuses Play, while an issued round still counts", async () => {

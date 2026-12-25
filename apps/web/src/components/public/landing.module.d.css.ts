@@ -1,0 +1,34 @@
+/** The class names in landing.module.css, so a misspelt class fails the type check. Keep in step with the file. */
+declare const styles: {
+  readonly dashboard: string;
+  readonly day: string;
+  readonly emblem: string;
+  readonly enter: string;
+  readonly event: string;
+  readonly eventCover: string;
+  readonly eventPicture: string;
+  readonly events: string;
+  readonly guide: string;
+  readonly hero: string;
+  readonly heroBody: string;
+  readonly invite: string;
+  readonly landing: string;
+  readonly lantern: string;
+  readonly live: string;
+  readonly open: string;
+  readonly openPlace: string;
+  readonly organizers: string;
+  readonly organizersBody: string;
+  readonly screen: string;
+  readonly start: string;
+  readonly step: string;
+  readonly steps: string;
+  readonly stores: string;
+  readonly tools: string;
+  readonly town: string;
+  readonly trail: string;
+  readonly view: string;
+  readonly word: string;
+  readonly words: string;
+};
+export default styles;

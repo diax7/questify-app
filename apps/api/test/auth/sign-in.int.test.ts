@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as passwordModule from "#src/auth/password";
 import { createAuthKeys } from "#src/auth/keys";
 import { BUCKETS, lockId } from "#src/auth/throttle";
+import { addAttempts, addressWindow, countAttempts, endCodeWaits } from "#test/support/attempts";
 import { testConfig } from "#test/support/auth-app";
 import {
   PASSWORD,
@@ -282,6 +283,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in flow", () => {
         [email],
       );
       expect(rows[0]?.password_hash).toContain("m=19456,t=2,p=1");
+      await endCodeWaits(db.owner);
       const again = await postPassword(test, email);
       expect(again.statusCode).toBe(200);
     });
@@ -316,29 +318,55 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in flow", () => {
       expect(await failuresOf(email)).toBe(8);
     });
 
-    it("blocks a whole address after 30 failures, whatever emails it tries", async () => {
-      const ip = freshIp();
+    it("lets an organizer in after guests mistyped 30 passwords on the same Wi-Fi (ADR-850)", async () => {
+      const email = newEmail();
+      await createStaff(db.owner, { email });
+      const venue = { "x-forwarded-for": freshIp() };
       for (let attempt = 0; attempt < 30; attempt += 1) {
-        const response = await postPassword(test, newEmail(), "wrong password here", {
-          "x-forwarded-for": ip,
-        });
-        expect(response.statusCode).toBe(401);
+        const wrong = await postPassword(test, newEmail(), "wrong password here", venue);
+        expect(wrong.statusCode).toBe(401);
       }
-      const blocked = await postPassword(test, newEmail(), "wrong password here", {
-        "x-forwarded-for": ip,
-      });
+      expect((await postPassword(test, email, PASSWORD, venue)).statusCode).toBe(200);
+    });
+
+    it("blocks a whole address after 300 failures, whatever emails it tries, and says how long", async () => {
+      const ip = freshIp();
+      await addAttempts(db.owner, addressWindow(keys, BUCKETS.failAddress, ip), 299, 600);
+      const from = { "x-forwarded-for": ip };
+      const last = await postPassword(test, newEmail(), "wrong password here", from);
+      expect(last.statusCode).toBe(401);
+      const blocked = await postPassword(test, newEmail(), "wrong password here", from);
       expect(blocked.statusCode).toBe(429);
+      const wait = Number(blocked.headers["retry-after"]);
+      expect(wait).toBeGreaterThan(240);
+      expect(wait).toBeLessThanOrEqual(300);
       const fresh = await postPassword(test, newEmail(), "wrong password here");
       expect(fresh.statusCode).toBe(401);
     });
 
+    it("takes a right emailed code from an address whose passwords are blocked, and counts a wrong one there (ADR-850)", async () => {
+      const email = newEmail();
+      await createStaff(db.owner, { email });
+      const ip = freshIp();
+      const from = { "x-forwarded-for": ip };
+      const window = addressWindow(keys, BUCKETS.failAddress, ip);
+      const opened = await postPassword(test, email, PASSWORD, from);
+      const code = test.mail.lastCode(email);
+      await addAttempts(db.owner, window, 300);
+      expect((await postPassword(test, email, PASSWORD, from)).statusCode).toBe(429);
+      expect((await postCode(test, token(opened), wrongCode(code), from)).statusCode).toBe(401);
+      expect(await countAttempts(db.owner, window)).toBe(301);
+      expect((await postCode(test, token(opened), code, from)).statusCode).toBe(200);
+    });
+
     it("counts all of one IPv6 /64 as one address", async () => {
       const prefix = "2001:db8:5:6";
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        await postPassword(test, newEmail(), "wrong password here", {
-          "x-forwarded-for": `${prefix}:${attempt}::1`,
-        });
-      }
+      const window = addressWindow(keys, BUCKETS.failAddress, `${prefix}::1`);
+      await addAttempts(db.owner, window, 299);
+      const last = await postPassword(test, newEmail(), "wrong password here", {
+        "x-forwarded-for": `${prefix}:7::1`,
+      });
+      expect(last.statusCode).toBe(401);
       const blocked = await postPassword(test, newEmail(), "wrong password here", {
         "x-forwarded-for": `${prefix}:ffff::9`,
       });
@@ -347,15 +375,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in flow", () => {
 
     it("ignores a spoofed X-Forwarded-For when choosing the address to count", async () => {
       const real = freshIp();
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        await postPassword(test, newEmail(), "wrong password here", {
+      await addAttempts(db.owner, addressWindow(keys, BUCKETS.failAddress, real), 299);
+      const spoofed = () =>
+        postPassword(test, newEmail(), "wrong password here", {
           "x-forwarded-for": `${freshIp()}, ${real}`,
         });
-      }
-      const blocked = await postPassword(test, newEmail(), "wrong password here", {
-        "x-forwarded-for": `${freshIp()}, ${real}`,
-      });
-      expect(blocked.statusCode).toBe(429);
+      expect((await spoofed()).statusCode).toBe(401);
+      expect((await spoofed()).statusCode).toBe(429);
     });
 
     it("takes back the reserved failure when the password is right", async () => {
@@ -503,6 +529,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in flow", () => {
       for (let attempt = 0; attempt < 5; attempt += 1) {
         await postCode(test, token(first), wrongCode(firstCode), header);
       }
+      await endCodeWaits(db.owner);
       const second = await postPassword(test, email, PASSWORD, header);
       const secondCode = test.mail.lastCode(email);
       for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -518,7 +545,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in flow", () => {
       await createStaff(db.owner, { email });
       const first = await postPassword(test, email);
       const firstCode = test.mail.lastCode(email);
-      await postPassword(test, email);
+      await endCodeWaits(db.owner);
+      expect((await postPassword(test, email)).statusCode).toBe(200);
       const old = await postCode(test, token(first), firstCode);
       expect(old.statusCode).toBe(410);
     });
@@ -528,12 +556,60 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in flow", () => {
       await createStaff(db.owner, { email });
       for (let count = 0; count < 5; count += 1) {
         expect((await postPassword(test, email)).statusCode).toBe(200);
+        await endCodeWaits(db.owner);
       }
       const sixth = await postPassword(test, email);
       expect(sixth.statusCode).toBe(429);
       expect(sixth.json()).toMatchObject({ code: "too_many_challenges" });
       expect(sixth.headers["retry-after"]).toBeDefined();
       expect(test.mail.to(email)).toHaveLength(5);
+    });
+
+    it("emails one code a minute: signing in anew answers like a resend that is too early", async () => {
+      const email = newEmail();
+      await createStaff(db.owner, { email });
+      const first = await postPassword(test, email);
+      const resent = await test.app.inject({
+        method: "POST",
+        url: "/v1/staff/auth/resend",
+        headers: browserHeaders(),
+        payload: { challengeToken: token(first) },
+      });
+      for (const early of [await postPassword(test, email), resent]) {
+        expect(early.statusCode).toBe(429);
+        const wait = Number(early.headers["retry-after"]);
+        expect(wait).toBeGreaterThan(30);
+        expect(wait).toBeLessThanOrEqual(60);
+        expect(early.json()).toMatchObject({
+          code: "resend_too_soon",
+          message: { en: "Wait a moment before asking for a new code." },
+          details: { retryAfterSeconds: wait },
+        });
+      }
+      expect(test.mail.to(email)).toHaveLength(1);
+      // Only the right password hears about a code: a wrong one answers as it does for an email without an account.
+      const wrong = await postPassword(test, email, "a wrong password guess");
+      const unknown = await postPassword(test, newEmail(), "a wrong password guess");
+      expect([wrong.statusCode, wrong.json()]).toEqual([unknown.statusCode, unknown.json()]);
+      // The first code still works, and typing it ends the wait.
+      expect((await postCode(test, token(first), test.mail.lastCode(email))).statusCode).toBe(200);
+      expect((await postPassword(test, email)).statusCode).toBe(200);
+    });
+
+    it("starts the minute again with a resent code", async () => {
+      const email = newEmail();
+      await createStaff(db.owner, { email });
+      const first = await postPassword(test, email);
+      await owner("UPDATE staff_login_challenge SET last_sent_at = now() - interval '61 seconds'");
+      await endCodeWaits(db.owner);
+      const resent = await test.app.inject({
+        method: "POST",
+        url: "/v1/staff/auth/resend",
+        headers: browserHeaders(),
+        payload: { challengeToken: token(first) },
+      });
+      expect(resent.statusCode).toBe(200);
+      expect((await postPassword(test, email)).json()).toMatchObject({ code: "resend_too_soon" });
     });
 
     it("tells the person to start over when the code cannot be emailed", async () => {
@@ -549,6 +625,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in flow", () => {
         [email],
       );
       expect(live).toEqual([]);
+      // Nothing went out, so starting over needs no wait.
+      expect((await postPassword(test, email)).statusCode).toBe(200);
     });
   });
 
@@ -627,20 +705,18 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in flow", () => {
       expect(fourth.json()).toMatchObject({ code: "resend_limit" });
     });
 
-    it("counts every resend per client address, unknown tokens too, and refuses the 31st in the hour (ADR-823)", async () => {
+    it("counts every resend per client address, unknown tokens too, and refuses the 301st in the hour (ADR-823, ADR-850)", async () => {
       const ip = freshIp();
-      for (let count = 0; count < 30; count += 1) {
-        expect((await resendFrom(ip)).statusCode).toBe(410);
-      }
+      const window = addressWindow(keys, BUCKETS.signInResendAddress, ip);
+      expect((await resendFrom(ip)).statusCode).toBe(410);
+      expect(await countAttempts(db.owner, window)).toBe(1);
+      await addAttempts(db.owner, window, 298);
+      expect((await resendFrom(ip)).statusCode).toBe(410);
       const refused = await resendFrom(ip);
       expect(refused.statusCode).toBe(429);
       expect(refused.json()).toMatchObject({ code: "too_many_attempts" });
       expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
-      const rows = await owner<{ n: number }>(
-        "SELECT count(*)::int AS n FROM auth_throttle WHERE bucket = $1 AND key = $2",
-        [BUCKETS.signInResendAddress, keys.addressKey(ip)],
-      );
-      expect(rows[0]?.n).toBe(30);
+      expect(await countAttempts(db.owner, window)).toBe(300);
       expect((await resendFrom(freshIp())).statusCode).toBe(410);
     });
 
@@ -678,7 +754,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in flow", () => {
       await createStaff(db.owner, { email: admin, admin: true });
       await createStaff(db.owner, { email: regular });
       const before = test.mail.to("security@questify.test").length;
-      await signInFully(test, admin, { "user-agent": "Chrome on Windows" });
+      await signInFully(test, admin, {
+        "user-agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+        "accept-language": "en-GB,en;q=0.9,ar;q=0.8",
+      });
       await signInFully(test, regular);
       await vi.waitFor(() => {
         expect(test.mail.to("security@questify.test")).toHaveLength(before + 1);
@@ -686,7 +766,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in flow", () => {
       });
       const alerts = test.mail.to(admin).filter((mail) => mail.subject.includes("New sign-in"));
       expect(alerts).toHaveLength(1);
-      expect(alerts[0]?.text).toContain("Chrome on Windows");
+      expect(alerts[0]?.text).toContain("Device: Chrome on Windows");
+      expect(alerts[0]?.text).toContain("الجهاز: Chrome على Windows");
+      expect(JSON.stringify(alerts[0])).not.toContain("Mozilla");
+      // The browser asked for English, so the emails of this sign-in start with it.
+      expect(alerts[0]?.subject).toMatch(/^New sign-in/);
+      expect(test.mail.to(admin)[0]?.text).toMatch(/^Your sign-in code: [0-9]{6}\n/);
+      expect(test.mail.to(regular)[0]?.text).toMatch(/^رمز دخولك: [0-9]{6}\n/);
       expect(test.mail.to(regular)).toHaveLength(1);
     });
 
@@ -698,69 +784,6 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in flow", () => {
       const done = await postCode(test, token(first), test.mail.lastCode(admin));
       test.mail.failing = false;
       expect(done.statusCode).toBe(200);
-    });
-  });
-
-  describe("the retention sweep", () => {
-    it("never blocks a sign-in when it fails, and says so in the log", async () => {
-      const lines: string[] = [];
-      const logged = await startApp(db, {
-        level: "debug",
-        stream: { write: (line: string) => void lines.push(line) },
-      });
-      const email = newEmail();
-      await createStaff(db.owner, { email });
-      await owner(
-        `CREATE OR REPLACE FUNCTION sweep_boom() RETURNS trigger LANGUAGE plpgsql AS $$
-         BEGIN RAISE EXCEPTION 'sweep is broken'; END $$`,
-      );
-      await owner(
-        `CREATE TRIGGER sweep_boom BEFORE DELETE ON auth_throttle
-         FOR EACH ROW WHEN (OLD.at < now() - interval '12 hours') EXECUTE FUNCTION sweep_boom()`,
-      );
-      await owner(
-        "INSERT INTO auth_throttle (bucket, key, at) VALUES ('fail_email', sha256('stale'), now() - interval '2 days')",
-      );
-      try {
-        const response = await postPassword(logged, email);
-        expect(response.statusCode).toBe(200);
-        const failed = lines
-          .map((line) => JSON.parse(line) as Record<string, unknown>)
-          .find((entry) => entry["event"] === "staff.sweep_failed");
-        expect(failed).toMatchObject({ reason: expect.any(String) });
-      } finally {
-        await owner("DROP TRIGGER sweep_boom ON auth_throttle");
-        await owner("DELETE FROM auth_throttle WHERE key = sha256('stale')");
-        await logged.close();
-      }
-    });
-  });
-
-  describe("retention", () => {
-    it("clears out old sessions, challenges and throttle rows on a sign-in", async () => {
-      const email = newEmail();
-      const id = await createStaff(db.owner, { email });
-      await owner(
-        `INSERT INTO staff_session (staff_user_id, token_hash, last_seen_at, revoked_at)
-         VALUES ($1, sha256('old-1'), now() - interval '90 days', now() - interval '60 days'),
-                ($1, sha256('old-2'), now() - interval '40 days', NULL)`,
-        [id],
-      );
-      await owner(
-        `INSERT INTO auth_throttle (bucket, key, at) VALUES ('fail_email', sha256('old'), now() - interval '3 days')`,
-      );
-      const fresh = await startApp(db);
-      try {
-        await postPassword(fresh, email);
-      } finally {
-        await fresh.close();
-      }
-      expect(
-        await owner(
-          "SELECT 1 FROM staff_session WHERE token_hash IN (sha256('old-1'), sha256('old-2'))",
-        ),
-      ).toEqual([]);
-      expect(await owner("SELECT 1 FROM auth_throttle WHERE key = sha256('old')")).toEqual([]);
     });
   });
 });

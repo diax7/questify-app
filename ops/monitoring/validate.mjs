@@ -2,10 +2,11 @@
 // image from ops/monitoring/stack (what CranL does), then:
 //   1. runs the programs' own checkers on the files, in the image: promtool check config / check rules / test rules;
 //      amtool check-config and the alert routes; caddy validate and fmt; shellcheck and shfmt on the scripts; the
-//      app's refusal of a bad or missing setting (none of them printed);
+//      app's refusal of a bad or missing setting (none of them printed); alerts by mail, by webhook, or both; the files
+//      our own server puts in place of the image's (ops/server/monitoring);
 //   2. starts the app and sends OTLP to its one public port like the API does, to prove that Prometheus refuses a
 //      missing, wrong or empty password; the API's metrics arrive with the names and the labels the alert rules use
-//      and no label off the API's closed list; Prometheus loads all 20 rules and finds its Alertmanager; only Caddy's
+//      and no label off the API's closed list; Prometheus loads every rule and finds its Alertmanager; only Caddy's
 //      port is open outside the machine; Grafana, under /grafana, needs a login, reaches Prometheus and answers every
 //      dashboard query; the Alertmanager mails a test alert; with alert email off (no ALERT_SMTP_HOST, Q-581) the app
 //      starts from the metrics and Grafana settings, evaluates the rules and sends nothing, while a partial set of
@@ -40,8 +41,10 @@ import {
   checkPartialEmailRefusals,
   checkRenderRefusals,
   checkRunbookBaseUrl,
+  checkServerFiles,
   checkShellScripts,
   checkStackFiles,
+  checkWebhook,
 } from "./lib/static-checks.mjs";
 
 const say = (text) => process.stdout.write(`${text}\n`);
@@ -68,10 +71,18 @@ const DEATHS = [
 ];
 
 async function runDeathStages(ctx, stages, { signal, timeoutMs, label }) {
-  const victims = await stages.run(`four copies start, one per program (${signal})`, () =>
-    Promise.all(PROGRAMS.map((program) => startVictim(ctx, program))),
-  );
-  if (victims === undefined) return;
+  const victims = await stages.run(`four copies start, one per program (${signal})`, async () => {
+    const started = [];
+    for (const program of PROGRAMS) started.push(await startVictim(ctx, program));
+    return started;
+  });
+  if (victims === undefined) {
+    // The next stage uses the same names.
+    for (const program of PROGRAMS) {
+      docker(["rm", "--force", ctx.name(`victim-${program}`)], { allowFailure: true });
+    }
+    return;
+  }
   for (const [index, program] of PROGRAMS.entries()) {
     const app = victims[index];
     await stages.run(`the container stops when ${program} ${label}`, () =>
@@ -101,7 +112,7 @@ async function runLiveStages(ctx, stages) {
   await stages.run("prometheus: names, labels and the closed list of attributes", () =>
     checkStoredSeries(ctx, stack),
   );
-  await stages.run("prometheus: 20 rules, the Alertmanager, the password", () =>
+  await stages.run("prometheus: every rule, the Alertmanager, the password", () =>
     checkPrometheus(ctx, stack),
   );
   await stages.run("app: only Caddy listens outside the machine, health check", () =>
@@ -135,12 +146,16 @@ function createStages() {
 }
 
 async function main() {
-  // Ctrl+C removes the containers and the image this run started (they are all named with the run id), then ends.
-  process.once("SIGINT", () => {
-    say("\nInterrupted: removing the containers and the image this run started.");
-    cleanUp();
-    process.exit(130);
-  });
+  // Whoever ends it early (Ctrl+C, a closed terminal), the containers and the image this run started go away (they are all
+  // named with the run id). A reader that stops listening (`| head`) ends nothing.
+  process.stdout.on("error", () => {});
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.once(signal, () => {
+      say("\nInterrupted: removing the containers and the image this run started.");
+      cleanUp();
+      process.exit(130);
+    });
+  }
   const ctx = createContext();
   const stages = createStages();
   try {
@@ -158,6 +173,8 @@ async function main() {
     await stages.run("a partial set of email settings is refused", () =>
       checkPartialEmailRefusals(ctx),
     );
+    await stages.run("alerts by mail, by webhook, or both", () => checkWebhook(ctx));
+    await stages.run("our own server's alerts and scrape list", () => checkServerFiles(ctx));
     if (stages.failures.length === 0) {
       await runLiveStages(ctx, stages);
     } else {

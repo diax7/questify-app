@@ -15,6 +15,7 @@ import {
   withSession,
   type TestApp,
 } from "#test/support/auth-app";
+import { exactly } from "#test/support/exact";
 import { pushFixture, type PushFixture } from "#test/support/push";
 import { TEST_DATABASE_URL } from "#test/support/test-db";
 
@@ -195,7 +196,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push over HTTP", () => {
       await waitFor(
         async () => (await f.count("notification WHERE player_id = $1", [player])) === 4,
       );
-      const first = notificationListSchema.parse(
+      const first = exactly(
+        notificationListSchema,
         (await as(token, "GET", "/v1/me/notifications?limit=2")).json(),
       );
       expect(first.items).toHaveLength(2);
@@ -221,7 +223,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push over HTTP", () => {
         "ar",
       );
       expect(arabic.headers["cache-control"]).toBe("private, no-store");
-      const second = notificationListSchema.parse(arabic.json());
+      const second = exactly(notificationListSchema, arabic.json());
       expect(second.items.map((item) => item.title)).toEqual(["مهرجان", "مهرجان"]);
       expect(second.items[0]?.body).toBe("وصلتك رسالة جديدة");
       expect(second.nextBefore).toBe(second.items[1]?.id);
@@ -230,15 +232,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push over HTTP", () => {
         url: `/v1/me/notifications?limit=2&before=${first.nextBefore}`,
         headers: { authorization: `Bearer ${token}` },
       });
-      expect(notificationListSchema.parse(unnamed.json()).items[0]?.title).toBe("مهرجان");
-      const last = notificationListSchema.parse(
+      expect(exactly(notificationListSchema, unnamed.json()).items[0]?.title).toBe("مهرجان");
+      const last = exactly(
+        notificationListSchema,
         (await as(token, "GET", `/v1/me/notifications?before=${second.nextBefore}`)).json(),
       );
       expect(last).toMatchObject({ items: [], nextBefore: null });
       const marked = await as(token, "POST", "/v1/me/notifications/read", {
         ids: [first.items[0]?.id],
       });
-      expect(notificationsUnreadSchema.parse(marked.json())).toEqual({ unread: 3 });
+      expect(exactly(notificationsUnreadSchema, marked.json())).toEqual({ unread: 3 });
       expect(marked.headers["cache-control"]).toBe("private, no-store");
       expect((await as(token, "GET", "/v1/me")).json().notifications).toEqual({ unread: 3 });
       expect((await as(token, "POST", "/v1/me/notifications/read", { all: true })).json()).toEqual({
@@ -254,7 +257,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push over HTTP", () => {
       const { token } = await session();
       const topics = await as(token, "GET", "/v1/me/push-topics");
       expect(topics.headers["cache-control"]).toBe("private, no-store");
-      expect(ownPushTopicsSchema.parse(topics.json())).toEqual({
+      expect(exactly(ownPushTopicsSchema, topics.json())).toEqual({
         announcements: true,
         rank: true,
         community: true,

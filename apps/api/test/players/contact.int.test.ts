@@ -2,7 +2,9 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loggerOptions } from "#src/app";
+import { createAuthKeys } from "#src/auth/keys";
 import { BUCKETS } from "#src/auth/throttle";
+import { addAttempts, addressWindow, endCodeWaits } from "#test/support/attempts";
 import { freshIp, startApp, testConfig, type TestApp } from "#test/support/auth-app";
 import { TEST_DATABASE_URL, createTestDatabase, type TestDatabase } from "#test/support/test-db";
 import { SEND_BUDGET_USED_SQL, withSendBudgetCap } from "#test/support/send-budget";
@@ -142,7 +144,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("changing a contact", () => {
       expect(await contactOf(player.id)).toEqual({ phone_e164: phone, email: "sara@najd.sa" });
       const notice = test.sms.sent.filter((sms) => sms.to === phone).at(-1);
       expect(notice?.text).toBe(
-        "تغيّرت بيانات دخولك في كويستفاي. إن لم تكن أنت، تواصل معنا من التطبيق.",
+        "تغيّرت بيانات دخولك في كويستفاي. إن لم تكن أنت، تواصل معنا:\nhttps://questify.nafes.com/ar/contact",
       );
       expect(notice?.text).not.toContain("sara");
       const log = loggedText();
@@ -180,7 +182,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("changing a contact", () => {
       expect(done.statusCode).toBe(200);
       expect((await contactOf(player.id))?.phone_e164).toBe(fresh);
       expect(test.sms.sent.filter((sms) => sms.to === old).at(-1)?.text).toBe(
-        "Your Questify sign-in details changed. If this was not you, contact us in the app.",
+        "Your Questify sign-in details changed. If this was not you, contact us:\nhttps://questify.nafes.com/en/contact",
       );
       const email = test.mail.sent.at(-1);
       expect(email?.text).toContain("The phone number on your Questify account was changed.");
@@ -282,6 +284,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("changing a contact", () => {
         expect(
           (await post("code", player.token, { channel: "phone", value: target })).statusCode,
         ).toBe(202);
+        await endCodeWaits(db.owner);
       }
       const late = await newPlayer({ phone: newPhone() });
       const blocked = await post("code", late.token, { channel: "phone", value: target });
@@ -295,11 +298,38 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("changing a contact", () => {
       );
     });
 
+    it("sends a new contact one code a minute, whoever asks, and leaves no wait when the code never went", async () => {
+      const [first, second] = [
+        await newPlayer({ phone: newPhone() }),
+        await newPlayer({ phone: newPhone() }),
+      ];
+      const target = newPhone();
+      const ask = (token: string) => post("code", token, { channel: "phone", value: target });
+      test.sms.next = { kind: "refused", reason: "1060" };
+      expect((await ask(first.token)).statusCode).toBe(503);
+      test.sms.next = { kind: "sent" };
+      expect((await ask(first.token)).statusCode).toBe(202);
+      const sent = test.sms.sent.length;
+      for (const { token } of [first, second]) {
+        const early = await ask(token);
+        expect(early.statusCode).toBe(429);
+        expect(early.json()).toMatchObject({
+          code: "resend_too_soon",
+          details: { retryAfterSeconds: Number(early.headers["retry-after"]) },
+        });
+      }
+      expect(test.sms.sent).toHaveLength(sent);
+      expect(logged()).not.toContainEqual(expect.objectContaining({ event: "player.throttled" }));
+      await endCodeWaits(db.owner);
+      expect((await ask(second.token)).statusCode).toBe(202);
+    });
+
     it("answers a full send window with 429 before it touches the platform budget", async () => {
       const target = newPhone();
       for (let i = 0; i < 5; i += 1) {
         const player = await newPlayer({ phone: newPhone() });
         await post("code", player.token, { channel: "phone", value: target });
+        await endCodeWaits(db.owner);
       }
       const late = await newPlayer({ phone: newPhone() });
       await withSendBudgetCap(owner, "phone", 0, async () => {
@@ -568,6 +598,27 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("changing a contact", () => {
     });
   });
 
+  it("takes a right code though 499 wrong ones came from its Wi-Fi, and none at 500 (ADR-850)", async () => {
+    const venue = freshIp();
+    const window = addressWindow(
+      createAuthKeys(testConfig().auth.secret),
+      BUCKETS.playerFailAddress,
+      venue,
+    );
+    const change = async () => {
+      const player = await newPlayer({ phone: newPhone() });
+      const fresh = newPhone();
+      const asked = await post("code", player.token, { channel: "phone", value: fresh });
+      const { challengeToken } = asked.json<{ challengeToken: string }>();
+      const payload = { challengeToken, code: test.sms.lastCode(fresh) };
+      return post("verify", player.token, payload, { "x-forwarded-for": venue });
+    };
+    await addAttempts(db.owner, window, 499);
+    expect((await change()).statusCode).toBe(200);
+    await addAttempts(db.owner, window, 1);
+    expect((await change()).statusCode).toBe(429);
+  });
+
   it("replays a confirmed change for a retry with the same key", async () => {
     const player = await newPlayer({ phone: newPhone() });
     const fresh = newPhone();
@@ -581,5 +632,26 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("changing a contact", () => {
     const retry = await post("verify", player.token, payload, key);
     expect([first.statusCode, retry.statusCode]).toEqual([200, 200]);
     expect(retry.json()).toEqual(first.json());
+  });
+
+  it("counts a wrong code sent again after a lost answer as a second try (ADR-848)", async () => {
+    const player = await newPlayer({ phone: newPhone() });
+    const fresh = newPhone();
+    const asked = await post("code", player.token, { channel: "phone", value: fresh });
+    const { challengeToken } = asked.json<{ challengeToken: string }>();
+    const key = { "idempotency-key": randomUUID() };
+    const wrong = test.sms.lastCode(fresh) === "000000" ? "000001" : "000000";
+    const tries = [];
+    for (let i = 0; i < 2; i += 1) {
+      tries.push(await post("verify", player.token, { challengeToken, code: wrong }, key));
+    }
+    expect(tries.map((answer) => answer.statusCode)).toEqual([422, 422]);
+    const [first, second] = tries.map(
+      (answer) => answer.json<{ details: { attemptsLeft: number } }>().details.attemptsLeft,
+    );
+    expect(second).toBe((first ?? 0) - 1);
+    // The right code still works under the same key: nothing was done under it so far.
+    const right = { challengeToken, code: test.sms.lastCode(fresh) };
+    expect((await post("verify", player.token, right, key)).statusCode).toBe(200);
   });
 });

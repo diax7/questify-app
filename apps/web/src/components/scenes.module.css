@@ -1,0 +1,802 @@
+/* What the big screen shows besides the ranking: how to join, the goal, the poll, the photos, the sponsors, the cheers
+   and the finale. Every size is in the stage's unit (`venue.module.css`), and every scene fits its box by construction:
+   a list shares the height there is, and a text is sized by its own length. */
+
+.scene {
+  block-size: 100%;
+  animation: appear 540ms ease-out;
+}
+
+/* What is on the screen is old: it stays readable and stops looking live. */
+.old {
+  opacity: 0.72;
+  transition: opacity 540ms ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The question of a poll and what a goal is for: two lines at most, sized by their length. */
+.question {
+  margin: 0;
+  font-family: var(--font-display), var(--font-body), sans-serif;
+  font-size: max(
+    18px,
+    clamp(calc(4.4 * var(--u)), calc(290 * var(--u) / (var(--len) * 0.6)), calc(8 * var(--u)))
+  );
+  font-weight: var(--weight-display);
+  line-height: 1.3;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  flex: none;
+}
+
+.question:lang(ar) {
+  line-height: 1.5;
+}
+
+.quiet {
+  margin: 0;
+  font-size: max(16px, calc(4.6 * var(--u)));
+  color: var(--quiet);
+}
+
+.reached {
+  margin: 0;
+  font-size: max(18px, calc(6.4 * var(--u)));
+  font-weight: 700;
+  color: var(--brass);
+}
+
+.numbers {
+  flex: none;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(4 * var(--u));
+  font-size: max(16px, calc(5 * var(--u)));
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.3;
+}
+
+/* ================================================================ how to join */
+
+.join {
+  block-size: 100%;
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+}
+
+.joinCard {
+  flex: none;
+  inline-size: calc(66 * var(--u));
+  padding: calc(1.6 * var(--u));
+  border-radius: calc(3 * var(--u));
+  background-color: white;
+}
+
+.joinWords {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.joinGuide {
+  display: block;
+  block-size: calc(28 * var(--u));
+  inline-size: auto;
+}
+
+/* The guide's arm points right in the picture, and the shared style turns it around in Arabic. Here it points back at the
+   code, which stands before it. */
+.join:lang(en) .joinGuide {
+  scale: -1 1;
+}
+
+.join:lang(ar) .joinGuide {
+  scale: none;
+}
+
+.joinTitle {
+  margin: 0;
+  margin-block-start: calc(2 * var(--u));
+  font-family: var(--font-display), var(--font-body), sans-serif;
+  font-size: max(24px, calc(9 * var(--u)));
+  font-weight: var(--weight-display);
+  line-height: var(--letters);
+}
+
+.joinCode {
+  margin: 0;
+  inline-size: fit-content;
+  white-space: nowrap;
+  font-size: max(24px, min(calc(15 * var(--u)), calc(84 * var(--u) / (var(--len) * 0.66))));
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  line-height: 1.15;
+  color: var(--brass);
+}
+
+/* ================================================================ the goal everyone works for */
+
+.goal {
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(3 * var(--u));
+}
+
+.track {
+  flex: none;
+}
+
+.lanterns {
+  position: relative;
+  block-size: calc(19 * var(--u));
+}
+
+.lantern {
+  position: absolute;
+  inset-block-end: calc(0.6 * var(--u));
+  inset-inline-start: calc(var(--at) * 1%);
+  margin-inline-start: calc(-3.7 * var(--u));
+}
+
+.lanternGoal {
+  inset-inline: auto 0;
+  margin-inline-start: 0;
+}
+
+.lanternPicture {
+  display: block;
+  inline-size: calc(7.4 * var(--u));
+  block-size: calc(13 * var(--u));
+  object-fit: contain;
+}
+
+.lanternGoal .lanternPicture {
+  inline-size: calc(10.4 * var(--u));
+  block-size: calc(18 * var(--u));
+}
+
+.catches {
+  animation: catches 1700ms ease-out;
+}
+
+@keyframes catches {
+  from {
+    opacity: 0.4;
+    scale: 0.9;
+  }
+  40% {
+    opacity: 1;
+    scale: 1.12;
+  }
+}
+
+.bar {
+  block-size: calc(8 * var(--u));
+  border-radius: calc(4 * var(--u));
+  background-color: var(--leaf);
+  box-shadow: inset 0 0 0 max(1px, calc(0.2 * var(--u))) var(--hair);
+  overflow: clip;
+}
+
+.fill {
+  block-size: 100%;
+  border-radius: inherit;
+  background-color: var(--brass);
+  transition: inline-size 600ms ease-out;
+}
+
+.percent {
+  font-size: calc(9 * var(--u));
+  font-weight: 750;
+  color: var(--brass);
+}
+
+/* ================================================================ the poll */
+
+.poll {
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(2.4 * var(--u));
+}
+
+.answers {
+  flex: 1 1 0;
+  min-block-size: 0;
+  display: grid;
+  grid-template-rows: repeat(var(--rows), minmax(0, calc(14 * var(--u))));
+  align-content: center;
+  gap: calc(1.2 * var(--u)) calc(6 * var(--u));
+  --cap: 24;
+}
+
+/* Six answers or more: two columns, read one after the other. */
+.many {
+  grid-auto-flow: column;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--half-rows), minmax(0, calc(14 * var(--u))));
+}
+
+.answer {
+  container-type: size;
+  display: grid;
+  grid-template: "text share votes" minmax(0, 1fr) "bar bar bar" auto / minmax(0, auto) 1fr auto;
+  align-items: end;
+  column-gap: calc(2.4 * var(--u));
+  --bar: min(calc(3.7 * var(--u)), 28cqb);
+}
+
+.answerText {
+  grid-area: text;
+  margin: 0;
+  display: flex;
+  --room: calc(100cqi - 27 * var(--u));
+  --one: min(calc(5.6 * var(--u)), calc(var(--room) / (min(var(--longest), var(--cap)) * 0.6)));
+  --two: calc(5.6 * var(--u));
+  --high: 62cqb;
+}
+
+/* As wide as its one line, or as the longer of its two, so the share stands right beside it either way. */
+.answerText > * {
+  max-inline-size: clamp(
+    var(--half) * 0.6em,
+    (var(--room) - var(--len) * 0.6em + 1px) * 9999,
+    var(--len) * 0.6em
+  );
+}
+
+.answerShare {
+  grid-area: share;
+  font-size: max(14px, min(calc(6.3 * var(--u)), 52cqb));
+  font-weight: 750;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.05;
+  white-space: nowrap;
+  color: var(--brass);
+}
+
+.answerVotes {
+  grid-area: votes;
+  white-space: nowrap;
+  font-size: max(14px, min(calc(4.5 * var(--u)), 40cqb));
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.2;
+  color: var(--quiet);
+}
+
+.answerBar {
+  grid-area: bar;
+  margin-block-start: 5cqb;
+  block-size: var(--bar);
+  border-radius: calc(var(--bar) / 4);
+  background-color: var(--leaf);
+  box-shadow: inset 0 0 0 max(1px, calc(0.2 * var(--u))) var(--hair);
+  overflow: clip;
+}
+
+.behind {
+  background-color: color-mix(in srgb, var(--brass) 52%, var(--night));
+}
+
+.ballot {
+  flex: 1 1 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(3 * var(--u));
+}
+
+.ballotPicture {
+  block-size: calc(26 * var(--u));
+  inline-size: auto;
+}
+
+.ballotWords {
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+  font-size: max(20px, calc(7.4 * var(--u)));
+  font-weight: 700;
+  line-height: var(--letters);
+}
+
+/* ================================================================ the photos */
+
+.wall {
+  block-size: 100%;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+
+/* A print with its paper edge. The picture's own shape (`--shape`, width over height, from the loaded file) sizes it, so
+   it is as large as its place allows and nothing is cut off. */
+.photo {
+  grid-area: 1 / 1;
+  inline-size: min(100cqi, calc(var(--shape, 0.75) * 100cqb));
+  aspect-ratio: var(--shape, 0.75);
+  object-fit: cover;
+  border: calc(1.2 * var(--u)) solid var(--cream);
+  border-radius: calc(1 * var(--u));
+  background-color: var(--cream);
+  opacity: 0;
+}
+
+/* The photo whose turn it is takes the place of the last one in one cut, picture and paper together, once it has loaded:
+   two photos never show at once, and no empty paper. */
+.photoUp.loaded,
+.wall:not(:has(.photoUp.loaded)) .photoLast.loaded {
+  opacity: 1;
+}
+
+/* No photo shows yet, or none can be loaded: the guide with its camera, once that has taken a moment. */
+.blank {
+  grid-area: 1 / 1;
+  block-size: calc(48 * var(--u));
+  inline-size: auto;
+  opacity: 0;
+  transition: opacity 540ms ease-out;
+}
+
+.wall:not(:has(:is(.photoUp, .photoLast).loaded)) .blank {
+  opacity: 1;
+  transition-delay: 1200ms;
+}
+
+/* ================================================================ the sponsors */
+
+/* One page after another: the new one is there from its first moment and settles in its place, so the stage never stands
+   empty between two. */
+.sponsors {
+  --step: 6.4;
+  container-type: size;
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(3 * var(--u));
+  animation: settle 540ms ease-out;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0.4;
+    scale: 0.96;
+  }
+}
+
+.sponsorRow {
+  flex: var(--weight) 1 0;
+  min-block-size: 0;
+  max-block-size: min(
+    calc(var(--weight) * var(--step) * var(--u)),
+    calc((100cqi - (var(--count) - 1) * 4 * var(--u)) / var(--count) / 1.8)
+  );
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(4 * var(--u));
+}
+
+.sponsor {
+  flex: none;
+  container-type: size;
+  block-size: min(100cqb, calc((100cqi - (var(--count) - 1) * 4 * var(--u)) / var(--count) / 1.8));
+  aspect-ratio: 1.8;
+  display: grid;
+  place-items: center;
+  border-radius: calc(2 * var(--u));
+  background-color: var(--cream);
+}
+
+/* A mark fills three quarters of its plate, whatever its shape; the rest is the air around it. */
+.logo {
+  display: block;
+  inline-size: 78cqi;
+  block-size: 70cqb;
+  object-fit: contain;
+}
+
+.sponsorName {
+  margin: 0;
+  max-inline-size: 84cqi;
+  text-align: center;
+  text-wrap: balance;
+  font-size: max(14px, clamp(10cqb, calc(150cqi / (var(--len) * 0.62)), 32cqb));
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.by {
+  flex: none;
+  font-size: max(14px, calc(3.6 * var(--u)));
+  color: var(--brass);
+}
+
+/* ================================================================ the cheers */
+
+.cheers {
+  position: relative;
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(3 * var(--u));
+  text-align: center;
+}
+
+.cheersSky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.cheersFloater {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: calc(var(--left) * 1%);
+  font-size: calc(9 * var(--u));
+  line-height: 1;
+  opacity: 0;
+  animation: cheer 5000ms ease-out calc(var(--delay) * 1ms) both;
+}
+
+@keyframes cheer {
+  0% {
+    opacity: 0;
+    transform: translateY(20%) scale(0.7);
+  }
+  12% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(calc(-80 * var(--u))) scale(1.1);
+  }
+}
+
+.cheersPrompt {
+  margin: 0;
+  font-family: var(--font-display), var(--font-body), sans-serif;
+  font-size: max(24px, calc(9 * var(--u)));
+  font-weight: var(--weight-display);
+  line-height: var(--letters);
+  text-wrap: balance;
+}
+
+.cheersClock {
+  margin: 0;
+  font-size: max(18px, calc(5.6 * var(--u)));
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--brass);
+}
+
+.cheersTotals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(2.4 * var(--u)) calc(3 * var(--u));
+}
+
+.cheersTotal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(1.4 * var(--u));
+  min-inline-size: calc(26 * var(--u));
+  padding: calc(2.4 * var(--u)) calc(2 * var(--u));
+  border-radius: var(--round);
+  background-color: color-mix(in srgb, var(--night) 82%, var(--cream));
+}
+
+.cheersEmoji {
+  font-size: max(28px, calc(12 * var(--u)));
+  line-height: 1.1;
+}
+
+.cheersCount {
+  font-size: max(20px, calc(7 * var(--u)));
+  font-weight: 750;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.1;
+}
+
+/* ================================================================ the finale */
+
+.countdown {
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(4 * var(--u));
+  text-align: center;
+}
+
+.countdownTitle,
+.starting {
+  margin: 0;
+  font-family: var(--font-display), var(--font-body), sans-serif;
+  font-size: max(24px, calc(8 * var(--u)));
+  font-weight: var(--weight-display);
+  line-height: var(--letters);
+}
+
+.starting {
+  font-size: max(30px, calc(13 * var(--u)));
+  text-wrap: balance;
+  color: var(--brass);
+}
+
+.clock {
+  --number: min(calc(28 * var(--u)), calc(146 * var(--u) / (var(--digits) * 0.71 + 1.4)));
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(1.4 * var(--u));
+}
+
+/* The colon stands between two units, so each unit's own text stays two digits. */
+.unit + .unit {
+  position: relative;
+  padding-inline-start: calc(var(--number) * 0.7);
+}
+
+.unit + .unit::before {
+  content: ":";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: calc(var(--number) * 0.7);
+  text-align: center;
+  font-size: var(--number);
+  font-weight: 750;
+  line-height: 0.96;
+  color: var(--brass);
+}
+
+.digits {
+  font-size: var(--number);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.05;
+}
+
+/* The font's digits have their own widths, the 0 the widest (0.705em): in a box each, the clock stands still while it
+   counts and two zeros never touch. */
+.digits i {
+  display: inline-block;
+  inline-size: 0.71em;
+  text-align: center;
+  font-style: normal;
+}
+
+.unitName {
+  font-size: max(14px, calc(4.4 * var(--u)));
+  color: var(--quiet);
+}
+
+/* The first, alone: the crowned guide beside the picture with its medal, the name on a cream plate under them. */
+.first {
+  position: relative;
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(3.4 * var(--u));
+}
+
+.firstPictures {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: calc(3 * var(--u));
+  animation: crown 640ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+.crowned {
+  block-size: calc(33 * var(--u));
+  inline-size: auto;
+}
+
+.firstName {
+  margin: 0;
+  max-inline-size: 100%;
+  padding: calc(1.6 * var(--u)) calc(5 * var(--u));
+  border: calc(0.6 * var(--u)) solid var(--brass);
+  border-radius: calc(3 * var(--u));
+  background-color: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-display), var(--font-body), sans-serif;
+  font-size: max(
+    24px,
+    clamp(
+      calc(5 * var(--u)),
+      calc(146 * var(--u) / (var(--len) * var(--heading-letter))),
+      calc(14 * var(--u))
+    )
+  );
+  font-weight: var(--weight-display);
+  line-height: calc(var(--line) + 0.14);
+  text-align: center;
+  text-wrap: balance;
+  animation: crown 640ms cubic-bezier(0.2, 0.9, 0.3, 1.15) 160ms both;
+}
+
+@keyframes crown {
+  from {
+    opacity: 0;
+    transform: translateY(18%) scale(0.8);
+  }
+}
+
+/* Paper that falls once. */
+.confetti {
+  position: absolute;
+  inset-block: calc(-24 * var(--u)) 0;
+  inset-inline: 0;
+  pointer-events: none;
+}
+
+.confetti i {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: calc(var(--x) * 1%);
+  inline-size: calc(1.6 * var(--u));
+  block-size: calc(2.6 * var(--u));
+  border-radius: calc(0.3 * var(--u));
+  background-color: var(--brass);
+  opacity: 0;
+  animation: fall 2300ms cubic-bezier(0.3, 0.1, 0.6, 1) var(--wait) both;
+}
+
+.confetti i:nth-child(3n) {
+  background-color: var(--cream);
+}
+
+.confetti i:nth-child(4n) {
+  background-color: color-mix(in oklab, var(--pine) 38%, var(--cream));
+}
+
+@keyframes fall {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--turn));
+  }
+  10%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(calc(96 * var(--u))) rotate(calc(var(--turn) + 540deg));
+  }
+}
+
+/* ================================================================ upright screens */
+
+@media (orientation: portrait) {
+  .question {
+    font-size: max(
+      18px,
+      clamp(calc(4.4 * var(--u)), calc(240 * var(--u) / (var(--len) * 0.6)), calc(8 * var(--u)))
+    );
+    -webkit-line-clamp: 3;
+  }
+
+  .join {
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(7 * var(--u));
+  }
+
+  .joinCard {
+    inline-size: calc(84 * var(--u));
+  }
+
+  .joinWords {
+    flex: none;
+    inline-size: 100%;
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: center;
+    column-gap: calc(5 * var(--u));
+    row-gap: calc(2 * var(--u));
+  }
+
+  /* Under the code the guide stands first and points at the words; the code to type has the whole width below them. */
+  .joinGuide {
+    block-size: calc(27 * var(--u));
+  }
+
+  .join:lang(en) .joinGuide {
+    scale: none;
+  }
+
+  .join:lang(ar) .joinGuide {
+    scale: -1 1;
+  }
+
+  .joinTitle {
+    margin-block-start: 0;
+  }
+
+  .joinCode {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+
+  .answers {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(var(--rows), minmax(0, calc(25 * var(--u))));
+    gap: calc(1.6 * var(--u));
+  }
+
+  .answers:not(.many) {
+    --cap: 18;
+  }
+
+  .sponsors {
+    --step: 9;
+  }
+
+  .answer {
+    --bar: min(calc(5.4 * var(--u)), 26cqb);
+  }
+
+  .clock {
+    --number: min(calc(18 * var(--u)), calc(86 * var(--u) / (var(--digits) * 0.71 + 1.4)));
+  }
+
+  .firstName {
+    padding-inline: calc(3 * var(--u));
+    font-size: max(
+      24px,
+      clamp(
+        calc(4.8 * var(--u)),
+        calc(80 * var(--u) / (var(--len) * var(--heading-letter))),
+        calc(14 * var(--u))
+      )
+    );
+  }
+
+  .confetti i {
+    animation-duration: 2600ms;
+  }
+}

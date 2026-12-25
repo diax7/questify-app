@@ -1,5 +1,13 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { BAR_KEYS, DEFAULT_LOOKS, EMPTY_CONTENT, HOME_KEYS, INFO_KEYS } from "@questify/shared";
+import {
+  BAR_KEYS,
+  DEFAULT_LOOKS,
+  EMPTY_CONTENT,
+  HOME_KEYS,
+  INFO_KEYS,
+  ownEventsSchema,
+  passportLogoPath,
+} from "@questify/shared";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -200,6 +208,93 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("organizer images over HTTP", (
       headers: withSession(cookie),
     });
 
+  /** The width of the picture a door sends its reader to, whose link must name `key`. */
+  const widthOn = async (door: () => PromiseLike<Reply>, key: string) => {
+    const read = await door();
+    expect(read.statusCode).toBe(302);
+    const url = new URL(String(read.headers["location"]));
+    expect(url.pathname).toBe(`/v1/media/${key}`);
+    const shown = await test.app.inject({ method: "GET", url: linkPath(url.toString()) });
+    expect([shown.statusCode, shown.headers["content-type"]]).toEqual([200, "image/jpeg"]);
+    return (await sharp(shown.rawPayload).metadata()).width;
+  };
+
+  const stampLogo = (
+    event: string,
+    token: string | null,
+    accept = "image/avif,image/webp,*/*",
+    on: TestApp = test,
+  ) =>
+    on.app.inject({
+      method: "GET",
+      url: passportLogoPath(event),
+      headers: { accept, ...(token === null ? {} : { authorization: `Bearer ${token}` }) },
+    });
+  const branded = async (): Promise<{ event: string; key: string }> => {
+    const event = await newEvent(orgA);
+    const logo = await imageOf(orgA, event, "logo");
+    await owner(
+      "UPDATE event SET config = jsonb_build_object('branding', jsonb_build_object('logo', $2::text)) WHERE id = $1",
+      [event, logo],
+    );
+    return { event, key: `o/${orgA}/e/${event}/logo/${logo}.png` };
+  };
+
+  describe("the logo on a passport stamp (FR-709)", () => {
+    it("redirects the stamp's player to a five-minute link, and gives the app the link itself", async () => {
+      const { event, key } = await branded();
+      const token = await newPlayer(orgA, event);
+      const history = await test.app.inject({
+        method: "GET",
+        url: "/v1/me/event-history",
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(ownEventsSchema.parse(history.json()).events).toMatchObject([
+        { eventId: event, logo: true },
+      ]);
+      const read = await stampLogo(event, token);
+      expect([read.statusCode, read.headers["cache-control"], read.headers["vary"]]).toEqual([
+        302,
+        "private, max-age=240",
+        expect.stringMatching(/accept/i),
+      ]);
+      const url = new URL(String(read.headers["location"]));
+      expect(url.pathname).toBe(`/v1/media/${key}`);
+      const fetched = await test.app.inject({ method: "GET", url: linkPath(url.toString()) });
+      expect([fetched.statusCode, fetched.headers["content-type"]]).toEqual([200, "image/png"]);
+      const asJson = await stampLogo(event, token, "application/json");
+      expect(asJson.statusCode).toBe(200);
+      expect(new URL(asJson.json<{ url: string }>().url).pathname).toBe(`/v1/media/${key}`);
+
+      // The stamp is the player's: it stays after they left, though the event's own image door closes.
+      await owner("UPDATE enrollment SET status = 'left' WHERE event_id = $1", [event]);
+      expect((await stampLogo(event, token)).statusCode).toBe(302);
+      const id = key.slice(key.lastIndexOf("/") + 1, -".png".length);
+      expect((await playerRead(event, id, token)).statusCode).toBe(404);
+    });
+
+    it("gives one 404 for every refusal", async () => {
+      const { event } = await branded();
+      const token = await newPlayer(orgA, event);
+      const stranger = await newPlayer(orgA, await newEvent(orgA));
+      const plain = await newEvent(orgA);
+      const member = await newPlayer(orgA, plain);
+      const refused = [
+        await stampLogo(event, stranger),
+        await stampLogo(plain, member),
+        await stampLogo(randomUUID(), token),
+        await stampLogo("not-an-id", token),
+        await stampLogo(event, token, "image/png", off),
+      ];
+      for (const answer of refused) {
+        expect(answer.statusCode).toBe(404);
+        expect(answer.json<{ code: string }>().code).toBe("not_found");
+        expect(answer.headers["location"]).toBeUndefined();
+      }
+      expect((await stampLogo(event, null)).statusCode).toBe(401);
+    });
+  });
+
   describe("the upload and the read doors", () => {
     it("stores a logo as a PNG under the event's prefix and redirects a member to a 5-minute URL", async () => {
       const event = await newEvent(orgA);
@@ -255,6 +350,43 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("organizer images over HTTP", (
         "photo_type",
       ]);
       expect(codeOf(await upload(orgA, event, "sticker", jpeg))).toEqual([400, "invalid_request"]);
+    });
+
+    it("keeps a small copy beside a picture and gives it on both doors for ?size=small, the picture where there is none", async () => {
+      const event = await newEvent(orgA);
+      const image = await imageOf(orgA, event, "picture");
+      const at = (kind: string) => `o/${orgA}/e/${event}/${kind}/${image}.jpg`;
+      const small = await sharp((await fake.row(at("picturesmall")))?.body).metadata();
+      expect([small.format, small.width, small.height, small.exif]).toEqual([
+        "jpeg",
+        400,
+        300,
+        undefined,
+      ]);
+      const token = await newPlayer(orgA, event);
+      const doors = [
+        (query: string) => playerRead(event, `${image}${query}`, token),
+        (query: string) => teamRead(orgA, event, `${image}${query}`),
+      ];
+      for (const door of doors) {
+        expect(await widthOn(() => door("?size=small"), at("picturesmall"))).toBe(400);
+        expect(await widthOn(() => door(""), at("picture"))).toBe(800);
+        expect((await door("?size=400")).statusCode).toBe(404);
+      }
+      // A picture from before the small copies: the same address gives the picture itself.
+      await fake.store.deleteMany([at("picturesmall")]);
+      for (const door of doors) {
+        expect(await widthOn(() => door("?size=small"), at("picturesmall"))).toBe(800);
+      }
+      const logo = await imageOf(orgA, event, "logo");
+      expect(
+        new URL(String((await playerRead(event, `${logo}?size=small`, token)).headers["location"]))
+          .pathname,
+      ).toBe(`/v1/media/o/${orgA}/e/${event}/logo/${logo}.png`);
+      expect((await fake.keys()).filter((key) => key.includes(event)).toSorted()).toEqual([
+        `o/${orgA}/e/${event}/logo/${logo}.png`,
+        at("picture"),
+      ]);
     });
 
     it("answers 503 for an upload and 404 for a read on a server with no bucket", async () => {

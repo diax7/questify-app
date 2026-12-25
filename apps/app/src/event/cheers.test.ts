@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuthedResult } from "#src/api/session.ts";
-import { momentIsOn, secondsToWait, sendCheer } from "#src/event/cheers.ts";
+import { cheersUntil, momentIsOn, secondsToWait, sendCheer } from "#src/event/cheers.ts";
 import { NOTHING_LIVE, liveStateOf, stateWithClock } from "#src/event/polls.ts";
 
 const answering = (result: AuthedResult) => {
@@ -114,5 +114,21 @@ describe("the moment by the server's clock", () => {
     expect(behind.clockOffsetMs).toBe(60_000);
     expect(momentIsOn(ENDS, end - 59_000)).toBe(true);
     expect(momentIsOn(ENDS, end - 59_000 + behind.clockOffsetMs)).toBe(false);
+  });
+});
+
+describe("the cheers on Home", () => {
+  const NOW = Date.parse("2027-03-04T12:00:00Z");
+  const cheers = { endsAt: "2027-03-04T12:01:30Z" };
+
+  it("are offered until their end, where the organizer shows live moments (ADR-391)", () => {
+    expect(cheersUntil(["live", "goal"], cheers, NOW)).toBe(cheers.endsAt);
+    expect(cheersUntil(["live"], cheers, Date.parse(cheers.endsAt))).toBeNull();
+    expect(cheersUntil(["live"], null, NOW)).toBeNull();
+  });
+
+  it("go with that block when the organizer hides it", () => {
+    expect(cheersUntil(["goal", "announcements"], cheers, NOW)).toBeNull();
+    expect(cheersUntil([], cheers, NOW)).toBeNull();
   });
 });

@@ -135,6 +135,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console switches over HTTP", (
       expect.arrayContaining([
         "flagBurstCount",
         "flagBurstMinutes",
+        "guestListDays",
         "readinessDays",
         "rehearsalCap",
         "usernameChangeDays",

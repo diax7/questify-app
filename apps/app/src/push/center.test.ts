@@ -1,12 +1,21 @@
-import type { NotificationItem } from "@questify/shared";
+import {
+  FREE_TEXT_KINDS,
+  MESSAGES,
+  PUSH_TEMPLATES,
+  type MessageKey,
+  type NotificationItem,
+} from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
   appendRows,
+  byDay,
+  cameAt,
   joinRouteOf,
   mergeFirstPage,
   rowRoute,
-  stampOf,
+  TWO_SENTENCES,
   withRead,
+  wordsOf,
   type CenterList,
 } from "#src/push/center.ts";
 
@@ -142,20 +151,126 @@ describe("rowRoute", () => {
   });
 });
 
-describe("stampOf", () => {
-  it("writes the day, month and 24-hour time with Western digits in both languages", () => {
-    expect(stampOf("2026-10-28T13:05:00.000Z", "en", "UTC")).toBe("28 Oct, 13:05");
-    const arabic = stampOf("2026-10-28T13:05:00.000Z", "ar", "UTC");
-    expect(arabic).toMatch(/^28 .+ 13:05$/u);
-    expect(arabic).not.toMatch(/[٠-٩]/u);
+const ZONE = "Asia/Riyadh";
+const at = (createdAt: string, id = 1) => row(id, { createdAt });
+
+describe("byDay", () => {
+  // 25 December, 01:30 in Riyadh: the day before in UTC.
+  const now = Date.parse("2026-12-24T22:30:00.000Z");
+  const daysOf = (...times: string[]) =>
+    byDay(
+      times.map((time, index) => at(time, 100 - index)),
+      now,
+      ZONE,
+    ).map(({ day, rows }) => [day, rows.map(({ id }) => id)]);
+
+  it("goes by the days of the phone's zone and keeps the newest first", () => {
+    expect(
+      daysOf(
+        "2026-12-24T22:00:00.000Z",
+        "2026-12-24T21:00:00.000Z",
+        "2026-12-24T20:59:59.000Z",
+        "2026-12-23T21:00:00.000Z",
+        "2026-12-23T20:59:59.000Z",
+        "2026-10-28T13:05:00.000Z",
+      ),
+    ).toEqual([
+      ["today", [100, 99]],
+      ["yesterday", [98, 97]],
+      ["earlier", [96, 95]],
+    ]);
   });
 
-  it("uses the time zone it is given", () => {
-    expect(stampOf("2026-10-28T23:30:00.000Z", "en", "Asia/Riyadh")).toBe("29 Oct, 02:30");
+  it("leaves out a day without a message", () => {
+    expect(daysOf()).toEqual([]);
+    expect(daysOf("2026-10-28T13:05:00.000Z")).toEqual([["earlier", [100]]]);
+  });
+
+  it("counts a time that is still to come as today and one it cannot read as earlier", () => {
+    expect(daysOf("2026-12-26T10:00:00.000Z", "soon")).toEqual([
+      ["today", [100]],
+      ["earlier", [99]],
+    ]);
+  });
+
+  it("knows yesterday across a month and a year", () => {
+    const newYear = Date.parse("2027-01-01T09:00:00.000Z");
+    expect(byDay([at("2026-12-31T09:00:00.000Z")], newYear, ZONE)[0]?.day).toBe("yesterday");
+  });
+});
+
+describe("cameAt", () => {
+  const now = Date.parse("2026-12-25T09:00:00.000Z");
+  const came = (time: string, day: "today" | "yesterday" | "earlier", language: "ar" | "en") =>
+    cameAt(time, day, now, ZONE, language);
+
+  it("is the time alone where the day stands above it", () => {
+    expect(came("2026-12-25T05:05:00.000Z", "today", "en")).toBe("08:05");
+    expect(came("2026-12-24T13:05:00.000Z", "yesterday", "ar")).toBe("16:05");
+  });
+
+  it("carries the day further back, with Western digits in both languages", () => {
+    expect(came("2026-10-28T13:05:00.000Z", "earlier", "en")).toBe("Wed 28 Oct, 16:05");
+    expect(came("2026-10-28T13:05:00.000Z", "earlier", "ar")).toMatch(/28.*16:05/u);
   });
 
   it("is empty for a time it cannot read, never 'Invalid Date'", () => {
-    expect(stampOf("", "en")).toBe("");
-    expect(stampOf("yesterday", "ar")).toBe("");
+    expect(came("soon", "earlier", "en")).toBe("");
+    expect(came("", "today", "ar")).toBe("");
+  });
+});
+
+const said = (kind: string, title: string, body: string) => wordsOf({ kind, title, body });
+
+describe("wordsOf", () => {
+  it("begins with what happened and names the event under it", () => {
+    const body = "Your answer to “Name the falcon” was approved.";
+    expect(said("submission_approved", "Winter Fest", body)).toEqual({
+      said: body,
+      more: null,
+      from: "Winter Fest",
+      own: false,
+    });
+  });
+
+  it("puts what can be done now under it, whatever the name before it holds", () => {
+    const body = "You won a prize: Tea at St. Anna. Collect it at the prize desk by 26 Dec, 22:00.";
+    expect(said("rank_prize", "Winter Fest", body)).toMatchObject({
+      said: "You won a prize: Tea at St. Anna.",
+      more: "Collect it at the prize desk by 26 Dec, 22:00.",
+    });
+    const one = "Dr. Huda starts at 17:00.";
+    expect(said("session_reminder", "Winter Fest", one)).toMatchObject({ said: one, more: null });
+  });
+
+  it("knows every kind that has two sentences", () => {
+    const two = Object.entries(PUSH_TEMPLATES).flatMap(([kind, { body }]) => {
+      const text = MESSAGES[body as MessageKey];
+      return /\. \S/.test(text.en) || /\. \S/.test(text.ar) ? [kind] : [];
+    });
+    expect(new Set(two)).toEqual(TWO_SENTENCES);
+  });
+
+  it("does not name the event twice", () => {
+    const body = "You have an invitation to Winter Fest.";
+    expect(said("invitation", "Winter Fest", body)).toMatchObject({ said: body, from: null });
+  });
+
+  it("keeps the title an organizer gave a text, and the text under it", () => {
+    for (const kind of FREE_TEXT_KINDS) {
+      expect(said(kind, "The parade starts today", "Meet at the gate. Bring a lamp.")).toEqual({
+        said: "The parade starts today",
+        more: "Meet at the gate. Bring a lamp.",
+        from: null,
+        own: true,
+      });
+    }
+  });
+
+  it("says a message of a kind this app does not know like any other", () => {
+    expect(said("newer_kind", "Questify", "You have a new message")).toMatchObject({
+      said: "You have a new message",
+      from: "Questify",
+    });
   });
 });

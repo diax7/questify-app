@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { View } from "react-native";
 import { darkRuns } from "#src/components/qr-runs.ts";
+import { Directed } from "#src/i18n/Directed.tsx";
 
 /**
  * A QR code drawn with plain views, black on white in every theme (scanners need that contrast), never mirrored right
@@ -14,11 +15,12 @@ export function QrCode({
   const drawing = useMemo(() => darkRuns(text), [text]);
   const cell = size / drawing.size;
   return (
-    <View
+    <Directed
+      direction="ltr"
       accessible
       accessibilityRole="image"
       accessibilityLabel={label}
-      style={{ width: size, height: size, backgroundColor: "#ffffff", direction: "ltr" }}
+      style={{ width: size, height: size, backgroundColor: "#ffffff" }}
     >
       {drawing.rows.map((runs, y) =>
         runs.map(([x = 0, length = 0]) => (
@@ -35,6 +37,6 @@ export function QrCode({
           />
         )),
       )}
-    </View>
+    </Directed>
   );
 }

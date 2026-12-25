@@ -403,6 +403,36 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rank prizes and results over H
       expect([early.statusCode, early.json().code]).toEqual([409, "not_ended"]);
     });
 
+    it("reveals without a day to collect by where no place has a prize, though the desk is closed", async () => {
+      const { id: event } = await newEvent();
+      const first = await newPlayer(event, 300);
+      await owner(
+        "UPDATE event SET desk_hours = tstzmultirange(tstzrange(now() - interval '2 days', now() - interval '1 day')) WHERE id = $1",
+        [event],
+      );
+      await dashboard(ownerCookie, "POST", `/events/${event}/results/confirm`, {
+        expected: [first.enrollment],
+      });
+      const path = `/events/${event}/results/reveal`;
+      expect((await dashboard(ownerCookie, "POST", path, { until: "x" })).statusCode).toBe(400);
+      const revealed = await dashboard(ownerCookie, "POST", path, {});
+      expect([revealed.statusCode, revealed.json()]).toMatchObject([
+        200,
+        {
+          state: "revealed",
+          revealedAt: expect.any(String),
+          claimUntil: null,
+          places: [{ rank: 1, prize: null, prizeStatus: null }],
+        },
+      ]);
+      const seen = await asPlayer(first.token, `/v1/events/${event}/results`);
+      expect(seen.json()).toMatchObject({
+        revealed: true,
+        places: [{ rank: 1, prize: null, mine: true }],
+        me: null,
+      });
+    });
+
     it("reveals with the owner's deadline, and the winner sees the prize everywhere", async () => {
       const { id: event, code } = await newEvent();
       const winner = await newPlayer(event, 300);
@@ -426,10 +456,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rank prizes and results over H
         me: null,
         scores: true,
       });
-      const soon = await dashboard(ownerCookie, "POST", `/events/${event}/results/reveal`, {
-        claimUntil: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-      });
-      expect([soon.statusCode, soon.json().code]).toEqual([409, "bad_deadline"]);
+      for (const body of [
+        {},
+        { claimUntil: new Date(Date.now() + 10 * 60 * 1000).toISOString() },
+      ]) {
+        const soon = await dashboard(ownerCookie, "POST", `/events/${event}/results/reveal`, body);
+        expect([soon.statusCode, soon.json().code]).toEqual([409, "bad_deadline"]);
+      }
       await owner(
         "UPDATE event SET desk_hours = tstzmultirange(tstzrange(now() + interval '3 days', now() + interval '4 days')) WHERE id = $1",
         [event],

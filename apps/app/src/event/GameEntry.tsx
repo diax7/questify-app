@@ -1,177 +1,141 @@
 import { GAME_NAME_KEYS, targetWords } from "@questify/shared";
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { router } from "expo-router";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { api } from "#src/api/app-session.ts";
-import { randomUuid } from "#src/api/uuid.ts";
-import { AppText } from "#src/components/AppText.tsx";
+import { questArt } from "#src/art/meaning.ts";
 import { Button } from "#src/components/Controls.tsx";
-import { useEvent, useTerms } from "#src/event/EventContext.tsx";
+import { Loaded } from "#src/components/Loaded.tsx";
+import { Note } from "#src/components/Note.tsx";
+import { Row, Rows } from "#src/components/Row.tsx";
+import { Tag } from "#src/components/Tag.tsx";
+import { lastTry } from "#src/event/award.ts";
+import type { EntryProps } from "#src/event/entry.ts";
+import { useEvent } from "#src/event/EventContext.tsx";
+import type { RoundEnd } from "#src/event/finished-rounds.ts";
 import {
-  actionLine,
   attemptsLine,
+  isNotNow,
   levelLine,
-  resendable,
-  resultLine,
+  overLine,
+  type RoundOver,
 } from "#src/event/game-words.ts";
 import {
   fetchGameSheet,
-  games,
-  sendGameResult,
   sheetAction,
-  startGameRound,
+  unplayedRound,
+  wasLast,
   type GameSheet,
-  type PendingResult,
-  type RoundAnswer,
 } from "#src/event/games.ts";
-import type { Quest } from "#src/event/quests-api.ts";
-import { outcomeText } from "#src/event/outcome-text.ts";
+import { LastTry } from "#src/event/LastTry.tsx";
+import { NoRound } from "#src/event/NoRound.tsx";
+import { isSpent } from "#src/event/quest-state.ts";
+import { useSettling } from "#src/event/sending.ts";
+import { useClock } from "#src/event/use-clock.ts";
+import { useFinishedRound, useRoundEnd } from "#src/event/use-finished-rounds.ts";
+import { useNewRound } from "#src/event/use-new-round.ts";
+import { Sending, WaitingResult } from "#src/event/WaitingResult.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
+import { useRead } from "#src/questify/use-read.ts";
 
-/** The words for a round that was not issued: an update first, the game's own refusal, or the sheet's refusal. */
-function refusalLine(
-  answer: Exclude<RoundAnswer, { kind: "round" }>,
-  t: ReturnType<typeof useI18n>["t"],
-  language: "ar" | "en",
-  terms: ReturnType<typeof useTerms>,
-): string {
-  if (answer.kind === "update") {
-    return t("play.game.update");
-  }
-  if (answer.kind === "game_refused") {
-    return t(answer.reason === "attempts_used" ? "play.game.noAttempts" : "play.game.expired");
-  }
-  return outcomeText(answer, t, language, terms) ?? t("questsTab.failed");
-}
+const { icon: PICTURE } = questArt("game");
 
-/**
- * A game quest in the quest sheet (T-305, FR-1806, FR-1807, FR-1809): the game, its level and target, the attempts, and
- * Play; "Passed", "Already played", "No attempts left" or the next try's time instead. While a finished round's result
- * waits to be sent, Retry replaces Play (CTO 6), until its window ends.
- */
-export function GameEntry({
-  quest,
-  timeZone,
-  onPaid,
-}: Readonly<{ quest: Quest; timeZone: string; onPaid: () => void }>) {
+/** Which game it is, what its level asks, and how many attempts are left. */
+function Challenge({ sheet, rated }: Readonly<{ sheet: GameSheet; rated: boolean }>) {
   const { t, language } = useI18n();
-  const { eventId } = useEvent();
-  const terms = useTerms();
-  const [sheet, setSheet] = useState<GameSheet | "update" | undefined | "failed">(undefined);
-  const [said, setSaid] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // A Play whose answer was lost is sent again with the same key, so it never uses a second attempt.
-  const lostKey = useRef<string | null>(null);
-
-  const load = useCallback(async () => {
-    const read = await fetchGameSheet(api.session, quest.id);
-    setSheet(read ?? "failed");
-  }, [quest.id]);
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
-
-  const play = async () => {
-    const key = lostKey.current ?? randomUuid();
-    setBusy(true);
-    setSaid(null);
-    const answer = await startGameRound(api.session, quest.id, key);
-    setBusy(false);
-    lostKey.current = answer.kind === "network" ? key : null;
-    if (answer.kind === "round") {
-      games.keepRound(
-        sheet !== "failed" && sheet !== "update" && sheet?.images !== undefined
-          ? { ...answer.round, images: sheet.images }
-          : answer.round,
-      );
-      router.push({
-        pathname: "/event/[eventId]/game",
-        params: { eventId, roundId: answer.round.roundId },
-      });
-      return;
-    }
-    setSaid(refusalLine(answer, t, language, terms));
-    void load();
-  };
-  const retry = async (pending: PendingResult) => {
-    setBusy(true);
-    const answer = await sendGameResult(api.session, pending);
-    setBusy(false);
-    if (!resendable(answer)) {
-      games.dropResult(pending.questId);
-    }
-    setSaid(resultLine(t, answer, terms, language));
-    if (answer.kind === "passed") {
-      onPaid();
-    }
-    void load();
-  };
-
-  if (sheet === undefined) {
-    return <AppText muted>{t("common.loading")}</AppText>;
-  }
-  if (sheet === "failed") {
-    return <AppText>{t("questsTab.failed")}</AppText>;
-  }
-  if (sheet === "update") {
-    return <AppText accessibilityRole="alert">{t("play.game.update")}</AppText>;
-  }
   return (
-    <GameSheetBody
-      sheet={sheet}
-      quest={quest}
-      timeZone={timeZone}
-      said={said}
-      busy={busy}
-      onRetry={(pending) => void retry(pending)}
-      onPlay={() => void play()}
-    />
+    <View style={s.challenge}>
+      <Rows>
+        <Row
+          art={PICTURE}
+          title={t(GAME_NAME_KEYS[sheet.game])}
+          note={targetWords(t, sheet.target, language)}
+        />
+      </Rows>
+      <View style={s.tags}>
+        {rated ? null : <Tag label={levelLine(t, sheet.level)} />}
+        <Tag label={attemptsLine(t, sheet, language)} icon="repeat-outline" />
+      </View>
+    </View>
   );
 }
 
-/** A read sheet: the game, its level, target and attempts, the line that says why, and Retry or Play. */
-function GameSheetBody({
-  sheet,
+/** Play, or why not. A round that was opened and never begun can still be played, whatever its attempt was. */
+function Play({
   quest,
-  timeZone,
-  said,
-  busy,
-  onRetry,
-  onPlay,
-}: Readonly<{
-  sheet: GameSheet;
-  quest: Quest;
-  timeZone: string;
-  said: string | null;
-  busy: boolean;
-  onRetry: (pending: PendingResult) => void;
-  onPlay: () => void;
-}>) {
-  const { t, language } = useI18n();
-  const action = sheetAction(sheet, games.result(quest.id, Date.now()), Date.now());
-  const why = actionLine(t, action, language, timeZone);
+  sheet,
+  reread,
+  onRefused,
+}: Pick<EntryProps, "quest" | "onRefused"> & Readonly<{ sheet: GameSheet; reread: () => void }>) {
+  const { t } = useI18n();
+  const { eventId } = useEvent();
+  const now = useClock();
+  const { busy, none, start } = useNewRound(quest.id, (roundId) =>
+    router.push({ pathname: "/event/[eventId]/game", params: { eventId, roundId } }),
+  );
+  const play = async () => {
+    const why = await start(sheet);
+    if (why === null) return;
+    // The game's sheet knows these reasons itself, so it is read again and says them.
+    if (isNotNow(why)) reread();
+    else onRefused(why);
+  };
+  const action = sheetAction(sheet, now);
+  const open = action.kind === "play" || unplayedRound(quest.id, Date.now()) !== undefined;
+  if (!open) return <NoRound why={action} />;
   return (
     <>
-      <AppText variant="label">{t(GAME_NAME_KEYS[sheet.game])}</AppText>
-      <AppText muted>{levelLine(t, sheet.level)}</AppText>
-      <AppText>{targetWords(t, sheet.target, language)}</AppText>
-      <AppText muted>{attemptsLine(t, sheet, language)}</AppText>
-      {said === null ? null : <AppText accessibilityRole="alert">{said}</AppText>}
-      {why === null ? null : <AppText variant="label">{why}</AppText>}
-      {action.kind === "retry" ? (
-        <>
-          <AppText accessibilityRole="alert">{t("play.game.unsent")}</AppText>
-          <Button
-            label={t("play.game.resend")}
-            disabled={busy}
-            onPress={() => onRetry(action.pending)}
-          />
-        </>
-      ) : null}
-      {action.kind === "play" && quest.state === "open" ? (
-        <Button label={t("play.game.play")} disabled={busy} onPress={onPlay} />
-      ) : null}
+      {none === null ? null : <NoRound why={none} alert />}
+      <Button label={t("play.game.play")} busy={busy} onPress={() => void play()} />
     </>
   );
 }
+
+/**
+ * A mini-game (T-305, FR-1806, FR-1807): what it asks, the attempts, and Play, which opens its screen. A round that was
+ * played and is not counted yet stands in its place until it is (FR-1809, Q-180).
+ */
+export function GameEntry({ quest, onPaid, onRefused }: EntryProps) {
+  const { t, language } = useI18n();
+  const waiting = useFinishedRound(quest.id);
+  const counted = useSettling();
+  const [over, setOver] = useState<RoundOver | null>(null);
+  const read = useRead(
+    async () => (await fetchGameSheet(api.session, quest.id)) ?? null,
+    [quest.id],
+  );
+  const ended = async (end: RoundEnd) => {
+    if (end.kind === "passed") {
+      onPaid(end);
+    } else if (await wasLast(api.session, quest.id, end)) {
+      onPaid(lastTry(end), { under: <LastTry end={end} /> });
+    } else {
+      setOver(end);
+      read.retry();
+    }
+  };
+  useRoundEnd(quest.id, (end) => void ended(end));
+  if (counted) return <Sending />;
+  if (waiting !== undefined) return <WaitingResult round={waiting} />;
+  if (quest.state !== "open" && !isSpent(quest)) return null;
+  return (
+    <Loaded read={read} size="section" rows={1}>
+      {(sheet) =>
+        sheet === "update" ? (
+          <NoRound why={{ kind: "update" }} />
+        ) : (
+          <>
+            {over === null ? null : <Note art={PICTURE} text={overLine(t, over, language)} alert />}
+            <Challenge sheet={sheet} rated={quest.difficulty !== null} />
+            <Play quest={quest} sheet={sheet} reread={read.retry} onRefused={onRefused} />
+          </>
+        )
+      }
+    </Loaded>
+  );
+}
+
+const s = StyleSheet.create({
+  challenge: { gap: 10 },
+  tags: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6 },
+});

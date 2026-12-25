@@ -2,7 +2,11 @@ import { Pool } from "pg";
 import { mediaPoolOptions } from "#src/db/pool-options";
 import type { ObjectStore } from "#src/storage/client";
 import { createMediaStore } from "#src/storage/media-store";
-import { createMediaTestDatabase, type MediaTestDatabase } from "#test/support/test-db";
+import {
+  createMediaTestDatabase,
+  openMediaTestDatabase,
+  type MediaTestDatabase,
+} from "#test/support/test-db";
 
 /** The origin test links are signed for; a test reads a link through `app.inject` with its path and query only. */
 export const TEST_MEDIA_ORIGIN = "https://media.questify.test";
@@ -19,11 +23,19 @@ export type MediaFixture = Readonly<{
   close: () => Promise<void>;
 }>;
 
-/** A media test database with the real store over the media role's pool (T-814): the S3 fake's successor. */
-export async function startMediaFixture(): Promise<MediaFixture> {
-  const media = await createMediaTestDatabase();
+/**
+ * A media test database with the real store over the media role's pool (T-814): the S3 fake's successor. With `kept`, the
+ * database an earlier process left.
+ */
+export async function startMediaFixture(
+  origin = TEST_MEDIA_ORIGIN,
+  kept?: string,
+): Promise<MediaFixture> {
+  const media = await (kept === undefined
+    ? createMediaTestDatabase()
+    : openMediaTestDatabase(kept));
   const pool = new Pool({ ...mediaPoolOptions(media.appUrl), max: 3 });
-  const store = createMediaStore(pool, { origin: TEST_MEDIA_ORIGIN, secret: TEST_MEDIA_SECRET });
+  const store = createMediaStore(pool, { origin, secret: TEST_MEDIA_SECRET });
   return {
     media,
     pool,

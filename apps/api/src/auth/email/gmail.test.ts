@@ -380,6 +380,13 @@ describe("createGmailSender, the requests and their failures", () => {
   });
 });
 
+/** One part of a two-part message: its headers, and its text once decoded. No line of it is over 76 characters. */
+function readPart(part = ""): [string[], string] {
+  const [headers = "", body = ""] = part.split("\r\n\r\n");
+  expect(body.split("\r\n").every((one) => one.length <= 76)).toBe(true);
+  return [headers.trim().split("\r\n"), Buffer.from(body, "base64").toString("utf8")];
+}
+
 describe("buildMime body", () => {
   it("declares base64 and wraps the body in full 76-character lines that decode to the text", () => {
     const text = "رمز الدخول 123456 ".repeat(20);
@@ -395,6 +402,62 @@ describe("buildMime body", () => {
     expect(lines.length).toBeGreaterThan(2);
     expect(lines.slice(0, -1).every((line) => line.length === 76)).toBe(true);
     expect(Buffer.from(lines.join(""), "base64").toString("utf8")).toBe(text);
+  });
+
+  it("writes the very same message as before when there is no HTML copy", () => {
+    const date = new Date("2026-10-20T10:00:00Z");
+    const mime = buildMime({ ...message, from: "q@nafes.com", date });
+    expect(mime.replace(/<[0-9a-f-]{36}@/, "<id@")).toBe(
+      [
+        "From: Questify <q@nafes.com>",
+        "To: sara@najd.sa",
+        `Subject: =?UTF-8?B?${Buffer.from(message.subject).toString("base64")}?=`,
+        "Date: Tue, 20 Oct 2026 10:00:00 GMT",
+        "Message-ID: <id@nafes.com>",
+        "MIME-Version: 1.0",
+        "Content-Type: text/plain; charset=UTF-8",
+        "Content-Transfer-Encoding: base64",
+        "",
+        Buffer.from(message.text).toString("base64"),
+      ].join("\r\n"),
+    );
+  });
+
+  it("carries the text and then the HTML as two forms of one message, each whole", () => {
+    const html = `<p>${"رمزك 123456 ".repeat(40)}</p>`;
+    const mime = buildMime({ ...message, html, from: "q@nafes.com", date: new Date() });
+    const [head = "", ...rest] = mime.split("\r\n\r\n");
+    const boundary =
+      /Content-Type: multipart\/alternative; boundary="([^"]+)"$/.exec(head)?.[1] ?? "";
+    // "=_" cannot stand in base64, so no part can end the message early; at most 70 characters (RFC 2046).
+    expect(boundary).toMatch(/^=_[0-9a-f-]{36}$/);
+    expect(head).not.toContain("Content-Transfer-Encoding");
+    const parts = rest.join("\r\n\r\n").split(`--${boundary}`);
+    expect(parts).toHaveLength(4);
+    expect(parts[0]).toBe("");
+    expect(parts[3]).toBe("--\r\n");
+    const base64 = "Content-Transfer-Encoding: base64";
+    expect(readPart(parts[1])).toEqual([
+      ["Content-Type: text/plain; charset=UTF-8", base64],
+      message.text,
+    ]);
+    expect(readPart(parts[2])).toEqual([["Content-Type: text/html; charset=UTF-8", base64], html]);
+  });
+
+  it("sends the HTML copy through the Gmail API", async () => {
+    const pair = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: "spki", format: "pem" },
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    });
+    const api = google({});
+    const key = { clientEmail: "m@q.iam.test", privateKey: pair.privateKey, tokenUri: TOKEN_URI };
+    const sender = createGmailSender({ key, from: "q@nafes.com", fetch: api.fetch });
+    await sender.send({ ...message, html: "<p>Your code</p>" });
+    const { raw } = JSON.parse(String(api.calls[1]?.init.body)) as { raw: string };
+    const mime = Buffer.from(raw, "base64url").toString("utf8");
+    expect(mime).toContain("multipart/alternative");
+    expect(mime).toContain(Buffer.from("<p>Your code</p>").toString("base64"));
   });
 
   it("uses the sender's domain for the message id", () => {

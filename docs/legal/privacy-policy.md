@@ -1,10 +1,10 @@
 ---
 document: privacy-policy
-version: 0.1-draft
+version: 0.2-draft
 status: draft, not reviewed by counsel (T-807)
-date: 2026-10-20
+date: 2026-12-24
 languages: Arabic (primary), English
-placeholders: "{{LEGAL_ENTITY_NAME}}, {{CR_NUMBER}}, {{REGISTERED_ADDRESS}}, {{CONTACT_EMAIL}}, {{PRIVACY_CONTACT}}, {{DELETION_PAGE_URL}}, {{EMAIL_PROVIDER}}, {{RESPONSE_DAYS}}, {{RETENTION_LOCATION}}, {{RETENTION_EVENT_DATA}}, {{RETENTION_TICKETS}}, {{RETENTION_PRIZE_RECORDS}}, {{RETENTION_FINGERPRINT}}"
+placeholders: "{{LEGAL_ENTITY_NAME}}, {{CR_NUMBER}}, {{REGISTERED_ADDRESS}}, {{CONTACT_EMAIL}}, {{PRIVACY_CONTACT}}, {{DELETION_PAGE_URL}}, {{EMAIL_PROVIDER}}, {{RESPONSE_DAYS}}, {{RETENTION_EVENT_DATA}}, {{RETENTION_TICKETS}}, {{RETENTION_PRIZE_RECORDS}}, {{RETENTION_FINGERPRINT}}"
 ---
 
 # سياسة الخصوصية | Privacy Policy
@@ -13,7 +13,7 @@ placeholders: "{{LEGAL_ENTITY_NAME}}, {{CR_NUMBER}}, {{REGISTERED_ADDRESS}}, {{C
 
 ## سياسة الخصوصية في Questify
 
-الإصدار 0.1 (مسودة)، 2026-10-20
+الإصدار 0.2 (مسودة)، 2026-12-24
 
 ### 1. من نحن
 
@@ -31,15 +31,15 @@ placeholders: "{{LEGAL_ENTITY_NAME}}, {{CR_NUMBER}}, {{REGISTERED_ADDRESS}}, {{C
 - ما ترسله في المهام: صور أو نصوص.
 - التذاكر والبلاغات التي ترسلها.
 
-**الموقع (اختياري):** بإذنك، وأثناء فتح التطبيق فقط، لمهام تسجيل الحضور في مكان ولرصد اللعب غير النظيف. لا نقرأ موقعك في الخلفية أبدًا، ولا نحفظ سجل تنقّل؛ نحفظ القراءة مع التنبيه فقط. رفضك لا يمنعك من شيء.
+**الجهاز:** رقم عشوائي لهذا التثبيت، ونظام الجهاز وطرازه، وإصدار التطبيق، ورمز الإشعارات إن سمحت بها.
 
-**الجهاز:** معرّف الجهاز، ورمز الإشعارات، وإصدار التطبيق، ونتيجة فحص سلامة الجهاز.
+**بطاقات NFC:** حين تلمس بطاقة في الفعالية، يقرأ التطبيق رابطها ورقمها فقط.
 
 **الموافقات:** إصدار الشروط والسياسة الذي وافقت عليه ووقته، واشتراكك في الرسائل الترويجية لكل قناة مع تاريخه.
 
 **سجلات الأمان:** التنبيهات، والحظر، والحسابات التي حظرتها، وأسماء المستخدم السابقة.
 
-**ما لا نجمعه:** لا إعلانات ولا أدوات تتبّع، ولا وصول إلى معرض الصور (تختار الصورة بنفسك أو تلتقطها بالكاميرا)، ولا بيانات دفع.
+**ما لا نجمعه:** لا إعلانات ولا أدوات تتبّع، ولا وصول إلى معرض الصور (تختار الصورة بنفسك أو تلتقطها بالكاميرا)، ولا بيانات دفع، ولا موقعك (نظام GPS).
 
 ### 3. لماذا نستخدمها
 
@@ -49,7 +49,7 @@ placeholders: "{{LEGAL_ENTITY_NAME}}, {{CR_NUMBER}}, {{REGISTERED_ADDRESS}}, {{C
 | التحقق من العمر | سنة الميلاد |
 | تشغيل الفعاليات والنقاط والترتيب والجوائز | نشاطك وإجابات الانضمام |
 | مراجعة المشاركات والبلاغات وحماية اللاعبين | المحتوى، البلاغات، سجلات الأمان |
-| اللعب النظيف | الموقع، الجهاز، نشاطك |
+| اللعب النظيف | الجهاز، نشاطك |
 | إشعارات الفعالية والخدمة | رمز الإشعارات |
 | اقتراح الفعاليات ودعوتك إليها | المدينة، الاهتمامات، سجل الفعاليات |
 | الرسائل الترويجية | فقط إذا اشتركت فيها، لكل قناة على حدة |
@@ -63,7 +63,7 @@ placeholders: "{{LEGAL_ENTITY_NAME}}, {{CR_NUMBER}}, {{REGISTERED_ADDRESS}}, {{C
 - **منظم الفعالية وفريقه:** يرون إجابات الانضمام ونشاطك ومشاركاتك وتذاكرك في فعاليته فقط، ولا يرون شيئًا من فعاليات منظمين آخرين.
 - **الرعاة:** لا يرون أي بيانات شخصية.
 - **فريق Questify:** يصل إلى البيانات عند الحاجة للدعم والأمان، ويُسجَّل كل وصول.
-- **مقدمو الخدمات:** الاستضافة، وبوابة الرسائل النصية، والبريد الإلكتروني، والإشعارات، ومحافظ الجوال. يستخدمون البيانات لتقديم الخدمة لنا فقط.
+- **مقدمو الخدمات:** الاستضافة، وبوابة الرسائل النصية، والبريد الإلكتروني، والإشعارات، وتحديثات التطبيق. يستخدمون البيانات لتقديم الخدمة لنا فقط.
 - **الجهات الرسمية:** إذا ألزمنا نظام بذلك.
 
 لا نبيع بياناتك.
@@ -72,8 +72,8 @@ placeholders: "{{LEGAL_ENTITY_NAME}}, {{CR_NUMBER}}, {{REGISTERED_ADDRESS}}, {{C
 
 نحفظ بياناتك الشخصية ونعالجها داخل المملكة العربية السعودية، والرسائل النصية تُرسل عبر بوابة سعودية مرخّصة. تخرج بيانات محدودة إلى خارج المملكة في هذه الحالات فقط:
 - **إشعارات Apple وGoogle:** رمز جهازك ونص الإشعار. لا يحمل النص جوالك أو بريدك.
-- **بطاقة المحفظة** (إذا أضفتها إلى Apple Wallet أو Google Wallet): اسم الفعالية وشعارها وتواريخها، واسم المستخدم، والنقاط، والرصيد، والمستوى، والترتيب. لا تحمل جوالك أو بريدك أو سنة ميلادك.
-- **فحص سلامة الجهاز** من Apple وGoogle.
+- **تحديثات التطبيق (Expo، الولايات المتحدة):** يبحث التطبيق عند كل تشغيل عن تحديث صغير. يصل إلى Expo رقم عشوائي لهذا التثبيت، ونظام الجهاز، وإصدار التطبيق، وعنوان الإنترنت (IP)، ونص الخطأ إن تعذّر التشغيل السابق.
+- **قارئ الرموز على Android (Google):** يعمل على جهازك ولا يرسل أي صورة. يصل إلى Google طراز الجهاز، وإصدار التطبيق، ورقم لهذا التثبيت، وسرعة القراءة، ورموز الأخطاء.
 - **رابط التثبيت على Android:** رمز الفعالية فقط.
 - **البريد الإلكتروني:** إذا أرسلنا رموز الدخول عبر {{EMAIL_PROVIDER}}، فيمر بريدك ونص الرسالة عبره.
 
@@ -82,7 +82,6 @@ placeholders: "{{LEGAL_ENTITY_NAME}}, {{CR_NUMBER}}, {{REGISTERED_ADDRESS}}, {{C
 | البيانات | المدة |
 |---|---|
 | بيانات الحساب والملف | حتى تحذف حسابك |
-| قراءات الموقع | {{RETENTION_LOCATION}} |
 | بيانات الفعالية (إجابات الانضمام، المشاركات) | {{RETENTION_EVENT_DATA}} |
 | التذاكر والبلاغات | {{RETENTION_TICKETS}} |
 | رموز الجهاز والإشعارات | حتى تسجّل الخروج أو تحذف الحساب |
@@ -122,7 +121,6 @@ placeholders: "{{LEGAL_ENTITY_NAME}}, {{CR_NUMBER}}, {{REGISTERED_ADDRESS}}, {{C
 ### 11. الأذونات
 
 - **الكاميرا:** لمسح رموز QR والتقاط صور المهام.
-- **الموقع:** اختياري، كما في البند 2.
 - **الإشعارات:** اختيارية، ولا نكافئ على تفعيلها، ولا يتوقف أي شيء إذا رفضتها.
 
 ### 12. تغيير هذه السياسة
@@ -163,11 +161,11 @@ avatar and birth year. We do not ask for your real name.
 - what you submit to quests: photos or text;
 - the tickets and reports you send.
 
-**Location (optional):** with your permission, and only while the app is open, for location
-check-in quests and to detect unfair play. We never read your location in the background and keep
-no movement history; a reading is kept only with a flag. Refusing blocks nothing.
+**Device:** a random number for this installation, the phone's system and model, the app's version,
+and the push address if you allow notifications.
 
-**Device:** device identifier, push token, app version and the device-integrity check result.
+**NFC tags:** when you touch a tag at an event, the app reads the tag's link and number, and nothing
+else.
 
 **Consents:** the version of the terms and policy you accepted and when, and your promotional
 message opt-ins per channel with dates.
@@ -175,7 +173,7 @@ message opt-ins per channel with dates.
 **Safety records:** flags, bans, the players you blocked and your past usernames.
 
 **What we do not collect:** no ads or tracking tools, no access to your photo library (you pick a
-photo yourself or take it with the camera), and no payment details.
+photo yourself or take it with the camera), no payment details, and not your location (GPS).
 
 ### 3. Why we use it
 
@@ -185,7 +183,7 @@ photo yourself or take it with the camera), and no payment details.
 | Age check | Birth year |
 | Running events, points, rankings and prizes | Your activity and join answers |
 | Reviewing submissions and reports, keeping players safe | Content, reports, safety records |
-| Fair play | Location, device, your activity |
+| Fair play | Device, your activity |
 | Event and service notifications | Push token |
 | Suggesting events and inviting you to them | City, interests, event history |
 | Promotional messages | Only if you opted in, per channel |
@@ -203,7 +201,7 @@ because a law requires it.
   event only. They see nothing from other organizers' events.
 - **Sponsors:** no personal data.
 - **The Questify team:** for support and safety when needed; every access is logged.
-- **Service providers:** hosting, the SMS gateway, email, push notifications and phone wallets.
+- **Service providers:** hosting, the SMS gateway, email, push notifications and app updates.
   They use the data only to provide their service to us.
 - **Authorities:** when a law requires it.
 
@@ -215,10 +213,11 @@ We store and process your personal data inside the Kingdom of Saudi Arabia, and 
 through a licensed Saudi gateway. Limited data leaves the Kingdom only in these cases:
 - **Apple and Google push notifications:** your device token and the notification text. The text
   never carries your phone or email.
-- **Wallet pass** (if you add it to Apple Wallet or Google Wallet): the event's name, logo and
-  dates, your username, points, balance, level and rank. It never carries your phone, email or
-  birth year.
-- **Device-integrity checks** by Apple and Google.
+- **App updates (Expo, United States):** at every start the app asks for small fixes. Expo receives a
+  random number for this installation, the phone's system, the app's version and your internet
+  address, and the error text if the last start failed.
+- **Code scanner on Android (Google):** it works on your phone and sends no picture. Google receives
+  the phone's model, the app's version, a number for this installation, speed and error codes.
 - **Android install link:** the event code only.
 - **Email:** if we send sign-in codes through {{EMAIL_PROVIDER}}, your email address and the
   message text pass through it.
@@ -228,7 +227,6 @@ through a licensed Saudi gateway. Limited data leaves the Kingdom only in these 
 | Data | Period |
 |---|---|
 | Account and profile data | Until you delete your account |
-| Location readings | {{RETENTION_LOCATION}} |
 | Event data (join answers, submissions) | {{RETENTION_EVENT_DATA}} |
 | Tickets and reports | {{RETENTION_TICKETS}} |
 | Device and push tokens | Until you sign out or delete the account |
@@ -275,7 +273,6 @@ breach could harm you, we notify the competent authorities and tell you without 
 ### 11. Permissions
 
 - **Camera:** to scan QR codes and take quest photos.
-- **Location:** optional, as in section 2.
 - **Notifications:** optional; we never reward turning them on, and nothing stops working if you
   refuse.
 

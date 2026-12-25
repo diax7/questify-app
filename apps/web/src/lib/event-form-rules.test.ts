@@ -1,17 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   asksDatesNext,
-  problemText,
+  refusedField,
   saveQuestion,
-  sessionEnded,
   type SaveQuestion,
 } from "#src/lib/event-form-rules.ts";
 import { draftOf, type EventView } from "#src/lib/events.ts";
-import { translatorFor } from "#src/lib/language.ts";
-import { describeProblem } from "#src/lib/sign-in-errors.ts";
-
-const en = translatorFor("en");
-const ar = translatorFor("ar");
 
 const EVENT: EventView = {
   id: "e1",
@@ -39,55 +33,24 @@ const EVENT: EventView = {
 };
 const DRAFT_EVENT: EventView = { ...EVENT, status: "draft", statusNow: "draft" };
 
-describe("which refusals end the session", () => {
-  const cases: readonly [string, unknown, boolean][] = [
-    ["unauthenticated", { code: "unauthenticated" }, true],
-    ["session_expired", { code: "session_expired" }, true],
-    ["another code", { code: "invalid_event" }, false],
-    ["a numeric code", { code: 401 }, false],
-    ["no code", { message: "x" }, false],
-    ["no body", undefined, false],
-    ["a string body", "unauthenticated", false],
-    ["null", null, false],
-  ];
-  it.each(cases)("%s", (_name, body, ended) => {
-    expect(sessionEnded(body)).toBe(ended);
-  });
-});
+const refusal = (field: unknown) => ({ code: "invalid_event", details: { field } });
 
-describe("the words for a refusal", () => {
-  const fields = [
-    "name",
-    "timezone",
-    "startsAt",
-    "endsAt",
-    "joinMethods",
-    "cityId",
-    "interests",
-    "template",
-  ] as const;
-  it.each(fields)("invalid_event on %s names the field to fix", (field) => {
-    const body = { code: "invalid_event", details: { field } };
-    expect(problemText(body, "en", en)).toBe(
-      en(`events.invalid.${field}` as "events.invalid.name"),
-    );
-    expect(problemText(body, "ar", ar)).toBe(
-      ar(`events.invalid.${field}` as "events.invalid.name"),
-    );
+describe("the field a refusal belongs under", () => {
+  it("is the one the API names, with what to do about it", () => {
+    expect(refusedField(refusal("endsAt"))).toEqual({ endsAt: "events.invalid.endsAt" });
+    expect(refusedField(refusal("cityId"))).toEqual({ cityId: "events.invalid.cityId" });
   });
 
-  const generic: readonly [string, unknown][] = [
-    ["an unknown field", { code: "invalid_event", details: { field: "venue" } }],
-    ["a numeric field", { code: "invalid_event", details: { field: 3 } }],
-    ["no field", { code: "invalid_event", details: {} }],
-    ["no details", { code: "invalid_event" }],
-    ["another code with a known field", { code: "forbidden", details: { field: "name" } }],
-    ["no body", undefined],
-    ["null", null],
-  ];
-  it.each(generic)("%s falls back to the API's own message", (_name, body) => {
-    expect(problemText(body, "en", en)).toBe(describeProblem(body, "en", en).text);
-    expect(problemText(body, "ar", ar)).toBe(describeProblem(body, "ar", ar).text);
+  it("is none when the form does not have that field", () => {
+    expect(refusedField(refusal("cityId"), ["name", "endsAt"])).toBeUndefined();
+    expect(refusedField(refusal("template"))).toBeUndefined();
+  });
+
+  it("is none for every other answer", () => {
+    const others = [refusal(7), { code: "times_locked" }, { details: null }, "no", null, undefined];
+    for (const body of others) {
+      expect(refusedField(body)).toBeUndefined();
+    }
   });
 });
 

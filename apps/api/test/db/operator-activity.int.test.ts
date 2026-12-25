@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { operatorActivitySchema } from "@questify/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { RequestContext } from "#src/db/context";
+import { exactly } from "#test/support/exact";
 import { TEST_DATABASE_URL, addMember } from "#test/support/test-db";
 import { pushFixture, type PushFixture } from "#test/support/push";
 
@@ -30,6 +32,9 @@ type Recent = {
   username: string;
   questId: string | null;
   titleEn: string | null;
+  player: string | null;
+  rewardAr: string | null;
+  rewardEn: string | null;
 };
 type Activity = {
   asOf: string;
@@ -85,13 +90,17 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operator activity (database)",
     event: string,
     options: Readonly<{ recent?: number; seat?: RequestContext }> = {},
   ): Promise<Activity> =>
-    (
-      await f.run<{ r: Activity }>(
-        options.seat ?? f.team(),
-        "SELECT operator_activity($1, $2) AS r",
-        [event, options.recent ?? 5],
-      )
-    )[0]?.r as Activity;
+    // Read exactly: a field the shape does not name (a player's full name, an id) fails every test here.
+    exactly(
+      operatorActivitySchema,
+      (
+        await f.run<{ r: unknown }>(
+          options.seat ?? f.team(),
+          "SELECT operator_activity($1, $2) AS r",
+          [event, options.recent ?? 5],
+        )
+      )[0]?.r,
+    ) as Activity;
   const send = (
     event: string,
     options: Readonly<{ draft?: Draft; key?: string; seat?: RequestContext }> = {},
@@ -395,15 +404,99 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operator activity (database)",
       expect(row?.kinds).toEqual(["award", "hand_over", "scan", "cancel", "check_in", null]);
     });
 
-    it("carries usernames and counts only, never a player an operator served", async () => {
+    it("names whom each action was for, and by username only", async () => {
       const { event, enrollment, player } = await liveEvent();
       const op = await operator(event);
       const gate = await station(event, "Gate");
-      await scan(event, enrollment, gate, op.who, ago(2));
-      const text = JSON.stringify(await activity(event));
-      expect(text).not.toContain(await f.usernameOf(player));
-      expect(text).not.toContain(player);
-      expect(text).not.toContain(enrollment);
+      await f.owner(
+        `WITH field AS (INSERT INTO event_join_field (organizer_id, event_id, kind, required, position)
+                        SELECT organizer_id, id, 'full_name', true, 0 FROM event WHERE id = $1 RETURNING id)
+         INSERT INTO join_answer (organizer_id, event_id, enrollment_id, field_id, value)
+         SELECT e.organizer_id, e.id, $2, field.id, 'Noura Alharbi' FROM event e, field WHERE e.id = $1`,
+        [event, enrollment],
+      );
+      await f.owner("UPDATE event SET name_display = 'full_name' WHERE id = $1", [event]);
+      await scan(event, enrollment, gate, op.who, ago(4));
+      await award(event, enrollment, op.who, ago(3));
+      await review(event, enrollment, gate, op.who, ago(2));
+      await answer(event, enrollment, player, op.who, ago(1));
+      const answered = await activity(event);
+      const username = await f.usernameOf(player);
+      expect(answered.recent.map((r) => [r.action, r.player, r.rewardAr, r.rewardEn])).toEqual([
+        ["answer", username, null, null],
+        ["review", username, null, null],
+        ["award", username, null, null],
+        ["scan", username, null, null],
+      ]);
+      expect(JSON.stringify(answered.operators)).not.toContain(username);
+      const text = JSON.stringify(answered);
+      for (const held of [player, enrollment, "Noura Alharbi", "@mail"]) {
+        expect(text, held).not.toContain(held);
+      }
+      await f.owner("UPDATE player SET status = 'deleted', username = NULL WHERE id = $1", [
+        player,
+      ]);
+      expect((await activity(event)).recent.map((r) => r.player)).toEqual([null, null, null, null]);
+    });
+
+    it("says which prize was handed over or cancelled, whatever kind of prize it is", async () => {
+      const { event, enrollment } = await liveEvent();
+      const op = await operator(event);
+      const gate = await station(event, "Gate");
+      await handOver(event, enrollment, op.who, ago(4));
+      const [rank] = await f.owner<{ id: string }>(
+        `INSERT INTO rank_prize (organizer_id, event_id, rank_from, rank_to, kind, name_en)
+         SELECT organizer_id, id, 1, 1, 'item', 'Trophy' FROM event WHERE id = $1 RETURNING id`,
+        [event],
+      );
+      const [item] = await f.owner<{ id: string }>(
+        `INSERT INTO quest_item (organizer_id, event_id, name_ar, stock_total)
+         SELECT organizer_id, id, 'فانوس', 5 FROM event WHERE id = $1 RETURNING id`,
+        [event],
+      );
+      await scan(event, enrollment, gate, op.who, ago(5));
+      const taken = async (
+        prize: Readonly<{ rank?: string | undefined; item?: string | undefined }>,
+        at: Date,
+      ) =>
+        f.owner(
+          `WITH made AS (
+             INSERT INTO redemption (organizer_id, event_id, enrollment_id, rank_prize_id, quest_item_id,
+                                     source_completion_id, price, idempotency_key, reserved_until, status, ended_at,
+                                     ended_by, operator_id)
+             SELECT n.organizer_id, n.event_id, n.id, $2, $3,
+                    CASE WHEN $3::uuid IS NOT NULL THEN (SELECT c.id FROM quest_completion c WHERE c.enrollment_id = n.id) END,
+                    0, gen_random_uuid()::text, now(), 'handed_over', now(), 'handover', $4
+             FROM enrollment n WHERE n.id = $1 RETURNING id, organizer_id, event_id, enrollment_id, operator_id)
+           INSERT INTO ledger_entry (organizer_id, event_id, enrollment_id, kind, score_delta, balance_delta,
+                                     redemption_id, actor, operator_id, created_at)
+           SELECT organizer_id, event_id, enrollment_id, 'handover', 0, 0, id, 'operator', operator_id, $5 FROM made`,
+          [enrollment, prize.rank ?? null, prize.item ?? null, op.who, at],
+        );
+      await taken({ rank: rank?.id }, ago(3));
+      await taken({ item: item?.id }, ago(2));
+      await f.owner(
+        `WITH made AS (
+           INSERT INTO redemption (organizer_id, event_id, enrollment_id, reward_id, price, idempotency_key,
+                                   reserved_until, status, ended_at, ended_by, operator_id)
+           SELECT n.organizer_id, n.event_id, n.id, w.id, 5, gen_random_uuid()::text, now(), 'cancelled', now(),
+                  'operator', $2
+           FROM enrollment n JOIN reward w ON w.event_id = n.event_id WHERE n.id = $1
+           RETURNING id, organizer_id, event_id, enrollment_id, operator_id)
+         INSERT INTO ledger_entry (organizer_id, event_id, enrollment_id, kind, score_delta, balance_delta,
+                                   redemption_id, actor, operator_id, created_at)
+         SELECT organizer_id, event_id, enrollment_id, 'redeem_return', 0, 5, id, 'operator', operator_id, $3 FROM made`,
+        [enrollment, op.who, ago(1)],
+      );
+      expect((await activity(event)).recent.map((r) => [r.action, r.rewardAr, r.rewardEn])).toEqual(
+        [
+          ["cancel", "قبعة", "Cap"],
+          ["hand_over", "فانوس", null],
+          ["hand_over", null, "Trophy"],
+          ["hand_over", "قبعة", "Cap"],
+          ["scan", null, null],
+        ],
+      );
     });
 
     it("reads the operator's ledger rows by the new index", async () => {

@@ -1,0 +1,35 @@
+/** The class names in maps.module.css, so a misspelt class fails the type check. Keep in step with the file. */
+declare const styles: {
+  readonly adding: string;
+  readonly band: string;
+  readonly beside: string;
+  readonly count: string;
+  readonly end: string;
+  readonly frame: string;
+  readonly ground: string;
+  readonly head: string;
+  readonly listed: string;
+  readonly more: string;
+  readonly name: string;
+  readonly number: string;
+  readonly picture: string;
+  readonly pin: string;
+  readonly pins: string;
+  readonly place: string;
+  readonly placed: string;
+  readonly plain: string;
+  readonly problem: string;
+  readonly rows: string;
+  readonly services: string;
+  readonly sheet: string;
+  readonly sign: string;
+  readonly small: string;
+  readonly steps: string;
+  readonly table: string;
+  readonly thing: string;
+  readonly thingName: string;
+  readonly things: string;
+  readonly tiles: string;
+  readonly view: string;
+};
+export default styles;

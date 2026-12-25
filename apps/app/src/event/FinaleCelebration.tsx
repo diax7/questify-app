@@ -1,78 +1,61 @@
-import { formatNumber, type Theme } from "@questify/shared";
-import { useEffect, useRef, useState } from "react";
-import { Modal, View } from "react-native";
-import { keyValueStore } from "#src/api/app-session.ts";
-import { AppText } from "#src/components/AppText.tsx";
-import { Button } from "#src/components/Controls.tsx";
-import { PopIn } from "#src/components/motion.tsx";
-import { sheetOpened } from "#src/components/sheet-count.ts";
-import { celebrates, finaleSeenKey, type Finale } from "#src/event/finale.ts";
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
+import { api } from "#src/api/app-session.ts";
+import { Sheet } from "#src/components/Sheet.tsx";
+import type { Home } from "#src/event/home-api.ts";
+import { fetchRecap } from "#src/event/recap-api.ts";
+import { useFinale } from "#src/event/use-finale.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
+import { textIn } from "#src/i18n/text.ts";
+import { Winners } from "#src/story/Winners.tsx";
 
 /**
- * The full-screen finale celebration (T-307b, FR-407): once per event on this phone, the first time Home reads that the
- * winners are revealed. It names the player's own place when they have one and nobody else's. Closing it records that it
- * was seen and, in memory, that it was closed, so a failed write cannot bring it back on Home's next refetch; it can show
- * once more after a restart. It is the biggest celebration the app plays; the reveal's push is T-501's.
+ * How many lanterns the player lit, as their story of the event counts them, so the two never differ. Null until that is
+ * known; without an answer it is none, and the player is thanked.
  */
-export function FinaleCelebration({
-  eventId,
-  finale,
-}: Readonly<{ eventId: string; finale: Finale | null }>) {
-  const { t, language, rtl } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const [shown, setShown] = useState(false);
-  const closedFor = useRef<string | null>(null);
-  const place = finale?.place ?? null;
+function useLit(eventId: string, asked: boolean): number | null {
+  const [lit, setLit] = useState<number | null>(null);
   useEffect(() => {
-    if (finale === null) {
-      return undefined;
-    }
+    if (!asked) return undefined;
     let current = true;
-    void (async () => {
-      const seen = (await keyValueStore.getItem(finaleSeenKey(eventId)).catch(() => null)) !== null;
-      if (current && closedFor.current !== eventId && celebrates(finale, seen)) {
-        setShown(true);
-      }
-    })();
+    setLit(null);
+    void fetchRecap(api.session, eventId)
+      .catch(() => null)
+      .then((answer) => {
+        if (current) setLit(answer?.kind === "recap" ? answer.recap.questsDone : 0);
+      });
     return () => {
       current = false;
     };
-  }, [eventId, finale]);
-  // A sheet of its own: the live poll card waits while it is open (T-306).
-  useEffect(() => (shown ? sheetOpened() : undefined), [shown]);
-  const close = () => {
-    closedFor.current = eventId;
-    setShown(false);
-    void keyValueStore.setItem(finaleSeenKey(eventId), "1").catch(() => undefined);
-  };
-  return (
-    <Modal visible={shown} animationType="fade" onRequestClose={close}>
-      <View style={[styles.screen, { direction: rtl ? "rtl" : "ltr" }]}>
-        <PopIn>
-          <AppText variant="title" accessibilityRole="header" style={styles.centered}>
-            {t("finale.celebrate.title")}
-          </AppText>
-          <AppText style={styles.centered}>
-            {place === null
-              ? t("finale.celebrate.thanks")
-              : t("finale.celebrate.place", { rank: formatNumber(place, language) })}
-          </AppText>
-        </PopIn>
-        <Button label={t("finale.celebrate.close")} onPress={close} />
-      </View>
-    </Modal>
-  );
+  }, [eventId, asked]);
+  return lit;
 }
 
-const makeStyles = (theme: Theme) => ({
-  screen: {
-    flex: 1,
-    justifyContent: "center" as const,
-    gap: theme.spacing.xl,
-    padding: theme.spacing.xl,
-    backgroundColor: theme.colors.highlight,
-  },
-  centered: { textAlign: "center" as const },
-});
+/**
+ * The winners are known (T-307b, FR-407): it has the whole screen, once per event on this phone, the first time Home reads
+ * it (`useFinale`). It says what the player reached, and names nobody; the ranking does.
+ */
+export function FinaleCelebration({
+  eventId,
+  home: { event, finale, rankingOn },
+}: Readonly<{ eventId: string; home: Pick<Home, "event" | "finale" | "rankingOn"> }>) {
+  const { language } = useI18n();
+  const { open, close } = useFinale(eventId, finale);
+  const lit = useLit(eventId, open);
+  const name = textIn(event.name, language);
+  const see = () => {
+    close();
+    router.push({ pathname: "/event/[eventId]/ranking", params: { eventId } });
+  };
+  return (
+    <Sheet bare visible={open} title={name} onClose={close} tone="night">
+      <Winners
+        place={finale?.place ?? null}
+        lit={lit}
+        name={name}
+        onRanking={rankingOn ? see : null}
+        onClose={close}
+      />
+    </Sheet>
+  );
+}

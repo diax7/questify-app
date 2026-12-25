@@ -3,6 +3,7 @@ import {
   answerResult,
   answerTicket,
   fetchInbox,
+  fetchTicket,
   fetchWaiting,
   inboxAnswer,
   inboxOf,
@@ -57,6 +58,8 @@ const recording = (answer: unknown) => {
     },
   };
 };
+
+const read = (answer: unknown) => fetchTicket(recording(answer).session, "e1", "4");
 
 describe("staff mode's Inbox (T-310, FR-927)", () => {
   it("reads the merged list, and anything of another shape as a failure", () => {
@@ -133,11 +136,36 @@ describe("staff mode's Inbox (T-310, FR-927)", () => {
     ]);
     expect(answerResult(error(409, "already_closed"))).toEqual({ kind: "gone" });
     expect(answerResult(error(404, "not_found"))).toEqual({ kind: "moved" });
-    expect(answerResult(error(422, "invalid_text"))).toEqual({
+    expect(answerResult(error(422, "invalid_text"))).toMatchObject({
       kind: "refused",
       message: { ar: "م", en: "m" },
     });
     expect(answerResult({ kind: "network" })).toEqual({ kind: "network" });
+  });
+
+  it("does not call an answer refused when the server could not say, and lets a former operator go", () => {
+    expect(answerResult(error(500, "internal"))).toEqual({ kind: "network" });
+    expect(answerResult(error(409, "request_in_progress"))).toEqual({ kind: "network" });
+    expect(answerResult(error(403, "not_operator"))).toEqual({ kind: "removed" });
+  });
+
+  it("opens one request, and tells one that moved from one that could not be read", async () => {
+    expect(await read(ok({ ticket: TICKET }))).toEqual({ kind: "ticket", ticket: TICKET });
+    expect(await read(error(404, "not_found"))).toEqual({ kind: "moved" });
+    expect(await read(error(403, "not_operator"))).toEqual({ kind: "removed" });
+    expect(await read(error(500, "internal"))).toEqual({ kind: "failed" });
+    expect(await read({ kind: "network" })).toEqual({ kind: "failed" });
+    expect(await read(ok({}))).toEqual({ kind: "failed" });
+  });
+
+  it("knows a photo from a server that sends one, and nothing of it from an older one", () => {
+    const photo = { ...TICKET, photoUrl: "https://s3.test/p.jpg" };
+    expect(ticketOf({ ticket: photo })).toEqual(photo);
+    expect(ticketOf({ ticket: { ...TICKET, photoUrl: null } })).toBeDefined();
+    expect(ticketOf({ ticket: { ...TICKET, photoUrl: 4 } })).toBeUndefined();
+    const withPhoto = { ...INBOX, items: [{ ...ITEM, hasPhoto: true }] };
+    expect(inboxOf(withPhoto)).toEqual(withPhoto);
+    expect(inboxOf({ ...INBOX, items: [{ ...ITEM, hasPhoto: "yes" }] })).toBeUndefined();
   });
 });
 
@@ -150,6 +178,8 @@ const item = (id: string): ReviewItem => ({
   points: 10,
   marked: false,
   photoUrl: null,
+  final: false,
+  keyed: false,
 });
 
 describe("the review card the Inbox opens", () => {

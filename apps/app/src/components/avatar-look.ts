@@ -1,91 +1,64 @@
-import { frameDesign, type Equipment } from "@questify/shared";
-import type { ViewStyle } from "react-native";
-import { avatarFace } from "#src/components/avatar-face.ts";
+import type { Equipment } from "@questify/shared";
+import { characterArt, frameArt } from "#src/art/meaning.ts";
+import type { ArtName } from "#src/art/registry.ts";
 
-/** The brown of the circle's edge and of the corner diamond when a frame is worn. */
-const FRAME_BROWN = "#8B5A2B";
+/** As shares of the round: how tall a character's picture is, and how far its middle hangs below the round's. */
+type Stand = Readonly<{ tall: number; drop: number }>;
 
-type Frame = NonNullable<ReturnType<typeof frameDesign>>;
+/**
+ * How each character stands in its round. A bust rises from the lower edge, as tall as its ears and horns allow; a thing
+ * hangs in the middle. Measured on the pictures: one that is drawn again is measured again.
+ */
+const STANDS: Partial<Record<ArtName, Stand>> = {
+  "avatar-falcon": { tall: 0.98, drop: 0.054 },
+  "avatar-fox": { tall: 0.85, drop: 0.088 },
+  "avatar-camel": { tall: 0.98, drop: 0.054 },
+  "avatar-owl": { tall: 0.94, drop: 0.072 },
+  "avatar-cat": { tall: 0.93, drop: 0.077 },
+  "avatar-oryx": { tall: 0.92, drop: 0.081 },
+  "avatar-horse": { tall: 0.99, drop: 0.05 },
+  "avatar-lantern": { tall: 0.8, drop: 0 },
+  "avatar-hat": { tall: 0.56, drop: 0 },
+  "treasure-closed": { tall: 0.86, drop: -0.172 },
+};
+const MIDDLE: Stand = { tall: 0.72, drop: 0 };
+
+/** Every frame leaves 0.664 of its width open; the round reaches a little under its edge. */
+const OPENING = 0.71;
 
 export type AvatarLook = Readonly<{
-  /** The character shown: the worn one, or the avatar the player chose. */
-  chosen: string;
-  face: ReturnType<typeof avatarFace>;
-  radius: number;
-  border: number;
-  /** Null when no frame is worn: the theme's own border colour then applies. */
-  borderColor: string | null;
-  /** The inner ring of a worn frame. */
-  ring: ViewStyle | null;
-  /** The diamond on the top edge of a frame that has a motif. */
-  motif: ViewStyle | null;
+  /** The character: the one that is worn, else the one the player chose. Null when this version has no picture of either. */
+  face: ArtName | null;
+  /** Shown instead of a character this version does not know. */
+  letter: string;
+  frame: ArtName | null;
+  /** How wide the round is, and in it how tall the character stands and how far below the middle. */
+  round: number;
+  tall: number;
+  drop: number;
 }>;
 
-function ringStyle(frame: Frame, radius: number, border: number): ViewStyle {
-  return {
-    position: "absolute",
-    inset: 0,
-    borderRadius: Math.max(0, radius - border),
-    borderWidth: border,
-    borderColor: frame.color,
-    borderStyle: frame.double ? "dashed" : "solid",
-  };
-}
+/** The character a player shows, wherever there is room for one picture only. */
+export const faceOf = (name: string, equipment: Equipment | undefined): ArtName | null =>
+  characterArt(equipment?.character?.visualKey) ?? characterArt(name);
 
-function motifStyle(size: number): ViewStyle {
-  return {
-    position: "absolute",
-    top: 0,
-    width: Math.max(2, size * 0.08),
-    height: Math.max(2, size * 0.08),
-    backgroundColor: FRAME_BROWN,
-    transform: [{ rotate: "45deg" }],
-  };
-}
-
-/** Everything an avatar's circle needs to know about the character and the frame the player wears. */
+/** What an avatar draws, from the character and the frame its player wears. */
 export function avatarLook(
   name: string,
   username: string,
   size: number,
   equipment: Equipment | undefined,
 ): AvatarLook {
-  const chosen = equipment?.character?.visualKey ?? name;
-  const frame = frameDesign(equipment?.frame?.visualKey);
-  const { radius, border } = circleShape(frame, size);
+  const face = faceOf(name, equipment);
+  const frame = frameArt(equipment?.frame?.visualKey);
+  const round = frame === null ? size : size * OPENING;
+  const { tall, drop } = (face === null ? undefined : STANDS[face]) ?? MIDDLE;
   return {
-    chosen,
-    face: avatarFace(chosen, username),
-    radius,
-    border,
-    ...frameParts(frame, radius, border, size),
-  };
-}
-
-/** A square-ish frame rounds the circle less, and any frame thickens the edge. */
-function circleShape(
-  frame: ReturnType<typeof frameDesign>,
-  size: number,
-): Readonly<{ radius: number; border: number }> {
-  return {
-    radius: frame?.rounded === false ? size * 0.25 : size / 2,
-    border: frame === null ? 1 : Math.max(1, size * 0.06),
-  };
-}
-
-/** The edge colour, ring and diamond a worn frame adds; none when no frame is worn. */
-function frameParts(
-  frame: ReturnType<typeof frameDesign>,
-  radius: number,
-  border: number,
-  size: number,
-): Pick<AvatarLook, "borderColor" | "ring" | "motif"> {
-  if (frame === null) {
-    return { borderColor: null, ring: null, motif: null };
-  }
-  return {
-    borderColor: FRAME_BROWN,
-    ring: ringStyle(frame, radius, border),
-    motif: frame.motif ? motifStyle(size) : null,
+    face,
+    letter: Array.from(username.trim())[0]?.toUpperCase() ?? "?",
+    frame,
+    round,
+    tall: round * tall,
+    drop: round * drop,
   };
 }

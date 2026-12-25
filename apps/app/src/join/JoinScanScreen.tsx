@@ -1,47 +1,43 @@
-import type { Theme } from "@questify/shared";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import { browser } from "#src/platform/browser.ts";
+import { platform } from "#src/platform/current.ts";
 import * as Haptics from "#src/platform/haptics.ts";
 import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { AppState, View } from "react-native";
-import { AppText } from "#src/components/AppText.tsx";
-import { BackButton } from "#src/components/BackButton.tsx";
-import { PermissionCard, useCameraActive } from "#src/components/Camera.tsx";
-import { Screen } from "#src/components/Screen.tsx";
-import { OPEN_GATE, passes, questCodeOrigin, type ScanGate } from "#src/event/scan.ts";
+import { useRef, useState } from "react";
+import { CameraPage } from "#src/components/CameraPage.tsx";
+import { Button } from "#src/components/Controls.tsx";
+import { Sheet } from "#src/components/Sheet.tsx";
+import {
+  OPEN_GATE,
+  cameraOrigin,
+  passes,
+  questCodeOrigin,
+  type ScanGate,
+} from "#src/event/scan.ts";
+import { CodeForm } from "#src/home/CodeForm.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { classifyJoinScan } from "#src/join/join-scan.ts";
-import { useThemedStyles } from "#src/theme/theme.tsx";
 
 /** The one extra web origin this build reads codes from (a staging demo, or development): as the event scanner. */
 const EXTRA_ORIGIN = questCodeOrigin(process.env["EXPO_PUBLIC_QUEST_CODE_ORIGIN"], __DEV__);
+const SCANNER_ORIGIN = cameraOrigin(
+  EXTRA_ORIGIN,
+  platform === "web" ? browser().location?.origin : undefined,
+);
 
 /** Haptics never block a scan: a phone without them simply stays still. */
 const buzz = (run: () => Promise<void>) => void run().catch(() => undefined);
 
 type ScanNotice = "joinScan.eventOnly" | "joinScan.notJoin";
 
-/** Coming back from Settings re-reads the camera permission, so allowing it there works without a restart. */
-function useRefreshedPermission(refresh: () => Promise<unknown>) {
-  useEffect(() => {
-    const watcher = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        void refresh();
-      }
-    });
-    return () => watcher.remove();
-  }, [refresh]);
-}
-
 /** What each read does: opens an invite or a join card, or sets the one notice for a code that cannot open here. */
 function useJoinScanner() {
   const [notice, setNotice] = useState<ScanNotice | null>(null);
   const gate = useRef<ScanGate>(OPEN_GATE);
-  const scanned = ({ data }: { data: string }) => {
+  const scanned = (data: string) => {
     if (!passes(gate.current, data)) {
       return;
     }
-    const scan = classifyJoinScan(data, EXTRA_ORIGIN);
+    const scan = classifyJoinScan(data, SCANNER_ORIGIN);
     if (scan.kind === "invite" || scan.kind === "join") {
       gate.current = { busy: true, ignored: null };
       router.replace(
@@ -58,60 +54,29 @@ function useJoinScanner() {
   return { notice, scanned };
 }
 
-function ScanCamera({ onScanned }: Readonly<{ onScanned: (read: { data: string }) => void }>) {
-  const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const [cameraFailed, setCameraFailed] = useState(false);
-  if (cameraFailed) {
-    return <AppText accessibilityRole="alert">{t("scanner.cameraFailed")}</AppText>;
-  }
-  return (
-    <View style={styles.camera}>
-      <CameraView
-        style={{ flex: 1 }}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-        onBarcodeScanned={onScanned}
-        onMountError={() => setCameraFailed(true)}
-      />
-    </View>
-  );
-}
-
 /**
- * The center button outside an event (FR-831, FR-1614, ADR-324): the live camera only, reading event join codes and
- * operator invites. A code that belongs inside an event says to open the event first; the same unrecognised code is
- * reported once.
+ * The center button outside an event (FR-831, FR-1614, ADR-324): the live camera, reading event join codes and operator
+ * invites. A code that belongs inside an event says to open the event first; the same unrecognised code is reported once.
+ * A person whose camera cannot read it types the code (PG-31).
  */
 export function JoinScanScreen() {
   const { t } = useI18n();
-  const [permission, requestPermission, getPermission] = useCameraPermissions();
-  const active = useCameraActive();
   const { notice, scanned } = useJoinScanner();
-  useRefreshedPermission(getPermission);
-  const granted = permission?.granted === true;
+  const [typing, setTyping] = useState(false);
   return (
-    <Screen title={t("joinScan.title")} header={<BackButton />}>
-      {permission === null ? <AppText muted>{t("common.loading")}</AppText> : null}
-      {permission !== null && !granted ? (
-        <PermissionCard
-          canAskAgain={permission.canAskAgain}
-          onAllow={() => void requestPermission()}
-        />
-      ) : null}
-      {granted && active ? <ScanCamera onScanned={scanned} /> : null}
-      {notice === null ? null : <AppText accessibilityRole="alert">{t(notice)}</AppText>}
-    </Screen>
+    <>
+      <CameraPage
+        back="/home"
+        title={t("joinScan.title")}
+        on={!typing}
+        onRead={scanned}
+        notice={notice === null ? null : t(notice)}
+      >
+        <Button kind="quiet" label={t("arrival.typeCode")} onPress={() => setTyping(true)} />
+      </CameraPage>
+      <Sheet visible={typing} title={t("arrival.typeCode")} onClose={() => setTyping(false)}>
+        <CodeForm instead />
+      </Sheet>
+    </>
   );
 }
-
-const makeStyles = (theme: Theme) => ({
-  camera: {
-    flex: 1,
-    maxHeight: 420,
-    overflow: "hidden" as const,
-    borderRadius: theme.radius.lg,
-    borderWidth: 3,
-    borderColor: theme.colors.border,
-  },
-});

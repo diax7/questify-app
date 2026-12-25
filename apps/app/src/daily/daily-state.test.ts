@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   answeredCount,
   keyMarks,
+  lettersIn,
   marksOf,
   nextAttempt,
   nextQuestion,
-  readView,
   withAnswer,
   withGuess,
   wordIdFor,
@@ -42,26 +42,6 @@ const reply = (
   levelUp: null,
   dailyStreak: null,
   replayed: false,
-});
-
-describe("what a screen shows for a read", () => {
-  const held = { challenge: null, word: null };
-
-  it("loads while nothing is held and nothing has failed", () => {
-    expect(readView(null, false)).toEqual({ screen: "loading", banner: false });
-  });
-
-  it("shows the full error only when no game is held", () => {
-    expect(readView(null, true)).toEqual({ screen: "error", banner: false });
-  });
-
-  it("keeps a held game when a later read fails, with a banner", () => {
-    expect(readView(held, true)).toEqual({ screen: "game", banner: true });
-  });
-
-  it("shows a held game with no banner when the read is fine", () => {
-    expect(readView(held, false)).toEqual({ screen: "game", banner: false });
-  });
 });
 
 describe("the challenge", () => {
@@ -157,6 +137,15 @@ describe("the guesses", () => {
     });
     expect(nextAttempt(next)).toBe(2);
     expect(nextAttempt(wordGame())).toBe(1);
+  });
+
+  it("keeps the typed letters until their row holds a guess, and for no other word", () => {
+    const row = { wordId: 4, attempt: nextAttempt(wordGame()) };
+    const typing = { ...row, letters: ["c", "r", "a", "n", "e"] };
+    expect(lettersIn(typing, row)).toEqual(["c", "r", "a", "n", "e"]);
+    const next = withGuess(wordGame(), chosen, guessReply(1, "crane", "01201"));
+    expect(lettersIn(typing, { wordId: 4, attempt: nextAttempt(next) })).toEqual([]);
+    expect(lettersIn(typing, { ...row, wordId: 3 })).toEqual([]);
   });
 
   it("replaces an attempt it already holds, as a retried move returns the stored one", () => {

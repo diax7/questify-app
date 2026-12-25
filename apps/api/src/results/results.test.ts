@@ -335,7 +335,8 @@ const PLACE = {
   rank: 1,
   enrollment_id: "77777777-7777-4777-8777-777777777777",
   username: "sara",
-  avatar: "fox",
+  avatar: "chest",
+  frame: "frame-01",
   score: "300",
   open_flags: 1,
   flag_kinds: ["burst"],
@@ -380,7 +381,7 @@ describe("results", () => {
           {
             rank: 1,
             enrollmentId: PLACE.enrollment_id,
-            player: { username: "sara", avatar: "fox" },
+            player: { username: "sara", avatar: "chest", frame: "frame-01" },
             score: 300,
             openFlags: 1,
             flagKinds: ["burst"],
@@ -400,9 +401,11 @@ describe("results", () => {
     ).resolves.toMatchObject({ kind: "done", value: { state: "confirmed" } });
     const claim = new Date("2030-01-03T10:00:00Z");
     await revealResults(deps, ACTOR, { eventId: EVENT, claimUntil: claim, requestId: "r2" });
+    await revealResults(deps, ACTOR, { eventId: EVENT, claimUntil: null, requestId: "r3" });
     expect(statements.filter((s) => s.sql.includes("_results(")).map((s) => s.values)).toEqual([
       [EVENT, ["a"], "r1"],
       [EVENT, claim, "r2"],
+      [EVENT, null, "r3"],
     ]);
     const notOwner = fakePool(() => [{ outcome: "not_owner" }]);
     await expect(
@@ -422,7 +425,8 @@ describe("the player's results and rules", () => {
   const row = {
     rank: 1,
     username: "sara",
-    avatar: "fox",
+    avatar: "chest",
+    frame: "frame-01",
     score: "300",
     prize_kind: "item",
     prize_name_ar: "كأس",
@@ -439,6 +443,9 @@ describe("the player's results and rules", () => {
       {
         ...row,
         rank: 2,
+        username: "omar",
+        avatar: "fox",
+        frame: null,
         mine: false,
         prize_kind: null,
         redemption_id: null,
@@ -451,14 +458,20 @@ describe("the player's results and rules", () => {
       places: [
         {
           rank: 1,
-          player: { username: "sara", fullName: null, avatar: "fox", hidden: false },
+          player: {
+            username: "sara",
+            fullName: null,
+            avatar: "chest",
+            frame: "frame-01",
+            hidden: false,
+          },
           score: 300,
           prize: { kind: "item", name: { ar: "كأس", en: "Cup" } },
           mine: true,
         },
         {
           rank: 2,
-          player: { username: "sara", fullName: null, avatar: "fox", hidden: false },
+          player: { username: "omar", fullName: null, avatar: "fox", frame: null, hidden: false },
           score: 300,
           prize: null,
           mine: false,

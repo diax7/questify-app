@@ -2,15 +2,14 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { InvitationLanding } from "#src/components/InvitationLanding.tsx";
 import { isLanguage } from "#src/lib/language.ts";
+import { closedPage } from "#src/lib/page-metadata.ts";
 import { AppShell } from "#src/ui/Shell.tsx";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 
 /** The recipient's token rides in the fragment and identifies them: never indexed, never a referrer. */
-export const metadata: Metadata = {
-  robots: { index: false, follow: false },
-  referrer: "no-referrer",
-};
+export const generateMetadata = async ({ params }: Props): Promise<Metadata> =>
+  closedPage((await params).lang, "invCampaignPage.title");
 
 /**
  * Where a Questify invitation SMS opens (T-409b, ADR-332). The page is the same for everyone and reads nothing about
@@ -22,8 +21,7 @@ export default async function InvitationPage({ params }: Props) {
     notFound();
   }
   return (
-    // No language switch: it would leave the page and lose the token of the link, which lives only in memory.
-    <AppShell area="public" language={lang} path={null} signedIn={false} narrow>
+    <AppShell area="public" language={lang} narrow>
       <InvitationLanding language={lang} />
     </AppShell>
   );

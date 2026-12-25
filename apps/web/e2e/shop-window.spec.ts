@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { send } from "#e2e/new-event.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
 /**
@@ -10,40 +11,34 @@ import { CONTROL_PORT } from "#e2e/paths.ts";
  */
 const TEXT = {
   ar: {
-    region: "الجوائز",
-    days: "أيام بقاء المتجر بعد نهاية الفعالية",
-    pickup: "مهلة الاستلام بالدقائق",
-    save: "حفظ الإعدادات",
-    saved: "حُفظت إعدادات المتجر.",
-    closes: (day: number) => new RegExp(`يُغلق المتجر في .*${day} نوفمبر 2030`),
-    closesAny: /يُغلق المتجر في .*\d{4}/,
-    closedAny: /أُغلق المتجر في .*\d{4}/,
-    onlyLonger: "بعد نهاية الفعالية يمكنك زيادة الأيام فقط.",
-    frozen: "أُغلق المتجر، فلا يمكن تغيير أيامه.",
+    settings: "إعدادات المتجر",
+    days: "أيام بقاء المتجر بعد الفعالية",
+    pickup: "مهلة الاستلام",
+    save: "حفظ",
+    saved: "حُفظت",
+    closes: (day: number) => new RegExp(`إغلاق المتجر: .*${day} نوفمبر`),
+    closesAny: /إغلاق المتجر: /,
+    closedAny: /أُغلق المتجر: /,
     shorterInvalid: "بعد نهاية الفعالية لا يمكن تقصير مدة بقاء المتجر.",
     lockedShorter:
-      "لا يمكن تقصير مدة بقاء المتجر بعد نهاية الفعالية، فقد رأى اللاعبون موعد الإغلاق. يمكنك زيادتها فقط.",
+      "لا يمكن تقصير مدة بقاء المتجر بعد نهاية الفعالية، فقد أُعلن موعد الإغلاق. يمكنك زيادتها فقط.",
     lockedClosed: "أُغلق المتجر ولا يمكن تغيير أيامه، حتى بالزيادة.",
-    deskEndsEarly:
-      "تنتهي ساعات المكتب قبل إغلاق المتجر، فيتوقف حجز القطع والتجارب عندها، وتبقى الجوائز الرقمية حتى الإغلاق.",
+    deskClosesFirst: "يُغلق قبل المتجر",
   },
   en: {
-    region: "Rewards",
-    days: "Days the shop stays open after the event",
-    pickup: "Pickup time in minutes",
-    save: "Save the settings",
-    saved: "The shop settings are saved.",
-    closes: (day: number) => new RegExp(`The shop closes on .*${day} Nov 2030`),
-    closesAny: /The shop closes on .*\d{4}/,
-    closedAny: /The shop closed on .*\d{4}/,
-    onlyLonger: "After the event ends, you can only add days.",
-    frozen: "The shop has closed, so its days can't change.",
+    settings: "Shop settings",
+    days: "Days open after the event",
+    pickup: "Pickup time",
+    save: "Save",
+    saved: "Saved",
+    closes: (day: number) => new RegExp(`Shop closes .*${day} Nov`),
+    closesAny: /Shop closes /,
+    closedAny: /Shop closed /,
     shorterInvalid: "After the event ends, the shop's days can't be shortened.",
     lockedShorter:
-      "After the event ends, the shop's days can't be shortened, because players have seen the closing date. You can only add days.",
+      "After the event ends, the shop's days can't be shortened, because the closing date has already been shown. You can only add days.",
     lockedClosed: "The shop has closed, so its days can't change, not even to add more.",
-    deskEndsEarly:
-      "The prize desk's hours end before the shop closes: items and experiences stop then; digital rewards stay until the close.",
+    deskClosesFirst: "Closes before the shop",
   },
 } as const;
 
@@ -65,7 +60,32 @@ async function openRewards(page: Page, project: string, language: Language) {
     url,
     eventId: eventId ?? "",
     shop: `/v1/organizers/${organizerId}/events/${eventId}/shop`,
-    panel: page.getByRole("region", { name: TEXT[language].region }),
+  };
+}
+
+/** The drawer with the shop's settings, and what the tests do in it. */
+function settingsOf(page: Page, language: Language) {
+  const t = TEXT[language];
+  const drawer = page.getByRole("dialog", { name: t.settings });
+  const sent = () => page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/shop"));
+  return {
+    drawer,
+    days: drawer.getByLabel(t.days),
+    pickup: drawer.getByRole("combobox", { name: t.pickup }),
+    open: async () => {
+      await page.getByRole("main").getByRole("button", { name: t.settings }).click();
+      await expect(drawer).toBeVisible();
+    },
+    /** Presses Save; the answer is the request's body. */
+    save: async (): Promise<unknown> => {
+      const request = sent();
+      await drawer.getByRole("button", { name: t.save, exact: true }).click();
+      return (await request).postDataJSON() as unknown;
+    },
+    saved: async () => {
+      await expect(page.getByRole("status").filter({ hasText: t.saved })).toBeVisible();
+      await expect(drawer).toBeHidden();
+    },
   };
 }
 
@@ -84,6 +104,21 @@ async function putShop(page: Page, shop: string, body: Record<string, unknown>) 
   );
   expect(status).toBe(200);
 }
+
+/** One reward on the shelf: the desk's row stands over it. */
+const makeReward = (page: Page, shop: string) =>
+  send(page, "POST", shop.replace(/shop$/, "rewards"), {
+    kind: "item",
+    name: { ar: "هودي الفعالية", en: "Event hoodie" },
+    description: { ar: "", en: "" },
+    price: 250,
+    stock: 3,
+    perPlayerLimit: null,
+    opensAt: null,
+    closesAt: null,
+    section: null,
+    tags: { new: false, limited: false },
+  });
 
 async function endEvent(request: APIRequestContext, eventId: string, endedDaysAgo: number) {
   const answer = await request.post(`${control}/event-status`, {
@@ -106,95 +141,96 @@ for (const language of ["ar", "en"] as const) {
     request,
   }, info) => {
     test.setTimeout(120_000);
-    const { url, eventId, shop, panel } = await openRewards(page, info.project.name, language);
-    const days = panel.getByLabel(t.days);
-    const save = panel.getByRole("button", { name: t.save });
+    const { url, eventId, shop } = await openRewards(page, info.project.name, language);
+    const main = page.getByRole("main");
+    const settings = settingsOf(page, language);
 
-    // Before the end: the closing line says when, and the days change freely.
-    await expect(panel.getByText(t.closes(4))).toBeVisible();
-    await expect(panel.getByText(t.onlyLonger)).toHaveCount(0);
-    await days.fill("5");
-    await save.click();
-    await expect(panel.getByRole("status")).toHaveText(t.saved);
-    await expect(panel.getByText(t.closes(6))).toBeVisible();
+    // Before the end: the closing line says when, in the form already as it is typed, and the days change freely.
+    await expect(main.getByText(t.closes(4))).toBeVisible();
+    await settings.open();
+    await settings.days.fill("5");
+    await expect(settings.drawer.getByText(t.closes(6))).toBeVisible();
+    await settings.save();
+    await settings.saved();
+    await expect(main.getByText(t.closes(6))).toBeVisible();
 
-    // A desk whose last window ends before the shop closes is warned about.
-    await expect(panel.getByText(t.deskEndsEarly)).toHaveCount(0);
+    // A desk whose last window ends before the shop closes says so.
+    const desk = main.getByText(t.deskClosesFirst);
+    await expect(desk).toHaveCount(0);
     await putShop(page, shop, {
       desk: {
         location: { ar: "القاعة ب", en: "Hall B" },
         hours: [{ opensAt: "2030-11-01T09:00", closesAt: "2030-11-01T16:00" }],
       },
     });
+    await makeReward(page, shop);
     await page.reload();
-    await expect(panel.getByText(t.deskEndsEarly)).toBeVisible();
+    await expect(desk).toBeVisible();
 
-    // After the end, while open: only longer.
+    // After the end, while open: only longer. Less is refused under the field and never sent.
     await endEvent(request, eventId, 1);
     await page.goto(url);
-    await expect(panel.getByText(t.closesAny)).toBeVisible();
-    await expect(panel.getByText(t.onlyLonger)).toBeVisible();
-    await expect(days).toBeEnabled();
-    await days.fill("2");
-    await save.click();
-    await expect(panel.getByRole("alert")).toHaveText(t.shorterInvalid);
+    await expect(main.getByText(t.closesAny)).toBeVisible();
+    await settings.open();
+    await expect(settings.days).toBeEnabled();
+    await settings.days.fill("2");
+    await settings.drawer.getByRole("button", { name: t.save, exact: true }).click();
+    await expect(settings.drawer.getByRole("alert")).toHaveText(t.shorterInvalid);
+    await expect(settings.days).toBeFocused();
 
     // Saving something else does not send the days (a stale page cannot trip over them).
-    await days.fill("5");
-    await panel.getByLabel(t.pickup).fill("60");
-    const unrelated = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/shop"));
-    await save.click();
-    expect((await unrelated).postDataJSON()).not.toHaveProperty("daysAfter");
-    await expect(panel.getByRole("status")).toHaveText(t.saved);
+    await settings.days.fill("5");
+    await settings.pickup.selectOption("60");
+    expect(await settings.save()).not.toHaveProperty("daysAfter");
+    await settings.saved();
 
     // Longer is saved.
-    await days.fill("7");
-    const longer = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/shop"));
-    await save.click();
-    expect((await longer).postDataJSON()).toMatchObject({ daysAfter: 7 });
-    await expect(panel.getByRole("status")).toHaveText(t.saved);
-    await page.reload();
-    await expect(days).toHaveValue("7");
+    await settings.open();
+    await settings.days.fill("7");
+    expect(await settings.save()).toMatchObject({ daysAfter: 7 });
+    await settings.saved();
 
-    // A stale page: someone else lengthened it to 9; this page still holds 7 and asks for 8.
+    // A stale page: someone else lengthened it to 9 while this form was open and asks for 8.
+    await settings.open();
+    await expect(settings.days).toHaveValue("7");
     await putShop(page, shop, { daysAfter: 9 });
-    await days.fill("8");
-    await save.click();
-    await expect(panel.getByRole("alert")).toHaveText(t.lockedShorter);
-    await expect(days).toHaveValue("9");
+    await settings.days.fill("8");
+    await settings.save();
+    await expect(page.getByRole("alert").filter({ hasText: t.lockedShorter })).toBeVisible();
+    await expect(settings.drawer.getByText(t.shorterInvalid)).toBeVisible();
     await expectNoSideways(page);
   });
 
   test(`a closed shop's days are frozen (${language})`, async ({ page, request }, info) => {
     test.setTimeout(120_000);
-    const { url, eventId, panel } = await openRewards(page, info.project.name, language);
-    const days = panel.getByLabel(t.days);
-    const save = panel.getByRole("button", { name: t.save });
+    const { url, eventId } = await openRewards(page, info.project.name, language);
+    const main = page.getByRole("main");
+    const settings = settingsOf(page, language);
 
-    // Ended 2 days ago with 3 days after: still open, so the page loads with an editable field.
+    // Ended 2 days ago with 3 days after: still open, so the form opens with a field that can change.
     await endEvent(request, eventId, 2);
     await page.goto(url);
-    await expect(panel.getByText(t.closesAny)).toBeVisible();
-    await expect(days).toBeEnabled();
+    await expect(main.getByText(t.closesAny)).toBeVisible();
+    await settings.open();
+    await expect(settings.days).toBeEnabled();
 
-    // The shop closes while the page is open; asking for more days is refused in words.
+    // The shop closes while the form is open; asking for more days is refused in words.
     await endEvent(request, eventId, 10);
-    await days.fill("8");
-    await save.click();
-    await expect(panel.getByRole("alert")).toHaveText(t.lockedClosed);
-    await expect(panel.getByText(t.closedAny)).toBeVisible();
-    await expect(panel.getByText(t.frozen)).toBeVisible();
-    await expect(days).toBeDisabled();
-    await expect(days).toHaveValue("3");
+    await settings.days.fill("8");
+    await settings.save();
+    await expect(page.getByRole("alert").filter({ hasText: t.lockedClosed })).toBeVisible();
+    await expect(settings.drawer.getByText(t.closedAny)).toBeVisible();
+    await expect(settings.days).toBeDisabled();
+    await expect(settings.days).toHaveValue("3");
 
     // The rest of the settings still save, without the days.
     await page.reload();
-    await expect(days).toBeDisabled();
-    await panel.getByLabel(t.pickup).fill("60");
-    const unrelated = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/shop"));
-    await save.click();
-    expect((await unrelated).postDataJSON()).not.toHaveProperty("daysAfter");
-    await expect(panel.getByRole("status")).toHaveText(t.saved);
+    await expect(main.getByText(t.closedAny)).toBeVisible();
+    await settings.open();
+    await expect(settings.days).toBeDisabled();
+    await settings.pickup.selectOption("60");
+    expect(await settings.save()).not.toHaveProperty("daysAfter");
+    await settings.saved();
     await expectNoSideways(page);
   });
 }

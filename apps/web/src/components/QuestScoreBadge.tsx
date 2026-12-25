@@ -1,23 +1,19 @@
 "use client";
 
 import {
-  formatNumber,
   questRatingScoresSchema,
   questScorePercent,
-  type Language,
   type QuestRatingScore,
 } from "@questify/shared";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { useTranslator } from "#src/components/TermsScope.tsx";
 import { requestJson } from "#src/lib/post-json.ts";
-import { Badge } from "#src/ui/Feedback.tsx";
 
 const NO_SCORES: ReadonlyMap<string, QuestRatingScore> = new Map();
 const Scores = createContext<ReadonlyMap<string, QuestRatingScore>>(NO_SCORES);
 
 /**
- * Reads the event's quest ratings once for the badges under it (FR-1211: each quest shows the score its ratings give).
- * The badge is information only, so a failed read shows no badge and no message.
+ * Reads the event's quest ratings once for what stands under it (FR-1211: each quest shows the score its ratings give).
+ * It is information only, so a failed read shows none and no message.
  */
 export function QuestScoresScope({
   organizerId,
@@ -42,21 +38,11 @@ export function QuestScoresScope({
   return <Scores value={scores}>{children}</Scores>;
 }
 
-/** A quest's score from its thumbs, "80% liked (8 up, 2 down)"; nothing for a quest nobody rated. */
-export function QuestScoreBadge({
-  language,
-  questId,
-}: Readonly<{ language: Language; questId: string }>) {
-  const t = useTranslator(language);
+/** What players thought of a quest: its thumbs, and how many in a hundred liked it; null for one nobody rated. */
+export function useQuestScore(
+  questId: string,
+): Readonly<{ up: number; down: number; percent: number }> | null {
   const score = useContext(Scores).get(questId);
   const percent = score === undefined ? null : questScorePercent(score);
-  return score === undefined || percent === null ? null : (
-    <Badge tone="info">
-      {t("quests.rating.score", {
-        percent: formatNumber(percent, language),
-        up: formatNumber(score.up, language),
-        down: formatNumber(score.down, language),
-      })}
-    </Badge>
-  );
+  return score === undefined || percent === null ? null : { ...score, percent };
 }

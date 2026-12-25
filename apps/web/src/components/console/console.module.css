@@ -1,0 +1,335 @@
+/* What the console's pages about one thing share: two columns, and named parts whose lists have their own box. */
+.page {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+.split {
+  display: grid;
+  gap: var(--space-xl);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container (min-width: 54rem) {
+  .split {
+    grid-template-columns: clamp(18rem, 34%, 24rem) minmax(0, 1fr);
+    column-gap: var(--space-xxl);
+  }
+
+  /* The decision comes last, and stands below what it is about: the second column goes on beside both. */
+  .split[data-under] {
+    grid-template-rows: auto 1fr;
+    row-gap: var(--space-lg);
+  }
+
+  .split[data-under] > :nth-child(2) {
+    grid-area: 1 / 2 / span 2;
+  }
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-inline-size: 0;
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+}
+
+/* A lone button under a list keeps its own width. */
+.part > button {
+  align-self: flex-start;
+}
+
+/* Fields of a form that something else holds together: as far apart as the form's own. */
+.fields {
+  display: grid;
+  gap: var(--space-lg);
+  min-inline-size: 0;
+}
+
+/* Something else was asked for: what stands there steps back until the answer comes, unless that is at once. */
+.waits {
+  opacity: 0.6;
+  transition: opacity 120ms ease 150ms;
+}
+
+.fields > button {
+  justify-self: start;
+}
+
+.partHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.partAction {
+  margin-inline-start: auto;
+}
+
+/* What happened, day by day: a day's name is quieter than the name of the part it stands in. */
+.days {
+  display: grid;
+  gap: var(--space-lg);
+  min-inline-size: 0;
+}
+
+.dayHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+}
+
+.day {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+}
+
+/* A time that is past already, where its row says when it was due. */
+.late {
+  color: var(--brass-ink);
+  font-weight: var(--weight-strong);
+}
+
+.count {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* One field and its button in a line, for a page that starts with a search. */
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  max-inline-size: 40rem;
+}
+
+.ask > :first-child {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}
+
+/* A search and the filters beside it in one line. */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-md) var(--space-lg);
+}
+
+/* Shrunk to their own width, the filters would cut the last one. */
+.tools > :not(.finder) {
+  flex: 1 1 auto;
+}
+
+.tools > .finder {
+  flex: 1 1 20rem;
+}
+
+.finder {
+  max-inline-size: 40rem;
+  min-inline-size: 0;
+}
+
+/* A letter and its answer, a list of switches or of single words: no wider than an eye follows a line. */
+.narrow {
+  max-inline-size: 40rem;
+  min-inline-size: 0;
+}
+
+/* A row that ends in a switch lights up as a whole, so the eye that comes from its name stays on its line. */
+.lit li:is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--mist) 60%, var(--color-surface));
+}
+
+/* Choices that narrow a list, side by side, each as wide as its words. */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.choices > select {
+  flex: 0 1 auto;
+  inline-size: auto;
+}
+
+/* The filters over a list, which measure their own room. */
+.filters {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+/* On a phone two choices share the line, half and half, whatever their words. */
+@container (max-width: 40rem) {
+  .choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    inline-size: 100cqi;
+  }
+
+  .choices > select {
+    inline-size: 100%;
+  }
+}
+
+/* How something stands, and what can be done about it, in one line where there is room. */
+.standing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-lg);
+}
+
+.standing > p {
+  flex: 1 1 24rem;
+  margin: 0;
+}
+
+/* What it is about, over what is said of it. */
+.standing > p > strong {
+  display: block;
+}
+
+/* The picture before a name in a title: beside the letters, which keep the line for what follows them. */
+.face {
+  display: inline-block;
+  margin-inline-end: var(--space-md);
+  vertical-align: middle;
+  line-height: 0;
+}
+
+/* When something happened, at the start of its row: every time under the one above it, on the line of what happened. */
+.moment {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.days > .part li:has(> p) > :first-child:has(> .moment) {
+  align-self: start;
+  block-size: 2rem;
+  margin-block-start: 0;
+}
+
+/* On a phone what it was about stands right under what happened, and who did it comes last; when an event starts stands
+   under its name, and how far its checklist is comes last. */
+@container (max-width: 42rem) {
+  .days > .part li:has(> :is(p, div + span)) > :first-child:has(> .moment) {
+    align-self: start;
+    block-size: 2rem;
+    margin-block-start: 0;
+  }
+
+  :is(.days > .part, .soon) li > p {
+    grid-row: 2;
+  }
+
+  :is(.days > .part, .soon) li:has(> p) > div + span {
+    grid-row: 3;
+  }
+}
+
+/* How much of a checklist stands how: three marks with their numbers, in columns that are the same in every row. */
+.tally {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 7rem);
+  vertical-align: middle;
+}
+
+.tally > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  white-space: nowrap;
+}
+
+@container (max-width: 42rem) {
+  .tally {
+    grid-template-columns: repeat(3, auto);
+    column-gap: var(--space-md);
+  }
+}
+
+/* The decisions about one thing: far enough apart that the finger never takes the wrong one. */
+.decision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+/* Two ways into the same thing: the one people take, and under it the one that can change something. */
+.ways {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-md);
+}
+
+/* The numbers a decision weighs, in the letters of the page and not as a side note. */
+.weighed strong {
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+
+/* What is still open of a checklist, side by side where there is room. */
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-md) var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A field for a few digits. */
+.short {
+  max-inline-size: 14rem;
+}
+
+/* The field of a name that is a sentence: two lines high, and higher as the name needs it. */
+textarea.grows {
+  field-sizing: content;
+  min-block-size: calc(2lh + 2 * var(--space-sm) + 2px);
+  resize: none;
+}
+
+/* What is pressed for itself on a row whose name opens the whole of it. */
+.above {
+  position: relative;
+}
+
+/* What a row opens to: under the row and in its box. */
+.opened {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  /* A flat list inside reaches a little past its words: this way they stand in line with the row's own. */
+  padding-inline: var(--space-lg);
+  padding-block-end: var(--space-sm);
+  background: color-mix(in srgb, var(--mist) 40%, var(--color-surface));
+}
+
+.opened + li {
+  border-block-start: var(--line);
+}
+
+/* The rows of a list without a box have less room at their ends. */
+[data-flat] > .opened {
+  padding-inline: var(--space-md);
+}

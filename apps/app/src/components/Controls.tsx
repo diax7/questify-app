@@ -1,22 +1,43 @@
-import type { LocalizedText, Theme } from "@questify/shared";
-import { Pressable, TextInput, View, type TextInputProps } from "react-native";
+import { sounds } from "#src/platform/sound.ts";
+import { EXPEDITION as c, type LocalizedText, type Theme } from "@questify/shared";
+import type { ReactNode } from "react";
+import {
+  Image,
+  Pressable,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type TextStyle,
+} from "react-native";
+import { ART } from "#src/art/registry.ts";
 import { AppText } from "#src/components/AppText.tsx";
+import { SpinningCoin } from "#src/components/motion.tsx";
 import { InfoTip } from "#src/components/InfoTip.tsx";
+import { OnTone, useTone } from "#src/components/Tone.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { useTheme, useThemedStyles } from "#src/theme/theme.tsx";
+
+type Kind = "primary" | "quiet" | "text" | "danger";
 
 type ButtonProps = Readonly<{
   label: string;
   onPress: () => void;
-  kind?: "primary" | "quiet";
+  kind?: Kind;
   disabled?: boolean;
   /** For one of a set of choices: whether it is the one chosen. */
   selected?: boolean;
+  finish?: "amber" | "leaf" | "blue";
+  busy?: boolean;
+  /** Higher than the usual button, with larger words: for a thumb in a hurry, as at the prize desk. */
+  tall?: 56 | 64 | 72;
+  /** Draws what stands after the words, in their style, such as a price with its coin, which says its currency itself. */
+  after?: ((words: StyleProp<TextStyle>) => ReactNode) | undefined;
   /** What a screen reader says when the visible label is not enough, such as one "Get" among many. */
   accessibilityLabel?: string;
 }>;
 
-/** One button style for the app: a primary action, or a quiet one beside it. */
+/** Immediate physical feedback. Pending actions keep their accessible name and block repeat taps. */
 export function Button({
   label,
   onPress,
@@ -24,23 +45,98 @@ export function Button({
   disabled = false,
   selected,
   accessibilityLabel,
+  busy = false,
+  tall,
+  after,
 }: ButtonProps) {
   const styles = useThemedStyles(makeStyles);
+  const inactive = disabled || busy;
+  const dim = disabled && !busy;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[
+      accessibilityState={{
+        disabled: inactive,
+        busy,
+        ...(selected === undefined ? {} : { selected }),
+      }}
+      disabled={inactive}
+      onPress={() => {
+        sounds.cue("tap");
+        onPress();
+      }}
+      style={({ pressed }) => [
         styles.button,
-        kind === "quiet" ? styles.quiet : styles.primary,
-        disabled && styles.disabled,
+        styles[kind],
+        tall !== undefined && { minHeight: tall },
+        selected && styles.selected,
+        pressed && styles.pressed,
+        dim && kind !== "text" && styles.disabled,
       ]}
     >
-      <AppText variant="label">{label}</AppText>
+      <ButtonFace
+        kind={kind}
+        label={label}
+        disabled={disabled}
+        busy={busy}
+        large={tall !== undefined}
+        after={after}
+      />
     </Pressable>
+  );
+}
+
+/** The colour of a button's words. Its own surface decides; a text button has none, so there the page does. */
+function wordsOf(styles: Styles, kind: Kind, night: boolean, dim: boolean) {
+  if (kind === "text" && night) return [styles.onNight, dim && styles.faint];
+  const words = {
+    primary: styles.primaryText,
+    quiet: styles.quietText,
+    danger: styles.caution,
+    text: styles.textOnly,
+  }[kind];
+  return [words, dim && styles.muted];
+}
+
+function ButtonFace({
+  kind,
+  label,
+  disabled,
+  busy,
+  large,
+  after,
+}: Required<Pick<ButtonProps, "kind" | "label" | "disabled" | "busy">> &
+  Pick<ButtonProps, "after"> &
+  Readonly<{ large: boolean }>) {
+  const styles = useThemedStyles(makeStyles);
+  const night = useTone() === "night";
+  const dim = disabled && !busy;
+  const words = [
+    styles.buttonText,
+    ...wordsOf(styles, kind, night, dim),
+    large && styles.largeText,
+  ];
+  return (
+    <>
+      {kind === "primary" && (!disabled || busy) ? (
+        <View style={styles.face} pointerEvents="none">
+          <Image
+            accessible={false}
+            importantForAccessibility="no"
+            source={ART["paper-polish"]}
+            style={styles.skin}
+            resizeMode="stretch"
+          />
+          <View style={styles.rim} />
+        </View>
+      ) : null}
+      {busy ? <SpinningCoin size={22} /> : null}
+      <AppText variant="label" style={words}>
+        {label}
+      </AppText>
+      {after?.(words)}
+    </>
   );
 }
 
@@ -52,7 +148,7 @@ type FieldProps = TextInputProps & Readonly<{ label: string; info?: string }>;
  */
 export function Field({ label, info, style, ...input }: FieldProps) {
   const styles = useThemedStyles(makeStyles);
-  const { theme } = useTheme();
+  const { theme, text } = useTheme();
   return (
     <View style={styles.field}>
       {info === undefined ? (
@@ -63,12 +159,24 @@ export function Field({ label, info, style, ...input }: FieldProps) {
         </InfoTip>
       )}
       <TextInput
-        allowFontScaling={false}
+        maxFontSizeMultiplier={2}
         accessibilityLabel={label}
         placeholderTextColor={theme.colors.textMuted}
-        style={[styles.input, style]}
+        style={[styles.input, { fontFamily: text.body.fontFamily }, style]}
         {...input}
       />
+    </View>
+  );
+}
+
+/** What went wrong, in words this screen has chosen itself. `line` is for a few of them: as high as a button, centred. */
+export function Alarm({ text, line = false }: Readonly<{ text: string; line?: boolean }>) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View accessibilityRole="alert" style={[styles.problem, line && styles.oneLine]}>
+      <OnTone tone="paper">
+        <AppText style={line && styles.centred}>{text}</AppText>
+      </OnTone>
     </View>
   );
 }
@@ -76,32 +184,71 @@ export function Field({ label, info, style, ...input }: FieldProps) {
 /** A problem the API or the app reports, in the screen's language (every API error carries both). */
 export function Problem({ problem }: Readonly<{ problem: LocalizedText | null | undefined }>) {
   const { language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  if (problem === null || problem === undefined) {
-    return null;
-  }
-  return (
-    <View accessibilityRole="alert" style={styles.problem}>
-      <AppText>{problem[language]}</AppText>
-    </View>
-  );
+  return problem === null || problem === undefined ? null : <Alarm text={problem[language]} />;
 }
 
+type Styles = ReturnType<typeof makeStyles>;
+
 const makeStyles = (theme: Theme) => ({
-  button: {
-    alignItems: "center" as const,
-    paddingVertical: theme.spacing.md,
-    paddingHorizontal: theme.spacing.lg,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
+  skin: { width: "100%" as const, height: "100%" as const },
+  face: {
+    position: "absolute" as const,
+    inset: 0,
+    borderRadius: theme.radius.md - 1,
+    overflow: "hidden" as const,
   },
-  primary: { backgroundColor: theme.colors.primaryAction, borderColor: theme.colors.primaryAction },
-  quiet: { backgroundColor: "transparent", borderColor: theme.colors.border },
-  disabled: { opacity: 0.5 },
+  rim: {
+    position: "absolute" as const,
+    top: 3,
+    left: 3,
+    bottom: 3,
+    right: 3,
+    borderRadius: theme.radius.md - 4,
+    borderColor: "#FFF1BE61",
+    borderWidth: 1,
+  },
+  button: {
+    flexDirection: "row" as const,
+    gap: 8,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    minHeight: c.target,
+    paddingHorizontal: 15,
+    paddingVertical: 11,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+  },
+  text: { borderWidth: 0, paddingHorizontal: 6 },
+  textOnly: { color: theme.colors.focus, fontSize: 14 },
+  onNight: { color: c.gleam, fontSize: 14 },
+  faint: { opacity: 0.6 },
+  primary: {
+    backgroundColor: theme.colors.primaryAction,
+    borderColor: theme.colors.primaryAction,
+    boxShadow: "0 3px 0 " + c.actionShadow + ",0 6px 10px #38261222",
+    marginBottom: 3,
+  },
+  danger: { backgroundColor: c.error, borderColor: c.error },
+  caution: { color: c.cream },
+  quiet: {
+    backgroundColor: theme.colors.surface,
+    borderColor: c.edge,
+    boxShadow: "0 1px 1px #70451C22",
+  },
+  buttonText: { flexShrink: 1, fontSize: 15, lineHeight: 22, textAlign: "center" as const },
+  largeText: { fontSize: 19, lineHeight: 28 },
+  quietText: { color: theme.colors.text },
+  primaryText: { color: theme.colors.onPrimaryAction, fontSize: 16 },
+  pressed: { transform: [{ translateY: 2 }, { scale: 0.977 }], boxShadow: "0 1px 0 #45311F35" },
+  selected: { borderColor: theme.colors.focus, boxShadow: "inset 0 0 0 1px " + theme.colors.focus },
+  disabled: { backgroundColor: c.disabled, borderColor: theme.colors.border, boxShadow: "none" },
+  muted: { color: c.shade },
   field: { gap: theme.spacing.sm },
   input: {
-    borderWidth: 2,
-    borderColor: theme.colors.border,
+    minHeight: 48,
+    fontSize: 16,
+    borderWidth: 1,
+    borderColor: c.edge,
     borderRadius: theme.radius.md,
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.sm,
@@ -109,10 +256,12 @@ const makeStyles = (theme: Theme) => ({
     backgroundColor: theme.colors.surface,
   },
   problem: {
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: theme.colors.hot,
     backgroundColor: theme.colors.dangerSurface,
     borderRadius: theme.radius.md,
     padding: theme.spacing.md,
   },
+  oneLine: { minHeight: c.target, justifyContent: "center" as const, paddingVertical: 9 },
+  centred: { textAlign: "center" as const },
 });

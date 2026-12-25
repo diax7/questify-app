@@ -45,7 +45,8 @@ const ROW = {
   resolved_at: null,
   enrollment_id: "e1",
   username: "sara_88",
-  avatar: "fox",
+  avatar: "chest",
+  frame: "frame-01",
   accounts: null,
   scans: 10,
   waiting: 2,
@@ -59,7 +60,7 @@ const LINE = {
   raisedAt: AT.toISOString(),
   lastSeenAt: AT.toISOString(),
   resolvedAt: null,
-  player: { enrollmentId: "e1", username: "sara_88", avatar: "fox" },
+  player: { enrollmentId: "e1", username: "sara_88", avatar: "chest", frame: "frame-01" },
   accounts: null,
   scans: 10,
   waiting: 2,
@@ -100,7 +101,7 @@ describe("listFlags", () => {
   it("sends the page and reads every column and the hold", async () => {
     const { deps, statements } = fakePool((sql) =>
       sql.includes("event_flags")
-        ? [ROW, { ...ROW, id: "8", scans: "x", waiting: null, raised_at: "soon" }]
+        ? [ROW, { ...ROW, id: "8", scans: "x", waiting: null, raised_at: "soon", frame: null }]
         : [{ flag_hold: false }],
     );
     const done = await listFlags(deps, CONTEXT, {
@@ -117,7 +118,17 @@ describe("listFlags", () => {
       kind: "done",
       value: {
         hold: false,
-        flags: [LINE, { ...LINE, id: "8", scans: null, waiting: 0, raisedAt: null }],
+        flags: [
+          LINE,
+          {
+            ...LINE,
+            id: "8",
+            scans: null,
+            waiting: 0,
+            raisedAt: null,
+            player: { ...LINE.player, frame: null },
+          },
+        ],
       },
     });
   });

@@ -1,5 +1,6 @@
 import { reviewDemoAnswerSchema, reviewDemoPreparedSchema } from "@questify/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { endCodeWaits } from "#test/support/attempts";
 import {
   createStaff,
   freshIp,
@@ -58,6 +59,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console review demo over HTTP"
       payload: { channel: "phone", value: phone, lang: "en", accept: ACCEPT },
     });
   const signIn = async (phone: string, typed: string) => {
+    await endCodeWaits(db.owner);
     const address = freshIp();
     const asked = await askCode(phone, address);
     expect(asked.statusCode, asked.body).toBe(202);

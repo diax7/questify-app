@@ -298,9 +298,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("join requests (database)", () 
       expect(page.map((row) => [row.enrollment_id, row.status])).toEqual([
         [first.enrollment, "pending"],
       ]);
-      expect(Object.keys(page[0] ?? {}).toSorted()).toEqual(
-        ["avatar", "enrollment_id", "requested_at", "status", "username", "waitlisted"].toSorted(),
-      );
+      expect(Object.keys(page[0] ?? {}).toSorted()).toEqual([
+        "avatar",
+        "enrollment_id",
+        "frame",
+        "requested_at",
+        "status",
+        "username",
+        "waitlisted",
+      ]);
       const next = await as<{ enrollment_id: string; status: string }>(
         teamA(),
         "SELECT * FROM join_requests($1, $2, 50)",

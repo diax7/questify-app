@@ -8,7 +8,11 @@ import { ConfirmDialog } from "#src/components/ConfirmDialog.tsx";
 export type Confirmation = Readonly<{
   title: string;
   body: string;
+  /** Facts the choice needs, under the sentence: who cannot be found, what was given before. */
+  facts?: ReactNode;
   confirmLabel: string;
+  /** `danger` for what cannot be taken back: the action is red and the focus starts on Cancel. */
+  tone?: "danger";
   run: () => Promise<unknown> | void;
 }>;
 
@@ -42,11 +46,14 @@ export function useConfirmation(language: Language): {
         title={asked.title}
         body={asked.body}
         confirmLabel={asked.confirmLabel}
+        tone={asked.tone}
         noteLabel={null}
         busy={busy}
         cancel={() => setAsked(null)}
         confirm={() => void go(asked)}
-      />
+      >
+        {asked.facts}
+      </ConfirmDialog>
     );
   return { ask: setAsked, dialog };
 }

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { completionReport, cpuPercentOfOneCore, rushReport, verdict } from "./report.mjs";
+import {
+  completionReport,
+  cpuPercentOfOneCore,
+  joinReport,
+  rushReport,
+  verdict,
+} from "./report.mjs";
 
 const driver = (overrides: Partial<Record<string, unknown>> = {}) => ({
   completions: {
@@ -145,5 +151,47 @@ describe("rushReport", () => {
       "202": { count: 2, p50: 10, p95: 20, p99: 20, max: 20, mean: 15 },
       "503": { count: 1, p50: 5, p95: 5, p99: 5, max: 5, mean: 5 },
     });
+  });
+});
+
+/** A kind of call with these answers; its latencies do not matter here. */
+const answered = (statuses: Record<string, number>) => ({
+  statuses,
+  fromIntended: [],
+  byStatus: {},
+});
+
+describe("joinReport", () => {
+  const step = {
+    ratePerSecond: 200,
+    guests: 10,
+    unsent: 0,
+    card: { statuses: { "200": 10 }, fromIntended: [5, 7], byStatus: { "200": [5, 7] } },
+    join: answered({ "200": 10 }),
+    wrong: answered({ "404": 3 }),
+  };
+
+  it("passes when every guest with the right code got in, and does not count the wrong codes against it", () => {
+    const report = joinReport([step, step]);
+    expect(report.pass).toBe(true);
+    expect(report.steps[0]).toMatchObject({
+      ratePerSecond: 200,
+      guests: 10,
+      turnedAway: 0,
+      card: { statuses: { "200": 10 }, latency: { count: 2, p50: 5, max: 7 } },
+      wrongCode: { statuses: { "404": 3 } },
+    });
+  });
+
+  it("counts a refusal, an error, a lost call and a guest never sent as turned away", () => {
+    const refused = {
+      ...step,
+      unsent: 1,
+      card: answered({ "200": 6, "429": 2, timeout: 1 }),
+      join: answered({ "200": 3, "503": 2, network_ECONNRESET: 1 }),
+    };
+    const report = joinReport([step, refused]);
+    expect(report.pass).toBe(false);
+    expect(report.steps.map(({ turnedAway }) => turnedAway)).toEqual([0, 7]);
   });
 });

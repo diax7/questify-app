@@ -4,7 +4,6 @@ import {
   canWrite,
   fieldLabelKey,
   guidelinesAccepted,
-  saidParts,
   showsBox,
   showsClosedNote,
 } from "#src/event/submission-entry.ts";
@@ -18,7 +17,7 @@ const STEPS: readonly SubmissionStep[] = [
       (system) => ({ kind: "rejected", reason: "no", again, system }) as SubmissionStep,
     ),
   ),
-  { kind: "removed", reason: null },
+  { kind: "removed", reason: null, usual: null },
 ];
 
 const QUEST_STATES = ["open", "not_yet", "locked", "done", "not_live", "paused", "closed", "x"];
@@ -52,16 +51,5 @@ describe("submission entry decisions", () => {
       const old = state.status === "signed_in" && state.me?.legal.guidelinesAccepted === true;
       expect(guidelinesAccepted(state)).toBe(old);
     }
-  });
-
-  it("splits what a send said as the inline typeof checks did", () => {
-    const words = { ar: "رفض", en: "Refused" };
-    for (const said of [null, "", "Sent", words] as const) {
-      expect(saidParts(said)).toEqual({
-        alert: typeof said === "string" ? said : null,
-        problem: typeof said === "string" ? null : said,
-      });
-    }
-    expect(saidParts(words).problem).toBe(words);
   });
 });

@@ -3,7 +3,8 @@ import Constants from "expo-constants";
 import type { Language } from "@questify/shared";
 import { createClient, type Client } from "#src/api/client.ts";
 import { createCookieSession, type RefreshLock } from "#src/api/cookie-session.ts";
-import type { Session } from "#src/api/session.ts";
+import { OWNER_KEY, type Session } from "#src/api/session.ts";
+import { noteAnswer } from "#src/api/note-answer.ts";
 import { randomUuid } from "#src/api/uuid.ts";
 
 /**
@@ -23,6 +24,9 @@ type BrowserGlobals = Readonly<{
 const browser = globalThis as BrowserGlobals;
 
 const INSTALL_KEY = "questify.install";
+
+/** A browser session never comes from a Play install. */
+export const takeFirstOpen = (): boolean => false;
 
 async function installId(): Promise<string> {
   const known = await AsyncStorage.getItem(INSTALL_KEY);
@@ -59,13 +63,17 @@ const refreshLock: RefreshLock | undefined =
 const sameOriginFetch: typeof fetch = (input, init) =>
   fetch(input, { ...init, credentials: "same-origin" });
 
+/** Where the API answers: this origin's own forwarder. */
+export const apiOrigin: string = browser.location?.origin ?? "";
+
 export const api: Readonly<{ client: Client; session: Session }> = (() => {
   const client = createClient({
-    baseUrl: browser.location?.origin ?? "",
+    baseUrl: apiOrigin,
     deviceId,
     language: () => currentLanguage,
     appVersion: Constants.expoConfig?.version,
     fetchImpl: sameOriginFetch,
+    onAnswer: noteAnswer,
   });
   // My QR is memory only on the web: nothing of it is stored here to drop.
   return {
@@ -73,6 +81,11 @@ export const api: Readonly<{ client: Client; session: Session }> = (() => {
     session: createCookieSession({
       client,
       ...(refreshLock === undefined ? {} : { lock: refreshLock }),
+      remembered: () =>
+        AsyncStorage.getItem(OWNER_KEY).then(
+          (owner) => owner !== null,
+          () => false,
+        ),
     }),
   };
 })();

@@ -264,7 +264,8 @@ function smsTile(facts: HealthFacts, transports: Transports): HealthTile {
   const percent = deliveredPercent(facts);
   const hold = paused(facts, "sms");
   const verdicts: Verdict[] = [
-    transports.sms ? OK : verdict("warning", "notSetUp"),
+    // Sign-in codes and invitations go out by two senders: the badge is good only when both are there.
+    transports.sms && transports.promoSms ? OK : verdict("warning", "notSetUp"),
     hold === undefined ? OK : verdict("down", "paused"),
   ];
   if (percent !== null && attempts >= HEALTH_LIMITS.deliveryMinAttempts) {

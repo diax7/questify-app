@@ -19,7 +19,7 @@ export type ApiRequest = Readonly<{
   body?: unknown;
   /** A raw body sent as it is with its own type, in place of JSON: a photo upload (T-301b). */
   raw?: Readonly<{ data: Blob; type: string }>;
-  /** This call's own limit, for a slow one such as a photo upload; 15 seconds otherwise. */
+  /** This call's own limit, for a slow one such as a photo upload; otherwise 8 seconds for a read and 15 for a write. */
   timeoutMs?: number;
   /** The access token, for the player's own routes. */
   accessToken?: string;
@@ -35,9 +35,26 @@ export type ClientDeps = Readonly<{
   appVersion?: string | undefined;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** How long a read that got no answer waits before its second try. */
+  pauseMs?: () => number;
+  /** Told what every call that was sent came to: whether the API can be reached, and whether it still takes this build. */
+  onAnswer?: (answer: ApiResult) => void;
 }>;
 
 export type Client = Readonly<{ request: (request: ApiRequest) => Promise<ApiResult> }>;
+
+/** A person waits for a read, so it gives up sooner. A write may have reached the server and is worth waiting for. */
+const READ_LIMIT_MS = 8_000;
+const WRITE_LIMIT_MS = 15_000;
+
+/** A call's own limit, then the client's, then the one for its kind. */
+const limitOf = (deps: ClientDeps, request: ApiRequest): number =>
+  request.timeoutMs ??
+  deps.timeoutMs ??
+  (request.method === "GET" ? READ_LIMIT_MS : WRITE_LIMIT_MS);
+
+/** Never at once, and not at the same moment for every phone in a hall that lost its connection. */
+const shortPause = (): number => 200 + Math.random() * 400;
 
 const DEV_API = "https://questify-api-staging-3ez01s.cranl.net";
 
@@ -170,10 +187,7 @@ export function createClient(deps: ClientDeps): Client {
     const headers = headersOf(deps, request, deviceId);
     // A timer of our own (React Native's AbortSignal has no `timeout` helper), over the headers and the body.
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(),
-      request.timeoutMs ?? deps.timeoutMs ?? 15_000,
-    );
+    const timer = setTimeout(() => controller.abort(), limitOf(deps, request));
     let response: Response;
     let body: unknown;
     try {
@@ -194,11 +208,25 @@ export function createClient(deps: ClientDeps): Client {
       ? { kind: "ok", status: response.status, body, headers: response.headers }
       : errorOf(response.status, body, response.headers);
   };
+  /**
+   * A read that got no answer is tried once more: asking twice changes nothing on the server. An answer, a refusal
+   * included, is final, and a write is never repeated here (its caller knows whether it carries an idempotency key).
+   */
+  const ask = async (request: ApiRequest): Promise<ApiResult> => {
+    const first = await send(request);
+    if (first.kind !== "network" || request.method !== "GET") {
+      return first;
+    }
+    await new Promise((resolve) => setTimeout(resolve, (deps.pauseMs ?? shortPause)()));
+    return send(request);
+  };
   return {
     // A path that would leave its route is never sent: the same answer as no network.
     request: async (request) => {
       if (isSafePath(request.path)) {
-        return send(request);
+        const result = await ask(request);
+        deps.onAnswer?.(result);
+        return result;
       }
       if (typeof __DEV__ !== "undefined" && __DEV__) {
         // oxlint-disable-next-line no-console -- a developer-only hint; the path is left out, it can hold a code or a token

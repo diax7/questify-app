@@ -4,18 +4,19 @@ import { join } from "node:path";
 import { chromium, expect, test, type Page } from "@playwright/test";
 import { encode } from "uqr";
 import { openBuilder } from "#e2e/builder.ts";
-import { CONTROL_PORT } from "#e2e/paths.ts";
+import { codeOn, pairDevice, unpairDevice } from "#e2e/devices.ts";
+import { eventOf, makeQuest } from "#e2e/new-event.ts";
+import { API_ORIGIN, CONTROL_PORT } from "#e2e/paths.ts";
 
 /**
- * Kiosks (T-309b), in Arabic: a scan quest with the kiosk method, the kiosk page opened from the Devices page by a plain
- * link (a full page load, so it runs under its own camera and wasm headers, CTO note 4), paired there, then a tablet
- * whose fake camera shows a player's live code pays that player and shows the green card with their @username; Revoke
+ * Kiosks (T-309b), in Arabic: a scan quest with the kiosk method, the kiosk page opened from the Devices page in a tab of
+ * its own (a full page load, so it runs under its own camera and wasm headers, CTO note 4), paired there, then a tablet
+ * whose fake camera shows a player's live code pays that player and shows the green card with their @username; Unpair
  * sends the kiosk back to its pairing code. The decoder's wasm is served as application/wasm, and every other page
  * keeps the camera off.
  */
 
-const API = "http://127.0.0.1:4100";
-const PAIRING = /[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}/;
+const API = API_ORIGIN;
 const TABLET = { width: 1024, height: 768 };
 
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
@@ -78,7 +79,7 @@ async function freshLiveCode(page: Page, eventId: string, username: string) {
   return (await fetchCode()).code;
 }
 
-test("pairs a kiosk opened from the Devices page; its camera reads a live code and pays; Revoke blanks it", async ({
+test("pairs a kiosk opened from the Devices page; its camera reads a live code and pays; Unpair blanks it", async ({
   page,
 }, info) => {
   test.skip(
@@ -87,43 +88,33 @@ test("pairs a kiosk opened from the Devices page; its camera reads a live code a
   );
   test.setTimeout(180_000);
   await openBuilder(page, info.project.name);
-  await page.getByRole("button", { name: "إضافة مهمة" }).click();
-  await page.getByLabel("العنوان بالعربية", { exact: true }).fill("كشك البوابة");
-  await page
-    .getByLabel("كشك ذاتي (يعرض اللاعب رمزه المباشر أمام جهاز لوحي)", { exact: true })
-    .check();
-  await expect(page.getByText("يدفع الكشك النقاط دون أن يقف عنده أحد.")).toBeAttached();
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "كشك البوابة" })).toBeVisible();
+  const event = eventOf(page);
+  const { eventId } = event;
+  const ways = { verification: ["quest_qr", "kiosk"] };
+  await makeQuest(page, event, { ar: "كشك البوابة" }, ways);
 
   const eventUrl = page.url().replace(/\/quests$/, "");
-  const eventId = eventUrl.split("/").at(-1) ?? "";
   await page.request.post(`http://127.0.0.1:${CONTROL_PORT}/event-status`, {
     data: { eventId, status: "live" },
   });
 
-  // The kiosk page, opened by clicking its link on the Devices page: a full load under the kiosk's own headers.
-  const opener = await page.context().newPage();
-  await opener.goto(`${eventUrl}/devices`);
-  const loaded = opener.waitForResponse((response) => response.url().endsWith("/ar/kiosk"));
-  await opener.getByRole("link", { name: "/ar/kiosk" }).click();
+  // The kiosk page, opened with its button on the Devices page: a tab of its own, loaded in full under its own headers.
+  await page.goto(`${eventUrl}/devices`);
+  await expect(page.getByText("ثبّت الجهاز اللوحي على هذه الصفحة")).toBeAttached();
+  const loaded = page
+    .context()
+    .waitForEvent("response", (response) => response.url().endsWith("/ar/kiosk"));
+  const opening = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "فتح: كشك ذاتي" }).click();
+  const opener = await opening;
   const headers = (await loaded).headers();
   expect(headers["permissions-policy"]).toContain("camera=(self)");
   expect(headers["content-security-policy"]).toContain("'wasm-unsafe-eval'");
   await expect(opener).toHaveURL(/\/ar\/kiosk$/);
   await expect(opener.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(opener.getByText("بانتظار الربط")).toBeVisible();
-  const code = (await opener.getByText(PAIRING).textContent()) ?? "";
-
-  await page.goto(`${eventUrl}/devices`);
-  await page.getByLabel("الرمز الظاهر على الشاشة").fill(code);
-  await page.getByRole("button", { name: "متابعة" }).click();
-  await page
-    .getByRole("combobox", { name: "مهمة", exact: true })
-    .selectOption({ label: "كشك البوابة" });
-  await page.getByRole("textbox", { name: "الاسم" }).fill("كشك البوابة أ");
-  await page.getByRole("button", { name: "ربط", exact: true }).click();
-  await expect(page.getByText("ثبّت الجهاز اللوحي على هذه الصفحة")).toBeVisible();
+  const code = await codeOn(opener);
+  await pairDevice(page, eventUrl, { code, name: "كشك البوابة أ", quest: "كشك البوابة" });
   await expect(opener.getByRole("button", { name: "السماح بالكاميرا" })).toBeVisible({
     timeout: 20_000,
   });
@@ -161,17 +152,18 @@ test("pairs a kiosk opened from the Devices page; its camera reads a live code a
     });
     await kiosk.goto("/ar/kiosk");
     await kiosk.getByRole("button", { name: "السماح بالكاميرا" }).click();
-    const card = kiosk.getByRole("status").filter({ hasText: `@${username}` });
+    // One check for both, since the card gives way to the camera again after three seconds.
+    const card = kiosk
+      .getByRole("status")
+      .filter({ hasText: `@${username}` })
+      .filter({ hasText: "نقاط: \u200e+10" });
     await expect(card).toBeVisible({ timeout: 30_000 });
-    await expect(card).toContainText("+10 نقطة");
     await expectNoSidewaysScroll(kiosk);
 
     const line = page.getByRole("listitem").filter({ hasText: "كشك البوابة أ" });
     await page.reload();
-    await expect(line).toContainText("المسحات اليوم: 1");
-    await line.getByRole("button", { name: "إلغاء الربط" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "إلغاء الربط" }).click();
-    await expect(line).toContainText("أُلغي ربطه");
+    await expect(line).toContainText("المسح اليوم: 1");
+    await unpairDevice(page, "كشك البوابة أ");
     await expect(kiosk.getByText("بانتظار الربط")).toBeVisible({ timeout: 20_000 });
     await expect(kiosk.getByRole("button", { name: "السماح بالكاميرا" })).toHaveCount(0);
   } finally {
@@ -182,7 +174,7 @@ test("pairs a kiosk opened from the Devices page; its camera reads a live code a
 test("serves the decoder's wasm as application/wasm; only the kiosk pages may use the camera", async ({
   page,
 }) => {
-  const wasm = await page.request.get("/zxing/zxing_reader-3.1.6.wasm");
+  const wasm = await page.request.get("/zxing/zxing_reader-3.1.9.wasm");
   expect(wasm.status()).toBe(200);
   expect(wasm.headers()["content-type"]).toContain("application/wasm");
   for (const path of ["/en/station", "/ar/screen", "/en/sign-in"]) {

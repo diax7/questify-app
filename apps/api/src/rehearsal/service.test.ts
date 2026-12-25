@@ -173,19 +173,16 @@ describe("rotate and erase", () => {
 });
 
 describe("wipeDueRehearsals", () => {
-  it("wipes each due event in its own call and counts the ones it wiped", async () => {
+  it("wipes each event the database lists as due, and counts the ones it wiped itself", async () => {
     const { deps, statements } = fakePool((sql, values) =>
       sql.includes("due_rehearsal_wipes")
-        ? [{ event_id: "a" }, { event_id: "b" }, { event_id: "c" }]
-        : [{ wiped: values[0] !== "b" }],
+        ? [{ id: "a" }, { id: "b" }, { id: "c" }]
+        : [{ outcome: values[0] === "b" ? null : "wiped" }],
     );
-    expect(await wipeDueRehearsals(deps.pool)).toBe(2);
+    const thisRun = { failed: () => undefined, stopping: () => false, random: () => 0 };
+    expect(await wipeDueRehearsals(deps.pool, thisRun)).toBe(2);
     expect(
       statements.filter((s) => s.sql.includes("ensure_rehearsal_wiped")).map((s) => s.values[0]),
     ).toEqual(["a", "b", "c"]);
-    const quiet = fakePool((sql) =>
-      sql.includes("due_rehearsal_wipes") ? [{ event_id: "a" }] : [],
-    );
-    expect(await wipeDueRehearsals(quiet.deps.pool)).toBe(0);
   });
 });

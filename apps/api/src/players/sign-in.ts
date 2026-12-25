@@ -27,14 +27,17 @@ import { readInForce } from "#src/legal/in-force";
 import { labelDevice, type DeviceLabel } from "#src/players/devices";
 import { normalizeSaudiMobile } from "#src/players/phone";
 import {
+  endCodeWait,
   failureCounts,
   firstFull,
   recordAll,
   recordVerified,
   sendCounts,
+  sendRefusal,
   withSendBudget,
   type Channel,
   type Count,
+  type SendRefused,
   type Throttled,
   type Unavailable,
 } from "#src/players/sign-in-limits";
@@ -73,14 +76,13 @@ export type CodeRequestResult =
     }>
   | Readonly<{ kind: "phone_not_supported" | "invalid_email" }>
   | Readonly<{ kind: "acceptance_required"; documents: readonly DocumentVersion[] }>
-  | Throttled
+  | SendRefused
   | Unavailable;
 
 export type ResendResult =
   | Readonly<{ kind: "resent"; expiresInSeconds: number; resendAfterSeconds: number }>
   | Readonly<{ kind: "challenge_expired" | "resend_limit" }>
-  | Readonly<{ kind: "resend_too_soon"; retryAfterSeconds: number }>
-  | Throttled
+  | SendRefused
   | Unavailable;
 
 export type VerifyResult =
@@ -203,6 +205,10 @@ async function cancelChallenge(deps: PlayerSignInDeps, challengeToken: string): 
   );
 }
 
+/** The code never went out, so its contact may ask for another one at once. */
+export const codeNotSent = (deps: PlayerSignInDeps, contact: Contact): Promise<void> =>
+  inTransaction(deps, (client) => endCodeWait(client, deps.keys, contact));
+
 /**
  * The send windows read without a lock, before the platform budget is touched: a flood of throttled requests never
  * takes or holds a unit (ADR-690). The same windows are read again under the contact's lock in the transaction.
@@ -213,12 +219,12 @@ export async function windowsRefuse(
   counts: readonly Count[],
   asker: Asker,
   where: Readonly<{ step: string; channel: Channel }>,
-): Promise<Throttled | undefined> {
-  const full = await firstFull(client, counts);
-  if (full !== undefined) {
+): Promise<SendRefused | undefined> {
+  const refused = await sendRefusal(client, counts);
+  if (refused?.kind === "throttled") {
     say(deps, asker, "player.throttled", where);
   }
-  return full;
+  return refused;
 }
 
 /**
@@ -231,16 +237,16 @@ export async function holdWindows(
   counts: readonly Count[],
   asker: Asker,
   where: Readonly<{ step: string; channel: Channel; contact: string }>,
-): Promise<Throttled | undefined> {
+): Promise<SendRefused | undefined> {
   if (!(await tryLock(client, deps.keys.contactThrottleKey(where.contact)))) {
     return { kind: "throttled", retryAfterSeconds: 1 };
   }
-  const full = await windowsRefuse(deps, client, counts, asker, {
+  const refused = await windowsRefuse(deps, client, counts, asker, {
     step: where.step,
     channel: where.channel,
   });
-  if (full !== undefined) {
-    return full;
+  if (refused !== undefined) {
+    return refused;
   }
   await recordAll(client, counts);
   return undefined;
@@ -267,18 +273,24 @@ async function deliver(
     }
     say(deps, asker, "player.sms_refused", { gateway: deps.sms.name, reason: result.reason });
     await cancelChallenge(deps, send.challengeToken);
+    await codeNotSent(deps, contact);
     return "sms_unavailable";
   }
   try {
     await deps.email.send({
       to: contact.value,
-      ...signInCodeEmail({ code, expiresInMinutes: L.codeLifetimeSeconds / 60 }),
+      ...signInCodeEmail({
+        code,
+        expiresInMinutes: L.codeLifetimeSeconds / 60,
+        lang: send.lang,
+      }),
     });
     say(deps, asker, "player.code_sent", { channel: "email", outcome: "sent" });
     return "sent";
   } catch (error) {
     say(deps, asker, "player.email_unavailable", { reason: reasonOf(error) });
     await cancelChallenge(deps, send.challengeToken);
+    await codeNotSent(deps, contact);
     return "email_unavailable";
   }
 }
@@ -293,7 +305,7 @@ async function startChallenge(
   accept: SignupAcceptance,
   counts: readonly Count[],
   asker: Asker,
-): Promise<Opened | Throttled> {
+): Promise<Opened | SendRefused> {
   const where = { step: "code", channel: contact.channel, contact: contact.value };
   const refused = await holdWindows(deps, client, counts, asker, where);
   if (refused !== undefined) {
@@ -329,7 +341,7 @@ async function openChallenge(
   contact: Contact,
   accept: SignupAcceptance,
   asker: Asker,
-): Promise<Opened | Throttled | Unavailable> {
+): Promise<Opened | SendRefused | Unavailable> {
   const counts = sendCounts(deps.keys, contact, asker.address, asker.deviceId);
   return withConnection(deps.pool, async (client) => {
     const where = { step: "code", channel: contact.channel };
@@ -643,8 +655,9 @@ const VERDICTS: Readonly<
 };
 
 /**
- * Counts what a typed code did, in the judging transaction: a right one earns its address room (ADR-691), a wrong one
- * counts in the failure windows (and warns when the App Review phone is being guessed).
+ * Counts what a typed code did, in the judging transaction: a right one earns its address room (ADR-691) and ends the
+ * wait for the next code, a wrong one counts in the failure windows (and warns when the App Review phone is being
+ * guessed).
  */
 async function countOutcome(
   deps: PlayerSignInDeps,
@@ -656,6 +669,7 @@ async function countOutcome(
   if (outcome === "signed_in" || outcome === "new") {
     const contact = { channel: challenge.channel, value: challenge.contact };
     await recordVerified(client, deps.keys, contact, asker.address);
+    await endCodeWait(client, deps.keys, contact);
   }
   if (outcome === "wrong") {
     await recordAll(client, counts);

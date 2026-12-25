@@ -3,9 +3,13 @@ import {
   type Achievement,
   type AchievementTier,
   type Language,
+  type ProfileItem,
   type QuestifySync,
 } from "@questify/shared";
+import { characterArt, frameArt, IDEA_ART, MEDAL_ART } from "#src/art/meaning.ts";
+import type { ArtName } from "#src/art/registry.ts";
 import type { Translate } from "#src/i18n/words.ts";
+import type { Notice } from "#src/questify/use-notices.ts";
 import { streakNotices } from "#src/streaks/daily-streak.ts";
 
 /**
@@ -44,30 +48,43 @@ function achievementNotice(
   return xp > 0 ? t("sync.achievementXp", { ...params, xp }) : t("sync.achievement", params);
 }
 
+/** The thing itself; a title is words, so it stands under the picture of what it was earned with. */
+const itemArt = ({ kind, visualKey }: ProfileItem): ArtName | null =>
+  kind === "frame" ? frameArt(visualKey) : kind === "character" ? characterArt(visualKey) : null;
+
 /**
- * The light toasts one sync earns: a line for each achievement that moved up (with the XP it paid), each achievement item
- * given, each Questify quest paid, and one for each daily streak milestone paid (T-405b). A name the catalog cannot give
- * (it did not load) still gets a plain line, so the player is told either way.
+ * The news of one sync: a line for each achievement that moved up (with the XP it paid), each achievement item given, each
+ * Questify quest paid, and one for each daily streak milestone paid (T-405b), each with the picture of its own kind. A name
+ * the catalog cannot give (it did not load) still gets a plain line, so the player is told either way.
  */
 export function syncNotices(
   sync: QuestifySync,
   catalog: readonly Achievement[] | null,
   t: Translate,
   language: Language,
-): string[] {
-  const achievements = highestTiers(sync.achievements).map(({ id, tier, xp }) =>
-    achievementNotice(
+): Notice[] {
+  const achievements = highestTiers(sync.achievements).map(({ id, tier, xp }) => ({
+    text: achievementNotice(
       catalog?.find((achievement) => achievement.id === id)?.name[language],
       tier,
       xp,
       t,
     ),
-  );
-  const items = sync.items.map(({ item }) => t("sync.item", { item: item.name[language] }));
-  const quests = sync.quests.map((quest) =>
-    t("sync.quest", { title: quest.title[language], xp: quest.xp }),
-  );
-  return [...achievements, ...items, ...quests, ...streakNotices(sync.dailyStreak, t, language)];
+    art: MEDAL_ART[tier],
+  }));
+  const items = sync.items.map(({ item, tier }) => ({
+    text: t("sync.item", { item: item.name[language] }),
+    art: itemArt(item) ?? MEDAL_ART[tier],
+  }));
+  const quests = sync.quests.map((quest) => ({
+    text: t("sync.quest", { title: quest.title[language], xp: quest.xp }),
+    art: IDEA_ART.xp,
+  }));
+  const streak = streakNotices(sync.dailyStreak, t, language).map((text) => ({
+    text,
+    art: IDEA_ART.streak,
+  }));
+  return [...achievements, ...items, ...quests, ...streak];
 }
 
 /** Whether a sync wrote anything: only then do the screens read their data again. */

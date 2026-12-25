@@ -148,7 +148,7 @@ describe("the username-change rules", () => {
       composed({ usernameChanges: { enabled: true } }, { usernameChangeDays: 7 }),
     );
     const body = (await getMe()).json();
-    expect(body.usernameChange).toEqual({ allowed: true, nextChangeAt: null });
+    expect(body.usernameChange).toEqual({ allowed: true, nextChangeAt: null, days: 7 });
     expect(nextChangeDays(seen)).toBe(7);
   });
 
@@ -157,13 +157,17 @@ describe("the username-change rules", () => {
       next: NOW,
     });
     const body = (await getMe()).json();
-    expect(body.usernameChange).toEqual({ allowed: false, nextChangeAt: NOW.toISOString() });
+    expect(body.usernameChange).toEqual({
+      allowed: false,
+      nextChangeAt: NOW.toISOString(),
+      days: 7,
+    });
   });
 
   it("treats a missing switch as off and a missing tuning as 30 days", async () => {
     const { seen } = build(composed({}, {}));
     const body = (await getMe()).json();
-    expect(body.usernameChange.allowed).toBe(false);
+    expect(body.usernameChange).toMatchObject({ allowed: false, days: 30 });
     expect(nextChangeDays(seen)).toBe(30);
   });
 
@@ -171,7 +175,11 @@ describe("the username-change rules", () => {
     const { seen } = build({ kind: "event_not_found" });
     const response = await getMe();
     expect(response.statusCode).toBe(200);
-    expect(response.json().usernameChange).toEqual({ allowed: false, nextChangeAt: null });
+    expect(response.json().usernameChange).toEqual({
+      allowed: false,
+      nextChangeAt: null,
+      days: 30,
+    });
     expect(nextChangeDays(seen)).toBe(30);
   });
 

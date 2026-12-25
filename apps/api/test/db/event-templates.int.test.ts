@@ -215,6 +215,21 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event templates (database)", (
     expect(after?.config_version).toBe((before?.config_version ?? 0) + 1);
   });
 
+  it("keeps the logo and the banner the draft already has, and takes the template's accent (0215)", async () => {
+    const target = await draft();
+    const mine = { accent: "ember", logo: randomUUID(), banner: randomUUID() };
+    await f.owner(
+      "UPDATE event SET config = jsonb_build_object('branding', $2::jsonb) WHERE id = $1",
+      [target, JSON.stringify(mine)],
+    );
+    await apply(target, "conference");
+    const [after] = await f.owner<{ branding: unknown }>(
+      "SELECT config -> 'branding' AS branding FROM event WHERE id = $1",
+      [target],
+    );
+    expect(after?.branding).toEqual({ ...mine, accent: "sky" });
+  });
+
   it("holds no player, point, code or secret, and audits what it added", async () => {
     const target = await draft();
     await apply(target, "campus");

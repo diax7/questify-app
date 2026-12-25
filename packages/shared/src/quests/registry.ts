@@ -351,6 +351,20 @@ export const SURVEY_TEXT_MAX = 500;
 /** The seconds a quiz answer is still taken after its question's time ran out, for the network (ADR-192, Q-157). */
 export const QUIZ_GRACE_SECONDS = 2;
 
+/** The base award for one perfect attempt. Quizzes keep their per-answer rate separately (FR-208).
+ * A server from before the maximum was added still supplies its original points figure. */
+export function questValue(
+  quest: Readonly<{ type: string; points: number; quizMaxPoints?: unknown }>,
+): number {
+  const maximum = quest.quizMaxPoints;
+  return quest.type === "quiz" &&
+    typeof maximum === "number" &&
+    Number.isSafeInteger(maximum) &&
+    maximum >= 0
+    ? maximum
+    : quest.points;
+}
+
 /** The longest text a player may send for a submission quest (Q-150). */
 export const SUBMISSION_TEXT_MAX = 1000;
 

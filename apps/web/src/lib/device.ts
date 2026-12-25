@@ -1,5 +1,5 @@
 import { readEventTerms, type EventTerms, type MessageKey } from "@questify/shared";
-import { runningOf, type RunningScene } from "#src/lib/big-screen.ts";
+import { joinCodeOf, runningOf, type RunningScene } from "#src/lib/big-screen.ts";
 import { errorCodeOf } from "#src/lib/sign-in-errors.ts";
 
 /** The three kinds of paired browser (T-309, ADR-239); each has its own page with no ids in its address. */
@@ -17,6 +17,8 @@ export type PairedView = Readonly<{
   quest: Readonly<{ title: Bilingual; points: number }> | null;
   /** A big screen's scenes to run, in order (T-504); null for a station, a kiosk or a shut screen. */
   scenes: readonly RunningScene[] | null;
+  /** The event's code, for people who type it, while the event lets them join that way (ADR-855); else null. */
+  join: string | null;
   /** The event's own words, complete (Questify's own where it set none): a big screen shows its currency. */
   terms: EventTerms;
 }>;
@@ -69,6 +71,7 @@ function viewOf(body: Record<string, unknown>, kind: DeviceKind): PairedView {
     event: { name: textOf(event["name"]) },
     quest: questOf(body["quest"]),
     scenes: Array.isArray(body["scenes"]) ? runningOf(body["scenes"]) : null,
+    join: joinCodeOf(body["join"]),
     terms: readEventTerms(body["terms"]),
   };
 }
@@ -136,6 +139,9 @@ export function pairUrl(origin: string, language: string, code: string): string 
 export const devicePagePath = (kind: DeviceKind, language: string): string =>
   `/${language}/${kind === "screen" ? "screen" : kind}`;
 
+/** How long a venue page waits for one answer: a network that hangs must read as one that is gone, before the mark. */
+export const DEVICE_TIMEOUT_MS = 8000;
+
 /** How long a polling page waits: 3 seconds, 5 after it was asked to slow down (ADR-239). */
 export const pollDelayMs = (slowed: boolean): number => (slowed ? 5000 : 3000);
 
@@ -148,6 +154,10 @@ export const nextCodeDelayMs = (changesInMs: number, random: number): number =>
 
 /** How long a fetched code may stay up without a fresh answer: until 15 seconds after it changed (the door's grace). */
 export const codeGraceMs = (changesInMs: number): number => Math.max(changesInMs, 0) + 15_000;
+
+/** How long until a code that is up must go, whatever the network does: nobody may scan a dead one. */
+export const codeEndsInMs = (held: HeldCode, now: number): number =>
+  Math.max(0, held.at + codeGraceMs(held.code.changesInMs) - now);
 
 /** What the station shows now: a code (with when it was fetched), a shut reason, or why there is no code. */
 export type ScreenShown =
@@ -162,6 +172,8 @@ export type HeldCode = Extract<ScreenShown, { kind: "code" }>;
 
 /** How long a station waits before asking again after a refusal, a shut answer or no answer. */
 export const SCREEN_RETRY_MS = 3000;
+/** After it was told to slow down: six codes a minute are its limit. */
+const SCREEN_SLOWED_MS = 10_000;
 
 /** What a station does with one answer: hand back to pairing, or show something, keep or drop its code, ask again. */
 export type ScreenStep =
@@ -173,10 +185,22 @@ export type ScreenStep =
       delayMs: number;
     }>;
 
+/** What a station shows without a usable answer: its code until the grace ends, then why there is none. */
+function withoutAnswer(held: HeldCode | undefined, now: number, slowed: boolean): ScreenStep {
+  const alive = held !== undefined && now - held.at < codeGraceMs(held.code.changesInMs);
+  return {
+    restart: false,
+    shown: alive ? held : { kind: slowed ? "loading" : "reconnecting" },
+    held,
+    delayMs: slowed ? SCREEN_SLOWED_MS : SCREEN_RETRY_MS,
+  };
+}
+
 /**
  * The station's decision for one `GET /v1/device/screen-code` answer (FR-314). A 401 for an unpaired device restarts;
- * `feature_off` shows that and asks again slowly; no usable answer keeps the held code only until its grace ends;
- * a shut answer drops the held code; an open one becomes the held code, the next ask timed from it.
+ * `feature_off` shows that and asks again slowly; no usable answer keeps the held code only until its grace ends, and
+ * one that says to slow down is not a lost connection; a shut answer drops the held code; an open one becomes the held
+ * code, the next ask timed from it.
  */
 export function screenStepOf(
   read: Readonly<{ ok: boolean; body: unknown }>,
@@ -193,9 +217,7 @@ export function screenStepOf(
   }
   const answer = read.ok ? screenCodeOf(read.body) : undefined;
   if (answer === undefined) {
-    const alive = held !== undefined && now - held.at < codeGraceMs(held.code.changesInMs);
-    const shown: ScreenShown = alive ? held : { kind: "reconnecting" };
-    return { restart: false, shown, held, delayMs: SCREEN_RETRY_MS };
+    return withoutAnswer(held, now, code === "too_many_attempts");
   }
   if (answer.state === "shut") {
     const shown: ScreenShown = { kind: "shut", shut: answer.shut };

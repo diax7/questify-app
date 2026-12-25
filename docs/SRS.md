@@ -100,7 +100,7 @@
 | ID | Requirement | Priority | Feature | Acceptance criteria |
 |---|---|---|---|---|
 | FR-221 | The app shall show each event's quests in a list where every card shows what to do, where, the reward and the time it takes. | Must | F-02 | Given an event with quests, when the player opens the quest list, then each card shows what to do, where, the reward and the estimated time. Given an event with no visible quests, when the player opens the list, then the app shows an empty state instead of a blank screen. |
-| FR-222 | The app shall show a quest's details: its steps with per-step progress, reward, estimated time, difficulty, tips and location. | Must | F-52 | Given a three-step quest with one step done, when the player opens it, then the steps show 1 of 3 done along with the reward, time, difficulty, tips and location. Given a quest with no tips or location set, when the player opens it, then those sections are not shown. |
+| FR-222 | (See ADR-869: a locked quest hides its place, time, difficulty and tips.) The app shall show a quest's details: its steps with per-step progress, reward, estimated time, difficulty, tips and location. | Must | F-52 | Given a three-step quest with one step done, when the player opens it, then the steps show 1 of 3 done along with the reward, time, difficulty, tips and location. Given a quest with no tips or location set, when the player opens it, then those sections are not shown. |
 | FR-223 | The dashboard shall hold every organizer-written quest field in Arabic and English, and the app shall show the version in the player's app language. | Must | F-52 | Given a quest written in both languages, when a player using Arabic opens it, then the Arabic text is shown right-to-left. Given the same player switches the app to English, when they reopen the quest, then the English text is shown. |
 | FR-224 | The system shall support passport quests: a set of steps the organizer chooses, done in any order, completed when the player finishes the organizer-set number of them. | Must | F-90 | Given a passport quest of "5 of these 8 booths", when the player completes any 5 booths in any order, then the quest is completed. Given a player who has done 4, when they view the quest, then it shows 4 of 5 and is not completed. |
 | FR-225 | The system shall let a quest be completed only between its start and end times. | Must | F-91 | Given a quest open from 10:00 to 12:00, when a player completes it at 11:00, then the points are awarded. Given the same quest at 12:01, when a player scans its QR, then no points are awarded and the app says the quest has ended. |
@@ -209,7 +209,7 @@ event team decides.
 | FR-403 | The app shall keep the player's balance and progress visible in the event and animate every change. | Must | F-08 | Given a player in an event, when they earn points, then the balance animates to its new value. Given the phone's reduce-motion setting is on, when the balance changes, then it updates without the motion. |
 | FR-404 | The dashboard shall let the organizer name the event currency in Arabic and in English, and the app shall use that name wherever the event's points are named. | Must | F-24 | Given the organizer names the currency in both languages, when a player switches the app language, then the matching name appears on balance, prices and history. Given only one language is filled, when the organizer saves, then the dashboard asks for the other. |
 | FR-405 | The dashboard shall let the organizer pick the currency icon only from Questify's 3D set: coin, crown coin, gem, leaf, star. | Must | F-24 | Given the organizer picks the leaf, when players open the event, then the leaf shows beside every amount. Given the organizer looks for a way to upload their own icon, then none is offered. |
-| FR-406 | The app shall celebrate a completed quest in two steps: a "Scanned! checking…" beat (sound, buzz, spinning coin) within 300 ms of the scan, then the full celebration with the points and a Claim button once the server confirms; points are recorded whether or not Claim is tapped. | Must | F-56 | Given a valid scan, when the server confirms, then the checking beat turns into the +points celebration. Given the server rejects the scan (already completed, quest closed, banned), when the answer arrives, then the beat ends in a clear message and no celebration or points are shown. |
+| FR-406 | The app shall celebrate a completed quest in two steps: a "Scanned! checking…" beat (sound, buzz, spinning coin) within 300 ms of the scan, then the full celebration with the points and one button that leads on ("Up next", ADR-845) once the server confirms; points are recorded whether or not it is tapped. | Must | F-56 | Given a valid scan, when the server confirms, then the checking beat turns into the +points celebration. Given the server rejects the scan (already completed, quest closed, banned), when the answer arrives, then the beat ends in a clear message and no celebration or points are shown. |
 | FR-407 | The app shall scale celebrations by rarity: a quest small; a level-up medium; a category completed, a community goal reached or the finale full-screen. | Must | F-11 | Given a player completes the last quest of a category, when the celebrations play, then the quest's small celebration is followed by the full-screen category one. Given a player levels up, then a medium celebration plays, not a full-screen one. |
 | FR-408 | The app shall respect the phone's reduce-motion setting in every celebration and progress animation. | Must | F-11 | Given reduce-motion is off, when a player completes a quest, then the full animation plays. Given reduce-motion is on, when the same happens, then the result and points show without the motion. |
 | FR-409 | The app shall show pending points apart from the balance (e.g. "+150 pending") until they are approved. | Must | F-122 | Given a submission worth 150 is waiting for review, when the player looks at their balance, then it shows "+150 pending" next to an unchanged balance. Given the submission is approved, then the pending label goes and the balance rises by 150; given it is rejected, the pending label goes and the balance is unchanged. |
@@ -227,7 +227,7 @@ event team decides.
 
 | ID | Requirement | Priority | Feature | Acceptance criteria |
 |---|---|---|---|---|
-| FR-414 | The system shall give the same hidden amount of Questify XP for every quest, only on a player's first completion of it; repeats and refreshes give event points but no XP unless the platform setting allows it. | Must | F-124, F-262 | Given a player completes a quest for the first time, when it is recorded, then they gain the standard XP amount. Given they complete the same repeatable quest again, when it is recorded, then they gain its event points and no XP. |
+| FR-414 | The system shall give the same hidden amount of Questify XP for every quest, only on a player's first completion of it; repeats and refreshes give event points but no XP (ADR-182). | Must | F-124, F-262 | Given a player completes a quest for the first time, when it is recorded, then they gain the standard XP amount. Given they complete the same repeatable quest again, when it is recorded, then they gain its event points and no XP. |
 | FR-415 | The system shall never spend or deduct Questify XP through any purchase. | Must | F-124 | Given a player redeems an event reward, when they look at their XP, then it is unchanged. Given a player opens an event's shop, then no price is in XP. No door takes XP as a price; only an FR-1602 removal lowers it. |
 | FR-416 | The app shall show a lifetime Questify level across all events, with an XP bar and the next level's reward. | Must | F-57 | Given a player earns XP in two different events, when they open their profile, then one level and one XP bar include both. Given the player crosses a level, then the bar resets toward the next level and shows that level's reward. |
 
@@ -303,7 +303,7 @@ there is no hidden mode (ADR-052).
 
 | ID | Requirement | Priority | Feature | Acceptance criteria |
 |---|---|---|---|---|
-| FR-620 | Inside an event, the app shall show a bottom bar with, in order: Home, Quests, a large round center button, Rewards, Profile. | Must | F-161 | Given a player inside an event, when any event screen is open, then the bottom bar shows Home, Quests, center button, Rewards, Profile in that order, the same in both languages with Home on the left (ADR-110 note, Q-100). Given a player inside an event, when they look at the bottom bar, then it holds no item that leaves the event. |
+| FR-620 | Show the default event destinations Home, Quests, Scan, Map and Rewards in reading order with Scan at the physical center. Profile opens from the header. | Must | F-161 | Given an event, honor the organizer's movable keys and hidden features. Include Map only with visible Quests and enabled maps. Mirror the event bar in Arabic. Keep Profile and existing links reachable and return to the same event on scanner dismissal (ADR-843). |
 | FR-621 | The event center button shall open the scanner, which reads both QR codes and NFC tags. | Must | F-162 | Given a player taps the center button, when they point the camera at a quest QR, then the quest scan is processed. Given the scanner is open, when the player taps their phone on a quest's NFC tag, then the tag is read in the same scanner without switching screens. |
 | FR-622 | The scanner shall offer a toggle to the player's My QR, and back. | Must | F-162 | Given the scanner is open, when the player taps the My QR toggle, then their rotating personal code is shown full-screen. Given My QR is shown, when the player taps the toggle again, then the scanner returns. |
 | FR-623 | Leaving an event shall take two deliberate taps: tapping the event pill in the top bar opens a sheet listing "Questify home" and the player's other events, and tapping an entry goes there. | Must | F-163 | Given a player inside event A who has also joined event B, when they tap the event pill, then a sheet shows "Questify home" and event B, and tapping event B opens event B. Given the sheet is open, when the player dismisses it, then they stay in event A. |
@@ -340,7 +340,7 @@ Questify's default words, not an event's renamed words (ADR-058).
 | FR-707 | The system shall award Questify achievements in bronze, silver and gold tiers for events attended, quests done, cities played, top-10 finishes and community goals reached. | Must | F-58 | Given a player meets the bronze threshold for events attended, when the qualifying event is recorded, then the bronze achievement is awarded (at the player's next sync, seconds later: opening Profile or Questify quests, returning to the app, or about 15 seconds after a completion; ADR-274, amended 2026-10-26). Given a player already holds bronze, when they meet the silver threshold, then the achievement moves to silver. |
 | FR-708 | The app shall show achievements not yet earned as silhouettes. | Must | F-58 | Given a player without any cities-played achievement, when they open achievements, then that achievement shows as a silhouette. Given the player earns it, when they reopen achievements, then it shows in full with its tier. |
 | FR-709 | The system shall add an Event Passport stamp for every event a player played, showing the event's logo, its date and the player's final rank. | Must | F-133 | Given a player who played an event that has ended, when they open their passport, then a stamp shows the event's logo, date and final rank. Given an event that is still running, when the player opens their passport, then no final rank is shown for it yet. |
-| FR-710 | The system shall offer always-on Questify quests (for example attend 3 events, play in 2 cities, set your interests, follow Questify) that players complete across events. | Must | F-132 | Given a player has attended 2 events, when they join and play a third, then the "attend 3 events" Questify quest completes and its reward is granted (at the player's next sync, seconds later; ADR-274, amended 2026-10-26). Given a player has already completed a Questify quest, when they meet its condition again, then the reward is not granted twice. |
+| FR-710 | (Changed by ADR-278: "follow Questify" is not offered; Q-245.) The system shall offer always-on Questify quests (for example attend 3 events, play in 2 cities, set your interests, follow Questify) that players complete across events. | Must | F-132 | Given a player has attended 2 events, when they join and play a third, then the "attend 3 events" Questify quest completes and its reward is granted (at the player's next sync, seconds later; ADR-274, amended 2026-10-26). Given a player has already completed a Questify quest, when they meet its condition again, then the reward is not granted twice. |
 | FR-711 | The Questify console shall let the Questify team run seasonal Questify quest campaigns for a period the team sets. | Must | F-132 | Given the Questify team publishes a seasonal campaign, when its start date arrives, then its quests appear to players. Given the campaign's period has ended, when a player opens Questify quests, then the campaign's quests are no longer offered. |
 
 #### Special items and levels
@@ -389,7 +389,7 @@ Questify's default words, not an event's renamed words (ADR-058).
 | FR-801 | The event Home shall show the event banner with a countdown, the player's event progress, the ranking card and the player's goal. | Must | F-50 | Given a player inside a running event with the ranking on, when they open Home, then they see the banner with countdown, their progress, the ranking card and their goal. Given the owner turned the ranking off, when the player opens Home, then the ranking card is not shown and the rest is. |
 | FR-802 | Tapping the ranking card on the event Home shall open the ranking screen. | Must | F-50, F-09 | Given the ranking card is shown, when the player taps it, then the 11-row ranking screen opens. Given the player is ranked below 10th, when the card shows, then it reflects their real rank. |
 | FR-803 | The goal on the event Home shall show the player's pinned reward and what is left to earn, or the next reachable reward when no reward is pinned. | Must | F-50, F-126, F-151 | Given a player pinned a reward costing 500 with a balance of 380, when they open Home, then the goal shows that reward and 120 left. Given a player with no pinned reward, when they open Home, then the goal shows the next reward they can reach and how much more they need. |
-| FR-804 | The event Home shall show "Up next": one suggested open quest, chosen as the nearest, the one ending soonest or the best value, with a Go button that opens it. | Must | F-165 | Given a player with open quests, when they open Home, then one suggested quest shows with a Go button, and tapping Go opens that quest. Given a quest the player already completed, when Up next is chosen, then that quest is not suggested. |
+| FR-804 | The event Home shall show "Up next": one suggested open quest with a Go button that opens it. The pinned quest comes first, then the open flash quest that ends first, then the first open stop of the trail; never one whose answer waits for review (ADR-845). | Must | F-165 | Given a player with open quests, when they open Home, then one suggested quest shows with a Go button, and tapping Go opens that quest. Given a quest the player already completed, when Up next is chosen, then that quest is not suggested. |
 | FR-805 | The app shall offer an event info page with about, venue and address, organizer contact, FAQ, rules and a link to the organizer's site. | Must | F-168 | Given an event with all info filled in, when a player opens the info page, then every listed section is shown. Given the player taps the venue address, when the tap registers, then the phone's maps app opens at that address. |
 | FR-806 | The event Home shall show a "Happening now" strip of what is live: open categories, flash quests and boosts, live polls, the community quest and current sessions. | Should | F-166 | Given a flash quest and a live poll are running, when the player opens Home, then both appear in the strip. Given the flash quest ends, when the player returns to Home, then it is no longer in the strip. |
 | FR-807 | The event Home shall show the organizer's latest announcements. | Should | F-167 | Given the organizer posts an announcement, when a player opens Home, then the announcement shows at the top of the announcements. Given the organizer posts a newer announcement, when a player opens Home, then it shows above the older one. |
@@ -407,14 +407,14 @@ Questify's default words, not an event's renamed words (ADR-058).
 | FR-823 | A quest pin shall show that quest's status for the viewing player (done, open or locked) and its points. | Should | F-64 | Given a quest pin for a quest the player completed, when they view the map, then the pin shows done. Given a quest locked for the player, when they view the map, then the pin shows locked with its points. |
 | FR-824 | Tapping a map pin shall show that pin's details. | Should | F-64 | Given a booth pin, when the player taps it, then the booth's name and details show. Given a quest pin, when the player taps it, then the quest's details show. |
 | FR-825 | The app shall show maps as a reference only, with no routes, directions or indoor positioning. | Should | F-64, F-170 | Given a player viewing a map, when they look for directions to a pin, then no route or directions are offered. Given the player walks around the venue, when the map is open, then no live position marker moves. |
-| FR-826 | The Quests tab shall toggle between a list view and a map view of the event's quests. | Should | F-170 | Given a player on the Quests tab in list view, when they tap the toggle, then the quests show as pins on the map. Given the player is in map view, when they tap the toggle, then the list returns. |
+| FR-826 | The Quests tab shall switch between the trail and a list of the event's quests; the Map tab shows the same quests as pins (changed by ADR-858). | Should | F-170 | Given a player on the Quests tab with the trail showing, when they switch to the list, then every quest on the trail is in the list with the same state. Given the list is showing, when they switch back, then the trail returns at the same place. |
 | FR-827 | The map view shall mark "you are here" at the last station the player scanned. | Should | F-170 | Given a player last scanned the quest at booth 12, when they open the map view, then "you are here" shows at booth 12. Given a player who has not scanned any station, when they open the map view, then no "you are here" marker shows. |
 
 #### Questify home
 
 | ID | Requirement | Priority | Feature | Acceptance criteria |
 |---|---|---|---|---|
-| FR-830 | Outside events, the app shall show a bottom bar with, in order: Home, Explore, the same large round center button, Journey, Profile. | Must | F-171 | Given a player on Questify home, when any Questify-home screen is open, then the bar shows Home, Explore, center button, Journey, Profile in that order, the same in both languages with Home on the left (ADR-110 note, Q-100). Given the player taps Journey («رحلتي»), when it opens, then it shows their level and items, never a price (T-404d, Q-724). Until T-404d the bar has four tabs. |
+| FR-830 | Outside events, the app shall show a bottom bar with, in order: Home, Explore, the same large round center button, Journey, Profile. | Must | F-171 | Given a player on Questify home, when any Questify-home screen is open, then the bar shows Home, Explore, center button, Journey, Profile in that order; in Arabic the bar reads from the right, with Home at the right (ADR-884). Given the player taps Journey («رحلتي»), when it opens, then it shows their level and items, never a price (T-404d, Q-724). Until T-404d the bar has four tabs. |
 | FR-831 | On Questify home, the center button shall open the scanner to scan an event's join QR. | Must | F-171 | Given a player taps the center button on Questify home, when they scan an event's join QR, then the join flow for that event starts. Given the player scans a QR that is not a Questify join QR, when it is read, then the app says it is not an event join code. |
 | FR-832 | Questify Home shall show the player's events grouped as live, upcoming and past, plus the daily challenge, the daily streak and Questify quests. | Must | F-172 | Given a player with one live, one upcoming and two past events, when they open Questify Home, then each event appears under the right group and tapping one opens it. Given platform admins switched the daily streak off, when a player opens Questify Home, then no streak is shown. |
 | FR-833 | Explore shall show the public events list, the "For you" list and the Questify-wide ranking. | Must | F-173 | Given public and private events exist, when a player opens Explore, then only public events are listed. Given the player taps an event in the list, when it opens, then they can view it and join. |
@@ -466,7 +466,7 @@ Operators work in the mobile app's staff mode (ADR-027); they have no settings (
 
 | ID | Requirement | Priority | Feature | Acceptance criteria |
 |---|---|---|---|---|
-| FR-1001 | The dashboard shall let the owner or an editor create an event with its kind (physical, virtual or workplace), dates, venue, visibility (public or private) and join methods. | Must | F-20 | Given a signed-in editor, when they enter a kind, dates, venue, visibility and at least one join method and save, then a new event appears in their event list in the Draft state. Given an end date earlier than the start date, when they save, then the dashboard refuses the save and names the date field to fix. |
+| FR-1001 | (Changed by ADR-879: a new event asks for name, start, end, kind and place; visibility and the ways to join start at their defaults, and both are on Details.) The dashboard shall let the owner or an editor create an event with its kind (physical, virtual or workplace), dates, venue, visibility (public or private) and join methods. | Must | F-20 | Given a signed-in editor, when they enter a kind, dates, venue, visibility and at least one join method and save, then a new event appears in their event list in the Draft state. Given an end date earlier than the start date, when they save, then the dashboard refuses the save and names the date field to fix. |
 | FR-1002 | The dashboard shall offer the join methods event code, join QR, invite link and public list, and shall list the event in the public list only when its visibility is public. | Must | F-20 | Given a public event, when it is live, then players can find it in the public list and can also join by code, QR or link. Given a private event, when a player browses the public list, then the event does not appear and it can be joined only by code, QR or link. |
 | FR-1003 | The dashboard shall let the owner or an editor edit and delete an event's details. | Must | F-20, F-196 | Given an event in Draft, when an editor changes its venue and saves, then the new venue is shown in the dashboard and the event preview. Given an editor deletes an event, when they press delete, then a confirmation screen explains what will be removed and nothing is deleted until they confirm. |
 | FR-1004 | The dashboard shall let the owner or an editor create, edit, reorder and delete an event's categories. | Must | F-21 | Given an event, when an editor adds a category with its name and rules, then it appears in the category list and the player preview. Given a category that still holds quests, when the editor deletes it, then a confirmation screen states what happens to those quests and players' points before anything is removed. |
@@ -480,8 +480,8 @@ Operators work in the mobile app's staff mode (ADR-027); they have no settings (
 | FR-1012 | The dashboard shall let the owner invite editors by email, and editors shall build and run events but not change billing or the team. | Must | F-188, F-44 | Given the owner invites an email address as an editor, when the invitee accepts the emailed invite, then they can create and edit events. Given an editor, when they open billing or team settings or call those operations through the API, then the action is refused. |
 | FR-1013 | The dashboard shall offer only the owner and editor roles for an organizer team, with no read-only seat. | Must | F-188 | Given the owner invites a team member, when they choose a role, then the only role offered is editor. Given an API request to create a read-only team member, when it is sent, then it is rejected. |
 | FR-1014 | The system shall exclude the owner and editors from every board and from rank prizes of the organizer's events. | Must | F-188 | Given an editor who also plays an event, when the ranking is shown, then the editor does not appear on it. Given the editor's points would place them in a rank-prize position, when rank prizes are assigned, then the prize goes to the next eligible player. |
-| FR-1015 | The dashboard shall let the owner or an editor start an event from a template (conference, festival, campus or corporate) that pre-fills categories, quests and rewards in Arabic and English. | Must | F-189 | Given an editor picks the festival template, when the event is created, then it holds the template's categories, quests and rewards with both Arabic and English text, ready to edit. Given an editor edits a quest that came from a template, when they save, then only their event changes and the template stays as it was. |
-| FR-1016 | The dashboard shall let the owner or an editor duplicate an event into a new Draft event with the same setup, then change its dates and details. | Must | F-190 | Given an ended event, when an editor duplicates it, then a new Draft event appears with the same settings, categories, quests and rewards, and with no players, points or redemptions. Given the duplicate, when the editor changes its dates, then the original event's dates are unchanged. |
+| FR-1015 | (Changed by ADR-853, ADR-879: New event starts blank, from a copy or from a template.) The dashboard shall let the owner or an editor start an event from a template (conference, festival, campus or corporate) that pre-fills categories, quests and rewards in Arabic and English. | Must | F-189 | Given an editor picks the festival template, when the event is created, then it holds the template's categories, quests and rewards with both Arabic and English text, ready to edit. Given an editor edits a quest that came from a template, when they save, then only their event changes and the template stays as it was. |
+| FR-1016 | (Changed by ADR-853, ADR-879: also a choice in New event.) The dashboard shall let the owner or an editor duplicate an event into a new Draft event with the same setup, then change its dates and details. | Must | F-190 | Given an ended event, when an editor duplicates it, then a new Draft event appears with the same settings, categories, quests and rewards, and with no players, points or redemptions. Given the duplicate, when the editor changes its dates, then the original event's dates are unchanged. |
 | FR-1017 | The system shall give every event one lifecycle state from Draft, Scheduled, Live, Ended and Archived, in that order, and show it in the dashboard. | Must | F-194 | Given a new event, when it is created, then its state is Draft. Given an event in Draft, when an editor tries to make it Scheduled or Live themselves, then the dashboard refuses and explains that Questify activates the event after the invoice is paid. |
 | FR-1018 | The system shall keep an Ended event's shop open for the organizer-set window and then close the event balance. | Must | F-194 | Given an event ends with the shop window at its default of 3 days, when a player opens the shop on day 2, then they can still redeem. Given the window has passed, when the player opens the event, then the event balance is closed and the shop no longer accepts redemptions. |
 | FR-1019 | The dashboard shall let the owner request activation of an event; editors cannot. | Must | F-195 | Given a Draft event, when the owner taps Request activation, then the request appears in the Questify console's queue. Given an editor opens the same event, when they look for the button, then it is not shown to them. |
@@ -524,7 +524,7 @@ Operators work in the mobile app's staff mode (ADR-027); they have no settings (
 | FR-1106 | The app shall never reward granting push permission and shall block nothing when it is refused. | Must | F-201 | Given a player grants push permission, when it is granted, then no points, XP or items are given. Given a player refuses, when they play the event, then every quest, reward and screen works as for a player who granted it. |
 | FR-1107 | The dashboard shall let the owner or an editor write an announcement in Arabic and English and send it now or schedule it for a set time. | Must | F-203 | Given an editor writes an announcement and chooses send now, when they confirm, then every player of the event receives it by push and sees it in the app. Given a scheduled announcement, when its time arrives, then it is sent to everyone in the event at that time and not before. |
 | FR-1108 | The system shall deliver organizer announcements only by push and in the app, never by email or SMS. | Must | F-203 | Given an editor writes an announcement, when they look for delivery channels, then only push and in-app are offered. Given a player with an email and phone on file, when an announcement is sent, then they receive no email or SMS for it. |
-| FR-1109 | The system shall send login codes and operator invites by SMS from the "Questify" service sender, with the purpose stated in the message text. | Must | F-43 | Given a player signs in with a +966 number, when they request a code, then they receive an SMS from "Questify" whose text says it is a login code. Given an operator invite is sent by SMS, when it arrives, then its sender is "Questify" and the text says it is an operator invite. |
+| FR-1109 | (Changed by ADR-138: operator invites go by email or QR, not by SMS.) The system shall send login codes and operator invites by SMS from the "Questify" service sender, with the purpose stated in the message text. | Must | F-43 | Given a player signs in with a +966 number, when they request a code, then they receive an SMS from "Questify" whose text says it is a login code. Given an operator invite is sent by SMS, when it arrives, then its sender is "Questify" and the text says it is an operator invite. |
 | FR-1110 | The system shall send login codes, organizer team invites and organizer alerts by email. | Must | F-44 | Given a player signs in by email, when they request a code, then they receive it by email. Given an organizer turned an alert type off, when that event happens, then no email is sent for it. |
 | FR-1111 | The system shall send Questify promotional messages, including organizer invitations, only to players who opted in on that channel (push, email or SMS). | Should | F-204 | Given a player opted in to push but not SMS, when a campaign is sent on both channels, then they receive the push and no SMS. Given a player withdraws their opt-in in settings, when the next campaign is sent, then they receive nothing on that channel. |
 | FR-1112 | The system shall send promotional SMS only from a promotional sender registered separately from the "Questify" service sender. | Should | F-204 | Given a promotional SMS campaign, when it is delivered, then its sender is the promotional sender and not the service sender. Given a player opted in to promotional SMS, when they request a login code, then the code comes from the "Questify" service sender and not from the promotional sender. |
@@ -536,7 +536,7 @@ Operators work in the mobile app's staff mode (ADR-027); they have no settings (
 
 | ID | Requirement | Priority | Feature | Acceptance criteria |
 |---|---|---|---|---|
-| FR-1201 | The dashboard shall show participation for an event: players joined, active players, activation rate, players over time and returning players. | Must | F-65 | Given an event with players, when an editor opens participation, then the figures and a players-over-time chart are shown. Given an event nobody has joined, when the editor opens participation, then every figure shows 0 and no error appears. |
+| FR-1201 | The dashboard shall show participation for an event: players joined, active players, activation rate, players over time and returning players. | Must | F-65 | Given an event with players, when an editor opens participation, then the figures and a players-over-time chart are shown. Given an event nobody has joined, when the editor opens participation, then the page says that there are no figures yet and no error appears. |
 | FR-1202 | The dashboard shall break participation down by join source: code, QR, link, public list and invitation. | Must | F-65 | Given players joined by code and by QR, when an editor opens the breakdown, then each source shows its own count and the counts add up to the players joined. Given no player joined from the public list, when the breakdown is shown, then that source shows 0. |
 | FR-1203 | The dashboard shall build analytics only from actions players take in the app and shall not show time spent or a traffic heatmap. | Must | F-65 | Given an editor opens analytics, when they look through every report, then no average-time-spent or heatmap view exists. Given an editor exports analytics, when the file is opened, then it has no time-spent or heatmap data. |
 | FR-1204 | The dashboard shall show quest and category analytics: completion rates, category funnels, where players drop off, and the most and least popular quests. | Must | F-205 | Given an in-order category with four steps, when an editor opens its funnel, then each step shows how many players reached it and the step with the largest drop is visible. Given a category with no completions, when it is shown, then its funnel shows 0 at every step. |
@@ -572,7 +572,7 @@ Operators work in the mobile app's staff mode (ADR-027); they have no settings (
 | FR-1406 | The Questify console shall manage a review demo tenant whose "App Review Demo" event has every feature and quest type switched on, is hidden from the public and cannot be deleted. | Must | F-227 | Given the demo event, when a reviewer signs in with the reviewer phone number, then every feature and quest type is reachable. Given an admin tries to delete the demo event, when they confirm, then the console refuses, and the event never appears in the public list. |
 | FR-1407 | The system shall accept the fixed reviewer login code and the demo QR picker only inside the review demo tenant. | Must | F-227 | Given the reviewer phone number, when the fixed code is entered, then sign-in succeeds into the demo tenant. Given a request using the fixed code or the QR picker against any other tenant's event, when it is sent, then the server rejects it. |
 | FR-1408 | The Questify console shall let a platform admin open and edit any organizer's event. | Must | F-218 | Given an organizer reports a broken quest, when an admin opens their event and fixes the quest, then the fix is live for players. Given an admin opens the event only to look, when they leave, then the access is still recorded. |
-| FR-1409 | The system shall log every support access to and change in an organizer's event, and show these entries to the organizer. | Must | F-218, F-198 | Given an admin edits a quest in an organizer's event, when the owner opens the change log, then an entry shows that Questify support made the change, what changed and when. Given an admin opened the event without changing anything, when the owner opens the log, then the access appears with its time. |
+| FR-1409 | (Changed by ADR-408, ADR-409: the event's log shows support's changes, not that support only looked; Q-373.) The system shall log every support access to and change in an organizer's event, and show these entries to the organizer. | Must | F-218, F-198 | Given an admin edits a quest in an organizer's event, when the owner opens the change log, then an entry shows that Questify support made the change, what changed and when. Given an admin opened the event without changing anything, when the owner opens the log, then the access appears with its time. |
 | FR-1410 | The Questify console shall have one platform-admin role and log every action taken in it. | Must | F-219 | Given an admin suspends an event, when another admin opens the console log, then the entry shows who did it, what and when. Given a signed-in organizer or player, when they try to open the console or call its operations, then access is refused. |
 | FR-1411 | The app shall let anyone report any player, username or content, and send the report to the event team and Questify's moderation queue. | Must | F-220 | Given a player reports another player's username in an event, when they submit the report, then it appears in that event team's queue and in Questify's queue. Given the reported item is removed before review, when the report is opened, then it still shows what was reported. |
 | FR-1412 | The system shall check every username against Arabic and English word lists and refuse a username that matches. | Must | F-221 | Given a player enters a username containing a listed Arabic word, when they save, then it is refused with a message asking for another username. Given a username that matches no list word, when they save, then it is accepted. |
@@ -599,11 +599,16 @@ Operators work in the mobile app's staff mode (ADR-027); they have no settings (
 
 ### 1.16 Rules settled while writing this SRS (ADR-075)
 
-These close gaps the area sections left open. They apply across areas. FR-1627 was merged into FR-1418 on 2026-10-17.
+These close gaps the area sections left open. They apply across areas.
 
-FR-253 (pausing flash quests at prayer times) was retired on 2026-10-17: the user chose no prayer-time pauses (ADR-065).
+Numbers no longer used:
 
-FR-724, FR-725 and FR-726 (gems and the Questify shop) were retired on 2026-11-06: Dhia chose no Questify store, levels are the reward across Questify (ADR-760). FR-741 carries FR-725's rule that items and XP are never sold, traded or gifted.
+| Id | What became of it |
+| --- | --- |
+| FR-253 | Pausing flash quests at prayer times: retired, there are no prayer-time pauses (ADR-065) |
+| FR-1627 | Merged into FR-1418 |
+
+FR-724, FR-725 and FR-726 (gems and the Questify shop) were retired on 2026-11-06: there is no Questify store, levels are the reward across Questify (ADR-760). FR-741 carries FR-725's rule that items and XP are never sold, traded or gifted.
 
 | ID | Requirement | Priority | Feature | Acceptance criteria |
 |---|---|---|---|---|
@@ -622,7 +627,7 @@ FR-724, FR-725 and FR-726 (gems and the Questify shop) were retired on 2026-11-0
 | FR-1613 | For a live poll whose results are set to 'never', the big-screen poll scene shall show only the number of votes. | Should | F-100, F-158 | Given a poll set to 'never', when its scene shows, then it displays the vote count and no results. Given a poll set to show results at close, when it closes, then the scene shows the results. |
 | FR-1614 | The center button on Questify home shall scan event join QR codes only. (Clarified 2026-10-27, ADR-324: an operator's invite QR also opens there, since it is how staff join an event.) | Must | F-171 | Given a join QR, when the player scans it from Questify home, then that event's join card opens. Given a quest QR, when scanned from Questify home, then the app says to open the event first. |
 | FR-1615 | An event streak shall count consecutive event days with at least one completed quest; a day the event is closed does not break it, and missing an open event day resets it to zero. The organizer-set bonus per streak day is paid with that day's first completed quest. | Should | F-59 | Given a 3-day streak and the event closed on Friday, when the player plays on Saturday, then the streak is 4. Given the event was open on Friday and the player didn't play, when Saturday starts, then the streak is 0. |
-| FR-1616 | The next reachable reward shall be the player's pinned goal if one is set, otherwise the cheapest in-stock reward they cannot yet afford. | Should | F-126, F-151 | Given a pinned hoodie, when the player opens Home, then the hoodie and the points still needed are shown. Given no pin and every reward already affordable, when the player opens Home, then no next-reward line is shown. |
+| FR-1616 | The next reachable reward shall be the player's pinned goal if one is set, otherwise the cheapest in-stock reward they cannot yet afford and do not have yet (ADR-893). | Should | F-126, F-151 | Given a pinned hoodie, when the player opens Home, then the hoodie and the points still needed are shown. Given no pin and every reward already affordable, when the player opens Home, then no next-reward line is shown. |
 | FR-1617 | When an item given as a quest or category reward is out of stock, the system shall award only the quest's points and tell the organizer. | Should | F-150 | Given a category whose T-shirt reward has 0 stock, when a player finishes the category, then they receive the points and the app says the item ran out. Given stock runs out, when it happens, then the organizer sees a warning on the dashboard. |
 | FR-1618 | Shop tags 'new' and 'limited' shall be set by the organizer; 'popular' shall be applied automatically to the most-redeemed rewards. | Should | F-62 | Given the organizer tags a reward 'new', when players open the shop, then it shows the tag. Given a reward becomes one of the most redeemed, when the shop refreshes, then it shows 'popular' without organizer action. |
 | FR-1619 | A daily or weekly category refresh shall reset its quests for completion again and keep every point and record already earned. | Should | F-51 | Given a player earned 300 points in a daily category, when the category refreshes, then their score and history still include the 300. Given the refresh, when the player opens the category, then its quests can be completed again. |
@@ -655,12 +660,12 @@ Added on 2026-10-17 after the second review pass. Rewritten rows elsewhere in th
 | FR-1710 | A submission approved after the event ended shall add its points to score and rank, and to the balance only while the shop window is open. | Should | F-234, F-142 | Given the event ended yesterday and the shop window is open, when a submission is approved, then score, rank and balance rise. Given the shop window has closed, when one is approved, then only score and rank rise. |
 | FR-1711 | The dashboard shall let the organizer regenerate a quest's QR; the old code stops working at once. | Must | F-236 | Given a leaked quest QR, when the organizer regenerates it, then scans of the old code are refused. Given the new code, when a player scans it, then the completion is recorded. |
 | FR-1712 | The owner or an editor shall be able to award points to every player in an uploaded or pasted list, or to everyone who completed a chosen quest, in one action, with a required reason, logged and outside the daily caps; an editor's amount stays inside the per-award cap (ADR-152, Q-118, amended 2026-10-23: sessions come with T-505, categories later). | Must | F-237 | Given a session whose code failed, when an editor awards 50 points to its attendees with a reason, then each receives 50 and the record shows the bulk award. Given no reason, when they try to confirm, then the award is refused. |
-| FR-1713 | Station pages, kiosks and big screens shall work only after being paired from staff mode or the dashboard, and the organizer can revoke a pairing or regenerate a big-screen link at any time. | Must | F-238 | Given a station URL shared on WhatsApp, when it is opened on an unpaired device, then no QR is shown. Given a paired kiosk is revoked, when it next refreshes, then it stops working. *(T-309, ADR-241, pending Q-202: the big-screen link is the plain `/{lang}/screen` address and holds nothing; "Revoke all big screens" takes the place of regenerating it.)* |
+| FR-1713 | Station pages, kiosks and big screens shall work only after being paired from staff mode or the dashboard, and the organizer can revoke a pairing or regenerate a big-screen link at any time. | Must | F-238 | Given a station URL shared on WhatsApp, when it is opened on an unpaired device, then no QR is shown. Given a paired kiosk is revoked, when it next refreshes, then it stops working. *(T-309, ADR-241: the big-screen link is the plain `/{lang}/screen` address and holds nothing; "Revoke all big screens" takes the place of regenerating it.)* |
 | FR-1714 | The organizer shall set the time an event day starts, default 4:00 am in the event's time zone. | Should | F-240 | Given the default, when a player plays at 1:00 am, then it counts toward the previous event day. Given the organizer sets 6:00 am, when 6:00 am passes, then daily features reset. |
 | FR-1715 | Today's ranking, daily category refreshes and streak days shall all use the event day from FR-1714. | Should | F-240, F-51, F-59, F-61 | Given the day starts at 4:00 am, when 4:00 am passes, then today's ranking resets and daily categories refresh together. Given 11:59 pm passes, when nothing else changes, then no reset happens. |
 | FR-1716 | The organizer shall set one prize desk per event with its location (optionally a map pin), optional opening hours (none: open the whole time) and how players confirm a pickup (ADR-150), all shown on every item reservation. | Must | F-241 | Given a desk set for 4–10 pm in Hall B, when a player reserves an item, then the reservation shows Hall B and 4–10 pm. Given no hours are set, when a player reserves, then the desk shows as open the whole time. Given no desk place is set, when the organizer tries to publish item rewards, then the dashboard asks for the desk first. |
 | FR-1717 | After the prize desk's last opening hours, item and experience rewards shall no longer be reservable; digital codes stay redeemable until the shop window closes (ADR-150). | Must | F-242 | Given the desk's last hours ended, when a player opens the shop, then item and experience rewards show as closed and digital codes can still be redeemed. Given the shop window closes, when a player opens it, then nothing can be redeemed. Given the desk has no hours, when the event runs, then nothing closes early. |
-| FR-1718 | Rank-prize winners shall get a push naming their prize and the desk's hours as their claim deadline. (Amended 2026-10-23, T-214: the owner sets the claim deadline at the reveal, ADR-162; the app's "You won" card on Home is built, the push itself is sent by T-501 from the revealed places.) | Should | F-243 | Given confirmed winners, when the reveal runs, then each winner receives the push. Given a winner has turned off pushes, when they open the app, then the same message is in their notification center. |
+| FR-1718 | Rank-prize winners shall get a push naming their prize and the desk's hours as their claim deadline. (Amended 2026-10-23, T-214: the owner sets the claim deadline at the reveal, ADR-162, only where a place has a prize, ADR-888; the app's "You won" card on Home is built, the push itself is sent by T-501 from the revealed places.) | Should | F-243 | Given confirmed winners, when the reveal runs, then each winner receives the push. Given a winner has turned off pushes, when they open the app, then the same message is in their notification center. |
 | FR-1719 | Before the reveal, the dashboard shall show the top ranks for prizes with any open flags, and the organizer must confirm (or ban first); confirming freezes the prize ranking. (Amended 2026-10-23, T-214, ADR-163 Proposed: the owner confirms, once the event has ended, the exact places they saw; confirming also stops removals.) | Should | F-244 | Given the third-placed player has an open flag, when the organizer opens confirmation, then the flag is shown next to them. Given the organizer confirms, when later points arrive, then the prize ranking no longer changes. |
 | FR-1720 | The dashboard shall generate many single-use operator QRs at once, each with an ability preset (Scanner, Prize desk, Moderator). | Should | F-245 | Given 50 Scanner QRs, when 50 staff claim them, then each becomes an operator with only scanning abilities. Given a QR already claimed, when someone else scans it, then it is refused. |
 | FR-1721 | In rehearsal mode the owner, editors and operators shall be able to join a Draft or Scheduled event on real phones and use every feature; no one else can join. | Must | F-247 | Given a Draft event, when an operator scans the printed quest QR, then the completion is recorded as rehearsal. Given an ordinary player, when they open the event's link, then they cannot join yet. *Built (T-211, ADR-158):* "the team" is whoever the owner or an editor gives the event's rehearsal code to (staff accounts have no phone to match), at most 25 rehearsal accounts an event; a rehearsal account is separate from a real membership. |
@@ -676,7 +681,7 @@ Added on 2026-10-17 after the second review pass. Rewritten rows elsewhere in th
 | FR-1731 | Platform admins shall edit the support contact details (WhatsApp hotline, email, phone) in the console; the dashboard and app show them without a release. | Must | F-259 | Given the hotline number changes, when an admin saves it, then the contact page shows the new number. Given no WhatsApp number is set, when a player opens the contact page, then only the email and phone are shown. |
 | FR-1732 | Reports coming from a live event shall be marked urgent in the console and alert the Questify team. | Must | F-260 | Given a report from a live event, when it arrives, then it is at the top of the queue, marked urgent, and the team is alerted. Given a report about an ended event, when it arrives, then it is queued normally. |
 | FR-1733 | The console shall warn when fewer than 7 days of daily-challenge questions are queued; a day with none shows no challenge. | Should | F-261, F-137 | Given 6 days queued, when an admin opens the console, then a warning is shown. Given no questions for today, when a player opens Questify home, then no daily challenge appears and the streak can still be kept by other activity. |
-| FR-1734 | Platform settings shall control: XP by difficulty, XP on repeats, whether usernames can be changed, and the daily streak. | Must | F-262 | Given an admin turns on XP on repeats, when a player repeats a quest, then they gain XP. Given username changes are off, when a player opens profile editing, then the username is locked. |
+| FR-1734 | Platform settings shall control: the XP of a completed quest (one amount for every quest, FR-414), whether usernames can be changed, and the daily streak. (XP on repeats is left out of version 1: ADR-182.) | Must | F-262 | Given username changes are off, when a player opens profile editing, then the username is locked. |
 | FR-1735 | An event using a feature newer than the player's app version shall tell the player to update; the platform can force an update below a minimum version. | Must | F-263 | Given a quest type added in a newer version, when an older app opens it, then it says to update the app. Given the minimum version is raised, when an older app starts, then it asks to update before continuing. |
 | FR-1736 | The review demo event shall never end or archive, needs no activation, and resets the reviewer's progress for each new app build; the reviewer is an operator allowed to play. | Must | F-264 | Given a new build is submitted, when the reviewer signs in, then their demo progress is reset. Given months pass, when the reviewer opens the demo event, then it is still live. |
 | FR-1737 | An event's web page, invite links and joining shall work only after the event is activated (rehearsal mode excepted). | Must | F-265 | Given an unpaid Draft event, when someone opens its event page, then it says the event is not open yet. Given the event is activated, when they open it, then the page and Join work. |
@@ -690,15 +695,15 @@ Added on 2026-10-17 after the second review pass. Rewritten rows elsewhere in th
 | FR-1745 | The system shall flag any two accounts that play the same event from the same device, whatever their sign-in type. | Should | F-114 | Given a phone account and an email account on one device in one event, when both complete quests, then the organizer sees a flag. Given the same two accounts in different events, when they play, then no flag is raised. |
 | FR-1746 | Every dashboard screen, including event building, shall be fully usable on a phone browser. | Must | F-251 | Given an editor on a phone, when they create a quest, set its verification and publish it, then every step works without a computer. Given a wide table such as the scan feed, when shown on a phone, then it adapts to the screen and stays readable. |
 | FR-1747 | The prize desk shall hold a banned player's reserved items, show "Held, ask the owner" (the same words as a flag's hold, so the desk is not told which), and hand them over only after the owner releases them by lifting the ban. (Amended 2026-10-23: the 10-second Undo is struck, ADR-150; "release" is lifting the ban, ADR-154.) | Must | F-179, F-117 | Given a banned player with a reserved item, when an operator scans them at the desk, then the item shows as held and Handed over is unavailable. Given the owner lifts the ban, when the operator scans again, then the handover works. |
-| FR-1748 | The dashboard shall let the owner or an editor pin one quest as the event's current focus; Event Home's Up next shall show the pinned quest, and when none is pinned, the open quest with the best points for its estimated time. | Should | F-266, F-165 | Given a pinned quest that is open, when a player opens Home, then Up next shows it. Given no pin or the pinned quest is closed, when a player opens Home, then Up next shows the open quest with the best points per estimated minute, and shows nothing if no quest is open. |
-| FR-1749 | The Questify console shall let a platform admin reorder, hide, rename and choose the icon (from a fixed set) of each item of the player event bar, the Questify home bar, the operator bar, the Profile rows and the Home sections; changes shall reach installed apps without a release. | Must | F-267 | Given an admin moves Rewards to the first slot of the event bar, when a player reopens the app, then Rewards is in the first slot. Given an admin hides the Map tab, when a player opens Quests, then the Map toggle is not shown. |
+| FR-1748 | The dashboard shall let the owner or an editor pin one quest as the event's current focus; Event Home's Up next shall show the pinned quest, and when none is pinned, the quest of FR-804 (ADR-845). | Should | F-266, F-165 | Given a pinned quest that is open, when a player opens Home, then Up next shows it. Given no pin or the pinned quest is closed, when a player opens Home, then Up next shows the quest FR-804 names, and shows nothing if no quest is open. |
+| FR-1749 | (Changed by ADR-391: only an event's bar and the Home sections can be arranged; Q-358.) The Questify console shall let a platform admin reorder, hide, rename and choose the icon (from a fixed set) of each item of the player event bar, the Questify home bar, the operator bar, the Profile rows and the Home sections; changes shall reach installed apps without a release. | Must | F-267 | Given an admin moves Rewards to the first slot of the event bar, when a player reopens the app, then Rewards is in the first slot. Given an admin hides the Map tab, when a player opens Quests, then the Map toggle is not shown. |
 | FR-1750 | The system shall reject a layout configuration that hides the scanner / My QR button, Settings and legal, or Home, or that has more than five slots in a bar. | Must | F-268 | Given an admin tries to hide Settings, when they save, then the console refuses and names the protected item. Given a configuration with six bar slots, when saved, then it is refused. |
-| FR-1751 | (Steps now ten, see FR-1846.) The dashboard shall offer a guided setup wizard when an organizer creates an event, in which each option is shown as a card with a one-line explanation, a mock of what players will see, and a hint about what it needs. | Must | F-269 | Given a new event, when the wizard opens, then each step shows its options as cards. Given the NFC card, when it is shown, then it states that physical tags are needed and that Questify can supply them or the organizer can buy them. |
-| FR-1752 | Every wizard step, and the whole wizard, shall be skippable; a skipped step keeps the template's default. | Must | F-269 | Given an organizer skips step 4, when they continue, then the template's verification defaults stay. Given an organizer skips the whole wizard, when they confirm, then a plain Draft is created from the chosen template. |
-| FR-1753 | The wizard's choices shall become the same settings and content the dashboard edits, applied through the same operations, and shall be changeable afterwards. | Must | F-269, F-197 | Given an organizer ticks the quiz quest type in the wizard, when the event is created, then a quiz quest example exists and can be edited in the quest builder. Given the organizer later changes a choice in Build, then no wizard step blocks it. |
+| FR-1751 | (Steps now ten, see FR-1846. Changed by ADR-853: the guided setup is optional, opens from the Overview's menu and not when an event is created; its steps open the real forms.) The dashboard shall offer a guided setup wizard when an organizer creates an event, in which each option is shown as a card with a one-line explanation, a mock of what players will see, and a hint about what it needs. | Must | F-269 | Given a new event, when the wizard opens, then each step shows its options as cards. Given the NFC card, when it is shown, then it states that physical tags are needed and that Questify can supply them or the organizer can buy them. |
+| FR-1752 | (Changed by ADR-879: a skipped step leaves the event as it stands; New event creates the Draft.) Every wizard step, and the whole wizard, shall be skippable; a skipped step keeps the template's default. | Must | F-269 | Given an organizer skips step 4, when they continue, then the template's verification defaults stay. Given an organizer skips the whole wizard, when they confirm, then a plain Draft is created from the chosen template. |
+| FR-1753 | (Changed by ADR-853: the steps are the dashboard's own forms and switches, so there is nothing to apply.) The wizard's choices shall become the same settings and content the dashboard edits, applied through the same operations, and shall be changeable afterwards. | Must | F-269, F-197 | Given an organizer ticks the quiz quest type in the wizard, when the event is created, then a quiz quest example exists and can be edited in the quest builder. Given the organizer later changes a choice in Build, then no wizard step blocks it. |
 | FR-1754 | The wizard shall save progress and resume at the same step after the organizer leaves or the session expires. | Must | F-269 | Given an organizer closes the tab at step 6, when they return, then step 6 opens with their earlier answers. Given a different editor opens it, when they continue, then the last save wins. |
-| FR-1755 | The wizard shall show a card for an add-on that is not unlocked with an explanation and 'Ask Questify', and shall not allow it to be switched on. | Must | F-269, F-257 | Given the big-screen add-on is locked, when step 7 shows it, then the card explains it and cannot be ticked. Given an admin unlocks it, when the organizer reopens the wizard, then it can be ticked. |
-| FR-1756 | The dashboard shall let the organizer re-run the wizard from the event Overview and open any single step from its Build section ('Explain this'). | Should | F-270 | Given an existing Draft, when the organizer taps Guided setup, then the wizard opens with the current choices. Given the Build > Rewards section, when they tap Explain this, then step 6 opens alone. |
+| FR-1755 | (See ADR-853: the add-ons are step nine of ten.) The wizard shall show a card for an add-on that is not unlocked with an explanation and 'Ask Questify', and shall not allow it to be switched on. | Must | F-269, F-257 | Given the big-screen add-on is locked, when step 7 shows it, then the card explains it and cannot be ticked. Given an admin unlocks it, when the organizer reopens the wizard, then it can be ticked. |
+| FR-1756 | (Changed by ADR-853: "Guided setup" is in the Overview's menu, "Explain this" in the menu of the page.) The dashboard shall let the organizer re-run the wizard from the event Overview and open any single step from its Build section ('Explain this'). | Should | F-270 | Given an existing Draft, when the organizer taps Guided setup, then the wizard opens with the current choices. Given the Build > Rewards section, when they tap Explain this, then step 6 opens alone. |
 | FR-1757 | The Questify console shall let an admin edit the wizard's texts, mock previews and hints without a release. | Should | F-271 | Given an admin changes the NFC hint, when an organizer opens step 4, then the new hint shows. Given an unsaved edit, when the admin leaves, then they are asked to save or discard. |
 | FR-1758 | The app shall offer Add to Apple Wallet on iPhone and Add to Google Wallet on Android after a player joins an event and from Profile. | Must | F-272 | Given a player who just joined, when the success screen shows, then the wallet button for their phone is offered. Given a player who already added the pass, when they open Profile, then the button shows 'In your wallet' and does not add a second pass. |
 | FR-1759 | The wallet pass shall show the Questify frame with the event's logo and name, its dates, the player's @username, score, balance, level, rank and the time it was last updated. | Must | F-273 | Given a player in an event, when they open the pass, then those fields are shown. Given an event with no logo, when the pass is created, then the Questify frame shows with the event name only. |
@@ -712,12 +717,12 @@ Added on 2026-10-17 after the second review pass. Rewritten rows elsewhere in th
 | FR-1767 | The matrix shall protect the placeholders inside a text (such as {player} and {points}) and refuse a save that removes or renames one. | Must | F-277, F-186 | Given a string containing {player}, when an admin saves a version without it, then the save is refused naming the missing placeholder. Given both languages contain the same placeholders, when saved, then it is accepted. |
 | FR-1768 | The app shall ship with Arabic and English defaults for every text and use them when the matrix has no value or cannot be reached. | Must | F-277 | Given no connection to the matrix, when the app starts, then it shows the shipped texts. Given a key the matrix has not set, when its screen shows, then the shipped text appears. |
 | FR-1769 | An admin shall be able to switch off any feature platform-wide, with a message players see, and a switched-off feature shall be hidden as if it were absent. | Must | F-278 | Given an admin switches off share quests, when a player opens an event, then no share quest is listed. Given the switch is turned back on, when a player reopens the event, then share quests are listed again. |
-| FR-1770 | The console shall let an admin edit the tuning numbers: flag thresholds, QR refresh time, login-code limits, default reservation time, push and SMS limits. | Should | F-279 | Given an admin changes the default reservation time from 60 to 30 minutes, when a new reservation is made, then it expires after 30 minutes. Given a value outside the allowed range, when saved, then it is refused with the range. |
+| FR-1770 | (Changed by ADR-451: only the numbers the database reads can be edited; Q-410.) The console shall let an admin edit the tuning numbers: flag thresholds, QR refresh time, login-code limits, default reservation time, push and SMS limits. | Should | F-279 | Given an admin changes the default reservation time from 60 to 30 minutes, when a new reservation is made, then it expires after 30 minutes. Given a value outside the allowed range, when saved, then it is refused with the range. |
 | FR-1771 | An admin shall be able to switch maintenance mode on, globally or for one event, with a message; while on, play is paused and players see the message. | Should | F-280 | Given maintenance on for one event, when a player of that event opens it, then they see the message and cannot scan. Given another event, when its player opens it, then play continues. |
 | FR-1772 | An admin shall be able to schedule a banner message to all players on Questify home. | Should | F-281 | Given a banner scheduled for 18:00, when 18:00 arrives, then players see it on Questify home. Given the end time passes, when a player reopens the app, then the banner is gone. |
 | FR-1773 | The app shall keep the last configuration it read successfully and use it when a newer configuration cannot be read or is invalid. | Must | F-282 | Given a malformed configuration arrives, when the app loads it, then it keeps using the previous one and shows no error. Given no configuration was ever received, when the app starts, then it uses the settings shipped inside the app. |
 | FR-1774 | The Questify console shall let an admin find a player by username, phone or email and view their events, points record, flags and reports, read-only, and shall log every view. | Must | F-283 | Given an admin searches a username, when the player is found, then their record is shown without edit controls. Given the admin opens a record, when they do, then the admin log shows who viewed whom and when. |
-| FR-1775 | An admin shall be able to change a player's username, reset their sign-in, and merge a phone account and an email account of the same person after both are verified. | Should | F-284 | Given an offensive username, when an admin changes it, then the old name is kept in the history and the player is told. Given two accounts of one person, when an admin merges them after both codes are verified, then points, items and history are combined and one account remains. |
+| FR-1775 | (Changed by ADR-423: joining two accounts is left out of version 1.) An admin shall be able to change a player's username, reset their sign-in, and merge a phone account and an email account of the same person after both are verified. | Should | F-284 | Given an offensive username, when an admin changes it, then the old name is kept in the history and the player is told. Given two accounts of one person, when an admin merges them after both codes are verified, then points, items and history are combined and one account remains. |
 | FR-1776 | The system shall not restore an account after the player has deleted it. | Must | F-284 | Given a deleted account, when an admin searches for it, then no restore action exists. Given the same person signs up again, when they do, then a new account is created (FR-1704 still applies). |
 | FR-1777 | An admin shall be able to send a push to everyone in an event, or to opted-in players chosen by city or interest. | Should | F-285 | Given a push to an event's players, when sent, then all its players receive it. Given a push by city, when sent, then only players who opted in to marketing push in that city receive it. |
 | FR-1778 | An admin shall be able to export or delete one player's data on a legal request, and the system shall record that it was done, by whom and when. | Must | F-286 | Given a verified request, when the admin runs the export, then a file of that player's data is produced and the action is logged. Given a deletion request, when it runs, then the account is deleted as in FR-126 and the log shows the request. |
@@ -725,10 +730,10 @@ Added on 2026-10-17 after the second review pass. Rewritten rows elsewhere in th
 | FR-1780 | An admin shall be able to edit the SMS, email and push templates, and the console shall refuse an SMS template that does not state its purpose or a promotional SMS template without the opt-out line. | Should | F-288 | Given a login-code SMS template without a purpose, when saved, then it is refused with the reason. Given a promotional SMS template with the opt-out line, when saved, then it is accepted. |
 | FR-1781 | An admin shall be able to publish a new version of a legal document; players and organizers shall be asked to accept it before continuing, and the accepted version and time shall be recorded. | Must | F-289 | Given a new privacy policy version, when a player next opens the app, then they are asked to accept it. Given a player declines, when they decline, then they can read it but cannot continue to play. |
 | FR-1782 | An admin shall be able to edit the help and FAQ content in Arabic and English. | Should | F-290 | Given an admin edits an FAQ answer, when a player opens help, then the new answer shows. Given an answer exists in one language only, when a player of the other language opens it, then the available one shows. |
-| FR-1783 | The console shall show a platform health view: live events, error counts, SMS delivery rate and queue sizes. | Should | F-291 | Given live events, when an admin opens health, then each shows its players online and errors. Given the SMS delivery rate falls below the tuning threshold, when it does, then the view marks it. |
-| FR-1784 | An admin shall be able to change an organizer owner's email, merge two organizer accounts, and pause or restore an organizer; each action shall need a confirmation screen and be logged. | Should | F-292 | Given an owner lost their email, when an admin changes it after verification, then the owner signs in with the new one. Given two accounts merged, when confirmed, then events and team move to one account. |
-| FR-1785 | An admin shall be able to add and remove Questify admins, see their active sessions and force a sign-out. | Must | F-293 | Given a lost laptop, when an admin forces a sign-out, then that session ends at once. Given the last admin, when someone tries to remove them, then it is refused. |
-| FR-1786 | The Questify-wide ranking shall run in monthly seasons that reset automatically at 04:00 Riyadh time on the 1st of each month, each past month kept and shown in the console, while lifetime XP and level stay; there is no admin reset (amended 2026-10-27, Dhia, Q-292, ADR-323). | Should | F-294 | Given a month ends, when the next one starts at 04:00 Riyadh time on the 1st, then the past month's final ranking stays readable in the console and the new month starts at zero. Given lifetime XP, when the season resets, then each player's level is unchanged. |
+| FR-1783 | (Changed by ADR-416: points entries and failed sends stand in for players online and error counts; Q-382.) The console shall show a platform health view: live events, error counts, SMS delivery rate and queue sizes. | Should | F-291 | Given live events, when an admin opens health, then each shows its players online and errors. Given the SMS delivery rate falls below the tuning threshold, when it does, then the view marks it. |
+| FR-1784 | (Changed by ADR-410: joining two organizers is left out of version 1; Q-375.) An admin shall be able to change an organizer owner's email, merge two organizer accounts, and pause or restore an organizer; each action shall need a confirmation screen and be logged. | Should | F-292 | Given an owner lost their email, when an admin changes it after verification, then the owner signs in with the new one. Given two accounts merged, when confirmed, then events and team move to one account. |
+| FR-1785 | (Changed by ADR-405: admins are added and removed on the server's command line only, never in the console.) An admin shall be able to add and remove Questify admins, see their active sessions and force a sign-out. | Must | F-293 | Given a lost laptop, when an admin forces a sign-out, then that session ends at once. Given the last admin, when someone tries to remove them, then it is refused. |
+| FR-1786 | The Questify-wide ranking shall run in monthly seasons that reset automatically at 04:00 Riyadh time on the 1st of each month, each past month kept and shown in the console, while lifetime XP and level stay; there is no admin reset (amended 2026-10-27, Q-292, ADR-323). | Should | F-294 | Given a month ends, when the next one starts at 04:00 Riyadh time on the 1st, then the past month's final ranking stays readable in the console and the new month starts at zero. Given lifetime XP, when the season resets, then each player's level is unchanged. |
 | FR-1787 | The dashboard shall let the organizer add sessions with a type (talk, workshop, activity), time, place, speaker names, a description in Arabic and English, and an access mode of open or registration required. | Must | F-295 | Given an organizer adds a workshop with registration required, when a player opens it, then the type, time, place, speakers and description are shown with a Register button. Given an open session, when a player opens it, then no Register button is shown. |
 | FR-1788 | The app shall let a signed-in player register for a registration-required session until its registration closes or its seats run out, and shall show Full when no seat is left. | Must | F-296 | Given a workshop with 1 seat left, when two players register at the same moment, then exactly one succeeds and the other sees Full. Given registration has closed, when a player opens the session, then Register is not offered. |
 | FR-1789 | A registration shall be free and shall record no payment information. | Must | F-296 | Given a player registers, when the record is stored, then it holds the player, the session and the time only. Given the dashboard, when an organizer edits a session, then no price field exists. |
@@ -741,9 +746,9 @@ Added on 2026-10-17 after the second review pass. Rewritten rows elsewhere in th
 | FR-1796 | The organizer shall be able to close or reopen registration and change the seat limit while the event is live; lowering the seats below the registered number shall be refused with that number. | Should | F-303 | Given 40 registered, when the organizer sets the limit to 30, then the change is refused naming 40. Given the organizer raises it to 60, when saved, then players see more seats at once. |
 | FR-1797 | The organizer shall be able to push a message to everyone registered for a session. | Should | F-304 | Given a room change, when the organizer sends the message, then every registered player receives the push. Given a player who left the event, when sent, then they receive nothing. |
 | FR-1798 | The app shall show, on its first organic launch, a language choice (Arabic or English, with the phone's language preselected) followed by four story cards: join an event, do quests, earn points and climb the ranking, win prizes and grow your profile. | Must | F-82 | Given a first launch, when the app opens, then the language choice shows first, then four cards. Given the player picks English, when the cards show, then they are in English and the choice can be changed later in Settings. |
-| FR-1799 | Every intro screen shall have a Skip action, and the last card shall offer Scan an event QR and Explore events. | Must | F-82 | Given the second card, when the player taps Skip, then the intro ends and Questify home opens. Given the last card, when the player taps Explore events, then Explore opens. |
+| FR-1799 | (Changed by ADR-845: after a join every card has "Go to the event" instead.) Every intro screen shall have a Skip action, and the last card shall offer Scan an event QR and Explore events. | Must | F-82 | Given the second card, when the player taps Skip, then the intro ends and Questify home opens. Given the last card, when the player taps Explore events, then Explore opens. |
 | FR-1800 | The intro shall ask for no permission and collect no data. | Must | F-82 | Given the intro, when it runs, then no system permission prompt appears. Given the player skips it, when they continue, then nothing is stored on the server and the phone keeps only that it was shown. Given the intro reads the public configuration, when it asks, then the server ignores the install id, language and version the request carries and logs only the method and path. |
-| FR-1801 | A player who arrives from a join QR or invite link shall see the event preview and the join card first, then the full intro with Skip if it has not been shown on this install, then Home. | Must | F-305 | Given a new install opened from a join QR, when the player joins and signs in, then the intro plays before Home. Given the intro was already shown, when another join QR is scanned, then Home opens after joining with no intro. |
+| FR-1801 | (Changed by ADR-845: after a join every card of the intro leads straight into the event.) A player who arrives from a join QR or invite link shall see the event preview and the join card first, then the full intro with Skip if it has not been shown on this install, then Home. | Must | F-305 | Given a new install opened from a join QR, when the player joins and signs in, then the intro plays before Home. Given the intro was already shown, when another join QR is scanned, then Home opens after joining with no intro. |
 | FR-1802 | The intro shall show once per install, and Settings shall offer How Questify works to replay it. | Must | F-82, F-306 | Given the intro was shown, when the app reopens, then it does not show again. Given the player taps How Questify works, when it opens, then the four cards play and Skip works. |
 | FR-1803 | The intro's texts shall come from the translation matrix and its cards shall be orderable and hideable through the layout controls, within the protected items. | Should | F-307 | Given an admin edits a card's text, when a new player opens the app, then the new text shows. Given an admin hides the third card, when the intro plays, then three cards show. |
 | FR-1804 | The app shall offer four mini-games as a quest type: memory match, slide puzzle, catch and tap rush, each playable in Arabic and English and right-to-left. | Should | F-87 | Given a mini-game quest, when the player taps Play, then the chosen game opens full screen. Given the phone is in Arabic, when the game shows its instructions, then they are in Arabic and mirrored. |
@@ -762,8 +767,8 @@ Added on 2026-10-17 after the second review pass. Rewritten rows elsewhere in th
 | FR-1817 | After a phone-only player's first sign-in, the app shall invite them once to add an email address, which they may skip; the email fallback in FR-1812 works only for players who have a verified email. | Could | F-319 | Given a phone-only player signs in for the first time, when the home screen opens, then an add-email card shows once and can be skipped. Given a phone-only player with no email and an SMS outage, when they request a code, then the sign-in screen says the email option needs a linked email. |
 | FR-1818 | The system shall give each event an access type: Public, Unlisted or Private. A Public event is listed and anyone can join; an Unlisted event is not listed and is joined with its code, join QR or invite link; a Private event also needs the owner's approval. | Must | F-320 | Given a Public event, when a signed-in player opens the public list, then it appears and they can join. Given an Unlisted event, when the list is opened, then it does not appear, and joining works with the code, QR or link. Given a Private event, when a player has the code, then they can only ask to join. |
 | FR-1819 | In a Private event the system shall hold each join request as pending until the owner or an editor accepts or declines it, shall let invited people join without approval, shall show a waiting player the event name, banner and a 'Waiting for approval' screen, and shall tell them of the decision by push and in the app. | Must | F-321 | Given a Private event and a player with only the code, when they tap Request to join, then the request is pending and they see the waiting screen. Given the owner accepts it, when the decision is saved, then the player gets a push and can play. Given a guest-list person, when they join, then no approval is needed. |
-| FR-1820 | The dashboard shall let the owner or an editor change an event's access type at any time, shall explain the effect on a confirmation screen, and shall keep every current player in the event. | Should | F-322 | Given a live Public event, when the owner switches it to Private and confirms, then current players keep playing and new people must ask to join. |
-| FR-1821 | When an event reaches its hard player limit the system shall count accepted players only, shall tell new players the event is full, shall let them join a waiting list, and shall let the owner (within the limit Questify set) or a platform admin release people from it or raise the limit. | Should | F-323 | Given a hard limit of 1,000 and 1,000 accepted players, when another player joins, then they see 'Event is full' and can join the waiting list. Given the limit is raised by 10, when the owner releases 10 people, then they are notified and can play. |
+| FR-1820 | (Clarified by ADR-879: the access is on Details; only a live event's change asks first.) The dashboard shall let the owner or an editor change an event's access type at any time, shall explain the effect on a confirmation screen, and shall keep every current player in the event. | Should | F-322 | Given a live Public event, when the owner switches it to Private and confirms, then current players keep playing and new people must ask to join. |
+| FR-1821 | When an event reaches its hard player limit the system shall count accepted players only, shall tell new players the event is full, shall let them join a waiting list, and shall let the owner release people from it within the limit; only a platform admin raises the limit (ADR-168). | Should | F-323 | Given a hard limit of 1,000 and 1,000 accepted players, when another player joins, then they see 'Event is full' and can join the waiting list. Given the limit is raised by 10, when the owner releases 10 people, then they are notified and can play. |
 | FR-1822 | The app shall offer one ticket center with four types: Report a player, App problem, Suggestion, and Question or prize problem. The system shall route Report a player and Question or prize problem to the event team, and App problem and Suggestion to the Questify team. | Must | F-324 | Given a player opens a Report a player ticket in an event, when it is sent, then it appears in that event's tickets inbox and not in the Questify queue. Given an App problem ticket, when it is sent, then it appears in the Questify team's queue with the app version and phone model. |
 | FR-1823 | The system shall let the receiving team reply once, after which the ticket closes; a further question is a new ticket. The event team shall be able to escalate a ticket to the Questify team with a note, and the Questify team shall be able to answer, send back or take over any ticket. | Must | F-325 | Given a team member replies to a ticket, when the reply is sent, then the ticket status is Closed and the player is notified. Given an event ticket the team cannot solve, when they tap Escalate to Questify, then it appears in the Questify queue with its source. |
 | FR-1824 | The app shall show a player their own tickets with status and the team's reply, and a notification history listing every notification they received. | Should | F-326 | Given a player with a closed ticket, when they open Profile, My tickets, then they see the question and the reply. Given 30 earlier notifications, when they open Notification history, then all are listed, newest first. |
@@ -772,10 +777,10 @@ Added on 2026-10-17 after the second review pass. Rewritten rows elsewhere in th
 | FR-1827 | The system shall let an owner switch on a feature for an event only if Questify has allowed it for that event; a feature that is not allowed shall show to the owner as a locked card with an Ask Questify request, and shall be hidden from players. | Must | F-329 | Given a feature not allowed for an event, when the owner opens the features page, then it shows a locked card with Ask Questify. Given the request is approved, when the owner reopens the page, then the switch works. |
 | FR-1828 | The dashboard shall let the owner or an editor add to the event Home a custom text card (Arabic and English), a row of quick-link buttons (agenda, map, shop, a quest, a web link) with icons from the Questify set, a top-3 podium preview, and a featured quest or reward. | Should | F-330 | Given an owner adds a custom text card, when a player opens Home, then the card shows in the player's language. Given a quick-link to the agenda, when the player taps it, then the agenda opens. |
 | FR-1829 | The dashboard shall let the owner or an editor add up to five banner slides to the event Home, each with an image and a tap action; the app shall show one slide as a single banner and several as a swipeable, auto-advancing slider. | Should | F-331 | Given three slides, when a player opens Home, then they can swipe between them. Given a slide whose tap action opens a quest, when the player taps it, then that quest opens. Given one slide, when Home opens, then no slider dots show. |
-| FR-1830 | The dashboard shall let the owner or an editor add one or more countdown blocks to Home, each with an Arabic and English label, a target date and time, and a behaviour at zero (hide or show a message). | Should | F-332 | Given a countdown set to 09:00, when it reaches zero with 'show message', then the block shows the message. Given 'hide', when it reaches zero, then the block disappears. |
-| FR-1831 | The dashboard shall offer a Home editor in which the owner or an editor reorders blocks by dragging, shows or hides each block, sees a live phone preview, and can apply a Questify preset or reset to the default layout. Protected items shall still not be hideable (FR-1750). | Should | F-333 | Given the owner drags Announcements above Up next, when they save, then players see that order. Given Reset to default, when the owner confirms, then the Questify default order returns. |
+| FR-1830 | (See ADR-873: the event's own countdown stands on the town; these blocks are in the list below it.) The dashboard shall let the owner or an editor add one or more countdown blocks to Home, each with an Arabic and English label, a target date and time, and a behaviour at zero (hide or show a message). | Should | F-332 | Given a countdown set to 09:00, when it reaches zero with 'show message', then the block shows the message. Given 'hide', when it reaches zero, then the block disappears. |
+| FR-1831 | The dashboard shall offer a Home editor in which the owner or an editor reorders blocks by dragging, shows or hides each block, sees a live phone preview, and can apply a Questify preset or reset to the default layout. Protected items shall still not be hideable (FR-1750). | Should | F-333 | Given the owner drags Announcements above Agenda, when they save, then players see that order (the town, the next step and the points always come first, ADR-853). Given Reset to default, when the owner confirms, then the Questify default order returns. |
 | FR-1832 | The dashboard shall let the owner or an editor choose the event ranking layout, List or Podium, and whether scores are shown or only places. Either layout shall fit one screen without scrolling. | Should | F-334 | Given Podium, when a player opens the ranking, then the top 3 are on a podium and the remaining rows and the player's own row fit the screen with no scrolling. Given 'rank only', when the ranking opens, then no scores show. |
-| FR-1833 | The dashboard shall let the owner or an editor choose the Quests layout, list or card grid, and the Rewards shop layout, grid or list. | Could | F-335 | Given Card grid, when a player opens Quests, then quests appear as larger cards inside their categories. |
+| FR-1833 | The dashboard shall let the owner or an editor choose how the list view of Quests looks (the trail is the first view, ADR-845), list or card grid, and the Rewards shop layout, grid or list. | Could | F-335 | Given Card grid, when a player opens Quests, then quests appear as larger cards inside their categories. |
 | FR-1834 | The dashboard shall let the owner or an editor switch prize reservation On or Off for an event. When Off, the app shall not offer Reserve; the prize desk shall redeem by scanning the player's My QR or wallet pass code, taking the price from the balance and handing over in one step. The shop shall also be switchable Off. | Should | F-336 | Given reservation Off, when a player opens a reward, then it shows 'Redeem at the prize desk' and no Reserve button. Given the operator scans the player and picks the prize, when they confirm, then the price leaves the balance and the item is handed over. |
 | FR-1835 | The dashboard shall let the owner or an editor choose and order the sections of the event info page, and add one extra custom page of text and images reachable from Home. | Should | F-337 | Given the owner reorders FAQ above Contacts, when a player opens Event info, then FAQ comes first. Given a custom page titled Venue rules, when a player taps its Home link, then it opens. |
 | FR-1836 | The dashboard shall let the owner or an editor set which notification topics are on by default for the event's players, and players shall still be able to mute any topic. | Could | F-338 | Given 'Rank changes' off by default, when a new player joins, then rank pushes are off for them until they turn the topic on. |
@@ -788,7 +793,7 @@ Added on 2026-10-17 after the second review pass. Rewritten rows elsewhere in th
 | FR-1843 | The dashboard shall let the owner or an editor override, per event, a short approved list of labels (bottom-bar names, Rewards, Scan, Quests, Ranking, Profile, the currency word) in Arabic and English, with placeholders protected and the platform text used when blank. | Should | F-345 | Given Rewards renamed Prizes, when a player opens the event, then the bar and shop title say Prizes. Given a blank override, when the player opens the event, then the platform text shows. |
 | FR-1844 | The dashboard shall show the owner and editors, per operator and station, scans per hour, awards or handovers and last activity, and shall let them send a push to operators only. | Should | F-346 | Given an operator with no scans for 30 minutes, when the owner opens Operators, then the last-activity column shows it. Given a staff briefing, when it is sent, then only operators receive it. |
 | FR-1845 | The dashboard shall show a readiness checklist before go-live and the console shall show the same list for events starting soon; it shall block nothing. | Should | F-347 | Given no rehearsal was run, when the owner opens Overview, then the checklist shows Rehearsal run as missing. Given an event starting tomorrow, when an admin opens the activation view, then the same checklist shows. |
-| FR-1846 | The setup wizard shall have these ten skippable steps in order: Basics and access, Join rules, Quests, Rewards, Sponsors, Screens and staff, Home and look, Messages, Add-ons and activation, Rehearse and review. This replaces the twelve steps of FR-1751. | Must | F-348 | Given an organizer opens the wizard, when they view the progress list, then ten steps show and each can be opened. Given any step is skipped, when the wizard continues, then the template's defaults stay. |
+| FR-1846 | (Changed by ADR-853: opened from the Overview's menu.) The setup wizard shall have these ten skippable steps in order: Basics and access, Join rules, Quests, Rewards, Sponsors, Screens and staff, Home and look, Messages, Add-ons and activation, Rehearse and review. This replaces the twelve steps of FR-1751. | Must | F-348 | Given an organizer opens the wizard, when they view the progress list, then ten steps show and each can be opened. Given any step is skipped, when the wizard continues, then the template's defaults stay. |
 | FR-1847 | The dashboard shall let the owner choose, per event, whether shop purchases also lower the ranking score (off by default: purchases lower only the balance), locked once the event is live. | Must | F-121 | Given the option is off, when a player spends 100 points, then the balance drops by 100 and the score and rank do not change. Given the option is on, when a player spends 100 points, then the score drops by 100 and the ranking updates; when the redemption is cancelled, then both come back. Given a live event, when the owner opens the setting, then it cannot be changed. |
 | FR-1848 | When a player's My QR cannot be read, the prize desk shall find the player by exact username or exact mobile number among the event's members and show the same items as a scan; every handover still needs the player's own confirmation in their app (ADR-156, added 2026-10-23, Proposed). | Should | F-179 | Given an operator with the hand-over ability types a member's username or mobile number, then the desk shows that player's waiting items. Given a removed player, the operator's own name, or 31 finds in 10 minutes, then nothing is shown and the desk says why. |
 
@@ -897,341 +902,344 @@ The full model is `DATA_MODEL.md` (Stage 6). What the requirements above imply:
 
 ## 5. Traceability
 
-One row per functional requirement. Tests are written in Stage 8 (`TEST_STRATEGY.md`).
+One row per functional requirement: whether it is built, the tasks that built it, and the test that proves it. "Partly built" and
+"not built" say what is missing. "No test" means that only reading the code or looking at the screen proves it. Shortened paths:
+`test/…` and `src/…` lie in `apps/api`, `e2e/…` in `apps/web`; `.int` stands for `.int.test.ts`, `.test` for `.test.ts`, `.spec` for
+`.spec.ts`. How tests are written: `TEST_STRATEGY.md`.
 
 | FR | Feature(s) | Priority | Verified by test |
 |---|---|---|---|
-| FR-101 | F-01 | Must | pending |
-| FR-102 | F-01 | Must | pending |
-| FR-103 | F-01 | Must | pending |
-| FR-104 | F-01, F-70 | Must | pending |
-| FR-105 | F-01 | Must | pending |
-| FR-106 | F-69 | Must | pending |
-| FR-107 | F-69 | Must | pending |
-| FR-108 | F-69 | Must | pending |
-| FR-109 | F-69 | Must | pending |
-| FR-110 | F-69 | Must | pending |
-| FR-111 | F-70 | Must | pending |
-| FR-112 | F-70 | Must | pending |
-| FR-113 | F-71, F-72 | Must | pending |
-| FR-114 | F-71 | Must | pending |
-| FR-115 | F-72 | Must | pending |
-| FR-116 | F-72 | Must | pending |
-| FR-117 | F-73 | Must | pending |
-| FR-118 | F-73 | Must | pending |
-| FR-119 | F-73 | Must | pending |
-| FR-120 | F-73 | Must | pending |
-| FR-121 | F-74 | Must | pending |
-| FR-122 | F-75 | Must | pending |
-| FR-123 | F-76 | Must | pending |
-| FR-124 | F-76 | Must | pending |
-| FR-125 | F-76 | Must | pending |
-| FR-126 | F-77 | Must | pending |
-| FR-127 | F-77 | Must | pending |
-| FR-128 | F-77 | Must | pending |
-| FR-129 | F-78 | Should | pending |
-| FR-130 | F-78 | Should | pending |
-| FR-131 | F-78 | Should | pending |
-| FR-132 | F-79 | Should | pending |
-| FR-133 | F-79 | Should | pending |
-| FR-134 | F-79 | Should | pending |
-| FR-135 | F-80 | Should | pending |
-| FR-136 | F-81 | Should | pending |
-| FR-137 | F-81 | Should | pending |
+| FR-101 | F-01 | Must | built (T-111): `test/join/join.int`, `apps/app/src/join/join.test` |
+| FR-102 | F-01 | Must | built (T-111): `apps/app/src/join/join-scan.test` |
+| FR-103 | F-01 | Must | built (T-111): `apps/app/src/join/deep-link.test`, `apps/web/src/lib/app-links.test`; the link opens the installed app only once the owner's Apple team id and Android fingerprint are set (T-010) |
+| FR-104 | F-01, F-70 | Must | built (T-111): `test/join/join.int`, `test/db/join.int` |
+| FR-105 | F-01 | Must | built (T-111): `test/join/join.int`, `test/db/join.int` |
+| FR-106 | F-69 | Must | built (T-107): `test/players/sign-in.int`, `src/players/phone.test` |
+| FR-107 | F-69 | Must | built (T-107): `test/players/sign-in.int` |
+| FR-108 | F-69 | Must | built (T-107): `test/players/sign-in.int`, `test/db/player-sign-in.int` |
+| FR-109 | F-69 | Must | built (T-107); no test: the sign-in screen holds one field for a phone number or an email |
+| FR-110 | F-69 | Must | built (T-107): `test/players/sign-in.int`, `src/players/sign-in-limits.test` |
+| FR-111 | F-70 | Must | built (T-111): the web page and the join card of the app show quests and prizes before anybody signs in (ADR-894); `test/join/public-card.int`, `e2e/event-page.spec`, `apps/app/src/join/preview.test`, `src/join/wins.test`, `src/join/door.test` |
+| FR-112 | F-70 | Must | built (T-111): `apps/app/src/auth/sign-in-flow.test` |
+| FR-113 | F-71, F-72 | Must | built (T-112): `apps/app/src/join/install-referrer.test`; the store buttons wait for the store addresses (T-010) |
+| FR-114 | F-71 | Must | built (T-112): the web page copies the link, the app has the iPhone's own paste button beside the code field; `apps/web/src/lib/event-card.test`; the button has no test and a phone is owed |
+| FR-115 | F-72 | Must | built (T-112): `e2e/event-page.spec`, `test/join/public-card.int` |
+| FR-116 | F-72 | Must | built (T-112): `e2e/event-page.spec`, `apps/web/src/lib/share-picture.test` |
+| FR-117 | F-73 | Must | built (T-109): `test/db/usernames.int`, `test/players/profile.int` |
+| FR-118 | F-73 | Must | built (T-109): `test/players/sign-in.int`, `test/db/player-sign-in.int` |
+| FR-119 | F-73 | Must | built (T-109): `test/db/player-sign-in.int` |
+| FR-120 | F-73 | Must | built (T-109): `test/ranking/ranking.int`, `apps/app/src/event/ranking.test` |
+| FR-121 | F-74 | Must | built (T-111): `apps/app/src/join/join.test`, `test/join/join.int` |
+| FR-122 | F-75 | Must | built (T-111): `test/join/join.int`, `apps/app/src/home/home-groups.test` |
+| FR-123 | F-76 | Must | built (T-108): `test/db/player-sign-in.int`, `apps/app/src/api/session.test` |
+| FR-124 | F-76 | Must | built (T-108): `apps/app/src/auth/sign-out.test`; the confirmation itself has no test |
+| FR-125 | F-76 | Must | built (T-108): `test/players/contact.int`, `test/db/contact-change.int` |
+| FR-126 | F-77 | Must | built (T-217): `test/deletion/deletion.int`, `test/db/account-deletion.int` |
+| FR-127 | F-77 | Must | built (T-217): `test/deletion/deletion.int`, `test/db/account-deletion.int` |
+| FR-128 | F-77 | Must | built (T-217): `test/deletion/deletion.int`, `test/db/account-deletion.int` |
+| FR-129 | F-78 | Should | built (T-212): `test/db/join-fields.int`, `test/join/join-fields.int` |
+| FR-130 | F-78 | Should | built (T-212): `test/db/join-fields.int`, `test/join/join-fields.int` |
+| FR-131 | F-78 | Should | built (T-212): `test/moderation/moderation.int`, `test/db/join-requests.int` |
+| FR-132 | F-79 | Should | built (T-212): `test/db/join-fields.int`, `test/join/join-fields.int` |
+| FR-133 | F-79 | Should | built (T-212): `test/db/join-fields.int`, `test/join/join-fields.int` |
+| FR-134 | F-79 | Should | built (T-212): `test/db/join-fields.int`, `test/join/join-fields.int` |
+| FR-135 | F-80 | Should | built (T-212): `test/db/join-fields.int`, `test/join/join-fields.int` |
+| FR-136 | F-81 | Should | built (T-212): `test/db/join-fields.int`, `test/join/join-fields.int` |
+| FR-137 | F-81 | Should | built (T-212): `test/db/join-fields.int`, `test/join/join-fields.int` |
 | FR-138 | F-82 | Should | superseded (ADR-096: four cards once per install, FR-1798 to FR-1802; built in T-802) |
-| FR-201 | F-03 | Must | pending |
-| FR-202 | F-03, F-92 | Must | pending |
-| FR-203 | F-04 | Must | `test/db/challenge-survey-share.int`, `test/plays/survey-share.int` (T-303) |
-| FR-204 | F-05 | Must | built (T-301b phase 1, ADR-828; not yet run on a phone): `test/db/media.int`, `test/submissions/photo.int`, `apps/app/src/event/photos.test.ts` |
-| FR-205 | F-05 | Must | `test/db/submissions.int`, `test/submissions/routes.int` (T-301) |
-| FR-206 | F-05 | Must | `test/db/submissions.int`, `test/submissions/routes.int`, `apps/app/src/event/submissions.test.ts` (T-301) |
-| FR-207 | F-06 | Must | `test/db/vote-quiz.int`, `test/plays/routes.int`, `apps/app/src/event/plays.test.ts` (T-302) |
-| FR-208 | F-07 | Must | `test/db/vote-quiz.int`, `test/plays/routes.int` (T-302) |
-| FR-209 | F-07 | Must | `test/db/vote-quiz.int`, `test/plays/routes.int`, `apps/app/src/event/plays.test.ts` (T-302) |
-| FR-210 | F-07 | Must | `test/db/vote-quiz.int`, `test/plays/routes.int`, `apps/app/src/event/plays.test.ts` (T-302) |
-| FR-211 | F-83 | Must | pending |
-| FR-212 | F-84 | Should | built (T-303c, ADR-209) |
-| FR-213 | F-84 | Should | built (T-303c, ADR-210) |
-| FR-214 | F-85 | Should | `test/db/challenge-survey-share.int`, `test/plays/survey-share.int`, `apps/app/src/event/survey-share.test.ts` (T-303); the results page, the spreadsheet and the speaker's link are T-508 |
-| FR-215 | F-86 | Could | built (T-303b) |
-| FR-216 | F-86 | Could | built (T-303b) |
-| FR-217 | F-87 | Should | built (T-305, ADR-213) |
-| FR-218 | F-87 | Should | built (T-305, ADR-212) |
-| FR-219 | F-88 | Should | `test/plays/survey-share.int` (every player read), `src/quests/switched-off.test.ts`, `test/db/challenge-survey-share.int` (T-303) |
-| FR-220 | F-88 | Should | `test/db/challenge-survey-share.int`, `test/plays/survey-share.int`, `apps/app/src/event/survey-share.test.ts` (T-303) |
-| FR-221 | F-02 | Must | pending |
-| FR-222 | F-52 | Must | pending |
-| FR-223 | F-52 | Must | pending |
-| FR-224 | F-90 | Must | `test/db/passport.int`, `test/plays/passport.int`, `apps/app/src/event/passport.test.ts`, `e2e/passport.spec` (T-304b) |
-| FR-225 | F-91 | Must | pending |
-| FR-226 | F-91 | Must | pending |
-| FR-227 | F-92 | Must | pending |
-| FR-228 | F-93 | Must | pending |
-| FR-229 | F-93 | Must | pending |
-| FR-230 | F-94 | Must | pending |
-| FR-231 | F-95 | Must | `test/db/category-rules.int`, `test/quests/category-rules.int`, `test/plays/routes.int`, `apps/app/src/event/quests.test.ts` (T-304) |
-| FR-232 | F-53 | Must | `test/db/category-rules.int`, `test/quests/category-rules.int`, `test/plays/routes.int`, `apps/app/src/event/quests.test.ts` (T-304) |
-| FR-233 | F-53 | Must | `test/db/category-rules.int`, `test/quests/category-rules.int`, `test/plays/routes.int`, `apps/app/src/event/quests.test.ts` (T-304) |
-| FR-234 | F-97 | Must | `test/db/category-rules.int`, `test/quests/category-rules.int`, `test/plays/routes.int`, `apps/app/src/event/quests.test.ts` (T-304) |
-| FR-235 | F-98 | Should | `test/db/category-rules.int`, `test/quests/category-rules.int`, `test/plays/routes.int`, `apps/app/src/event/quests.test.ts` (T-304) |
-| FR-236 | F-51 | Should | built (T-304c) |
-| FR-237 | F-99 | Could | built (T-304c) |
+| FR-201 | F-03 | Must | built (T-105): `test/completions/complete.int`, `test/db/completion-engine.int` |
+| FR-202 | F-03, F-92 | Must | built (T-105): `test/completions/complete.int`, `test/db/completion-engine.int` |
+| FR-203 | F-04 | Must | built (T-303): `test/db/challenge-survey-share.int`, `test/plays/survey-share.int` |
+| FR-204 | F-05 | Must | built (T-301b phase 1, ADR-828; a look on a phone is owed): `test/db/media.int`, `test/submissions/photo.int`, `apps/app/src/event/photos.test.ts`, `apps/api/src/storage/small.test` (the small copy of a photo) |
+| FR-205 | F-05 | Must | built (T-301): `test/db/submissions.int`, `test/submissions/routes.int`, `test/submissions/photo.int` (who gets a link to a photo and to its small copy, and that none is left behind) |
+| FR-206 | F-05 | Must | built (T-301): `test/db/submissions.int`, `test/submissions/routes.int`, `apps/app/src/event/submissions.test.ts` |
+| FR-207 | F-06 | Must | built (T-302): `test/db/vote-quiz.int`, `test/plays/routes.int`, `apps/app/src/event/plays.test.ts` |
+| FR-208 | F-07 | Must | built (T-302): `test/db/vote-quiz.int`, `test/plays/routes.int` |
+| FR-209 | F-07 | Must | built (T-302): `test/db/vote-quiz.int`, `test/plays/routes.int`, `apps/app/src/event/plays.test.ts` |
+| FR-210 | F-07 | Must | built (T-302): `test/db/vote-quiz.int`, `test/plays/routes.int`, `apps/app/src/event/plays.test.ts` |
+| FR-211 | F-83 | Must | built (T-105): `test/completions/complete.int` |
+| FR-212 | F-84 | Should | built (T-303c): `test/db/meet.int`, `test/plays/meet.int`, `e2e/meet.spec` |
+| FR-213 | F-84 | Should | built (T-303c): `test/db/meet.int`, `test/plays/meet.int` |
+| FR-214 | F-85 | Should | built: `test/db/challenge-survey-share.int`, `test/plays/survey-share.int`, `apps/app/src/event/survey-share.test.ts` (T-303); the results page, the spreadsheet and the speaker's link are T-508 |
+| FR-215 | F-86 | Could | built (T-303b): `test/db/location.int`, `test/quests/location.int`; the platform's switch is off by default |
+| FR-216 | F-86 | Could | built (T-303b): `test/db/location.int`, `test/completions/complete.int`; the platform's switch is off by default |
+| FR-217 | F-87 | Should | built (T-305): `test/db/games.int`, `test/plays/games.int`, `e2e/games.spec` |
+| FR-218 | F-87 | Should | built (T-305): `test/db/games.int`, `test/plays/games.int`, `packages/shared/src/games/engine.test` |
+| FR-219 | F-88 | Should | built (T-303): `test/plays/survey-share.int` (every player read), `src/quests/switched-off.test.ts`, `test/db/challenge-survey-share.int` |
+| FR-220 | F-88 | Should | built (T-303): `test/db/challenge-survey-share.int`, `test/plays/survey-share.int`, `apps/app/src/event/survey-share.test.ts` |
+| FR-221 | F-02 | Must | built (T-114, ADR-891): `test/quests/facts.int`, `apps/app/src/event/quests.test`, `apps/web/src/lib/quests.test` (time, place and difficulty in the quest's form) |
+| FR-222 | F-52 | Must | built (T-114, ADR-891): `test/quests/facts.int`, `apps/app/src/event/quest-page.test`, `apps/web/src/lib/quests.test` |
+| FR-223 | F-52 | Must | built (T-103): `src/quests/builder.test`; the choice of language in the app: `apps/app/src/i18n/language.test` |
+| FR-224 | F-90 | Must | built (T-304b): `test/db/passport.int`, `test/plays/passport.int`, `apps/app/src/event/passport.test.ts`, `e2e/passport.spec` |
+| FR-225 | F-91 | Must | built (T-103): `test/db/completion-engine.int` |
+| FR-226 | F-91 | Must | built (T-103): `test/quests/builder.int`, `e2e/quests.spec` |
+| FR-227 | F-92 | Must | built (T-103): `test/db/completion-engine.int` |
+| FR-228 | F-93 | Must | built (T-103): `test/db/quest-builder.int` |
+| FR-229 | F-93 | Must | built (T-103): `test/quests/builder.int`, `e2e/quests.spec` |
+| FR-230 | F-94 | Must | built (T-114): `apps/app/src/event/quests.test` |
+| FR-231 | F-95 | Must | built (T-304): `test/db/category-rules.int`, `test/quests/category-rules.int`, `test/plays/routes.int`, `apps/app/src/event/quests.test.ts` |
+| FR-232 | F-53 | Must | built (T-304): `test/db/category-rules.int`, `test/quests/category-rules.int`, `test/plays/routes.int`, `apps/app/src/event/quests.test.ts` |
+| FR-233 | F-53 | Must | built (T-304): `test/db/category-rules.int`, `test/quests/category-rules.int`, `test/plays/routes.int`, `apps/app/src/event/quests.test.ts` |
+| FR-234 | F-97 | Must | built (T-304): `test/db/category-rules.int`, `test/quests/category-rules.int`, `test/plays/routes.int`, `apps/app/src/event/quests.test.ts` |
+| FR-235 | F-98 | Should | built (T-304): `test/db/category-rules.int`, `test/quests/category-rules.int`, `test/plays/routes.int`, `apps/app/src/event/quests.test.ts` |
+| FR-236 | F-51 | Should | built (T-304c): `test/db/categories-refresh.int` |
+| FR-237 | F-99 | Could | built (T-304c): `test/db/categories-hidden.int` |
 | FR-238 | F-99 | Could | built (T-501g, ADR-357): `test/db/push-hint.int`, `test/reveal/hint.int`, `e2e/hidden-hint.spec` |
-| FR-239 | F-100 | Should | `test/db/live-polls.int`, `test/plays/polls.int`, `apps/app/src/event/polls.test.ts`, `e2e/live-polls.spec.ts`, `test/db/push-events.int` (T-306; the push to members who have not voted, T-501e) |
-| FR-240 | F-100 | Should | `test/db/live-polls.int`, `test/plays/polls.int`, `apps/app/src/event/polls.test.ts` (T-306) |
-| FR-241 | F-100 | Should | `test/db/live-polls.int` (a 0-point poll records the vote and pays no points; Questify XP still follows, Q-184) (T-306) |
-| FR-242 | F-100 | Should | `test/db/live-polls.int`, `test/plays/polls.int`, `apps/app/src/event/polls.test.ts` (T-306) |
-| FR-243 | F-101 | Should | `test/db/community.int`, `test/community/routes.int`, `e2e/community.spec.ts` (T-306b) |
-| FR-244 | F-101 | Should | `test/db/community.int` (participation points; nothing deducted) (T-306b) |
-| FR-245 | F-101 | Should | `test/db/community.int` (window edges, removals of counted entries only) (T-306b) |
-| FR-246 | F-101 | Should | `test/db/community.int` (milestones reached and paid, kept on a miss) (T-306b); `test/db/push-events.int` (one push per settle for the highest step reached, T-501e) |
-| FR-247 | F-101 | Should | `test/db/community.int` (points, moment, nothing) (T-306b); `test/db/community-unlocks.int`, `test/community/unlocks.int` (unlocks) (T-306c) |
-| FR-248 | F-101 | Should | `test/db/community.int` (contributors with the top-up, everyone at the reach) (T-306b) |
-| FR-249 | F-101 | Should | `test/db/community.int` (a miss pays nothing for the goal) (T-306b) |
-| FR-250 | F-101 | Should | `test/db/community.int`, `test/community/routes.int`, `apps/app/src/event/community.test.ts` (the Home bar; the big screen is T-504's) (T-306b) |
-| FR-251 | F-102 | Should | built (T-307) |
-| FR-252 | F-102 | Should | built (T-307) |
-| FR-254 | F-103 | Should | pending |
-| FR-255 | F-103 | Should | pending |
-| FR-301 | F-54 | Must | pending |
-| FR-302 | F-54 | Must | pending |
-| FR-303 | F-55 | Must | built (T-115 the live-camera scanner; the App Review picker T-710b, only for the reviewer) |
-| FR-304 | F-55 | Must | pending |
-| FR-305 | F-67 | Must | pending |
-| FR-306 | F-104 | Must | pending |
-| FR-307 | F-104 | Must | pending |
-| FR-308 | F-108 | Must | pending |
-| FR-309 | F-108 | Must | pending |
-| FR-310 | F-109 | Must | pending |
-| FR-311 | F-109 | Must | pending |
-| FR-312 | F-105 | Should | built (T-308) |
-| FR-313 | F-105 | Should | built (T-308) |
-| FR-314 | F-106 | Should | built (T-309) |
-| FR-315 | F-107 | Should | built (T-309b, 2026-10-24); the rewording to "live code" pending Q-201 |
-| FR-316 | F-110 | Must | pending |
-| FR-317 | F-110 | Must | pending |
-| FR-318 | F-111 | Must | pending |
-| FR-319 | F-111 | Must | pending |
-| FR-320 | F-112 | Must | pending |
-| FR-321 | F-117 | Must | pending |
-| FR-322 | F-113 | Must | pending |
-| FR-323 | F-113 | Must | pending |
-| FR-324 | F-119 | Must | `test/db/submissions.int`, `test/submissions/routes.int`, `apps/app/src/operator/review.test.ts`, `e2e/submissions.spec` (T-301) |
-| FR-325 | F-119 | Must | `test/db/submissions.int`, `test/submissions/routes.int`, `e2e/submissions.spec` (T-301) |
-| FR-326 | F-119 | Must | `test/db/submissions.int`, `test/submissions/routes.int` (T-301) |
-| FR-327 | F-120 | Should | `test/db/submissions.int`, `test/submissions/routes.int` (T-301) |
-| FR-328 | F-120 | Should | `test/db/submissions.int`, `test/submissions/routes.int`, `e2e/submissions.spec` (T-301) |
-| FR-329 | F-114, F-115 | Should | pending |
-| FR-330 | F-114 | Should | pending |
-| FR-331 | F-114 | Should | built (T-303b) |
-| FR-332 | F-114 | Should | built (T-303b) |
-| FR-333 | F-114 | Should | pending |
-| FR-334 | F-115 | Could | partly built (T-812: the server side, off until keys are set; the app needs a native module and a new build, ADR-835): `test/db/device-integrity.int`, `test/integrity/routes.int`, `src/integrity/*.test` |
-| FR-335 | F-116 | Should | pending |
-| FR-336 | F-116 | Should | pending |
+| FR-239 | F-100 | Should | built: `test/db/live-polls.int`, `test/plays/polls.int`, `apps/app/src/event/polls.test.ts`, `e2e/live-polls.spec.ts`, `test/db/push-events.int` (T-306; the push to members who have not voted, T-501e) |
+| FR-240 | F-100 | Should | built (T-306): `test/db/live-polls.int`, `test/plays/polls.int`, `apps/app/src/event/polls.test.ts` |
+| FR-241 | F-100 | Should | built (T-306): `test/db/live-polls.int` (a 0-point poll records the vote and pays no points; Questify XP still follows, Q-184) |
+| FR-242 | F-100 | Should | built (T-306): `test/db/live-polls.int`, `test/plays/polls.int`, `apps/app/src/event/polls.test.ts` |
+| FR-243 | F-101 | Should | built (T-306b): `test/db/community.int`, `test/community/routes.int`, `e2e/community.spec.ts` |
+| FR-244 | F-101 | Should | built (T-306b): `test/db/community.int` (participation points; nothing deducted) |
+| FR-245 | F-101 | Should | built (T-306b): `test/db/community.int` (window edges, removals of counted entries only) |
+| FR-246 | F-101 | Should | built: `test/db/community.int` (milestones reached and paid, kept on a miss) (T-306b); `test/db/push-events.int` (one push per settle for the highest step reached, T-501e) |
+| FR-247 | F-101 | Should | built (T-306c): `test/db/community.int` (points, moment, nothing) (T-306b); `test/db/community-unlocks.int`, `test/community/unlocks.int` (unlocks) |
+| FR-248 | F-101 | Should | built (T-306b): `test/db/community.int` (contributors with the top-up, everyone at the reach) |
+| FR-249 | F-101 | Should | built (T-306b): `test/db/community.int` (a miss pays nothing for the goal) |
+| FR-250 | F-101 | Should | built (T-306b): `test/db/community.int`, `test/community/routes.int`, `apps/app/src/event/community.test.ts` (the Home bar; the big screen is T-504's) |
+| FR-251 | F-102 | Should | built (T-307): `test/db/flash-boosts.int`, `test/quests/flash.int`, `e2e/flash-boosts.spec` |
+| FR-252 | F-102 | Should | built (T-307): `test/db/flash-boosts.int`, `test/boosts/routes.int`, `e2e/flash-boosts.spec` |
+| FR-254 | F-103 | Should | built (T-307b): `test/db/finale.int` |
+| FR-255 | F-103 | Should | built (T-307b): `test/db/finale.int` |
+| FR-301 | F-54 | Must | built (T-104): `packages/shared/src/quests/registry.test`, `e2e/operators.spec` |
+| FR-302 | F-54 | Must | built (T-104): `test/db/operators.int`, `test/db/completion-engine.int` |
+| FR-303 | F-55 | Must | built (T-105, T-710b); no test that the gallery is closed; the reviewer's picker (T-710b) opens only for the reviewer: `test/review-demo/codes.int` |
+| FR-304 | F-55 | Must | built (T-105): `test/completions/complete.int`, `test/db/completion-engine.int` |
+| FR-305 | F-67 | Must | built (T-104): `test/quests/codes.int`, `e2e/codes.spec` |
+| FR-306 | F-104 | Must | built (T-205): `test/operators/operators.int` |
+| FR-307 | F-104 | Must | built (T-205): `test/operators/operators.int`, `test/desk/desk.int` |
+| FR-308 | F-108 | Must | built (T-207): `test/db/awards.int`, `test/awards/routes.int` |
+| FR-309 | F-108 | Must | built (T-207): `test/db/awards.int`, `apps/app/src/operator/use-award.test` |
+| FR-310 | F-109 | Must | built (T-207): `test/db/awards.int`, `test/awards/routes.int`, `e2e/awards.spec` |
+| FR-311 | F-109 | Must | built (T-207, T-311): `test/db/awards.int`, `test/awards/routes.int` |
+| FR-312 | F-105 | Should | built (T-308): `test/db/nfc-tags.int`, `test/nfc/routes.int`, `e2e/nfc-tags.spec` |
+| FR-313 | F-105 | Should | built (T-308): `test/db/nfc-tags.int`, `test/nfc/routes.int`, `apps/app/src/nfc/tap-loop.test` |
+| FR-314 | F-106 | Should | built (T-309): `test/db/devices.int`, `test/devices/routes.int`, `e2e/stations.spec` |
+| FR-315 | F-107 | Should | built (T-309, T-309b): `test/db/kiosks.int`, `test/devices/kiosk-routes.int`, `e2e/kiosks.spec` |
+| FR-316 | F-110 | Must | built (T-105): `test/db/completion-engine.int`, `test/db/operators.int` |
+| FR-317 | F-110 | Must | built (T-105): `test/db/completion-engine.int`, `test/db/awards.int` |
+| FR-318 | F-111 | Must | built (T-106): `test/db/ranking.int` |
+| FR-319 | F-111 | Must | built (T-208): `test/db/bans.int`, `test/moderation/moderation.int` |
+| FR-320 | F-112 | Must | built (T-207): `test/db/awards.int`, `test/awards/routes.int` |
+| FR-321 | F-117 | Must | built (T-208): `test/db/bans.int`, `test/moderation/moderation.int` |
+| FR-322 | F-113 | Must | built (T-105): `test/completions/complete.int` |
+| FR-323 | F-113 | Must | built (T-107): `test/players/sign-in.int`, `src/players/sign-in-limits.test` |
+| FR-324 | F-119 | Must | built (T-301): `test/db/submissions.int`, `test/submissions/routes.int`, `apps/app/src/operator/review.test.ts`, `e2e/submissions.spec`, `packages/shared/src/quests/rejections.test.ts` (the reason as a key beside its words) |
+| FR-325 | F-119 | Must | built (T-301): `test/db/submissions.int`, `test/submissions/routes.int`, `e2e/submissions.spec` |
+| FR-326 | F-119 | Must | built (T-301): `test/db/submissions.int`, `test/submissions/routes.int` |
+| FR-327 | F-120 | Should | built (T-301): `test/db/submissions.int`, `test/submissions/routes.int` |
+| FR-328 | F-120 | Should | built (T-301): `test/db/submissions.int`, `test/submissions/routes.int`, `e2e/submissions.spec` |
+| FR-329 | F-114, F-115 | Should | built (T-209): `test/db/flags.int` |
+| FR-330 | F-114 | Should | built (T-209): `test/db/flags.int`, `e2e/flags.spec` |
+| FR-331 | F-114 | Should | built (T-209, T-303b): `test/db/location.int`; off by default |
+| FR-332 | F-114 | Should | built (T-209, T-303b): `test/db/location.int`; off by default |
+| FR-333 | F-114 | Should | built (T-209): `test/db/flags.int` |
+| FR-334 | F-115 | Could | partly built (T-812): the server is ready and off until its keys are set, the app never sends the check (ADR-835), proposed for after launch (ADR-882); `test/db/device-integrity.int`, `test/integrity/routes.int`, `src/integrity/app-attest.test`, `src/integrity/play-integrity.test` |
+| FR-335 | F-116 | Should | built (T-209): `test/db/flags.int` |
+| FR-336 | F-116 | Should | built (T-209): `test/db/flags.int`, `e2e/flags.spec` |
 | FR-337 | F-118 | Should | built (T-310: text, from a quest or the event; T-301b: the optional photo, ADR-828): `test/db/tickets.int`, `test/tickets/routes.int`, `test/submissions/photo.int`, `apps/app/src/event/help.test.ts` |
-| FR-338 | F-118 | Should | partly built (T-310: the reply and Solved, read on Home and in Your requests; the push is T-501's): `test/db/tickets.int`, `test/tickets/routes.int`, `e2e/help-desk.spec` |
-| FR-339 | F-118 | Should | `test/db/tickets.int`, `test/security/outsider.int`, `test/tickets/routes.int` (T-310) |
-| FR-401 | F-121 | Must | pending |
-| FR-402 | F-121 | Must | pending |
-| FR-403 | F-08 | Must | pending |
-| FR-404 | F-24 | Must | pending |
-| FR-405 | F-24 | Must | pending |
-| FR-406 | F-56 | Must | pending |
-| FR-407 | F-11 | Must | pending |
-| FR-408 | F-11 | Must | pending |
-| FR-409 | F-122 | Must | `test/db/submissions.int`, `test/submissions/routes.int`, `apps/app/src/event/event.test.ts` (T-301) |
-| FR-410 | F-60 | Must | pending |
-| FR-411 | F-123 | Must | pending |
-| FR-412 | F-123 | Must | pending |
-| FR-413 | F-123 | Must | pending |
-| FR-414 | F-124 | Must | pending |
-| FR-415 | F-124 | Must | `test/db/achievement-rewards.int` (only the removal writes negative XP; no door prices anything in XP) |
-| FR-416 | F-57 | Must | `test/db/xp.int`, `test/db/profile-items.int`, app level bar (T-401/T-402 next reward) |
+| FR-338 | F-118 | Should | built (T-310): `test/db/tickets.int`, `test/tickets/routes.int`, `e2e/help-desk.spec`, `test/db/push-producers.int` |
+| FR-339 | F-118 | Should | built (T-310): `test/db/tickets.int`, `test/security/outsider.int`, `test/tickets/routes.int` |
+| FR-401 | F-121 | Must | built (T-105): `test/db/completion-engine.int`, `test/completions/complete.int`, `test/db/ranking.int` |
+| FR-402 | F-121 | Must | built (T-105): `test/db/completion-engine.int`, `test/rewards/rewards.int` |
+| FR-403 | F-08 | Must | built (T-115): `apps/app/src/motion/setting.test`; the moving number itself has no test |
+| FR-404 | F-24 | Must | built (T-117): `test/events/events.int`, `e2e/terms.spec`, `packages/shared/src/config/terms.test` |
+| FR-405 | F-24 | Must | built (T-117): `test/events/events.int`, `apps/app/src/event/amount.test` |
+| FR-406 | F-56 | Must | built (T-115): `apps/app/src/event/scan-flow.test`, `apps/app/src/event/award.test` |
+| FR-407 | F-11 | Must | built (T-115, ADR-896): `apps/app/src/event/award.test`, `apps/app/src/questify/use-level-up.test` (the level-up's size and order); the other two sizes have no test |
+| FR-408 | F-11 | Must | built (T-115): `apps/app/src/motion/setting.test`, `apps/app/src/components/motion-choice.test` |
+| FR-409 | F-122 | Must | built (T-301): `test/db/submissions.int`, `test/submissions/routes.int`, `apps/app/src/event/event.test.ts` |
+| FR-410 | F-60 | Must | built (T-115, ADR-893): `test/home/home.int`, `apps/app/src/souk/history.test` (what waits for review stands first) |
+| FR-411 | F-123 | Must | built (T-604): `test/quests/live-edits.int`, `e2e/live-points.spec` |
+| FR-412 | F-123 | Must | built (T-604): `test/quests/live-edits.int`, `e2e/live-points.spec` |
+| FR-413 | F-123 | Must | built (T-604): `test/quests/live-edits.int`, `e2e/live-points.spec` |
+| FR-414 | F-124 | Must | built (T-401): `test/db/xp.int` |
+| FR-415 | F-124 | Must | built: `test/db/achievement-rewards.int` (only the removal writes negative XP; no door prices anything in XP) |
+| FR-416 | F-57 | Must | built: `test/db/xp.int`, `test/db/profile-items.int`, app level bar (T-401/T-402 next reward) |
 | FR-417 | F-59 | Should | server built T-405 (`test/db/event-streak.int`: day rows on every multi-day event, on or off; `own_event_streak` null while off); Home card (`apps/app/src/streaks/event-streak.test.ts`, `event.test`: nothing while off) and the dashboard Streak panel (`apps/web/src/lib/streak.test.ts`, `e2e/streak.spec.ts`) built T-405b |
-| FR-418 | F-59 | Should | server built T-405 (`test/db/event-streak.int`: ledger kind `streak` with the day's first completion from day 2 through every door, score and balance, none without an amount; `test/streaks/routes.int`); shown on the success card, in the answer lines and in the history (T-405b: `celebration.test`, `amount.test`, `quests.test`, `plays.test`, `games.test`) |
-| FR-419 | F-125 | Should | partial: server built T-405 (`test/db/daily-streak.int`: any event quest completion counts the Questify day, 04:00 Riyadh); the daily challenge's and the daily word's finished plays count it too (T-406, `test/db/daily-challenge.int`); the profile line and the sync toast are built T-405b (`daily-streak.test`, `sync-notices.test`, `player-state.test`) |
+| FR-418 | F-59 | Should | server built T-405 (`test/db/event-streak.int`: ledger kind `streak` with the day's first completion from day 2 through every door, score and balance, none without an amount; `test/streaks/routes.int`); shown when a quest is done, in the answer lines and in the history (T-405b: `seal-words.test`, `award.test`, `amount.test`, `quests.test`, `plays.test`, `games.test`) |
+| FR-419 | F-125 | Should | built (T-405, T-405b): `test/db/daily-streak.int`, `test/db/daily-challenge.int`, `apps/app/src/streaks/daily-streak.test`, `apps/app/src/questify/sync-notices.test` |
 | FR-420 | F-125 | Should | built (T-703 console switch, T-405 effect): the platform key `dailyStreak` and its effect built T-405 (`test/db/daily-streak.int`, `test/streaks/routes.int`: off, nothing counted, shown or paid; no organizer switch); the profile hides it when `/v1/me` sends null (T-405b); the console switch is T-703 (built: `test/console/switches`) |
-| FR-421 | F-125 | Should | server built T-405 (`test/db/daily-streak.int`: XP milestones once ever, no ledger entry from them; a level crossed gives its item, Q-263); items not yet (ADR-298) |
-| FR-422 | F-126, F-151 | Should | `apps/api/src/home/goal.test.ts`, `test/home/home.int`, `test/db/goal.int` (T-213) |
-| FR-501 | F-10 | Must | pending |
-| FR-502 | F-10 | Must | pending |
-| FR-503 | F-10 | Must | pending |
-| FR-504 | F-22 | Must | pending |
-| FR-505 | F-144 | Must | pending |
-| FR-506 | F-145 | Must | pending |
-| FR-507 | F-145 | Must | pending |
-| FR-508 | F-145 | Must | pending |
-| FR-509 | F-144 | Must | pending |
-| FR-510 | F-146 | Must | pending |
-| FR-511 | F-146 | Must | pending |
-| FR-512 | F-146 | Must | pending |
-| FR-513 | F-147 | Must | pending |
-| FR-514 | F-148 | Must | pending |
-| FR-515 | F-153 | Must | pending |
-| FR-516 | F-62 | Should | pending |
-| FR-517 | F-151 | Should | `test/db/goal.int`, `test/rewards/routes.int` (T-213) |
-| FR-518 | F-152 | Should | pending |
-| FR-519 | F-149 | Should | pending |
-| FR-520 | F-149, F-111 | Should | pending |
-| FR-521 | F-149 | Should | pending |
-| FR-522 | F-150 | Should | `test/db/quest-items.int`, `test/rewards/quest-items.int` (T-304d, ADR-205) |
-| FR-601 | F-09 | Must | pending |
-| FR-602 | F-09 | Must | pending |
-| FR-603 | F-09 | Must | pending |
-| FR-604 | F-09 | Must | `test/db/ranking.int`, `test/ranking/ranking.int`, `test/ranking/flow.int` (T-402 cosmetics) |
-| FR-605 | F-09 | Must | pending |
-| FR-606 | F-155 | Must | pending |
-| FR-607 | F-23 | Must | pending |
-| FR-608 | F-23, F-61 | Must | pending |
-| FR-609 | F-23 | Must | pending |
-| FR-610 | F-61 | Should | pending |
-| FR-611 | F-154 | Should | server built T-408 (core; migration 0072, `GET /v1/questify/ranking`, `test/db/questify-ranking.int`, `test/db/questify-ranking-upgrade.int`; code review pending); screens built T-408b (Explore; code review pending) |
-| FR-612 | F-154 | Should | built T-408b (the Questify-wide ranking is on Explore only; `event-isolation.test` checks that no event or operator file imports Explore or calls its route); code review pending |
-| FR-613 | F-160 | Should | Built T-503 (periodic top-ten diff, ADR-362); independent tier B review owed: `test/db/rank-push.int`, `src/ranking/top-ten-tick.test.ts` |
-| FR-620 | F-161 | Must | pending |
-| FR-621 | F-162 | Must | built for QR and NFC (T-308) |
-| FR-622 | F-162 | Must | pending |
-| FR-623 | F-163 | Must | pending |
-| FR-624 | F-164 | Must | pending |
-| FR-630 | F-156 | Must | built T-504 (the plain `/{lang}/screen` link opens a pairing code; Revoke all big screens regenerates it, ADR-241); code review pending |
-| FR-631 | F-156 | Must | built T-504 (`test/db/big-screen`, Big screen page); code review pending |
-| FR-632 | F-157 | Must | built T-504 (`screen_ranking`, 3-second poll; `test/db/big-screen`); code review pending |
-| FR-633 | F-158 | Should | built T-504 (`screen_community`, cached progress); code review pending |
-| FR-634 | F-158 | Should | built T-504 (`screen_poll`); code review pending |
-| FR-635 | F-159 | Could | pending (T-504b, waits for T-301b) |
-| FR-636 | F-159 | Could | pending (T-504b, waits for T-301b) |
-| FR-637 | F-159 | Could | pending (T-504b, waits for T-301b) |
-| FR-701 | F-127 | Must | partial T-402 identity/equipment/level; T-403 server built (achievements, passport, owner history: `test/db/achievements.int`, `test/db/event-passport.int`, `test/questify/questify.int`), core code review pending; screens built T-403c, awaiting standard review (profile, public profile) |
-| FR-702 | F-127 | Must | partial: `test/players/items.int` public allowlist; T-403 server adds tiers and ended public-event stamps only (`test/db/event-passport.int`, `test/questify/questify.int`), core code review pending; screens built T-403c (the public profile shows tiers and ended public stamps as sent; `apps/app/src/questify/*.test.ts`), awaiting standard review |
-| FR-703 | F-143 | Must | `test/db/profile-items.int`, `test/players/items.int`, `test/players/profile.int` (T-402) |
-| FR-704 | F-143 | Must | pending |
-| FR-705 | F-143 | Must | pending |
-| FR-706 | F-128 | Must | pending |
-| FR-707 | F-58 | Must | server built T-403 (`test/db/achievements.int`: thresholds, jumps, replays, crossings), core code review pending; awarded at the next sync |
-| FR-708 | F-58 | Must | partial: server answers `tier` null for a silhouette (`test/db/achievements.int`); screens built T-403c (padlock silhouette, `stamps.test.ts`), awaiting standard review |
-| FR-709 | F-133 | Must | partial: stamps, local date and final rank (none while running) server-side (`test/db/event-passport.int`, `test/db/final-rank.int`); the event logo waits for T-602 (an emblem letter until then); screens built T-403c (`stamps.test.ts`: upcoming, live, results soon, rank, not ranked), awaiting standard review |
-| FR-710 | F-132 | Must | server built T-403b (`test/db/questify-quests.int`: seeded attend 3 events and play in 2 cities, one award and one XP entry per quest under replays and crossings; `test/questify/quests.int`), core code review pending; paid at the next sync; "set your interests" built T-407c (core; migration 0071, `test/db/questify-quests.int` "set your interests", `test/db/interests-quest-upgrade.int`; code review pending), "follow Questify" not built (Q-245); the quests screen built T-403c (clamped progress, "Ends in N days" in Saudi days), awaiting standard review |
-| FR-711 | F-132 | Must | server built T-403b (`test/db/questify-quests.int`: published only before the start, offered only inside the window, counts only plays inside it, 3-day late-sync grace; console doors admin-only and audited), core code review pending; console page built T-403c (`apps/web/e2e/console-questify.spec.ts`, `console-questify.test.ts`), awaiting standard review |
-| FR-720 | F-129 | Must | `test/db/profile-items.int`, `apps/app/src/questify/profile-api.test.ts` (T-402) |
-| FR-721 | F-131 | Must | `test/db/profile-items.int`, `test/db/profile-upgrade.int`, app profile-api tests (T-402) |
-| FR-722 | F-130 | Should | `test/db/profile-items.int` ownership/starter/earned character (T-402) |
-| FR-723 | F-134 | Should | pending T-402b (ADR-266) |
+| FR-421 | F-125 | Should | built (T-405): `test/db/daily-streak.int` |
+| FR-422 | F-126, F-151 | Should | built (T-213): `apps/api/src/home/goal.test.ts`, `test/home/home.int`, `test/db/goal.int` |
+| FR-501 | F-10 | Must | built (T-201, ADR-893): the prize's own photo, else a picture by its name; `test/rewards/prize-pictures.int`, `test/rewards/rewards.int`, `apps/app/src/event/shop.test` |
+| FR-502 | F-10 | Must | built (T-201): `test/rewards/rewards.int` |
+| FR-503 | F-10 | Must | built (T-201): `test/rewards/rewards.int` |
+| FR-504 | F-22 | Must | built (T-201): `test/rewards/routes.int`, `e2e/rewards.spec` |
+| FR-505 | F-144 | Must | built (T-201): `test/rewards/routes.int`, `e2e/rewards.spec` |
+| FR-506 | F-145 | Must | built (T-202): `test/rewards/rewards.int` |
+| FR-507 | F-145 | Must | built (T-206): `test/desk/desk.int`, `apps/app/src/operator/use-visit.test` |
+| FR-508 | F-145 | Must | built (T-202): `test/rewards/rewards.int` |
+| FR-509 | F-144 | Must | built (T-206): `test/desk/desk.int`, `test/desk/routes.int` |
+| FR-510 | F-146 | Must | built (T-203): `test/rewards/codes-routes.int`, `test/rewards/spend-and-codes.int` |
+| FR-511 | F-146 | Must | built (T-203): `test/rewards/codes-routes.int`, `src/rewards/builder.test` |
+| FR-512 | F-146 | Must | built (T-203): `test/rewards/codes-routes.int`, `test/rewards/spend-and-codes.int` |
+| FR-513 | F-147 | Must | built (T-202): `test/rewards/rewards.int` |
+| FR-514 | F-148 | Must | built (T-201): `test/rewards/rewards.int` |
+| FR-515 | F-153 | Must | built (T-201): `apps/app/src/event/shop.test` |
+| FR-516 | F-62 | Should | built (T-201): `apps/app/src/event/shop.test` |
+| FR-517 | F-151 | Should | built (T-213): `test/db/goal.int`, `test/rewards/routes.int` |
+| FR-518 | F-152 | Should | built (T-209): `test/db/flags.int` |
+| FR-519 | F-149 | Should | built (T-214): `test/db/results.int`, `e2e/prizes.spec` |
+| FR-520 | F-149, F-111 | Should | built (T-214): `test/db/results.int`, `e2e/prizes.spec`, `test/results/routes.int` (a reveal without a prize asks for no day) |
+| FR-521 | F-149 | Should | built (T-214): `test/db/results.int`, `e2e/prizes.spec` |
+| FR-522 | F-150 | Should | built (T-304d, ADR-205): `test/db/quest-items.int`, `test/rewards/quest-items.int` |
+| FR-601 | F-09 | Must | built (T-116): `apps/app/src/event/ranking.test`, `test/ranking/ranking.int` |
+| FR-602 | F-09 | Must | built (T-116): `apps/app/src/event/ranking.test`, `test/ranking/ranking.int` |
+| FR-603 | F-09 | Must | built (T-116, T-603): `apps/app/src/event/ranking.test`; a look on the smallest phone is owed |
+| FR-604 | F-09 | Must | built (T-402 cosmetics): `test/db/ranking.int`, `test/ranking/ranking.int`, `test/ranking/flow.int` |
+| FR-605 | F-09 | Must | built (T-116); no test: no screen or route offers it |
+| FR-606 | F-155 | Must | built (T-106): `test/db/ranking.int`, `test/ranking/ranking.int` |
+| FR-607 | F-23 | Must | built (T-106): `test/ranking/ranking.int` |
+| FR-608 | F-23, F-61 | Must | built (T-216): `test/ranking/ranking.int` |
+| FR-609 | F-23 | Must | built (T-106): `test/db/ranking.int`, `test/ranking/ranking.int` |
+| FR-610 | F-61 | Should | built (T-216): `test/ranking/ranking.int`, `test/db/today-ranking.int` |
+| FR-611 | F-154 | Should | built (T-408, T-408b, T-408d): `test/db/questify-ranking.int`, `apps/app/src/explore/ranking-api.test` |
+| FR-612 | F-154 | Should | built (T-408, T-408b): `apps/app/src/explore/event-isolation.test` |
+| FR-613 | F-160 | Should | built (T-503): `test/db/rank-push.int`, `src/ranking/top-ten-tick.test` |
+| FR-620 | F-161 | Must | built (T-113): `packages/shared/src/layout/layout.test`, `test/events/layout.int`; Scan stands in the middle; a look on a phone is owed (T-118) |
+| FR-621 | F-162 | Must | built (T-113): `apps/app/src/event/scan.test`, `apps/app/src/nfc/tap-loop.test`; tags need a phone build |
+| FR-622 | F-162 | Must | built (T-113); no test |
+| FR-623 | F-163 | Must | built (T-113); no test |
+| FR-624 | F-164 | Must | built (T-113): `apps/app/src/event/kept-homes.test` |
+| FR-630 | F-156 | Must | built (T-504): `test/db/devices.int`, `test/screen/routes.int`, `e2e/big-screen.spec` |
+| FR-631 | F-156 | Must | built (T-504): `test/db/big-screen.int`, `test/screen/routes.int`, `e2e/big-screen.spec` |
+| FR-632 | F-157 | Must | built (T-504): `test/db/big-screen.int`, `test/screen/routes.int`, `e2e/big-screen.spec` |
+| FR-633 | F-158 | Should | built (T-504): `test/screen/routes.int`, `src/screen/scenes.test`, `e2e/big-screen.spec` |
+| FR-634 | F-158 | Should | built (T-504): `test/screen/routes.int`, `src/screen/scenes.test`, `e2e/big-screen.spec` |
+| FR-635 | F-159 | Could | built (T-504b): `test/db/photo-wall.int`, `test/screen/photo-wall.int`, `src/screen/photo-wall.test`; dark until the media database is set |
+| FR-636 | F-159 | Could | built (T-504b): `test/db/photo-wall.int`, `test/screen/photo-wall.int`, `apps/app/src/event/photo-wall.test`; dark until the media database is set |
+| FR-637 | F-159 | Could | built (T-504b): `test/db/photo-wall.int`, `test/screen/photo-wall.int`; dark until the media database is set |
+| FR-701 | F-127 | Must | built (T-403, T-403c): `test/db/achievements.int`, `test/db/event-passport.int`, `test/questify/questify.int`, `apps/app/src/questify/profile-api.test` |
+| FR-702 | F-127 | Must | built (T-403, T-403c): `test/players/items.int`, `test/db/event-passport.int`, `test/questify/questify.int` |
+| FR-703 | F-143 | Must | built (T-402): `test/db/profile-items.int`, `test/players/items.int`, `test/players/profile.int` |
+| FR-704 | F-143 | Must | built (T-109): `test/db/usernames.int`, `test/players/profile.int` |
+| FR-705 | F-143 | Must | built (T-109): `test/db/usernames.int`, `test/players/profile.int` |
+| FR-706 | F-128 | Must | built (T-401): `test/db/xp.int` |
+| FR-707 | F-58 | Must | built (T-403): `test/db/achievements.int` |
+| FR-708 | F-58 | Must | built (T-403, T-403c): `test/db/achievements.int`, `apps/app/src/questify/stamps.test` |
+| FR-709 | F-133 | Must | built (T-403, T-403c, T-709d, ADR-896): `test/db/event-passport.int`, `test/db/final-rank.int`, `apps/app/src/questify/stamps.test`, `stamp-look.test`, `public-stamps.test` (the event's own logo) |
+| FR-710 | F-132 | Must | built (T-403b, T-407c): `test/db/questify-quests.int`, `test/questify/quests.int`, `test/db/interests-quest-upgrade.int`; "follow Questify" is left out on purpose (ADR-278) |
+| FR-711 | F-132 | Must | built (T-403b, T-711): `test/db/questify-quests.int`, `e2e/console-questify.spec`, `apps/web/src/lib/console-questify.test` |
+| FR-720 | F-129 | Must | built (T-402): `test/db/profile-items.int`, `apps/app/src/questify/profile-api.test.ts` |
+| FR-721 | F-131 | Must | built (T-402): `test/db/profile-items.int`, `test/db/profile-upgrade.int`, app profile-api tests |
+| FR-722 | F-130 | Should | built (T-402): `test/db/profile-items.int` ownership/starter/earned character |
+| FR-723 | F-134 | Should | built (T-402b): `test/db/souvenirs.int`, `test/db/souvenir-routes.int`, `e2e/souvenirs.spec` |
 | FR-724 | F-135 | Retired | retired 2026-11-06 (ADR-760) |
 | FR-725 | F-135, F-136 | Retired | retired 2026-11-06 (ADR-760) |
 | FR-726 | F-136 | Retired | retired 2026-11-06 (ADR-760) |
-| FR-730 | F-137 | Should | partial: server built T-406 (`test/db/daily-challenge.int`: three answers in order pay 20 + 10 a right answer once, a replay or a second play pays nothing; `test/daily/routes.int`); the screen built T-406b (`apps/app/src/daily`, `daily-state.test`, `daily-flow.test`) |
+| FR-730 | F-137 | Should | built (T-406, T-406b): `test/db/daily-challenge.int`, `test/daily/routes.int`, `apps/app/src/daily/daily-state.test`, `apps/app/src/daily/daily-flow.test` |
 | FR-731 | F-137 | Should | built T-406 (`test/db/daily-challenge.int`: a finished challenge keeps the day with no event play, nothing while the streak switch is off); the finish reloads the profile and syncs, so the streak and its milestones show (T-406b, `use-daily`) |
 | FR-732 | F-137 | Should | built: server T-406 (a sponsor name on its period's challenge only, `test/db/daily-challenge.int`, `test/daily/routes.int`); the app's "Presented by" line built T-406b (`daily-lines.test`, `SponsorLine`); the console's field built T-406c (`e2e/console-daily.spec.ts`, `console-daily-forms.test`) |
-| FR-733 | F-138 | Should | built T-407 (`player_preference`, `GET`/`PUT /v1/me/preferences`; `test/db/marketing.int`, `test/marketing/routes.int`) and T-407b (the Interests and city screen, from the Profile); never on a public profile, code review pending |
-| FR-734 | F-138 | Should | built T-407 (`own_for_you`, `GET /v1/me/for-you`; event interests on the dashboard form, `e2e/events.spec.ts`) and T-407b (the For you list; a section of Explore since T-408b), code review pending |
-| FR-735 | F-140 | Must | built T-407 (`set_marketing`: every channel off, the first answer recorded even when all stay off) and T-407b (the one-time step after sign-up); consent wording awaits counsel (Q-288), code review pending |
-| FR-736 | F-140 | Must | built T-407 (the dated log, `GET`/`PUT /v1/me/marketing`) and T-407b (Settings → Offers and notifications, each switch saved at once), code review pending |
-| FR-737 | F-140 | Must | built T-407 as the one audience door (`marketing_audience`, opted-in players only, per channel); the senders are T-409, T-501, T-706b (the push to a group, built: `group_push_fan` reads it) and T-706c (SMS and email), which must choose recipients there, code review pending |
-| FR-738 | F-139 | Should | server built T-409 (migration 0073: the owner's request, the admin's approval with frozen names, the fill through `promo_pool`, the SMS sender tick; `invitationCampaigns` switch off until the RUNBOOK's three conditions); the web pages built T-409b (the dashboard's Invitations page, the console's queue and detail); code review pending |
-| FR-739 | F-139 | Should | server built T-409 (rounded daily counts sent, opened, joined; never a player; the landing page's open door); pages built T-409b (rounded counts "120+" / "Fewer than 10" on the dashboard, exact ones in the console, the landing page `/{lang}/i`); code review pending |
-| FR-740 | F-139 | Should | built T-409 (requested on the web, approved in the console, no price on the platform; `no-invitation-purchase.test` keeps the routes out of the app); code review pending |
+| FR-733 | F-138 | Should | built (T-407, T-407b): `test/db/marketing.int`, `test/marketing/routes.int` |
+| FR-734 | F-138 | Should | built (T-407, T-407b): `test/db/marketing.int`, `test/marketing/routes.int`, `e2e/events.spec` |
+| FR-735 | F-140 | Must | built (T-407, T-407b): `test/db/marketing.int`, `test/marketing/routes.int`, `apps/app/src/marketing/marketing-flow.test`; the wording waits for the lawyer (Q-288) |
+| FR-736 | F-140 | Must | built (T-407, T-407b): `test/db/marketing.int`, `test/marketing/routes.int`, `apps/app/src/marketing/marketing-api.test` |
+| FR-737 | F-140 | Must | partly built (T-407, T-706c): push to a group reaches only players who agreed; no promotional SMS or email can be sent (T-706c); proposed for after launch (ADR-882), Q-034; `test/db/marketing.int`, `test/db/group-push.int` |
+| FR-738 | F-139 | Should | built (T-409, T-409b): `test/db/invitation-campaigns.int`, `test/invitations/routes.int`, `e2e/invitations.spec`; switched off until the runbook's conditions are met |
+| FR-739 | F-139 | Should | built (T-409, T-409b): `test/db/invitation-campaigns.int`, `test/invitations/routes.int`, `e2e/invitations.spec`; switched off with FR-738 |
+| FR-740 | F-139 | Should | built (T-409): `apps/app/src/marketing/no-invitation-purchase.test`, `test/db/invitation-campaigns.int`; switched off with FR-738 |
 | FR-741 | F-124, F-131 | Must | built T-404c (`test/db/achievement-rewards.int`, `test/db/levels-only-upgrade.int`: no gem object, no price, `no-gems.test` for the words) |
-| FR-742 | F-349 | Should | built T-404c (`test/db/achievement-rewards.int`) and T-404d (the console's Unlocks field: `console-catalog.test`, `console-catalog.spec`; the sync toasts: `sync-notices.test`); code review pending |
-| FR-743 | F-350 | Should | built T-404c (`test/db/achievement-rewards.int`, `ranking.test`) and T-404d (`LevelBadge` on event rows, the podium and both profiles; `event.test`, `ranking.test`); code review pending |
-| FR-744 | F-171, F-349 | Should | built T-404c (`GET /v1/me/rewards`) and T-404d (`app/(questify)/journey.tsx`, `JourneyScreen`; `journey.test`, `tabs.test`); code review pending |
-| FR-750 | F-142 | Must | server built T-410 (migration 0074: the window guard, the API's rule, Home's `shopWindow` and no goal once closed; the balance closes by rule; `test/db/shop-window.int`); screens built T-410b (Home's banner with the desk line, the balance "Closed" and no goal once closed, the Rewards tab's closed panel and the cancel note; unit tests, device checks owed); T-410b code review 89 folded |
-| FR-751 | F-142 | Must | built T-410 (the close writes nothing; score, final rank, stamp, souvenirs, XP, level, achievements and items proven untouched across the close, `test/db/shop-window.int`); code review pending |
-| FR-752 | F-141 | Should | server built T-410 (`event_recap`, `GET /v1/events/{id}/recap`, `test/db/event-recap.int`); card built T-410b (`/event/[eventId]/recap`, shared as an image made on the phone, a text line on a build without the two native modules; unit tests, device checks owed); T-410b code review 89 folded |
-| FR-801 | F-50 | Must | pending |
-| FR-802 | F-50, F-09 | Must | pending |
-| FR-803 | F-50, F-126, F-151 | Must | `apps/api/src/home/goal.test.ts`, `test/home/home.int`, `test/db/goal.int` (T-213) |
-| FR-804 | F-165 | Must | pending |
-| FR-805 | F-168 | Must | pending |
-| FR-806 | F-166 | Should | Built T-502; independent tier B review owed |
-| FR-807 | F-167 | Should | Built T-502; independent tier B review owed |
-| FR-808 | F-169 | Should | pending |
-| FR-809 | F-169 | Should | pending |
-| FR-810 | F-169 | Should | pending |
-| FR-820 | F-63 | Must | built T-506 without the uploaded picture (T-506b); code review pending |
-| FR-821 | F-63 | Must | built T-506 (`apps/api/src/maps`, `apps/app/src/event/MapsView.tsx`); code review pending |
-| FR-822 | F-64 | Should | built T-506 (`apps/api/src/maps`, `apps/app/src/event/MapsView.tsx`); code review pending |
-| FR-823 | F-64 | Should | built T-506 (`apps/api/src/maps`, `apps/app/src/event/MapsView.tsx`); code review pending |
-| FR-824 | F-64 | Should | built T-506 (`apps/api/src/maps`, `apps/app/src/event/MapsView.tsx`); code review pending |
-| FR-825 | F-64, F-170 | Should | built T-506 (`apps/api/src/maps`, `apps/app/src/event/MapsView.tsx`); code review pending |
-| FR-826 | F-170 | Should | built T-506 (`apps/api/src/maps`, `apps/app/src/event/MapsView.tsx`); code review pending |
-| FR-827 | F-170 | Should | built T-506 (`apps/api/src/maps`, `apps/app/src/event/MapsView.tsx`); code review pending |
-| FR-830 | F-171 | Must | built T-408b (`app/(questify)/_layout.tsx`); Journey is the fourth tab since T-404d (`tabs.test`); code review pending |
-| FR-831 | F-171 | Must | built T-408b (`/join-scan`, `classifyJoinScan`; `join-scan.test`); code review pending |
-| FR-832 | F-172 | Must | built T-408b (`src/home/`; `home-groups.test`); code review pending |
-| FR-833 | F-173 | Must | built T-408b (`src/explore/`); code review pending |
-| FR-901 | F-174 | Must | pending |
-| FR-902 | F-175 | Must | pending |
-| FR-903 | F-175 | Must | pending |
-| FR-904 | F-175 | Must | pending |
-| FR-905 | F-185 | Must | pending |
-| FR-906 | F-176 | Must | pending |
-| FR-907 | F-176 | Must | pending |
-| FR-908 | F-183 | Must | pending |
-| FR-909 | F-184 | Should | pending |
-| FR-920 | F-177 | Must | pending |
-| FR-921 | F-177 | Must | pending |
-| FR-922 | F-177 | Must | pending |
-| FR-923 | F-178 | Must | pending |
-| FR-924 | F-178 | Must | pending |
-| FR-925 | F-179 | Must | pending |
-| FR-926 | F-179 | Must | pending |
-| FR-927 | F-180 | Must | `test/db/tickets.int` (the merged list and its count, 3 + 2 = 5), `apps/app/src/operator/inbox.test.ts` (T-310) |
-| FR-928 | F-181 | Should | pending |
-| FR-929 | F-182 | Could | pending |
-| FR-940 | F-186 | Must | pending |
-| FR-941 | F-186 | Must | pending |
-| FR-942 | F-187 | Should | pending |
-| FR-1001 | F-20 | Must | pending |
-| FR-1002 | F-20 | Must | pending |
-| FR-1003 | F-20, F-196 | Must | pending |
-| FR-1004 | F-21 | Must | pending |
-| FR-1005 | F-21 | Must | pending |
-| FR-1006 | F-21 | Must | `packages/shared/src/quests/registry.test.ts`, `test/db/submissions.int`, `test/submissions/routes.int` (T-301; photos T-301b) |
-| FR-1007 | F-21, F-196 | Must | pending |
-| FR-1008 | F-68 | Must | pending |
-| FR-1009 | F-25 | Must | built (T-602, ADR-381; the owner's switches; reserving while the shop is off, Q-348) |
-| FR-1010 | F-25, F-41 | Must | pending |
-| FR-1011 | F-188 | Must | pending |
-| FR-1012 | F-188, F-44 | Must | pending |
-| FR-1013 | F-188 | Must | pending |
-| FR-1014 | F-188 | Must | pending |
-| FR-1015 | F-189 | Must | built T-601b (a "Start from" picker with a preview on the new-event page and in the guided setup's first step; four templates in both languages; phone check owed): `test/db/event-templates.int`, `test/events/templates.int`, `e2e/event-templates.spec.ts` |
-| FR-1016 | F-190 | Must | built T-601 (an icon on each row of the events list, a dialog for the new name and times; phone check owed): `test/db/event-duplicate.int`, `test/events/events.int`, `e2e/duplicate-event.spec.ts` |
-| FR-1017 | F-194 | Must | pending |
-| FR-1018 | F-194 | Must | server built T-410 (as FR-750; the dashboard's shop read carries `state` and `closesAt`); dashboard built T-410b (the closing line, the desk warning, the days field's rules, the refusal words; `e2e/shop-window.spec.ts`); T-410b code review 89 folded |
-| FR-1019 | F-195 | Must | pending |
-| FR-1020 | F-195, F-44 | Must | pending |
-| FR-1021 | F-195, F-194 | Must | pending |
-| FR-1022 | F-193 | Should | built (T-602, ADR-381) |
-| FR-1023 | F-26 | Should | partial (T-602: the accent; the logo and banner are T-602b, blocked on Q-149) |
-| FR-1024 | F-66 | Must | built (T-603: the feed lists quests, not separate stations; a station is its quest) |
-| FR-1025 | F-191 | Must | built (T-603: a live poll opens with Send now on a draft poll in the room's quest list) |
-| FR-1026 | F-191, F-196 | Must | pending (T-603b, tier A) |
-| FR-1027 | F-191 | Must | pending |
-| FR-1028 | F-192 | Should | built (T-603: "players online" is active in the last 15 minutes, ADR-385) |
-| FR-1029 | F-198 | Must | pending |
-| FR-1030 | F-198 | Must | pending |
-| FR-1031 | F-196 | Must | built (T-604b: every consequential dashboard action asks first through `useConfirmation` or its own dialog; the rows of DASHBOARD_AND_CONSOLE section 5 are mapped to their screens, those with no screen yet wait for it): `apps/web/e2e/confirmations.spec.ts` |
+| FR-742 | F-349 | Should | built: `test/db/achievement-rewards.int`, `e2e/console-catalog.spec`, `apps/app/src/questify/sync-notices.test` |
+| FR-743 | F-350 | Should | built: `test/db/achievement-rewards.int`, `apps/app/src/event/ranking.test`, `apps/app/src/event/event.test` |
+| FR-744 | F-171, F-349 | Should | built: `test/db/achievement-rewards.int`, `apps/app/src/questify/journey.test`, `apps/app/src/questify/tabs.test` |
+| FR-750 | F-142 | Must | built (T-410, T-410b): `test/db/shop-window.int`, `packages/shared/src/rewards/shop-window.test`, `apps/app/src/event/shop-window.test` |
+| FR-751 | F-142 | Must | built (T-410): `test/db/shop-window.int` |
+| FR-752 | F-141 | Should | built (T-410, T-410b): `test/db/event-recap.int`, `src/recap/routes.test`, `apps/app/src/event/recap.test`, `apps/app/src/event/recap-share.test` |
+| FR-801 | F-50 | Must | built (T-113): `test/home/home.int`, `src/home/home-rows.test` |
+| FR-802 | F-50, F-09 | Must | built (T-113): `test/home/home.int`, `src/quests/up-next.test` |
+| FR-803 | F-50, F-126, F-151 | Must | built (T-213): `apps/api/src/home/goal.test.ts`, `test/home/home.int`, `test/db/goal.int` |
+| FR-804 | F-165 | Must | built (T-113): `test/home/home.int`, `src/quests/up-next.test` |
+| FR-805 | F-168 | Must | built (T-113): `apps/app/src/event/info-page.test`, `e2e/layout-editor.spec` |
+| FR-806 | F-166 | Should | built (T-502): `apps/app/src/event/running-now.test` |
+| FR-807 | F-167 | Should | built (T-502): `test/db/announcements.int`, `test/announcements/routes.int`, `apps/app/src/event/announcements.test` |
+| FR-808 | F-169 | Should | built (T-505): `test/sessions/routes.int`, `e2e/sessions.spec`, `packages/shared/src/sessions/sessions.test` |
+| FR-809 | F-169 | Should | built (T-505; the line of hours ADR-895): `apps/app/src/places/use-agenda.test`, `apps/app/src/event/agenda.test`, `test/sessions/routes.int` |
+| FR-810 | F-169 | Should | built (T-505): `test/db/sessions.int`, `e2e/sessions.spec` |
+| FR-820 | F-63 | Must | built (T-506, T-506b): `test/db/maps.int`, `test/maps/routes.int`, `test/storage/image-routes.int`, `e2e/maps.spec`; pictures are dark until the media database is set |
+| FR-821 | F-63 | Must | built (T-506; the map on its table ADR-895): `test/db/maps.int`, `apps/app/src/event/maps.test` |
+| FR-822 | F-64 | Should | built (T-506): `test/db/maps.int`, `test/maps/routes.int`, `e2e/maps.spec` |
+| FR-823 | F-64 | Should | built (T-506): `test/maps/routes.int`, `apps/app/src/event/maps.test` |
+| FR-824 | F-64 | Should | built (T-506): `apps/app/src/event/maps.test` |
+| FR-825 | F-64, F-170 | Should | built (T-506): `packages/shared/src/maps/maps.test`, `test/maps/routes.int` |
+| FR-826 | F-170 | Should | built (T-506): `apps/app/src/trail/trail-view.test`; the switch between trail and list has no test |
+| FR-827 | F-170 | Should | built (T-506): `test/db/maps.int`, `apps/app/src/event/maps.test` |
+| FR-830 | F-171 | Must | built (T-408, T-408b): `apps/app/src/questify/tabs.test` |
+| FR-831 | F-171 | Must | built (T-408, T-408b): `apps/app/src/join/join-scan.test` |
+| FR-832 | F-172 | Must | built (T-408, T-408b): `apps/app/src/home/home-groups.test` |
+| FR-833 | F-173 | Must | built (T-408, T-408b): `apps/app/src/explore/public-events.test`, `apps/app/src/explore/ranking-api.test`, `test/marketing/routes.int` |
+| FR-901 | F-174 | Must | built (T-204): `test/db/operators.int`, `test/operators/operators.int` |
+| FR-902 | F-175 | Must | built (T-204): `test/db/operators.int`, `test/operators/operators.int` |
+| FR-903 | F-175 | Must | built (T-204): `test/db/operators.int`, `test/operators/operators.int` |
+| FR-904 | F-175 | Must | built (T-204): `test/db/operators.int`, `e2e/operators.spec` |
+| FR-905 | F-185 | Must | built (T-204): `test/operators/operators.int`, `apps/app/src/operator/use-shift.test` |
+| FR-906 | F-176 | Must | built (T-204): `test/operators/operators.int`, `test/db/operators.int` |
+| FR-907 | F-176 | Must | built (T-204, ADR-892): `test/operators/operators.int`, `apps/app/src/operator/use-shift.test`, `kept-events.test` (the way in stays after a failed read) |
+| FR-908 | F-183 | Must | built (T-204): `test/db/operators.int`, `test/operators/operators.int` |
+| FR-909 | F-184 | Should | built (T-204): `test/db/operators.int`, `test/db/ranking.int` |
+| FR-920 | F-177 | Must | built (T-205); no test |
+| FR-921 | F-177 | Must | built (T-205): `apps/app/src/operator/use-entering.test`, `test/operators/operators.int` |
+| FR-922 | F-177 | Must | built (T-205); no test |
+| FR-923 | F-178 | Must | built (T-205): `apps/app/src/operator/station-flow.test` |
+| FR-924 | F-178 | Must | built (T-205): `apps/app/src/operator/results.test`, `apps/app/src/operator/result-cover.test` |
+| FR-925 | F-179 | Must | built (T-206): `test/desk/desk.int`, `apps/app/src/operator/use-visit.test`, `test/desk/routes.int` and `src/desk/desk.test` (what waits at the desk, as a list) |
+| FR-926 | F-179 | Must | built (T-206): `test/desk/desk.int`, `test/desk/routes.int` |
+| FR-927 | F-180 | Must | built (T-310): `test/db/tickets.int` (the merged list and its count, 3 + 2 = 5), `apps/app/src/operator/inbox.test.ts` |
+| FR-928 | F-181 | Should | built (T-311): `src/operators/station-today.test`, `test/db/practice-scan.int` |
+| FR-929 | F-182 | Could | built (T-311): `src/operators/practice.test`, `test/db/practice-scan.int` |
+| FR-940 | F-186 | Must | built (T-117): `test/events/events.int`, `e2e/terms.spec`, `packages/shared/src/config/terms.test` |
+| FR-941 | F-186 | Must | built (T-117): `packages/shared/src/i18n/event-words.test` |
+| FR-942 | F-187 | Should | built (T-311, T-311b, T-311c): `e2e/terms.spec`, `test/db/big-screen.int` |
+| FR-1001 | F-20 | Must | built (T-102): `test/events/events.int`, `e2e/events.spec` |
+| FR-1002 | F-20 | Must | built (T-102): `test/events/events.int`, `e2e/events.spec` |
+| FR-1003 | F-20, F-196 | Must | built (T-102): `test/events/events.int`, `test/db/event-lifecycle.int` |
+| FR-1004 | F-21 | Must | built (T-103): `test/quests/builder.int`, `e2e/quests.spec` |
+| FR-1005 | F-21 | Must | built (T-103): `test/quests/builder.int`, `packages/shared/src/quests/registry.test` |
+| FR-1006 | F-21 | Must | built: `packages/shared/src/quests/registry.test.ts`, `test/db/submissions.int`, `test/submissions/routes.int` (T-301; photos T-301b) |
+| FR-1007 | F-21, F-196 | Must | built (T-103): `test/quests/builder.int`, `e2e/quests.spec` |
+| FR-1008 | F-68 | Must | built (T-103): `src/quests/builder.test` |
+| FR-1009 | F-25 | Must | built (T-602, T-602c, T-602d): `test/settings/config.int`, `test/db/feature-layers.int`, `e2e/feature-layers.spec` |
+| FR-1010 | F-25, F-41 | Must | built (T-007): `packages/shared/src/config/compose.test`, `test/events/feature-layers.int`, `src/plays/live.test` |
+| FR-1011 | F-188 | Must | built (T-101): `test/organizers/team.int`, `test/db/organizer-team.int`, `e2e/organizers.spec` |
+| FR-1012 | F-188, F-44 | Must | built (T-101): `test/organizers/team.int`, `test/db/organizer-team.int` |
+| FR-1013 | F-188 | Must | built (T-101): `test/organizers/team.int`, `test/db/organizer-team.int` |
+| FR-1014 | F-188 | Must | built (T-101): `test/db/ranking.int`, `test/ranking/ranking.int` |
+| FR-1015 | F-189 | Must | built T-601b (a "Start from" picker with a preview on the new-event page and in the guided setup's first step; four templates in both languages; a look on a phone is owed): `test/db/event-templates.int`, `test/events/templates.int`, `e2e/event-templates.spec.ts` |
+| FR-1016 | F-190 | Must | built T-601 (an icon on each row of the events list, a dialog for the new name and times; a look on a phone is owed): `test/db/event-duplicate.int`, `test/events/events.int`, `e2e/duplicate-event.spec.ts` |
+| FR-1017 | F-194 | Must | built (T-102): `test/events/events.int`, `test/db/event-lifecycle.int` |
+| FR-1018 | F-194 | Must | server built T-410 (as FR-750; the dashboard's shop read carries `state` and `closesAt`); dashboard built T-410b (the closing line, the desk warning, the days field's rules, the refusal words; `e2e/shop-window.spec.ts`) |
+| FR-1019 | F-195 | Must | built (T-210): `test/db/activation.int`, `test/activation/activation.int` |
+| FR-1020 | F-195, F-44 | Must | built (T-210): `test/db/activation.int`, `test/activation/activation.int` |
+| FR-1021 | F-195, F-194 | Must | built (T-210): `test/activation/activation.int`, `test/db/activation.int`; the big screen is the only add-on that can be locked |
+| FR-1022 | F-193 | Should | built (T-602): `e2e/preview.spec`, `e2e/layout-editor.spec`, `test/events/preview-bodies.int` |
+| FR-1023 | F-26 | Should | built (T-602, T-602b): `test/events/branding.int`, `e2e/branding.spec`, `test/db/organizer-images.int`; pictures are dark until the media database is set |
+| FR-1024 | F-66 | Must | built (T-603): `test/db/control-room.int`, `test/control/routes.int`, `e2e/control-room.spec` |
+| FR-1025 | F-191 | Must | built (T-603): `e2e/control-room.spec` |
+| FR-1026 | F-191, F-196 | Must | built (T-603, T-603b): `test/db/pause-skip.int`, `test/control/routes.int`, `src/control/pause.test`, `e2e/control-room.spec` |
+| FR-1027 | F-191 | Must | built (T-207): `test/awards/routes.int`, `e2e/awards.spec` |
+| FR-1028 | F-192 | Should | built (T-603): `test/db/control-room.int`, `test/control/routes.int` |
+| FR-1029 | F-198 | Must | built (T-004): `test/change-sets/event-history.int`, `e2e/change-sets.spec`; shows safe fields only, support and former members by a general name (ADR-842) |
+| FR-1030 | F-198 | Must | built (T-004): `test/change-sets/event-history.int` |
+| FR-1031 | F-196 | Must | built (T-604b): every action that takes something away asks first (`ux/DASHBOARD_AND_CONSOLE.md`, section 5): `e2e/confirmations.spec` |
 | FR-1032 | F-196 | Must | built (T-604b: each confirmation names the thing and says what happens and what stays; the points and delete choices are T-604's): `apps/web/e2e/confirmations.spec.ts` |
-| FR-1033 | F-197 | Must | pending |
+| FR-1033 | F-197 | Must | built (T-005): `test/security/routes.int`; the dashboard calls the same routes |
 | FR-1034 | F-197 | Must | built (T-604b: sets are made through the API and reviewed on the Change sets page, each item with its before and after and invalid ones with their reason): `apps/api/test/change-sets/change-sets.int.test.ts`, `apps/web/e2e/change-sets.spec.ts` |
 | FR-1035 | F-197 | Must | built (T-604b: all or the selected items are applied, each in its own transaction with the usual audit entry; a changed target is skipped; closing applies nothing): `apps/api/test/change-sets/change-sets.int.test.ts`, `apps/web/e2e/change-sets.spec.ts` |
-| FR-1101 | F-199 | Must | partly built (T-501: the store, center and sending machinery; T-501b: the APNs and FCM clients, sending once Dhia's keys are set; T-501d: the submission decision, the help-desk answer, a reservation ready at the desk and ending; T-617: the staff briefing to operators; the operator-invite push is dropped, ADR-402): `test/db/push-store.int`, `test/db/push-sending.int`, `test/db/push-producers.int`, `apps/api/src/push/apns.test.ts`, `apps/api/src/push/fcm.test.ts` |
-| FR-1102 | F-199 | Must | partly built (T-501: event audience by status, membership and visibility, the topics; T-501b: the APNs and FCM clients, sending once Dhia's keys are set; T-501e: flash quests, boosts, live polls, community milestones, a category opening and the event starting soon, active members only, once each; T-501f: the daily streak reminder from 18:00 Riyadh, once a day, and the shop closing the day before; announcements are T-502's, rank alerts T-503's): `test/db/push-store.int`, `test/db/push-events.int`, `test/db/push-reminders.int`, `apps/api/src/push/contract.test.ts` |
-| FR-1103 | F-199 | Must | partly built (T-501: no cap, no quiet hours, no per-event brake in the worker; T-501b: the real clients, sending once Dhia's keys are set): `apps/api/src/push/worker.test.ts` |
-| FR-1104 | F-200 | Must | built T-501 and T-501c (every message a center row, read and unread; the center screen `/notifications` lists them newest first, a tap marks that one row read; phone check owed): `test/db/push-store.int` ("refused permission blocks nothing"), `test/push/routes.int`, `apps/app/src/push/{center,push-api}.test.ts` |
-| FR-1105 | F-201 | Must | built T-501c (the explainer on the join result screens, only while the system is unasked and not snoozed 30 days; "Turn on" is the only way to the system prompt; a unit test of the flow and a source scan of who may read the permission; phone check owed): `apps/app/src/push/{push-flow,push-guards}.test.ts` |
+| FR-1101 | F-199 | Must | built (T-501, T-501b, T-501d): `test/db/push-store.int`, `test/db/push-sending.int`, `test/db/push-producers.int`, `src/push/apns.test`, `src/push/fcm.test`; reaches phones once the owner's push keys are set |
+| FR-1102 | F-199 | Must | built (T-501, T-501b, T-501e, T-501f): `test/db/push-events.int`, `test/db/push-reminders.int`, `test/db/rank-push.int`, `test/db/announcements.int`; reaches phones once the owner's push keys are set |
+| FR-1103 | F-199 | Must | built (T-501): `src/push/worker.test`, `test/db/push-sending.int`; reaches phones once the owner's push keys are set |
+| FR-1104 | F-200 | Must | built (T-501, T-501c): `test/db/push-store.int`, `test/push/routes.int`, `apps/app/src/push/center.test`, `apps/app/src/push/push-api.test` |
+| FR-1105 | F-201 | Must | built (T-501, T-501c): `apps/app/src/push/push-flow.test`, `apps/app/src/push/push-guards.test`; a look on a phone is owed |
 | FR-1106 | F-201 | Must | built T-501 and T-501c (registering writes no ledger or XP row; the app reads the permission only in the push folder, the sign-out hook and the join screens' explainer, and its texts promise nothing for allowing it): `test/db/push-store.int`, `apps/app/src/push/push-guards.test.ts` |
-| FR-1107 | F-203 | Must | Built T-502; independent tier B review owed |
-| FR-1108 | F-203 | Must | Built T-502; independent tier B review owed |
-| FR-1109 | F-43 | Must | pending |
-| FR-1110 | F-44 | Must | pending |
-| FR-1111 | F-204 | Should | audience rule built T-407; T-409 moved it into `promo_pool`, read by the invitation fill and again at every claim, and made `marketing_audience` system-only; T-501f: invitations by push or SMS, one channel per player (push when opted in on push with a pushable phone), consent checked again at the hand-off, the fan-out and the claim (`test/db/invitation-push.int`); campaigns come with T-706, code review pending |
-| FR-1112 | F-204 | Should | built for invitations T-409 (`MSEGAT_PROMO_SENDER`, never the service sender: the API refuses to start when they match); waits for the registered "-AD" name (Q-034); campaigns T-706 |
-| FR-1113 | F-204 | Should | built T-407 (`marketing_consent` with channel, date, method and wording version; the admin's audited read `GET /v1/admin/players/{id}/marketing-consent`; its screen comes with T-704), code review pending |
-| FR-1114 | F-204 | Must | built T-407 (signed opt-out link, `POST /v1/public/marketing/opt-out`, the web page `/[lang]/opt-out`) and T-407b (settings switches); every promotional sender must put `optOutUrl` in each message; a promotional push opens its center row, which carries the opt-out to Settings (T-501c, T-501f, ADR-356 (6)), code review pending |
-| FR-1115 | F-202 | Should | built T-501 and T-501c (the four topics per player, mute stops the push and keeps the center row; the switches are in Settings → Offers and notifications; phone check owed): `test/db/push-store.int`, `test/push/routes.int`, `apps/app/src/push/push-api.test.ts` |
+| FR-1107 | F-203 | Must | built (T-502): `test/db/announcements.int`, `test/announcements/routes.int`, `e2e/announcements.spec` |
+| FR-1108 | F-203 | Must | built (T-502): `test/announcements/routes.int`, `test/db/announcements.int` |
+| FR-1109 | F-43 | Must | built (T-107): `test/players/sign-in.int`, `src/players/sms.test`; operator invites go by email only (ADR-138) |
+| FR-1110 | F-44 | Must | partly built (T-107): login codes and team invites are sent; organizer alerts are written but not sent (Q-034), proposed for after launch (ADR-882); `test/players/sign-in.int`, `test/organizers/team.int`, `test/db/organizer-alerts.int` |
+| FR-1111 | F-204 | Should | partly built (T-407, T-501f): invitations follow it; there is no promotional SMS or email campaign (T-706c); proposed for after launch (ADR-882), Q-034; `test/db/invitation-push.int`, `test/db/invitation-sending.int` |
+| FR-1112 | F-204 | Should | partly built (T-407): the invitation sender keeps the names apart; waits for the registered "-AD" name (Q-034), proposed for after launch (ADR-882); `src/invitation-campaigns/sender.test`, `test/db/invitation-sending.int` |
+| FR-1113 | F-204 | Should | built (T-407): `test/db/marketing.int`, `test/marketing/routes.int` |
+| FR-1114 | F-204 | Must | partly built (T-407, T-706c): the signed link, its page and the settings work; no promotional SMS or email exists yet (T-706c); proposed for after launch (ADR-882), Q-034; `test/marketing/routes.int`, `src/marketing/opt-out.test`, `e2e/opt-out.spec` |
+| FR-1115 | F-202 | Should | built T-501 and T-501c (the four topics per player, mute stops the push and keeps the center row; the switches are in Settings → Offers and notifications; a look on a phone is owed): `test/db/push-store.int`, `test/push/routes.int`, `apps/app/src/push/push-api.test.ts` |
 | FR-1201 | F-65 | Must | built T-607: `test/db/analytics.int`, `test/analytics/routes.int`, `apps/web/e2e/analytics.spec.ts` (ADR-392) |
 | FR-1202 | F-65 | Must | built T-607: `test/db/analytics.int` (the sources add up to the players joined), `apps/web/e2e/analytics.spec.ts` |
 | FR-1203 | F-65 | Must | built T-607: no time-spent or heatmap figure in any answer or on the page (`test/db/analytics.int` key list, `test/analytics/routes.int`, `apps/web/e2e/analytics.spec.ts`); the record read is joins, completions, redemptions and ratings only |
@@ -1239,123 +1247,123 @@ One row per functional requirement. Tests are written in Stage 8 (`TEST_STRATEGY
 | FR-1205 | F-206 | Must | built T-607: `test/db/analytics.int` (earned, spent, unclaimed, per-reward redemptions and stock), `apps/web/e2e/analytics.spec.ts` |
 | FR-1206 | F-207 | Must | built T-608 (ADR-393): `test/db/exports.int`, `test/analytics/exports.int` (the five files, headers alone for an empty event, Arabic headers, formula-safe cells, paging, an audit entry each), `packages/shared/src/exports/exports.test.ts`, `apps/web/e2e/analytics.spec.ts` |
 | FR-1207 | F-207 | Must | built T-608: strict row schemas and no contact column in any door (`test/db/exports.int`, `test/analytics/exports.int`: no email, phone or id in any file) |
-| FR-1208 | F-208 | Should | built T-608 (event name only; the logo waits for the storage bucket, Q-149): `packages/shared/src/exports/report.test.ts`, `test/analytics/exports.int` (report data, audit, no player), `apps/web/e2e/analytics.spec.ts` (printed to PDF: one page) |
-| FR-1209 | F-209 | Should | `test/db/ratings-survey-results.int`, `test/ratings/routes.int`, `apps/web/e2e/survey-results.spec.ts` (T-508) |
-| FR-1210 | F-209 | Should | `test/db/ratings-survey-results.int`, `test/ratings/routes.int`, `packages/shared/src/survey-results/survey-results.test.ts`, `survey-results.spec.ts` (T-508, ADR-376 (5)) |
-| FR-1211 | F-210 | Could | `test/db/ratings-survey-results.int`, `apps/app/src/event/quest-rating.test.ts` (T-508); the score shows on the quest's row, quest analytics is T-607 |
-| FR-1301 | F-211 | Must | built T-507 (`apps/api/src/sponsors`, `SponsorsPanel`); code review pending |
-| FR-1302 | F-211 | Must | built T-507 for quests, categories and rewards, T-507c for souvenirs (`db/sponsor-souvenirs`, `api/test/sponsors`); code review pending |
-| FR-1303 | F-211 | Must | built T-507 with a lettered mark in the logo's place (T-507b); T-507c shows it on a souvenir in its owner's locker and recap; code review pending |
-| FR-1304 | F-211 | Must | built T-507 (`api/test/sponsors`, `db/sponsors`); code review pending |
-| FR-1305 | F-212 | Must | built T-507 as the sponsor's name on the category (banner and logo T-507b); code review pending |
+| FR-1208 | F-208 | Should | built: the first sheet is the whole report (cover and logo, five numbers, the evening as one curve, favorite quests, prizes handed over, sponsors; no single player's data) and is what is printed; a second sheet with the tables only when "With tables" is ticked; `apps/web/src/lib/{report-curve,report-sheet}.test`, `packages/shared/src/exports/report.test`, `test/analytics/exports.int`, `e2e/analytics.spec` |
+| FR-1209 | F-209 | Should | built (T-508): `test/db/ratings-survey-results.int`, `test/ratings/routes.int`, `apps/web/e2e/survey-results.spec.ts` |
+| FR-1210 | F-209 | Should | built (T-508, ADR-376 (5)): `test/db/ratings-survey-results.int`, `test/ratings/routes.int`, `packages/shared/src/survey-results/survey-results.test.ts`, `survey-results.spec.ts` |
+| FR-1211 | F-210 | Could | built: `test/db/ratings-survey-results.int`, `apps/app/src/event/quest-rating.test.ts` (T-508); the score shows on the quest's row, quest analytics is T-607 |
+| FR-1301 | F-211 | Must | built (T-507, T-507b): `test/db/sponsors.int`, `test/sponsors/routes.int`, `e2e/sponsors.spec` |
+| FR-1302 | F-211 | Must | built (T-507, T-507c): `test/db/sponsors.int`, `test/db/sponsor-souvenirs.int`, `test/sponsors/routes.int` |
+| FR-1303 | F-211 | Must | built (T-507, T-507b, T-507c): `test/sponsors/routes.int`, `test/db/sponsor-souvenirs.int`, `apps/app/src/event/sponsors.test` |
+| FR-1304 | F-211 | Must | built (T-507): `test/sponsors/routes.int`, `test/db/sponsors.int` |
+| FR-1305 | F-212 | Must | built (T-507, T-507b): `test/db/sponsors.int`, `test/db/organizer-images.int`, `apps/app/src/event/sponsors.test` |
 | FR-1306 | F-214 | Should | built T-608 for quests, categories and rewards, T-507c adds the sponsor's souvenirs (`db/sponsor-souvenirs`): `test/db/exports.int` (`analytics_sponsor`: only the sponsor's items, zero for an untagged sponsor), `test/analytics/exports.int`, `apps/web/e2e/analytics.spec.ts` |
-| FR-1307 | F-213 | Could | built T-507 (`SponsorStrip`, `SponsorQuests`); code review pending |
-| FR-1401 | F-215 | Must | pending |
-| FR-1402 | F-216 | Must | built (T-210 activation, T-701 suspension) |
-| FR-1403 | F-216 | Must | partly built (T-709b: templates, achievement names, level titles; T-709c: achievement thresholds, XP table, items) |
-| FR-1404 | F-216 | Must | partly built (T-705b: the moderation queue and the platform flags list; `test/db/content-reports.int`, `test/console/moderation.int`; campaigns are T-706) |
-| FR-1405 | F-216, F-41 | Must | built (T-703: console Switches page, `test/console/switches`, `e2e/console-switches.spec`) |
-| FR-1406 | F-227 | Must | built (T-710) |
-| FR-1407 | F-227 | Must | built (T-710; the QR picker half T-710b, 2026-11-03) |
-| FR-1408 | F-218 | Must | built (T-701: 15-minute support grant, ADR-407) |
-| FR-1409 | F-218, F-198 | Must | built as amended by Q-373 (T-701: logged in Questify's audit log; the organizer sees "Questify support" where its history shows an actor, not the access itself, ADR-408, ADR-409) |
-| FR-1410 | F-219 | Must | pending |
+| FR-1307 | F-213 | Could | built (T-507): `test/sponsors/routes.int`, `apps/app/src/event/sponsors.test` |
+| FR-1401 | F-215 | Must | built (T-101): `test/auth/sign-up.int`, `e2e/organizers.spec` |
+| FR-1402 | F-216 | Must | built (T-210, T-701): `test/db/activation.int`, `test/db/console-suspension.int`, `test/console/organizers.int` |
+| FR-1403 | F-216 | Must | built (T-709b, T-709c, T-709d): `test/console/catalog.int`, `test/db/console-catalog.int`, `test/db/console-xp-table.int`, `test/db/console-items.int`, `e2e/console-catalog.spec` |
+| FR-1404 | F-216 | Must | partly built (T-705b): the moderation queue, the flags list and the push to a group work; no SMS or email campaign (T-706c); proposed for after launch (ADR-882), Q-034; `test/db/content-reports.int`, `test/console/moderation.int`, `test/console/group-push.int` |
+| FR-1405 | F-216, F-41 | Must | built (T-703): `test/console/switches.int`, `e2e/console-switches.spec` |
+| FR-1406 | F-227 | Must | built (T-710): `test/db/review-demo.int`, `test/console/review-demo.int`, `e2e/console-review-demo.spec` |
+| FR-1407 | F-227 | Must | built (T-710, T-710b): `test/db/review-demo.int`, `test/db/review-demo-codes.int`, `test/review-demo/codes.int` |
+| FR-1408 | F-218 | Must | built (T-701): `test/db/support-grant.int`, `e2e/console-organizers.spec` |
+| FR-1409 | F-218, F-198 | Must | built (T-701): `test/db/support-grant.int`, `test/change-sets/event-history.int`; the event's team sees the edit, not that support looked (Q-373) |
+| FR-1410 | F-219 | Must | built (T-004): `test/console/activity.int` |
 | FR-1411 | F-220 | Must | built (T-705b: reports of content and usernames with what was reported kept; a username reported in an event also reaches its team; `test/db/content-reports.int`, `test/console/moderation.int`) |
-| FR-1412 | F-221 | Must | pending |
-| FR-1413 | F-226 | Must | built (T-705b: no automatic filter; reported organizer text goes to Questify's queue; images wait for their upload tasks) |
+| FR-1412 | F-221 | Must | built (T-109): `test/db/usernames.int`, `test/players/profile.int` |
+| FR-1413 | F-226 | Must | built (T-705b): `test/db/content-reports.int` |
 | FR-1414 | F-226 | Must | built (T-705b: unpublish and republish a quest, a reward or an announcement, logged on the event as Questify; other text by suspending the event; `test/db/content-reports.int`, `e2e/console-reports.spec`) |
 | FR-1415 | F-222 | Must | built (T-705: block and unblock, masked rankings, results and Questify boards, profile not found, meet refused; `test/db/player-blocks.int`, `test/players/blocks.int`) |
 | FR-1416 | F-223 | Should | built (T-705: console ban and lift with a reason, only two doors write a standing; `test/db/player-safety.int`, `test/console/safety.int`) |
-| FR-1417 | F-223 | Should | built (T-705: the reason and the appeal address after the right code; lift logged) |
+| FR-1417 | F-223 | Should | built (T-705): `test/players/sign-in.int`, `test/console/safety.int` |
 | FR-1418 | F-224 | Must | built (T-708: Settings → Download my data, one JSON file through the share sheet, 3 a day; `test/db/data-requests.int`, `test/players/data-export.int`, `test/db/personal-data-catalog.int`) |
-| FR-1419 | F-217 | Should | built (T-709; counts only, no invoiced revenue) |
-| FR-1501 | F-40 | Must | pending |
-| FR-1502 | F-40 | Must | pending |
-| FR-1503 | F-41 | Must | pending |
-| FR-1504 | F-41 | Must | pending |
-| FR-1505 | F-42 | Must | pending |
-| FR-1506 | F-45 | Must | pending |
-| FR-1507 | F-45 | Must | pending |
-| FR-139 | F-76, F-80 | Should | pending |
-| FR-140 | F-76 | Should | built (T-810c) |
-| FR-141 | F-293 | Must | built (T-810c) |
-| FR-1601 | F-112, F-121 | Must | pending |
-| FR-1602 | F-112, F-124 | Must | pending |
-| FR-1603 | F-145, F-147 | Must | pending |
-| FR-1604 | F-152 | Should | pending |
-| FR-1605 | F-117 | Must | pending |
-| FR-1606 | F-223 | Should | built (T-705: sign-in refused, the app's ban screen shows the reason and the appeal address) |
-| FR-1607 | F-216 | Must | built (T-701, ADR-406) |
-| FR-1608 | F-194 | Must | built (T-102: Scheduled → Live → Ended, `test/db/event-lifecycle.int`; T-411: Ended → Archived by the tick's last step under ADR-337 (5) and ADR-341, `test/db/event-archive.int`, `test/events/archived.int`; never within 30 days of the end); reviewed |
+| FR-1419 | F-217 | Should | built (T-709): `test/console/platform.int`, `e2e/console-platform.spec` |
+| FR-1501 | F-40 | Must | built (T-003): `test/db/isolation.int`, `test/security/cross-tenant.int` |
+| FR-1502 | F-40 | Must | built (T-003): `test/security/cross-tenant.int`, `test/db/isolation.int` |
+| FR-1503 | F-41 | Must | built (T-007): `test/settings/config.int` |
+| FR-1504 | F-41 | Must | built (T-007): `packages/shared/src/config/validate.test` |
+| FR-1505 | F-42 | Must | built (T-103): `test/quests/builder.int`, `packages/shared/src/quests/registry.test` |
+| FR-1506 | F-45 | Must | built (T-008): `e2e/layout.spec`, `apps/app/src/i18n/language.test` |
+| FR-1507 | F-45 | Must | built (T-008): `test/translations/translations.int`, `packages/shared/src/i18n/translate.test` |
+| FR-139 | F-76, F-80 | Should | built (T-108): `test/players/contact.int`, `test/db/contact-change.int` |
+| FR-140 | F-76 | Should | built: `test/db/signed-in-devices.int`, `test/players/devices.int`, `apps/app/src/account/devices.test` |
+| FR-141 | F-293 | Must | built: `test/console/platform.int`, `e2e/console-platform.spec` |
+| FR-1601 | F-112, F-121 | Must | built (T-207): `test/db/awards.int` |
+| FR-1602 | F-112, F-124 | Must | built (T-207): `test/db/xp.int` |
+| FR-1603 | F-145, F-147 | Must | built (T-202): `test/rewards/rewards.int` |
+| FR-1604 | F-152 | Should | built (T-209): `test/db/flags.int`, `e2e/flags.spec` |
+| FR-1605 | F-117 | Must | built (T-208): `test/db/bans.int`, `test/moderation/moderation.int` |
+| FR-1606 | F-223 | Should | built (T-705): `test/db/player-safety.int`, `test/console/safety.int`, `test/players/sign-in.int` |
+| FR-1607 | F-216 | Must | built (T-210): `test/db/console-suspension.int`, `test/console/organizers.int` |
+| FR-1608 | F-194 | Must | built (T-102: Scheduled → Live → Ended, `test/db/event-lifecycle.int`; T-411: Ended → Archived by the tick's last step under ADR-337 (5) and ADR-341, `test/db/event-archive.int`, `test/events/archived.int`; never within 30 days of the end) |
 | FR-1609 | F-142, F-145 | Must | built (T-202, T-206: holds keep their own deadline); tested across the close T-410 (handover, timeout and cancel after it, a rank prize, `test/db/shop-window.int`) |
-| FR-1610 | F-164 | Must | pending |
-| FR-1611 | F-61 | Should | pending |
-| FR-1612 | F-23, F-157 | Must | built T-504 (the ranking scene is not offered or run while the ranking is off); code review pending |
-| FR-1613 | F-100, F-158 | Should | built T-504 (a poll set to never shows the voter count only); code review pending |
-| FR-1614 | F-171 | Must | built T-408b (`classifyJoinScan` checks the operator invite first, ADR-324); code review pending |
+| FR-1610 | F-164 | Must | built (T-113): `apps/app/src/event/kept-homes.test` |
+| FR-1611 | F-61 | Should | built (T-216): `test/ranking/ranking.int`, `test/db/today-ranking.int` |
+| FR-1612 | F-23, F-157 | Must | built (T-106, T-504): `test/db/big-screen.int`, `test/screen/routes.int` |
+| FR-1613 | F-100, F-158 | Should | built (T-504): `src/screen/scenes.test`, `src/plays/live.test` |
+| FR-1614 | F-171 | Must | built (T-408, T-408b): `apps/app/src/join/join-scan.test` |
 | FR-1615 | F-59 | Should | server built T-405 (`test/db/event-streak.int`: closed weekdays and dates neither count nor break, a missed open day restarts at 1, the bonus with the day's first completion) |
-| FR-1616 | F-126, F-151 | Should | `apps/api/src/home/goal.test.ts`, `test/home/home.int`, `test/db/goal.int` (T-213) |
-| FR-1617 | F-150 | Should | `test/db/quest-items.int`, `test/rewards/quest-items.int` (T-304d, ADR-205) |
-| FR-1618 | F-62 | Should | pending |
-| FR-1619 | F-51 | Should | built (T-304c) |
-| FR-1620 | F-101 | Should | `test/db/community.int`, `test/db/community-locks.int` (T-306b) |
-| FR-1621 | F-103 | Should | pending |
-| FR-1622 | F-134 | Should | pending T-402b (ADR-266) |
-| FR-1623 | F-210 | Could | `test/db/ratings-survey-results.int`, `test/ratings/routes.int`, `packages/shared/src/config/compose.test.ts` (T-508, ADR-376 (3)) |
+| FR-1616 | F-126, F-151 | Should | built (T-213): `apps/api/src/home/goal.test.ts`, `test/home/home.int`, `test/db/goal.int` |
+| FR-1617 | F-150 | Should | built (T-304d, ADR-205): `test/db/quest-items.int`, `test/rewards/quest-items.int` |
+| FR-1618 | F-62 | Should | built (T-201): `test/rewards/rewards.int` |
+| FR-1619 | F-51 | Should | built (T-304c): `test/db/categories-refresh.int` |
+| FR-1620 | F-101 | Should | built (T-306b): `test/db/community.int`, `test/db/community-locks.int` |
+| FR-1621 | F-103 | Should | built (T-307b): `test/db/finale.int` |
+| FR-1622 | F-134 | Should | built (T-402b): `test/db/souvenirs.int` |
+| FR-1623 | F-210 | Could | built (T-508, ADR-376 (3)): `test/db/ratings-survey-results.int`, `test/ratings/routes.int`, `packages/shared/src/config/compose.test.ts` |
 | FR-1624 | F-209 | Should | spreadsheet: `packages/shared/src/survey-results/survey-results.test.ts`, `survey-results.spec.ts` (T-508); the survey results are in the one-page report and the survey answers file (T-608) |
 | FR-1625 | F-65 | Must | built T-607: `test/db/analytics.int` (an active player is one with a completion, activation as a whole percent, no value when nobody joined), `test/analytics/routes.int` |
 | FR-1626 | F-214 | Should | built T-608 (ADR-393): totals only, a floor of 5 (`packages/shared/src/analytics/sponsor.test.ts`), the sponsor file has no player (`test/analytics/exports.int`) |
-| FR-1628 | F-221 | Must | `test/db/submissions.int` (text submissions, T-301), `test/db/tickets.int` (help-desk tickets, T-310) |
-| FR-1629 | F-06 | Must | partly: text options only, organizer images wait for storage (ADR-190, Q-149); `test/db/vote-quiz.int`, `packages/shared/src/quests/registry.test.ts` (T-302) |
-| FR-1701 | F-228 | Must | pending |
-| FR-1702 | F-228, F-262 | Must | built (T-109 history; T-704 admin view, `admin` rows marked) |
-| FR-1703 | F-229 | Must | pending |
-| FR-1704 | F-231 | Must | pending |
-| FR-1705 | F-232 | Must | pending |
-| FR-1706 | F-232 | Must | `test/db/submissions.int`, `test/submissions/routes.int` (T-301) |
-| FR-1707 | F-232, F-259, F-153 | Must | pending |
-| FR-1708 | F-233 | Should | pending |
-| FR-1709 | F-234 | Should | `test/db/submissions.int`, `test/submissions/routes.int`, `apps/app/src/event/submissions.test.ts` (T-301) |
-| FR-1710 | F-234, F-142 | Should | `test/db/submissions.int` (T-301) |
-| FR-1711 | F-236 | Must | pending |
-| FR-1712 | F-237 | Must | pending |
-| FR-1713 | F-238 | Must | built (T-309; the link wording pending Q-202) |
-| FR-1714 | F-240 | Should | pending |
-| FR-1715 | F-240, F-51, F-59, F-61 | Should | pending |
-| FR-1716 | F-241 | Must | pending |
-| FR-1717 | F-242 | Must | pending |
-| FR-1718 | F-243 | Should | built (T-214: the Home card; T-501d: the push and center row at the reveal naming the prize and the claim deadline, once per place, never to a winner who left or was removed; a real push leaves once Dhia's keys are set): `test/db/push-producers.int`, `test/db/results.int` |
-| FR-1719 | F-244 | Should | pending |
-| FR-1720 | F-245 | Should | pending |
-| FR-1721 | F-247 | Must | pending |
-| FR-1722 | F-247 | Must | pending |
-| FR-1723 | F-248 | Must | pending |
-| FR-1724 | F-249 | Should | pending |
-| FR-1725 | F-250 | Must | pending |
-| FR-1726 | F-252 | Must | pending |
+| FR-1628 | F-221 | Must | built: `test/db/submissions.int` (text submissions, T-301), `test/db/tickets.int` (help-desk tickets, T-310) |
+| FR-1629 | F-06 | Must | built, pictures on options too (ADR-190, ADR-829); `test/db/vote-quiz.int`, `packages/shared/src/quests/registry.test.ts` (T-302) |
+| FR-1701 | F-228 | Must | built (T-109): `test/db/usernames.int`, `test/players/profile.int` |
+| FR-1702 | F-228, F-262 | Must | built (T-109, T-704): `test/db/usernames.int`, `test/console/players.int` |
+| FR-1703 | F-229 | Must | built (T-208, ADR-896): `test/join/leave.int`, `apps/app/src/event/leave.test` |
+| FR-1704 | F-231 | Must | built (T-217): `test/deletion/deletion.int`, `test/db/account-deletion.int` |
+| FR-1705 | F-232 | Must | built (T-110): `test/players/legal.int`, `apps/app/src/legal/web-pages.test` |
+| FR-1706 | F-232 | Must | built (T-301): `test/db/submissions.int`, `test/submissions/routes.int` |
+| FR-1707 | F-232, F-259, F-153 | Must | built (T-110): `test/players/legal.int`, `apps/app/src/legal/web-pages.test` |
+| FR-1708 | F-233 | Should | built (T-212, T-220): `test/audience/audience.int` |
+| FR-1709 | F-234 | Should | built (T-301): `test/db/submissions.int`, `test/submissions/routes.int`, `apps/app/src/event/submissions.test.ts`, `packages/shared/src/quests/rejections.test.ts` (sending again, and the reason as a key) |
+| FR-1710 | F-234, F-142 | Should | built (T-301): `test/db/submissions.int` |
+| FR-1711 | F-236 | Must | built (T-104): `test/quests/codes.int`, `e2e/codes.spec` |
+| FR-1712 | F-237 | Must | built (T-207, T-505b): `test/db/awards.int`, `test/awards/routes.int` |
+| FR-1713 | F-238 | Must | built (T-309): `test/db/devices.int`, `test/devices/routes.int`, `test/screen/routes.int` |
+| FR-1714 | F-240 | Should | built (T-102): `packages/shared/src/time/event-time.test` |
+| FR-1715 | F-240, F-51, F-59, F-61 | Should | built (T-102): `test/ranking/ranking.int`, `test/db/today-ranking.int` |
+| FR-1716 | F-241 | Must | built (T-206): `test/desk/desk.int`, `test/desk/routes.int` |
+| FR-1717 | F-242 | Must | built (T-202): `test/desk/desk.int`, `apps/app/src/operator/use-visit.test` |
+| FR-1718 | F-243 | Should | built (T-214: the Home card; T-501d: the push and center row at the reveal naming the prize and the claim deadline, once per place, never to a winner who left or was removed; a real push leaves once the owner's push keys are set): `test/db/push-producers.int`, `test/db/results.int` |
+| FR-1719 | F-244 | Should | built (T-214): `test/db/results.int`, `e2e/prizes.spec` |
+| FR-1720 | F-245 | Should | built (T-204): `test/db/operators.int` |
+| FR-1721 | F-247 | Must | built (T-211): `test/db/rehearsal.int`, `test/rehearsal/rehearsal.int`, `e2e/rehearsal.spec` |
+| FR-1722 | F-247 | Must | built (T-211): `test/db/rehearsal.int`, `test/rehearsal/rehearsal.int` |
+| FR-1723 | F-248 | Must | built (T-101): `test/organizers/change-of-owner.int` |
+| FR-1724 | F-249 | Should | built (T-101): `test/organizers/team.int`, `test/db/organizer-team.int` |
+| FR-1725 | F-250 | Must | built (T-006, T-020): `test/auth/sign-in.int`, `test/auth/sessions.int`, `e2e/sign-in.spec` |
+| FR-1726 | F-252 | Must | built (T-101): `test/auth/sign-up.int`, `e2e/organizers.spec` |
 | FR-1727 | F-253 | Should | built (T-503, T-609 and T-705b: the switches, outbox, sender and all seven types, quest-item stock included, `content_unpublished` from an unpublish; mail stays OFF per ADR-360): `test/db/organizer-alerts.int`, `test/organizer-alerts/routes.int` |
-| FR-1728 | F-254 | Must | pending |
-| FR-1729 | F-257 | Must | pending |
-| FR-1730 | F-258 | Should | partly built (T-609, ADR-394: the console's Usage page shows events, players, invitations sent and alert emails sent per organizer and per event; login SMS, promotional email, push volume and storage are not metered yet, Q-361): `test/db/usage.int`, `src/usage/routes.test`, `e2e/console-usage.spec` |
-| FR-1731 | F-259 | Must | built (T-706: the WhatsApp, phone and email an admin sets in the console show on `/{lang}/contact` and fill the legal drafts' contact placeholders, ADR-462) |
-| FR-1732 | F-260 | Must | built (T-701b: urgency at arrival, urgent first with due times, the team digest) |
+| FR-1728 | F-254 | Must | built (T-102): `packages/shared/src/time/event-time.test`, `test/events/events.int` |
+| FR-1729 | F-257 | Must | built (T-007, T-210): `test/activation/activation.int`, `test/settings/config.int` |
+| FR-1730 | F-258 | Should | partly built (T-609): events, players, invitations and alert emails are counted; sign-in SMS, promotional email, push and storage are not (Q-361, ADR-394), proposed for after launch (ADR-882); `test/db/usage.int`, `src/usage/routes.test`, `e2e/console-usage.spec` |
+| FR-1731 | F-259 | Must | built (T-210, T-706): `test/console/messaging.int`, `test/db/messaging.int`, `e2e/console-messaging.spec` |
+| FR-1732 | F-260 | Must | built (T-701, T-701b): `test/db/report-urgency.int`, `test/team-alerts/worker.int` |
 | FR-1733 | F-261, F-137 | Should | built: server T-406 (`test/db/daily-content.int`: the warning at 6 vs 7 days, no challenge → `challenge: null`, the streak still kept by an event completion); the console banner and the menu badge built T-406c (`e2e/console-daily.spec.ts`, `console-daily.test`) |
-| FR-1734 | F-262 | Must | partly built (T-703: the username and daily-streak switches; XP by difficulty is T-709c; XP on repeats is Q-412) |
-| FR-1735 | F-263 | Must | pending |
-| FR-1736 | F-264 | Must | built (T-710) |
-| FR-1737 | F-265 | Must | pending |
-| FR-1738 | F-204 | Must | built T-407 (`promoSendTime`: no SMS 22:00 to 09:00, 01:00 to 12:00 in Ramadan; an opt-out is effective at once); applied by the invitation sender T-409 (both bands in TypeScript, the fixed band again in SQL; 22:00 to 12:00 in Ramadan) and by T-706, code review pending |
-| FR-1739 | F-77, F-110 | Must | pending |
-| FR-1740 | F-69 | Should | pending |
-| FR-1741 | F-72 | Should | pending |
-| FR-1742 | F-52, F-54 | Must | pending |
-| FR-1743 | F-45 | Must | pending |
-| FR-1744 | F-86, F-114 | Must | built (T-303b) |
-| FR-1745 | F-114 | Should | pending |
-| FR-1746 | F-251 | Must | pending |
-| FR-1747 | F-179, F-117 | Must | pending |
-| FR-1748 | F-266, F-165 | Should | pending |
-| FR-1749 | F-267 | Must | partial (T-606: an event's bottom bar and Home blocks, reordered and hidden by its owner or editor; the Questify home bar, the operator bar, the Profile rows, renaming and the icon choice are not built, Q-358) |
+| FR-1734 | F-262 | Must | built (T-703): `test/console/switches.int`, `test/db/console-catalog-xp.int`; one amount for every quest, repeats pay nothing (ADR-182) |
+| FR-1735 | F-263 | Must | built (T-005): `apps/app/src/api/outdated.test`, `apps/app/src/gate/gate.test` |
+| FR-1736 | F-264 | Must | built (T-710): `test/db/review-demo.int` |
+| FR-1737 | F-265 | Must | built (T-210): `test/db/activation.int`, `test/activation/activation.int` |
+| FR-1738 | F-204 | Must | built (T-407, T-706c): `src/marketing/send-window.test`, `src/invitation-campaigns/quiet-hours.test`; nothing promotional goes out by SMS yet (T-706c); proposed for after launch (ADR-882), Q-034 |
+| FR-1739 | F-77, F-110 | Must | built (T-217): `test/deletion/deletion.int`, `test/db/account-deletion.int` |
+| FR-1740 | F-69 | Should | built (T-107); no test: the code field asks iPhone and Android for it; Android's own reader waits for the signing key |
+| FR-1741 | F-72 | Should | built (T-112): `e2e/event-page.spec`, `apps/web/src/lib/app-links.test`; store buttons and the app's link wait for the owner's ids (T-010) |
+| FR-1742 | F-52, F-54 | Must | built (T-114): `apps/app/src/event/Verification.test` |
+| FR-1743 | F-45 | Must | built (T-009): `apps/app/src/i18n/language.test`, `apps/app/src/i18n/preference.test` |
+| FR-1744 | F-86, F-114 | Must | built (T-303b): `apps/app/src/event/location-reader.test`; when the app asks has no test |
+| FR-1745 | F-114 | Should | built (T-209): `test/db/flags.int`, `e2e/flags.spec` |
+| FR-1746 | F-251 | Must | built (T-011): `e2e/layout.spec`, `e2e/layout-check.spec` |
+| FR-1747 | F-179, F-117 | Must | built (T-209): `test/db/flags.int`, `test/desk/desk.int` |
+| FR-1748 | F-266, F-165 | Should | built (T-113): `src/quests/up-next.test`, `e2e/quests.spec` |
+| FR-1749 | F-267 | Must | built as ADR-391 changed it (T-606): an event's bar can be ordered and hidden, and so can the Home sections; the other bars, the Profile rows, names and icons are a wish for later (Q-358); `test/events/layout.int`, `test/db/console-home-layout.int`, `e2e/layout-editor.spec` |
 | FR-1750 | F-268 | Must | built for the event layout (T-606): `packages/shared/src/layout/validate.ts`, `test/events/layout.int` |
 | FR-1751 | F-269 | Must | built T-605 (ten steps of option rows, switches and doors; each hint is an info button; previews are one-line summaries): `e2e/setup.spec.ts` |
 | FR-1752 | F-269 | Must | built T-605 (every step and the whole setup skippable; a skipped step writes nothing): `lib/setup.test.ts`, `e2e/setup.spec.ts` |
@@ -1364,103 +1372,94 @@ One row per functional requirement. Tests are written in Stage 8 (`TEST_STRATEGY
 | FR-1755 | F-269, F-257 | Must | built T-605 (locked card: disabled switch and Ask Questify; unlocked: Open): `e2e/setup.spec.ts` |
 | FR-1756 | F-270 | Should | built T-605 (Overview card, Explain this on six Build pages): `e2e/setup.spec.ts` |
 | FR-1757 | F-271 | Should | built T-605 and T-702 (the wizard lays the translation store's usable texts over its keys; the edit screen, `/console/translations`, asks "Save your edit?" before a step away from an unsaved edit): `lib/setup.test.ts`, `e2e/setup.spec.ts`, `e2e/console-translations.spec.ts` |
-| FR-1758 | F-272 | Must | pending |
-| FR-1759 | F-273 | Must | pending |
-| FR-1760 | F-274 | Must | pending |
-| FR-1761 | F-274 | Must | pending |
-| FR-1762 | F-275 | Must | pending |
-| FR-1763 | F-273 | Must | pending |
+| FR-1758 | F-272 | Must | not built: needs Apple's pass certificate and a Google issuer account (T-801); proposed for after launch (ADR-882), Q-076, Q-207 |
+| FR-1759 | F-273 | Must | not built: as FR-1758 (T-801, ADR-882) |
+| FR-1760 | F-274 | Must | not built: as FR-1758 (T-801, ADR-882) |
+| FR-1761 | F-274 | Must | not built: as FR-1758 (T-801, ADR-882) |
+| FR-1762 | F-275 | Must | not built: as FR-1758 (T-801, ADR-882) |
+| FR-1763 | F-273 | Must | not built: as FR-1758 (T-801, ADR-882) |
 | FR-1764 | F-276 | Should | built (T-606, ADR-391): `packages/shared/src/layout/presets.ts`, `test/events/layout.int` |
 | FR-1765 | F-277 | Must | built T-702: `packages/shared/src/i18n/matrix.test.ts`, `apps/api/test/translations/translations.int.test.ts`, `e2e/console-translations.spec.ts`. "Missing Arabic / English" means the shown text has no letter of that language while the other has (Q-379) |
 | FR-1766 | F-277 | Must | built T-702: `translations.int.test.ts`, `apps/app/src/config/translations.test.ts`, `e2e/console-translations.spec.ts`. Legal and consent texts are read-only (Q-378); the phone refreshes every 30 s in the foreground (ADR-412) |
 | FR-1767 | F-277, F-186 | Must | built T-702: `packages/shared/src/i18n/placeholders.test.ts`, `apps/api/test/translations/translations.int.test.ts` (a save that loses a placeholder is refused, naming it) |
 | FR-1768 | F-277 | Must | built T-702 (ADR-412): `packages/shared/src/i18n/translate.test.ts`, `apps/app/src/config/translations.test.ts` (shipped texts when the store has no usable value or cannot be reached) |
 | FR-1769 | F-278 | Must | built (T-703, ADR-453: switch, message in both languages, notice on Home; `test/console/switches`, `src/config/notices.test`) |
-| FR-1770 | F-279 | Should | partly built (T-703, ADR-451: ranges enforced, rehearsal cap, readiness days, flag numbers, username days, live poll; the other numbers are Q-410) |
-| FR-1771 | F-280 | Should | built (T-703b) |
-| FR-1772 | F-281 | Should | built (T-703b) |
+| FR-1770 | F-279 | Should | partly built (T-703): the QR refresh time, code limits, reservation time and message limits are fixed (Q-410, ADR-451); `test/db/platform-tuning.int`, `test/console/switches.int` |
+| FR-1771 | F-280 | Should | built (T-703b): `test/db/maintenance.int`, `test/console/maintenance.int`, `e2e/console-notices.spec` |
+| FR-1772 | F-281 | Should | built (T-703b): `test/console/maintenance.int`, `packages/shared/src/maintenance/notices.test`, `e2e/console-notices.spec` |
 | FR-1773 | F-282 | Must | built (T-007 and ADR-412; `apps/app/src/config/remote.test`) |
-| FR-1774 | F-283 | Must | built (T-704: search, read-only record and points record, every look audited) |
-| FR-1775 | F-284 | Should | partly built (T-704: rename and sign-in reset; merging accounts dropped from v1 by Dhia, ADR-423) |
+| FR-1774 | F-283 | Must | built (T-704): `test/console/players.int`, `test/db/console-players.int`, `e2e/console-players.spec` |
+| FR-1775 | F-284 | Should | partly built (T-704): an admin renames and resets sign-in; joining two accounts is left out of version 1 (ADR-423); `test/console/players.int`, `test/db/console-players.int` |
 | FR-1776 | F-284 | Must | built (T-708: the tombstone trigger, no restore door, re-apply after a backup restore; `test/db/data-requests.int`) |
 | FR-1777 | F-285 | Should | built (T-706b: console Messages, "Push to a group": an event's players by join code, or opted-in players by city and interests, through the push pipeline; `test/db/group-push.int`, `test/console/group-push.int`) |
 | FR-1778 | F-286 | Must | built (T-708: console Legal request card, export and erase with a reason and a case reference, audited; `test/console/data-requests.int`, `test/db/data-requests.int`) |
-| FR-1779 | F-287 | Must | built (T-705: console word lists and retired usernames; 0185: the full-name allow-list, ADR-817) |
-| FR-1780 | F-288 | Should | built (T-706: four templates edited in the console with the CST rules enforced on save, ADR-461; the senders read them from T-706b) |
-| FR-1781 | F-289 | Must | built (T-707: published versions in force at once; players asked at launch and refused at sign-in, an organizer's team held until its owner accepts, ADR-445, ADR-446; a decline cannot continue in the app, Q-405) |
-| FR-1782 | F-290 | Should | built (T-707: help and FAQ articles in the console, a language alone shown to both readers, ADR-447) |
-| FR-1783 | F-291 | Should | partly built (T-709: queues, leases, set-up, SMS rate; players online and error counters Q-382) |
-| FR-1784 | F-292 | Should | built except merge (T-701 pause and restore; T-701b owner email change; merge dropped, Q-375) |
-| FR-1785 | F-293 | Must | built (T-709: sessions and forced sign-out in the console; add and remove admins by `staff-cli` only, ADR-405; the last admin is refused) |
-| FR-1786 | F-294 | Should | built T-408 (month boards of `xp_board`, `GET /v1/admin/questify/seasons[/:month]`) and T-408c (console page `/console/seasons`; code review pending) |
-| FR-1787 | F-295 | Must | pending |
-| FR-1788 | F-296 | Must | pending |
-| FR-1789 | F-296 | Must | pending |
-| FR-1790 | F-297 | Must | pending |
-| FR-1791 | F-298 | Must | pending |
-| FR-1792 | F-299 | Should | pending |
-| FR-1793 | F-300 | Should | pending |
-| FR-1794 | F-301 | Should | pending |
-| FR-1795 | F-302 | Should | pending |
-| FR-1796 | F-303 | Should | pending |
-| FR-1797 | F-304 | Should | pending |
-| FR-1798 | F-82 | Must | built (T-802: the language step with the phone's language preselected, then four cards at `/intro`; `apps/app/src/onboarding/*.test.ts`; not run on a phone) |
-| FR-1799 | F-82 | Must | built (T-802: Skip on every step, the last card's Scan an event QR and Explore events; same tests) |
+| FR-1779 | F-287 | Must | built (T-705): `test/console/safety.int`, `test/db/player-safety.int`, `test/db/name-allow-console.int`, `e2e/console-word-lists.spec` |
+| FR-1780 | F-288 | Should | built for what is sent today (T-706): the page offers the one text the server reads, the push of a group message; the three that wait for a sender are off the page until there is one (ADR-882); `test/console/messaging.int`, `test/db/messaging.int`, `e2e/console-messaging.spec` |
+| FR-1781 | F-289 | Must | built (T-707): `test/db/player-legal.int`, `test/db/legal-help.int`, `test/players/legal.int`, `test/console/legal.int`, `e2e/console-legal.spec` |
+| FR-1782 | F-290 | Should | built (T-707): `test/db/legal-help.int`, `test/console/legal.int`, `e2e/console-legal.spec` |
+| FR-1783 | F-291 | Should | partly built (T-709): queues, live events and the SMS delivery rate; no players online and no error count (ADR-416); `test/db/platform-health.int`, `test/console/platform.int` |
+| FR-1784 | F-292 | Should | partly built (T-701, T-701b): the owner's email, pause and restore; joining two organizers is left out of version 1 (ADR-410); `test/console/owner-email.int`, `test/db/owner-email-change.int`, `test/db/console-suspension.int` |
+| FR-1785 | F-293 | Must | built (T-709): `test/console/platform.int`, `e2e/console-platform.spec`; admins are added and removed on the command line only (ADR-405) |
+| FR-1786 | F-294 | Should | built (T-408, T-408c): `test/db/questify-ranking.int`, `e2e/console-seasons.spec` |
+| FR-1787 | F-295 | Must | built (T-505): `test/sessions/routes.int`, `e2e/sessions.spec`, `packages/shared/src/sessions/sessions.test` |
+| FR-1788 | F-296 | Must | built (T-505): `test/db/sessions.int`, `test/sessions/routes.int`, `apps/app/src/event/agenda.test` |
+| FR-1789 | F-296 | Must | built (T-505): `test/sessions/routes.int`, `packages/shared/src/sessions/sessions.test` |
+| FR-1790 | F-297 | Must | built (T-505): `test/db/sessions.int`, `apps/app/src/event/agenda.test` |
+| FR-1791 | F-298 | Must | partly built (T-505, T-505b): My QR works, a wallet pass does not exist (T-801); `test/db/sessions.int`, `test/db/session-points.int`, `test/sessions/routes.int` |
+| FR-1792 | F-299 | Should | built (T-505): `test/db/sessions.int` |
+| FR-1793 | F-300 | Should | built (T-505): `test/db/sessions.int`, `test/sessions/routes.int`, `apps/app/src/event/agenda.test` |
+| FR-1794 | F-301 | Should | built (T-505): `packages/shared/src/sessions/sessions.test`, `test/sessions/routes.int`, `e2e/sessions.spec` |
+| FR-1795 | F-302 | Should | built (T-505): `test/sessions/routes.int`, `packages/shared/src/sessions/sessions.test`, `e2e/sessions.spec` |
+| FR-1796 | F-303 | Should | built (T-505): `test/db/sessions.int`, `test/awards/routes.int` |
+| FR-1797 | F-304 | Should | built (T-505): `test/db/sessions.int`, `test/sessions/routes.int` |
+| FR-1798 | F-82 | Must | built (T-802: the language step with the phone's language preselected, then four cards at `/intro`; `apps/app/src/onboarding/*.test.ts`; a look on a phone is owed) |
+| FR-1799 | F-82 | Must | built (T-802): `apps/app/src/onboarding/intro-flow.test` |
 | FR-1800 | F-82 | Must | built (T-802: no permission, one local flag; `intro-guards.test.ts` scans the intro's sources; T-802b, ADR-611, Q-570: the one request it may make is the anonymous `GET /v1/config` for the cards' order, nothing about the player) |
-| FR-1801 | F-305 | Must | built (T-802: after the join card and the join, "Go to the event" opens the intro naming the event while it is due, then the event; ADR-590, Q-550) |
+| FR-1801 | F-305 | Must | built (T-802): `apps/app/src/onboarding/open-joined.test`, `apps/app/src/onboarding/intro-state.test` |
 | FR-1802 | F-82, F-306 | Must | built (T-802: `questify.intro` flag, "How Questify works" in Settings replays the four cards) |
-| FR-1803 | F-307 | Should | built (T-802: the cards' texts are `onboarding.*` keys in the translation matrix; T-802b: an admin orders and hides the four cards at `/console/intro`, at least one stays shown, ADR-610 to ADR-613; `packages/shared/src/layout/player-intro.test.ts`, `apps/api/test/db/console-player-intro.int.test.ts`, `apps/api/test/console/player-intro.int.test.ts`, `apps/app/src/onboarding/intro-order.test.ts`, `apps/web/e2e/console-intro.spec.ts`; not run on a phone) |
-| FR-1804 | F-87 | Should | built (T-305: memory match and slide puzzle; T-305c: catch and tap rush, ADR-216 to ADR-218) |
-| FR-1805 | F-308 | Must | built (T-305, ADR-212) |
-| FR-1806 | F-87 | Should | built (T-305, ADR-213, ADR-215) |
-| FR-1807 | F-309 | Must | built (T-305, ADR-213) |
-| FR-1808 | F-310 | Should | default pictures built (T-305); organizer images T-305b, blocked on Q-149 |
-| FR-1809 | F-311 | Should | built (T-305, ADR-213: the window is the time limit plus 10 minutes, memory only) |
-| FR-1810 | F-312 | Should | partial: server built T-406 (`test/db/daily-word.int`: solved in four pays 50 XP and keeps the streak, six misses reveal the word with no XP, two-pass marks); the screen built T-406b (grid in the word's language, own keyboard, marks by colour plus glyph, `keyboard.test`, `daily-state.test`) |
+| FR-1803 | F-307 | Should | built (T-802: the cards' texts are `onboarding.*` keys in the translation matrix; T-802b: an admin orders and hides the four cards at `/console/intro`, at least one stays shown, ADR-610 to ADR-613; `packages/shared/src/layout/player-intro.test.ts`, `apps/api/test/db/console-player-intro.int.test.ts`, `apps/api/test/console/player-intro.int.test.ts`, `apps/app/src/onboarding/intro-order.test.ts`, `apps/web/e2e/console-intro.spec.ts`; a look on a phone is owed) |
+| FR-1804 | F-87 | Should | built (T-305, T-305c): `test/db/games.int`, `test/plays/games.int`, `e2e/games.spec` |
+| FR-1805 | F-308 | Must | built (T-305): `test/db/games.int`, `test/plays/games.int`, `packages/shared/src/games/engine.test` |
+| FR-1806 | F-87 | Should | built (T-305): `test/db/games.int`, `test/plays/games.int` |
+| FR-1807 | F-309 | Must | built (T-305): `test/db/games.int` |
+| FR-1808 | F-310 | Should | built (T-305, T-305b): `test/db/organizer-images.int`, `test/storage/image-routes.int`, `apps/app/src/event/organizer-images.test`; dark until the media database is set |
+| FR-1809 | F-311 | Should | built (T-305): `test/plays/games.int`, `apps/app/src/event/finished-rounds.test` |
+| FR-1810 | F-312 | Should | built (T-406, T-406b): `test/db/daily-word.int`, `apps/app/src/daily/keyboard.test`, `apps/app/src/daily/daily-state.test` |
 | FR-1811 | F-313 | Should | built: server T-406 (`test/db/daily-content.int`: each word language warns under 2 periods, no word → `word: null`); the word bank tab built T-406c (`e2e/console-daily.spec.ts`, `console-daily-forms.test`); the starter guess lists in `data/word-lists/` built T-406d (`word-list-files.test`; sources in `docs/legal/THIRD_PARTY.md`) |
-| FR-1812 | F-314 | Must | pending |
-| FR-1813 | F-315 | Should | pending |
+| FR-1812 | F-314 | Must | built (T-107): `apps/app/src/auth/sign-in-flow.test`, `test/players/sign-in.int` |
+| FR-1813 | F-315 | Should | not built: no field, no route, no task; proposed for after launch, first in line (ADR-882) |
 | FR-1814 | F-316, F-261, F-313 | Should | built: server T-406 (`test/db/daily-content.int`: a cadence per kind from the next day, weekly at launch, the two-period warning); the console control built T-406c (`e2e/console-daily.spec.ts`) |
-| FR-1815 | F-317, F-179 | Must | pending |
-| FR-1816 | F-318 | Could | built, staging only (T-803: the app at `/play` in phone browsers, Dhia 2026-11-10: no desktop layout; sign-in by the forwarder's cookie, ADR-818; the page's own CSP, ADR-822; browser camera scan with the self-hosted decoder; a quest only a tag can finish says it needs the phone app; `e2e/play-web.spec.ts` in English and Arabic. `PLAYER_WEB_SESSION` is on in staging and off in production until Dhia turns it on) |
-| FR-1817 | F-319 | Could | pending |
-| FR-1818 | F-320 | Must | pending |
-| FR-1819 | F-321 | Must | built (T-218: requests, the waiting screen and the decision in the app; T-501d: the decision push and center row, once per decision, accept-all and a waiting-list release included; a real push leaves once Dhia's keys are set): `test/db/join-requests.int`, `test/db/push-producers.int` |
-| FR-1820 | F-322 | Should | pending |
-| FR-1821 | F-323 | Should | pending |
-| FR-1822 | F-324 | Must | built (T-312, 2026-10-25) |
-| FR-1823 | F-325 | Must | built (T-312, 2026-10-25; "take over" = Questify answers a ticket in its queue, Q-218) |
-| FR-1824 | F-326 | Should | built (T-312: My tickets; T-312b merged into T-501c: Profile → Notifications opens the center, every message newest first, read and unread; phone check owed) |
-| FR-1825 | F-327 | Must | built T-616 (ADR-401; reported content waits for T-705, Q-368): `test/db/event-inbox.int`, `test/inbox/routes.int`, `test/security/*` (outsider, cross-tenant, route map), `apps/web/src/lib/inbox.test.ts`, `apps/web/e2e/inbox.spec.ts` (counts by kind equal the Help desk's list, Accept all), `join-requests.spec.ts` |
+| FR-1815 | F-317, F-179 | Must | built (T-209): `test/db/flags.int`, `e2e/flags.spec` |
+| FR-1816 | F-318 | Could | built, staging only (T-803: the app at `/play` in phone browsers, the owner, 2026-11-10: no desktop layout; sign-in by the forwarder's cookie, ADR-818; the page's own CSP, ADR-822; browser camera scan with the self-hosted decoder; a quest only a tag can finish says it needs the phone app; `e2e/play-web.spec.ts` in English and Arabic. `PLAYER_WEB_SESSION` is on in staging and off in production until the owner turns it on) |
+| FR-1817 | F-319 | Could | built (T-108): `apps/app/src/account/add-email.test` |
+| FR-1818 | F-320 | Must | built (T-218): `test/db/join-requests.int`, `test/moderation/join-requests.int`, `e2e/join-requests.spec` |
+| FR-1819 | F-321 | Must | built (T-218: requests, the waiting screen and the decision in the app; T-501d: the decision push and center row, once per decision, accept-all and a waiting-list release included; a real push leaves once the owner's push keys are set): `test/db/join-requests.int`, `test/db/push-producers.int` |
+| FR-1820 | F-322 | Should | built (T-218): `test/db/join-requests.int`, `e2e/join-requests.spec` |
+| FR-1821 | F-323 | Should | built (T-218, T-221): `test/db/join-requests.int`, `test/db/seat-limit.int`, `e2e/join-requests.spec` |
+| FR-1822 | F-324 | Must | built (T-312): `test/db/tickets.int`, `test/db/tickets-center.int`, `test/tickets/center.int` |
+| FR-1823 | F-325 | Must | built (T-312): `test/db/tickets.int`, `test/db/tickets-center.int`, `test/tickets/routes.int`, `e2e/help-desk.spec` |
+| FR-1824 | F-326 | Should | built (T-312, T-312b, T-501c): `test/tickets/center.int`, `apps/app/src/help/center.test`, `apps/app/src/push/center.test` |
+| FR-1825 | F-327 | Must | built T-616 (ADR-401; reported content waits for T-705, Q-368): `test/db/event-inbox.int`, `test/inbox/routes.int`, `test/security/*` (outsider, cross-tenant, route map), `apps/web/src/lib/inbox.test.ts`, `apps/web/e2e/inbox.spec.ts` (the headings Help, Flagged and Submissions with their numbers, Accept all), `help-desk.spec.ts` (the number of each kind), `join-requests.spec.ts` |
 | FR-1826 | F-328 | Must | built (T-711, ADR-500 to ADR-504: platform switch from T-703, the per-organizer override, hidden from owners and refused by the server; T-711b, ADR-540 to ADR-544: the override reaches boosts, community, meet-someone and mini-games on new things only; `test/db/feature-layers`, `test/db/feature-layers-points`, `test/console/organizer-features`, `test/events/feature-layers`) |
 | FR-1827 | F-329 | Must | built (T-711, ADR-502: the locked add-on card, the existing unlock as the approval, the server refusing a switch-on; T-711b, ADR-545: the recorded Ask Questify request, the console's Requests list with Allow and Decline; `test/events/feature-layers`, `test/db/feature-layers-points`, `e2e/feature-layers.spec`) |
-| FR-1828 | F-330 | Should | partial (T-610: text cards, quick links, the podium and the featured quest or reward; `test/events/layout.int`, `packages/shared/src/layout/home-content.test.ts`; pictures wait for Q-149) |
-| FR-1829 | F-331 | Should | partial (T-610: up to five text slides with a tap action, one slide without dots, a slider from two; the image of a slide is T-610b, blocked on Q-149) |
+| FR-1828 | F-330 | Should | built (T-610): `test/events/layout.int`, `packages/shared/src/layout/home-content.test`, `test/db/organizer-images.int` |
+| FR-1829 | F-331 | Should | built (T-610, T-610b): `test/events/layout.int`, `apps/app/src/event/slider.test`, `packages/shared/src/layout/content-images.test` |
 | FR-1830 | F-332 | Should | built (T-610: label, moment, hide or message at zero; `apps/app/src/event/home-content.test.ts`) |
 | FR-1831 | F-333 | Should | built (T-610: drag or move buttons, show switches, live preview, presets, Reset to default after a confirmation; `apps/web/e2e/layout-editor.spec.ts`) |
-| FR-1832 | F-334 | Should | built (T-611: List or Podium and scores or places only; places only leaves the score out of the ranking and results answers and out of the big-screen ranking scene (0106); `apps/api/test/events/layout.int.test.ts`, `apps/api/test/db/big-screen.int.test.ts`, `apps/app/src/event/ranking.test.ts`; not run on a phone) |
-| FR-1833 | F-335 | Could | built (T-611: Quests list or grid, Rewards list or grid, two cards a row; `apps/web/e2e/layout-editor.spec.ts`; not run on a phone) |
-| FR-1834 | F-336 | Should | built (T-612: reservation On or Off in the shop settings; Off sells desk rewards after a My QR scan, paid by the player's own Pay in one transaction, ADR-397; `apps/api/test/desk/desk-sale.int.test.ts`, `apps/web/e2e/rewards.spec.ts`) |
-| FR-1835 | F-337 | Should | built (T-613: the info page's sections ordered and shown on the Layout page, About, questions and contacts, one extra page of headings, text, lists and links opened from Home; pictures and the sponsors and free sections are not built (T-613b, ADR-398); `apps/web/e2e/layout-editor.spec.ts`, `apps/api/test/events/layout.int.test.ts`, `apps/app/src/event/info-page.test.ts`; not run on a phone) |
-| FR-1836 | F-338 | Could | built T-510 (four switches on the Announcements page, a player's own choice wins; phone check owed): `test/db/push-topic-defaults.int`, `test/push/defaults.int`, `e2e/push-defaults.spec.ts` |
+| FR-1832 | F-334 | Should | built (T-611: List or Podium and scores or places only; places only leaves the score out of the ranking and results answers and out of the big-screen ranking scene (0106); `apps/api/test/events/layout.int.test.ts`, `apps/api/test/db/big-screen.int.test.ts`, `apps/app/src/event/ranking.test.ts`; a look on a phone is owed) |
+| FR-1833 | F-335 | Could | built (T-611: Quests list or grid, Rewards list or grid, two cards a row; `apps/web/e2e/layout-editor.spec.ts`; a look on a phone is owed) |
+| FR-1834 | F-336 | Should | built (T-612: reservation On or Off in the shop settings; Off redeems desk rewards after a My QR scan, paid by the player's own Pay in one transaction, ADR-397; `apps/api/test/desk/desk-sale.int.test.ts`, `apps/web/e2e/rewards.spec.ts`) |
+| FR-1835 | F-337 | Should | built (T-613, T-613b): `test/events/layout.int`, `e2e/layout-editor.spec`, `apps/app/src/event/info-page.test`, `test/db/organizer-images.int`; pictures are dark until the media database is set |
+| FR-1836 | F-338 | Could | built T-510 (four switches on the Announcements page, a player's own choice wins; a look on a phone is owed): `test/db/push-topic-defaults.int`, `test/push/defaults.int`, `e2e/push-defaults.spec.ts` |
 | FR-1837 | F-339 | Should | built (T-712: a `view` kind of the support grant, read-only in the API and in read-only transactions, banner, every read in Questify's audit log as `support.viewed`, which is how "the event's log" is read, ADR-523, ADR-525; `test/organizers/view-mode.int`, `test/db/support-view.int`, `e2e/console-organizers.spec.ts`) |
-| FR-1838 | F-340 | Could | built (T-713: eleven blocks reordered, hidden (six are always shown) and a banner of up to five text slides at `/console/home`, audited and reverted through the catalog door, shown by the app from the cached configuration first; pictures and taps into the app's own screens are not built, Q-471, Q-472; `apps/api/test/db/console-home-layout.int.test.ts`, `apps/api/test/console/home-layout.int.test.ts`, `packages/shared/src/layout/questify-home.test.ts`, `apps/app/src/home/home-layout.test.ts`, `apps/web/e2e/console-home.spec.ts`; not run on a phone) |
+| FR-1838 | F-340 | Could | built (T-713: eleven blocks reordered, hidden (six are always shown) and a banner of up to five text slides at `/console/home`, audited and reverted through the catalog door, shown by the app from the cached configuration first; pictures and taps into the app's own screens are not built, Q-471, Q-472, proposed for after launch (ADR-882); `apps/api/test/db/console-home-layout.int.test.ts`, `apps/api/test/console/home-layout.int.test.ts`, `packages/shared/src/layout/questify-home.test.ts`, `apps/app/src/home/home-layout.test.ts`, `apps/web/e2e/console-home.spec.ts`; a look on a phone is owed) |
 | FR-1839 | F-341 | Could | built (T-714: `/console/feature-usage`, per organizer the 16 event-level features with the layer state, the events that have each on and the events that use it, from the 200 latest events; counts only; ADR-550 to ADR-553; `test/db/feature-usage.int`, `test/console/feature-usage.int`, `packages/shared/src/switches/usage.test.ts`, `apps/web/e2e/console-feature-usage.spec.ts`) |
-| FR-1840 | F-342 | Should | built (T-313, 2026-10-25) |
-| FR-1841 | F-343 | Could | `test/db/cheers.int`, `test/cheers/routes.int`, `test/screen/routes.int`, `apps/web/e2e/cheers.spec.ts`, `apps/app/src/event/cheers.test.ts` (T-509, ADR-377) |
-| FR-1842 | F-344 | Should | `packages/shared/src/join/names.test.ts`, `test/db/name-display.int`, `test/join/names.int`, `test/ranking/ranking.int`, `test/results/routes.int`, `test/db/big-screen.int`, `test/db/finale.int`, `apps/app/src/event/event.test.ts`, `apps/web/src/lib/joining.test.ts`, `apps/web/e2e/names.spec.ts` (T-615, ADR-400) |
-| FR-1843 | F-345 | Should | `packages/shared/src/config/texts.test.ts`, `test/events/texts.int`, `apps/app/src/i18n/words.test.ts`, `apps/web/src/lib/texts-editor.test.ts`, `apps/web/e2e/texts.spec.ts` (T-614, ADR-399) |
-| FR-1844 | F-346 | Should | built T-617 (the Operators page: per operator the scans in the last hour and today, awards, hand-overs, reviews and replies, the last action and how long ago with a Quiet badge from 30 minutes, the stations scanned most, the latest actions, and the staff briefing to the event's operators only, confirmed with their number, 3 an hour; the in-app center shows it): `test/db/operator-activity.int`, `test/operators/activity.int`, `packages/shared/src/operator-activity/operator-activity.test.ts`, `apps/web/src/lib/operator-activity.test.ts`, `apps/web/e2e/operator-activity.spec.ts` |
+| FR-1840 | F-342 | Should | built (T-313): `test/db/first-bonus.int`, `test/quests/first-bonus.int`, `e2e/first-bonus.spec` |
+| FR-1841 | F-343 | Could | built (T-509, ADR-377): `test/db/cheers.int`, `test/cheers/routes.int`, `test/screen/routes.int`, `apps/web/e2e/cheers.spec.ts`, `apps/app/src/event/cheers.test.ts` |
+| FR-1842 | F-344 | Should | built (T-615, ADR-400): `packages/shared/src/join/names.test.ts`, `test/db/name-display.int`, `test/join/names.int`, `test/ranking/ranking.int`, `test/results/routes.int`, `test/db/big-screen.int`, `test/db/finale.int`, `apps/app/src/event/event.test.ts`, `apps/web/src/lib/joining.test.ts`, `apps/web/e2e/names.spec.ts`, `test/awards/routes.int` (the full name after a search by phone number) |
+| FR-1843 | F-345 | Should | built (T-614, ADR-399): `packages/shared/src/config/texts.test.ts`, `test/events/texts.int`, `apps/app/src/i18n/words.test.ts`, `apps/web/src/lib/texts-editor.test.ts`, `apps/web/e2e/texts.spec.ts` |
+| FR-1844 | F-346 | Should | built T-617 (the Operators page: per operator the scans in the last hour and today, awards, hand-overs, reviews and replies, the last action and how long ago with a Quiet badge from 30 minutes, the stations scanned most, the latest actions, and the staff briefing to the event's operators only, confirmed with their number, 3 an hour; the in-app center shows it): `test/db/operator-activity.int` (the latest actions name the player and the prize), `test/operators/activity.int`, `packages/shared/src/operator-activity/operator-activity.test.ts`, `apps/web/src/lib/operator-activity.test.ts`, `apps/web/e2e/operator-activity.spec.ts` |
 | FR-1845 | F-347 | Should | built T-618 (ADR-403; the Overview card and the setup's last step, the console's Readiness page; "quest QR codes printed" is not an item, nothing records it, Q-370): `test/db/event-readiness.int`, `test/readiness/routes.int`, `shared/readiness`, `e2e/readiness.spec` |
 | FR-1846 | F-348 | Must | built T-605 (ten steps, each can be opened from the list): `lib/setup.test.ts`, `e2e/setup.spec.ts` |
-| FR-1847 | F-121 | Must | pending |
-| FR-1848 | F-179 | Should | pending |
-
-## T-502 implementation clarification (2026-10-29; Proposed ADR-358 / Q-327)
-
-FR-806: the new Happening now strip lists flash quests/boosts from Quests until their actual end, not only the live
-feed's first 15 minutes. Poll/community retain their existing Home cards, open categories stay Quests, current
-sessions remain T-505. This presentation choice is proposed for coordinator decision after review. FR-807 shows the
-newest three sent announcements on Home, See all up to 50. FR-1107 adds bilingual compose/preview, send now, event-zone
-scheduling, confirmation, history and cancellation before release. FR-1108 has push/in-app only, never an email/SMS
-option or sender. Text/filter bounds, phase/audience rules, rolling caps and due skips are in ADR-358 and the plan.
+| FR-1847 | F-121 | Must | built (T-219): `test/rewards/spend-and-codes.int`, `test/rewards/codes-routes.int` |
+| FR-1848 | F-179 | Should | built: `src/desk/desk.test`, `test/desk/routes.int`, `test/db/flags.int` |

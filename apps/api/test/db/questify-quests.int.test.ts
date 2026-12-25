@@ -579,6 +579,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("questify quests (database)", (
     const target = randomUUID();
     const calls: [string, unknown[]][] = [
       ["SELECT questify_admin_list()", []],
+      ["SELECT questify_finishes()", []],
       [
         "SELECT questify_campaign_save(NULL, $1::jsonb, $2)",
         [JSON.stringify(window(hours(1), hours(2))), target],
@@ -648,6 +649,37 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("questify quests (database)", (
       status: "retired",
       quests: [{ id: quest.id, status: "retired", title: { en: "New" } }],
     });
+  });
+
+  it("counts who finished each quest once, an erased account still, and the review demo's players never (0254)", async () => {
+    const quest = await saveQuest({ metric: "quests", target: 1 });
+    const nobody = await saveQuest({ metric: "quests", target: 900 });
+    const counts = async () => {
+      const all = await door<Record<string, number>>("SELECT questify_finishes() AS r", []);
+      return [all[quest.id], all[nobody.id]];
+    };
+    expect(await counts()).toEqual([undefined, undefined]);
+    const players: string[] = [];
+    for (let made = 0; made < 3; made += 1) {
+      const player = await f.newPlayer();
+      await f.play(await f.newEvent(), player);
+      await sync(player);
+      await sync(player);
+      players.push(player);
+    }
+    expect(await counts()).toEqual([3, undefined]);
+    const [demo = "", gone = ""] = players;
+    await f.owner("INSERT INTO review_demo_player (player_id, role) VALUES ($1, 'fictional')", [
+      demo,
+    ]);
+    expect(await counts()).toEqual([2, undefined]);
+    await f.asPlayer(gone, "SELECT * FROM erase_player($1, true, $2)", [
+      await f.deletionToken(gone),
+      randomUUID(),
+    ]);
+    expect(await counts()).toEqual([2, undefined]);
+    await retireQuest(quest.id);
+    await retireQuest(nobody.id);
   });
 
   it.each(["erase-first", "sync-first"])(

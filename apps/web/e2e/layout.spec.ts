@@ -2,19 +2,17 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
-  LAYOUT_PAGES,
-  PUBLIC_PAGES,
   expectCleanLayout,
   expectNavReachable,
   expectStateContrast,
   openPage,
   watchRequests,
-  type LayoutIds,
-  type LayoutPage,
 } from "#e2e/layout.ts";
-import { createEvent, fillShop, startAndFill, type Event } from "#e2e/layout-fill.ts";
+import { createEvent, fillShop, startAndFill } from "#e2e/layout-fill.ts";
 import { freshAddress } from "#e2e/mail.ts";
-import { openMenu } from "#e2e/nav.ts";
+import { openMenu, openPageMenu } from "#e2e/nav.ts";
+import type { Event } from "#e2e/new-event.ts";
+import { LAYOUT_PAGES, PUBLIC_PAGES, type LayoutIds, type LayoutPage } from "#e2e/pages/index.ts";
 
 /**
  * The layout check (ADR-364, T-599, T-599b): every page listed in `LAYOUT_PAGES` and `PUBLIC_PAGES`, in English and
@@ -68,7 +66,7 @@ async function checkPage(
   }
 }
 
-/** The event page's Delete draft confirmation, open, read like a page, then closed with Escape. */
+/** What the event's page asks before it deletes a draft, opened from the page's menu, read like a page, then closed. */
 async function checkDialog(
   page: Page,
   project: string,
@@ -76,8 +74,10 @@ async function checkDialog(
   ids: Event,
 ): Promise<void> {
   await page.goto(`/${language}/organizers/${ids.organizerId}/events/${ids.eventId}`);
-  await page
-    .getByRole("button", { name: language === "en" ? "Delete draft" : "حذف المسودة" })
+  await (
+    await openPageMenu(page)
+  )
+    .getByRole("menuitem", { name: language === "en" ? "Delete" : "حذف", exact: true })
     .click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await expectCleanLayout(page, `${language} event confirmation dialog`);

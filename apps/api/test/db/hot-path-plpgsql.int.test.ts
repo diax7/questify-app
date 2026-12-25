@@ -15,6 +15,8 @@ import {
  * holds each function's attributes and CREATE statement as migration 0147 left them (taken from pg_get_functiondef).
  * plpgsql checks a body only when it runs, so every rewritten function is called here, and each answer is compared
  * with the old SQL body's on the same arguments (the old bodies are put back inside a transaction that is rolled back).
+ *
+ * Migration 0206 did the same for the ten functions behind the event card and the join (ADR-852).
  */
 type Original = Readonly<{
   name: string;
@@ -56,15 +58,19 @@ const comparedBody = (original: Original): string =>
         "AND l.kind = 'quest' AND r.reached_at = e.created_at) up ON true",
       )
     : original.definition;
-/** Standard-body SQL functions on the path: kept as SQL with no SET clause, so they are inlined (migration 0148). */
-const INLINED = [
-  "event_day",
-  "event_day_start",
-  "event_multi_day",
-  "questify_day",
-  "questify_month",
-  "streak_day_closed",
-];
+/**
+ * SQL functions on the path with no SET clause, so they are inlined (migration 0148), and whether each has a standard
+ * body. The ones that take a table's row have a text body (migration 0209, ADR-861).
+ */
+const STANDARD_BODY: Readonly<Record<string, boolean>> = {
+  event_day: false,
+  event_day_start: false,
+  event_multi_day: false,
+  questify_day: true,
+  questify_month: true,
+  streak_day_closed: false,
+};
+const INLINED = Object.keys(STANDARD_BODY);
 
 const ATTRIBUTES = `
   SELECT p.proname AS name, pg_get_function_identity_arguments(p.oid) AS args,
@@ -78,6 +84,8 @@ const ATTRIBUTES = `
 type Ids = Readonly<{
   org: string;
   event: string;
+  /** Another organizer's event, with none of what `event` has at its door. */
+  privateEvent: string;
   player: string;
   enrollment: string;
   quest: string;
@@ -89,6 +97,8 @@ type Call = Readonly<{ name: string; sql: string; params: (ids: Ids) => unknown[
 
 const QUEST = "(SELECT q FROM quest q WHERE q.id = $1)";
 const MEMBER = "(SELECT n FROM enrollment n WHERE n.id = $2)";
+const EVENT = "(SELECT e FROM event e WHERE e.id = $1)";
+const CODE = "(SELECT e.join_code FROM event e WHERE e.id = $1)";
 const AT = "'2026-11-04 12:00+03'::timestamptz";
 const scalar = (name: string, args: string, params: Call["params"] = () => []): Call => ({
   name,
@@ -120,8 +130,17 @@ const CALLS: readonly Call[] = [
   scalar("completion_boost", "$1", (i) => [i.completion]),
   scalar("completion_boost", "-1"),
   scalar("daily_streak_on", ""),
+  scalar("erased_marked", "$1, $2, 'banned'", (i) => [i.player, i.event]),
+  scalar("erased_marked", "$1, NULL, 'banned'", (i) => [i.player]),
+  scalar("event_join_fields_json", "$1", (i) => [i.event]),
+  scalar("event_join_fields_json", "$1", (i) => [i.privateEvent]),
+  scalar("event_name_notice", EVENT, (i) => [i.event]),
+  scalar("event_name_notice", EVENT, (i) => [i.privateEvent]),
   scalar("event_suspended", "$1", (i) => [i.event]),
   scalar("excluded_from_event", "$1, $2", (i) => [i.event, i.player]),
+  scalar("feature_enabled", `${EVENT}, 'cheers'`, (i) => [i.event]),
+  scalar("feature_enabled", `${EVENT}, 'cheers'`, (i) => [i.privateEvent]),
+  scalar("feature_enabled", `${EVENT}, 'maps'`, (i) => [i.event]),
   setOf("flag_tuning", ""),
   composite("flag_tuning", "", () => []),
   scalar("is_review_demo_player", "$1", (i) => [i.player]),
@@ -140,15 +159,26 @@ const CALLS: readonly Call[] = [
   setOf("own_quest_item", "$1", (i) => [i.completion]),
   setOf("own_streak_bonus", "$1", (i) => [i.completion]),
   scalar("period_count", `$2, ${QUEST}`, (i) => [i.quest, i.enrollment]),
+  scalar("platform_feature_on", "$1, 'cheers'", (i) => [i.org]),
+  scalar("platform_feature_on", "$1, 'community'", (i) => [i.org]),
+  scalar("platform_feature_on", "NULL, 'shop'"),
   scalar("platform_tuning_int", "'flagBurstCount', 10, 3, 100"),
   scalar("platform_tuning_int", "'none', 7, 1, 9"),
   scalar("play_phase", `(SELECT e FROM event e WHERE e.id = $1), ${MEMBER}`, (i) => [
     i.event,
     i.enrollment,
   ]),
+  scalar("player_invited", "$1, $2", (i) => [i.event, i.player]),
+  scalar("player_invited", "$1, $2", (i) => [i.privateEvent, i.player]),
   scalar("player_legal_held", "$1", (i) => [i.player]),
   scalar("player_session_owner", "sha256('parity-access')"),
   scalar("player_session_owner", "sha256('no-such-token')"),
+  setOf("public_event", CODE, (i) => [i.event]),
+  setOf("public_event", "'none'"),
+  setOf("public_event_join_rules", CODE, (i) => [i.event]),
+  setOf("public_event_join_rules", "'none'"),
+  scalar("public_event_rules", CODE, (i) => [i.event]),
+  scalar("public_event_rules", "'none'"),
   composite("quest_boost", `${QUEST}, ${MEMBER}, ${AT}`, (i) => [i.quest, i.enrollment]),
   scalar("quest_community_lock", QUEST, (i) => [i.quest]),
   scalar("quest_xp", ""),
@@ -158,6 +188,8 @@ const CALLS: readonly Call[] = [
   setOf("ranking_entry_of", "-1"),
   scalar("reviewer_paid", "'submission', 'sub:1'"),
   scalar("reviewer_paid", "'qr', 'qr:1'"),
+  scalar("rules_of", EVENT, (i) => [i.event]),
+  scalar("rules_of", EVENT, (i) => [i.privateEvent]),
   scalar("system_paid", "'quiz', 'quiz:1'"),
   scalar("xp_level_of", "0"),
   scalar("xp_level_of", "100000000"),
@@ -165,8 +197,50 @@ const CALLS: readonly Call[] = [
   scalar("xp_month_of", "-1"),
 ];
 
+/** What the event's card shows and its join asks: prizes, rules, two questions, a guest, a ban kept, a feature off. */
+async function seedDoor(
+  owner: Client,
+  { orgA, eventA, playerA }: Readonly<{ orgA: string; eventA: string; playerA: string }>,
+): Promise<void> {
+  const q = (sql: string, values: unknown[]) => owner.query(sql, values);
+  await q(
+    `UPDATE event SET rank_prizes = true, rules_en = 'Be kind', name_display = 'full_name', name_audience = 'everyone',
+                      config = config || '{"features": {"maps": false}}'
+     WHERE id = $1`,
+    [eventA],
+  );
+  await q(
+    `INSERT INTO rank_prize (organizer_id, event_id, rank_from, rank_to, kind, name_en)
+     VALUES ($1, $2, 2, 3, 'item', 'Cap'), ($1, $2, 1, 1, 'experience', 'Flight')`,
+    [orgA, eventA],
+  );
+  await q(
+    `INSERT INTO event_join_field (organizer_id, event_id, kind, label_en, position)
+     VALUES ($1, $2, 'custom', 'Team', 1), ($1, $2, 'company', NULL, 0)`,
+    [orgA, eventA],
+  );
+  await q(
+    `INSERT INTO event_guest (organizer_id, event_id, kind, value)
+     SELECT $1, $2, 'email', pc.email FROM player_contact pc WHERE pc.player_id = $3`,
+    [orgA, eventA, playerA],
+  );
+  await q(
+    "INSERT INTO organizer_feature_override (organizer_id, feature, enabled) VALUES ($1, 'cheers', false)",
+    [orgA],
+  );
+  await q(
+    "INSERT INTO player_fingerprint (player_id, fingerprint) VALUES ($1, sha256('parity-finger'))",
+    [playerA],
+  );
+  await q(
+    "INSERT INTO erased_mark (fingerprint, event_id, kind) VALUES (sha256('parity-finger'), $1, 'banned')",
+    [eventA],
+  );
+}
+
 async function seed(owner: Client): Promise<Ids> {
   const tenants = await seedTwoTenants(owner);
+  await seedDoor(owner, tenants);
   const one = async (sql: string, values: unknown[] = []): Promise<string> =>
     String((await owner.query<{ id: string }>(sql, values)).rows[0]?.id ?? "");
   // A multi-day event with a category bonus and its item, a quest item, a first-N bonus slot and a streak on day 2, so
@@ -234,6 +308,7 @@ async function seed(owner: Client): Promise<Ids> {
   return {
     org: tenants.orgA,
     event: tenants.eventA,
+    privateEvent: tenants.eventB,
     player: tenants.playerA,
     enrollment: await one("SELECT id FROM enrollment WHERE player_id = $1", [tenants.playerA]),
     quest,
@@ -293,7 +368,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("hot path in plpgsql (T-804a, A
     expect(withoutLanguage).toEqual(ORIGINALS.map(({ definition: _definition, ...rest }) => rest));
   });
 
-  it("keeps the six standard-body functions in SQL with no setting, so the planner inlines them", async () => {
+  it("keeps the six inlined functions in SQL with no setting, so the planner inlines them", async () => {
     const { rows: kept } = await db.owner.query<Record<string, unknown>>(
       `SELECT p.proname AS name, p.prosqlbody IS NOT NULL AS atomic, l.lanname AS language,
               p.prosecdef AS definer, p.proconfig AS config
@@ -304,7 +379,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("hot path in plpgsql (T-804a, A
     expect(kept).toEqual(
       INLINED.map((name) => ({
         name,
-        atomic: true,
+        atomic: STANDARD_BODY[name],
         language: "sql",
         definer: false,
         config: null,
@@ -359,6 +434,45 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("hot path in plpgsql (T-804a, A
       expect(byName(name), name).toHaveLength(1);
     }
     expect(byName("own_first_bonus")).toEqual([expect.objectContaining({ place: 1 })]);
+  });
+
+  it("answers the door's functions with real values too (migration 0206)", async () => {
+    const plpgsql = await answers(db.owner, ids, false);
+    const byName = (name: string) =>
+      CALLS.flatMap((call, at) => (call.name === name ? [plpgsql.answers[at]] : []));
+    const values = (name: string) => byName(name).map((rows) => (rows as { v: unknown }[])[0]?.v);
+    expect(values("erased_marked")).toEqual([true, false]);
+    expect(values("event_name_notice")).toEqual(["everyone", null]);
+    expect(values("feature_enabled")).toEqual([false, true, false]);
+    expect(values("platform_feature_on")).toEqual([false, true, true]);
+    expect(values("player_invited")).toEqual([true, false]);
+    expect(values("event_join_fields_json")).toEqual([
+      [
+        expect.objectContaining({ kind: "company" }),
+        expect.objectContaining({ kind: "custom", labelEn: "Team" }),
+      ],
+      [],
+    ]);
+    const rules = expect.objectContaining({
+      rulesEn: "Be kind",
+      prizes: [
+        expect.objectContaining({ nameEn: "Flight" }),
+        expect.objectContaining({ nameEn: "Cap" }),
+      ],
+    });
+    expect(values("rules_of")).toEqual([
+      rules,
+      expect.objectContaining({ rulesEn: null, prizes: [] }),
+    ]);
+    expect(values("public_event_rules")).toEqual([rules, null]);
+    expect(byName("public_event")).toEqual([
+      [expect.objectContaining({ id: ids.event, status_now: "live" })],
+      [],
+    ]);
+    expect(byName("public_event_join_rules")).toEqual([
+      [expect.objectContaining({ name_display: "full_name", fields: expect.any(Array) })],
+      [],
+    ]);
   });
 
   it("lets no new LANGUAGE sql function be SECURITY DEFINER or carry a SET clause (ADR-670)", async () => {

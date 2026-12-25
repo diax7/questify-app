@@ -16,16 +16,31 @@ type Plan = Readonly<{ scenes: string[]; offered: string[]; enabled: boolean }>;
 type Ranking = Readonly<{
   shut: string | null;
   names?: string;
+  recent?: number;
   rows?: readonly Readonly<{
     place: number;
     username: string;
     avatar: string;
+    frame: string | null;
     score: number;
     fullName?: string;
   }>[];
 }>;
 type Community = Readonly<{ shut: string | null; goal?: Row | null }>;
 type PollScene = Readonly<{ shut: string | null; poll?: Row | null }>;
+
+const SIX = ["ranking", "join", "community", "poll", "photo", "sponsors"];
+const DOORS = [
+  "screen_ranking",
+  "screen_join",
+  "screen_community",
+  "screen_poll",
+  "screen_sponsors",
+];
+/** The join scene's answer when nobody can join: the same reason twice, for the reader of either name. */
+const notJoinable = (reason: string) => ({ shut: reason, closed: reason });
+/** The ranking scene of an event nobody has played in. */
+const NO_ROWS = { shut: null, recent: 0, rows: [] };
 
 const refusal = async (work: Promise<unknown>): Promise<string> => {
   try {
@@ -117,6 +132,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
     }
     return event?.id ?? "";
   };
+  const codeOf = async (event: string) =>
+    (await owner<{ join_code: string }>("SELECT join_code FROM event WHERE id = $1", [event]))[0]
+      ?.join_code;
   const setFeature = (event: string, feature: string, enabled: boolean) =>
     owner(
       `UPDATE event SET config = jsonb_set(coalesce(config, '{}'::jsonb), '{features}',
@@ -171,6 +189,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
   };
   const read = async <T>(deviceId: string, fn: string): Promise<T> =>
     (await query<{ r: T }>({ deviceId }, `SELECT ${fn}() AS r`))[0]?.r as T;
+  const joinScene = (screen: string) => read<Row>(screen, "screen_join");
+  const sponsorsScene = (screen: string) => read<Row>(screen, "screen_sponsors");
   /** Stores the looks a layout holds (`config.layout.looks`), whatever shape they have. */
   const withLooks = (event: string, looks: unknown) =>
     owner(
@@ -223,6 +243,44 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
     return made?.id ?? "";
   };
 
+  const setStatus = (event: string, status: string) =>
+    owner(
+      `UPDATE event SET status = $2,
+              starts_at = now() + CASE $2 WHEN 'scheduled' THEN interval '1 hour' ELSE interval '-3 hours' END,
+              ends_at = now() + CASE $2 WHEN 'ended' THEN interval '-1 hour' ELSE interval '1 day' END
+       WHERE id = $1`,
+      [event, status],
+    );
+  const sponsor = async (event: string, fields: Row): Promise<string> => {
+    const [made] = await owner<{ id: string }>(
+      `INSERT INTO sponsor (organizer_id, event_id, name_ar, name_en, tier, logo, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [
+        ids.orgA,
+        event,
+        fields["name_ar"] ?? null,
+        fields["name_en"] ?? null,
+        fields["tier"] ?? "gold",
+        fields["logo"] ?? null,
+        ownerA,
+      ],
+    );
+    return made?.id ?? "";
+  };
+  /** An uploaded picture of an event, in use (`stored`) or still being uploaded; its id and storage key. */
+  const image = async (event: string, state: "stored" | "reserved" = "stored") => {
+    const id = randomUUID();
+    const key = `o/${ids.orgA}/e/${event}/logo/${id}.png`;
+    await owner(
+      `INSERT INTO media_object (id, organizer_id, event_id, purpose, key, state, bytes, width, height, stored_at,
+                                 request_key, format, uploaded_by_staff)
+       VALUES ($1, $2, $3, 'logo', $4, $5, CASE WHEN $5 = 'stored' THEN 900 END, CASE WHEN $5 = 'stored' THEN 200 END,
+               CASE WHEN $5 = 'stored' THEN 80 END, CASE WHEN $5 = 'stored' THEN now() END, $6, 'png', $7)`,
+      [id, ids.orgA, event, key, state, randomUUID(), ownerA],
+    );
+    return { id, key };
+  };
+
   const category = async (event: string, rules: Row = {}) => {
     const [made] = await owner<{ id: string }>(
       "INSERT INTO category (event_id, name_en) VALUES ($1, 'Polls') RETURNING id",
@@ -232,6 +290,21 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
       await owner(`UPDATE category SET ${column} = $2 WHERE id = $1`, [made?.id, value]);
     }
     return made?.id ?? "";
+  };
+  /** One new player's finish of a new quest, `minutes` ago. */
+  const finish = async (event: string, minutes: number) => {
+    const { enrollment } = await newPlayer(event);
+    const [quest] = await owner<{ id: string }>(
+      `INSERT INTO quest (event_id, category_id, type, title_en, points)
+       VALUES ($1, $2, 'scan_qr', 'Secret stop', 10) RETURNING id`,
+      [event, await category(event)],
+    );
+    await owner(
+      `INSERT INTO quest_completion (organizer_id, event_id, enrollment_id, quest_id, occurrence, method,
+                                     idempotency_key, created_at)
+       VALUES ($1, $2, $3, $4, 1, 'qr', $5, now() - $6::float * interval '1 minute')`,
+      [ids.orgA, event, enrollment, quest?.id, randomUUID(), minutes],
+    );
   };
   /** A sent poll opened a minute ago, closing in `closesIn` minutes (negative: closed that long ago). */
   const poll = async (
@@ -282,8 +355,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
     it("starts as every scene in order, and saves a pick in the order given", async () => {
       const event = await newEvent();
       expect(await plan(event)).toEqual({
-        scenes: ["ranking", "community", "poll"],
-        offered: ["ranking", "community", "poll", "photo"],
+        scenes: ["ranking", "join", "community", "poll"],
+        offered: ["ranking", "join", "community", "poll", "photo"],
         enabled: true,
       });
       expect((await save(event, ["poll", "ranking"])).scenes).toEqual(["poll", "ranking"]);
@@ -313,7 +386,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
     it.each([
       ["an unknown scene", ["photos"], "BS422:scenes"],
       ["a repeated scene", ["poll", "poll"], "BS422:scenes"],
-      ["four scenes", ["ranking", "community", "poll", "ranking"], "BS422:scenes"],
+      ["seven scenes", [...SIX, "ranking"], "BS422:scenes"],
       ["no list", null, "BS422:scenes"],
     ])("refuses %s", async (_name, scenes, expected) => {
       const event = await newEvent();
@@ -327,13 +400,19 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
       await setFeature(event, "ranking", false);
       expect(await plan(event)).toEqual({
         scenes: ["poll"],
-        offered: ["community", "poll", "photo"],
+        offered: ["join", "community", "poll", "photo"],
         enabled: true,
       });
       expect(await refusal(save(event, ["ranking"]))).toBe("BS422:ranking_off");
       expect((await save(event, ["poll", "community"])).scenes).toEqual(["poll", "community"]);
       await setFeature(event, "ranking", true);
-      expect((await plan(event)).offered).toEqual(["ranking", "community", "poll", "photo"]);
+      expect((await plan(event)).offered).toEqual([
+        "ranking",
+        "join",
+        "community",
+        "poll",
+        "photo",
+      ]);
     });
 
     it("does not offer the ranking while the platform's ranking switch is off", async () => {
@@ -343,11 +422,56 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
          ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
       );
       try {
-        expect((await plan(event)).offered).toEqual(["community", "poll", "photo"]);
+        expect((await plan(event)).offered).toEqual(["join", "community", "poll", "photo"]);
         expect(await refusal(save(event, ["ranking"]))).toBe("BS422:ranking_off");
       } finally {
         await owner("DELETE FROM platform_setting WHERE key = 'features'");
       }
+    });
+
+    it("offers how to join while a QR or a link may be used and the event is not over (ADR-855)", async () => {
+      const event = await newEvent();
+      await save(event, ["join", "poll"]);
+      for (const [methods, offered] of [
+        [["code"], false],
+        [["code", "public_list"], false],
+        [["qr"], true],
+        [["link", "code"], true],
+      ] as const) {
+        await owner("UPDATE event SET access = 'public', join_methods = $2 WHERE id = $1", [
+          event,
+          methods,
+        ]);
+        const now = await plan(event);
+        expect(now.offered.includes("join"), methods.join()).toBe(offered);
+        // The saved pick stays as it was; what it runs follows what is offered.
+        expect(now.scenes, methods.join()).toEqual(offered ? ["join", "poll"] : ["poll"]);
+        expect(await refusal(save(event, ["join", "poll"])), methods.join()).toBe(
+          offered ? "none" : "BS422:join_off",
+        );
+      }
+      await setStatus(event, "ended");
+      expect((await plan(event)).offered).not.toContain("join");
+    });
+
+    it("offers the sponsors while there is one, and keeps a saved pick through a time without any", async () => {
+      const event = await newEvent();
+      expect(await refusal(save(event, ["sponsors"]))).toBe("BS422:no_sponsors");
+      const id = await sponsor(event, { name_en: "Najd Bank" });
+      expect(await plan(event)).toMatchObject({
+        scenes: ["ranking", "join", "community", "poll", "sponsors"],
+        offered: SIX,
+      });
+      expect((await save(event, SIX.toReversed())).scenes).toEqual(SIX.toReversed());
+      await owner("DELETE FROM sponsor WHERE id = $1", [id]);
+      expect((await plan(event)).scenes).toEqual(SIX.toReversed().slice(1));
+      await sponsor(event, { name_en: "Najd Bank" });
+      expect((await plan(event)).scenes).toEqual(SIX.toReversed());
+    });
+
+    it("does not offer another event's sponsors", async () => {
+      await sponsor(await newEvent(), { name_en: "Elsewhere" });
+      expect((await plan(await newEvent())).offered).not.toContain("sponsors");
     });
 
     it("refuses a save while the add-on is not active, and says so on the page", async () => {
@@ -401,7 +525,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
       });
     });
 
-    it("carries the event's own words to a big screen only (FR-942)", async () => {
+    it("carries the event's own words to a big screen (FR-942)", async () => {
       const event = await newEvent();
       const screen = await device(event);
       expect((await read<Row>(screen, "device_view"))["terms"]).toBeNull();
@@ -419,7 +543,60 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
       expect((await read<Row>(screen, "device_view"))["terms"]).toEqual(terms);
     });
 
-    it("gives a station no scenes and no words", async () => {
+    it("carries the event's code while someone can join by typing it (ADR-855)", async () => {
+      const event = await newEvent();
+      const screen = await device(event);
+      const code = await codeOf(event);
+      const shown = async () => (await read<Row>(screen, "device_view"))["join"];
+      expect(await shown()).toBe(code);
+      for (const [status, expected] of [
+        ["scheduled", code],
+        ["draft", null],
+        ["ended", null],
+        ["live", code],
+      ] as const) {
+        await setStatus(event, status);
+        expect(await shown(), status).toBe(expected);
+      }
+      await owner("UPDATE event SET join_methods = '{qr,link}' WHERE id = $1", [event]);
+      expect(await shown()).toBeNull();
+      await owner("UPDATE event SET join_methods = '{code}' WHERE id = $1", [event]);
+      expect(await shown()).toBe(code);
+      await owner("DELETE FROM event_entitlement WHERE event_id = $1", [event]);
+      expect(await shown()).toBeNull();
+    });
+
+    it("carries no code while Questify has suspended the event or paused its organizer", async () => {
+      const event = await newEvent();
+      const screen = await device(event);
+      const shown = async () => (await read<Row>(screen, "device_view"))["join"];
+      await owner(
+        "UPDATE event SET suspended_at = now(), suspended_by = $2, suspension_reason = 'For a test run' WHERE id = $1",
+        [event, ownerA],
+      );
+      expect(await shown()).toBeNull();
+      await owner(
+        "UPDATE event SET suspended_at = NULL, suspended_by = NULL, suspension_reason = NULL WHERE id = $1",
+        [event],
+      );
+      expect(await shown()).toBe(await codeOf(event));
+      await owner(
+        `UPDATE organizer SET status = 'paused', suspended_at = now(), suspended_by = $2,
+                              suspension_reason = 'For a test run' WHERE id = $1`,
+        [ids.orgA, ownerA],
+      );
+      try {
+        expect(await shown()).toBeNull();
+      } finally {
+        await owner(
+          `UPDATE organizer SET status = 'active', suspended_at = NULL, suspended_by = NULL, suspension_reason = NULL
+           WHERE id = $1`,
+          [ids.orgA],
+        );
+      }
+    });
+
+    it("gives a station no scenes, no code and no words", async () => {
       const event = await newEvent();
       const [quest] = await owner<{ id: string }>(
         `INSERT INTO quest (event_id, category_id, type, title_en, points, verification)
@@ -428,7 +605,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
         [event],
       );
       const station = await device(event, "station", quest?.id ?? null);
-      expect(await read<Row>(station, "device_view")).toMatchObject({ scenes: null, terms: null });
+      expect(await read<Row>(station, "device_view")).toMatchObject({
+        scenes: null,
+        join: null,
+        terms: null,
+      });
     });
   });
 
@@ -492,6 +673,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
       expect(ranking.rows?.[1]?.username).not.toBe(ranking.rows?.[0]?.username);
       expect(Object.keys(ranking.rows?.[0] ?? {}).toSorted()).toEqual([
         "avatar",
+        "frame",
         "place",
         "score",
         "username",
@@ -522,6 +704,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
           place: 1,
           username: expect.any(String),
           avatar: "fox",
+          frame: null,
           fullName: "Sara Ahmed",
         });
       });
@@ -549,7 +732,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
         await newPlayer(event, 870);
         await withLooks(event, { ranking: { layout: "podium", scores: "rank_only" } });
         const hidden = await keysOfFirstRow(event);
-        expect(hidden.keys).toEqual(["avatar", "place", "username"]);
+        expect(hidden.keys).toEqual(["avatar", "frame", "place", "username"]);
         expect(hidden.places).toEqual([1, 2]);
         expect(hidden.body).not.toMatch(/910|870|score/);
         const ranking = await read<Ranking>(await device(event), "screen_ranking");
@@ -572,6 +755,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
           await withLooks(event, looks);
           expect((await keysOfFirstRow(event)).keys, JSON.stringify(looks)).toEqual([
             "avatar",
+            "frame",
             "place",
             "score",
             "username",
@@ -595,7 +779,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
         await newPlayer(event, 910);
         await withLooks(event, looks);
         const hidden = await keysOfFirstRow(event);
-        expect(hidden.keys).toEqual(["avatar", "place", "username"]);
+        expect(hidden.keys).toEqual(["avatar", "frame", "place", "username"]);
         expect(hidden.body).not.toMatch(/910|score/);
       });
 
@@ -603,7 +787,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
         const event = await newEvent();
         const screen = await device(event);
         await withLooks(event, { ranking: { scores: "rank_only" } });
-        expect(await read<Ranking>(screen, "screen_ranking")).toEqual({ shut: null, rows: [] });
+        expect(await read<Ranking>(screen, "screen_ranking")).toEqual(NO_ROWS);
         await newPlayer(event, 10);
         await setFeature(event, "ranking", false);
         expect(await read<Ranking>(screen, "screen_ranking")).toEqual({ shut: "ranking_off" });
@@ -637,6 +821,18 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
       expect(await names()).toEqual([await nameOf(b.player), await nameOf(a.player)]);
     });
 
+    it("says how many quests were finished here in the last ten minutes, and nothing else about them", async () => {
+      const event = await newEvent();
+      const other = await newEvent();
+      for (const minutes of [0, 5, 9.9, 10.1, 60]) {
+        await finish(event, minutes);
+      }
+      await finish(other, 1);
+      const ranking = await read<Ranking>(await device(event), "screen_ranking");
+      expect(ranking.recent).toBe(3);
+      expect(JSON.stringify(ranking)).not.toContain("Secret stop");
+    });
+
     it("reads its own event only", async () => {
       const first = await newEvent();
       const second = await newEvent();
@@ -652,7 +848,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
     it("answers shut when the ranking or the add-on is off or the event is over, and is empty before any score", async () => {
       const event = await newEvent();
       const screen = await device(event);
-      expect(await read<Ranking>(screen, "screen_ranking")).toEqual({ shut: null, rows: [] });
+      expect(await read<Ranking>(screen, "screen_ranking")).toEqual(NO_ROWS);
       await newPlayer(event, 10);
       await setFeature(event, "ranking", false);
       expect(await read<Ranking>(screen, "screen_ranking")).toEqual({ shut: "ranking_off" });
@@ -848,8 +1044,80 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
     });
   });
 
+  describe("how to join (ADR-855)", () => {
+    it("answers the code while the event is scheduled or live, a full one included", async () => {
+      const event = await newEvent();
+      const screen = await device(event);
+      const open = { shut: null, code: await codeOf(event) };
+      expect(await joinScene(screen)).toEqual(open);
+      await setStatus(event, "scheduled");
+      expect(await joinScene(screen)).toEqual(open);
+      await newPlayer(event);
+      await owner(
+        "UPDATE event SET player_limit = 1, player_limit_mode = 'hard', access = 'private' WHERE id = $1",
+        [event],
+      );
+      expect(await joinScene(screen)).toEqual(open);
+      // The QR holds the code also where typing it is refused; the page prints it only when the state has it.
+      await owner("UPDATE event SET join_methods = '{link}' WHERE id = $1", [event]);
+      expect(await joinScene(screen)).toEqual(open);
+    });
+
+    it("says why it shows no code", async () => {
+      const event = await newEvent();
+      const screen = await device(event);
+      await setStatus(event, "draft");
+      expect(await joinScene(screen)).toEqual(notJoinable("not_open"));
+      await setStatus(event, "ended");
+      expect(await joinScene(screen)).toEqual(notJoinable("event_ended"));
+      await setStatus(event, "live");
+      await owner("UPDATE event SET join_methods = '{code}' WHERE id = $1", [event]);
+      expect(await joinScene(screen)).toEqual(notJoinable("join_off"));
+      await owner("DELETE FROM event_entitlement WHERE event_id = $1", [event]);
+      expect(await joinScene(screen)).toEqual(notJoinable("feature_off"));
+    });
+  });
+
+  describe("the sponsors (ADR-855)", () => {
+    it("answers each name and tier, the highest first, with its logo's key and no id", async () => {
+      const event = await newEvent();
+      const other = await newEvent();
+      const screen = await device(event);
+      expect(await sponsorsScene(screen)).toEqual({ shut: null, sponsors: [] });
+      const logo = await image(event);
+      await sponsor(event, { name_ar: "مقهى", tier: "partner" });
+      await sponsor(event, { name_ar: "بنك", name_en: "Bank", tier: "platinum", logo: logo.id });
+      await sponsor(event, {
+        name_en: "Air",
+        tier: "gold",
+        logo: (await image(event, "reserved")).id,
+      });
+      await sponsor(other, { name_en: "Elsewhere", tier: "platinum" });
+      const scene = await sponsorsScene(screen);
+      expect(scene).toEqual({
+        shut: null,
+        sponsors: [
+          { name: { ar: "بنك", en: "Bank" }, tier: "platinum", key: logo.key },
+          { name: { ar: "Air", en: "Air" }, tier: "gold", key: null },
+          { name: { ar: "مقهى", en: "مقهى" }, tier: "partner", key: null },
+        ],
+      });
+    });
+
+    it("is shut when the event is over or the add-on is off", async () => {
+      const event = await newEvent();
+      const screen = await device(event);
+      await sponsor(event, { name_en: "Bank" });
+      await setStatus(event, "ended");
+      expect(await sponsorsScene(screen)).toEqual({ shut: "event_ended" });
+      await setStatus(event, "live");
+      await owner("DELETE FROM event_entitlement WHERE event_id = $1", [event]);
+      expect(await sponsorsScene(screen)).toEqual({ shut: "feature_off" });
+    });
+  });
+
   describe("who may read a scene", () => {
-    it.each(["screen_ranking", "screen_community", "screen_poll"])(
+    it.each(DOORS)(
       "%s refuses a station, a revoked device, an unknown one and a request with no device",
       async (fn) => {
         const event = await newEvent();
@@ -877,7 +1145,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen (database)", () => 
         "SELECT team_claim_device($1, $2, 'screen', NULL, 'Not yet', $3) AS id",
         [pending.code, event, randomUUID()],
       );
-      for (const fn of ["screen_ranking", "screen_community", "screen_poll"]) {
+      for (const fn of DOORS) {
         expect(await refusal(read(claimed?.id ?? "", fn))).toBe("DV401");
         expect(await refusal(query(teamA(), `SELECT ${fn}()`))).toBe("DV401");
         expect(await refusal(query(as(ids.playerA), `SELECT ${fn}()`))).toBe("DV401");

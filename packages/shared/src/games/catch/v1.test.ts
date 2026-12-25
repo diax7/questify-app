@@ -292,18 +292,43 @@ describe("catch: impossible rounds", () => {
   });
 });
 
+/** The engine, counting the rounds it starts and how often it looks at an item. */
+function counted() {
+  const work = { rounds: 0, reads: 0 };
+  const counting: typeof engine = {
+    ...engine,
+    start(seed, level) {
+      work.rounds += 1;
+      const state = engine.start(seed, level);
+      const items = new Proxy(state.items, {
+        get(list, key) {
+          work.reads += typeof key === "string" && /^\d+$/u.test(key) ? 1 : 0;
+          return Reflect.get(list, key) as unknown;
+        },
+      });
+      return { ...state, items };
+    },
+  };
+  return { counting, work };
+}
+
 describe("catch: what one result request can cost the server", () => {
-  // One run, loose enough for Stryker's instrumented code; the calibration file holds the tight 50 ms bound.
-  it("judges the worst-case body (1,351 inputs, the hard level) inside 150 ms", () => {
+  // Counted, not timed: a busy machine is slow, and an engine that reads too many items is wrong on every machine.
+  it("judges the worst-case body (1,351 inputs, the hard level) once, reading only the items on screen", () => {
     const inputs = swinging(CATCH_INPUT_CAP);
     const played = replay(engine, 77, hard, inputs);
     const claimed = "result" in played ? played.result : null;
-    const started = performance.now();
-    expect(judge(engine, { seed: 77, params: hard }, { inputs, claimed })).toHaveProperty(
+    const { counting, work } = counted();
+    expect(judge(counting, { seed: 77, params: hard }, { inputs, claimed })).toHaveProperty(
       "verdict",
       "short",
     );
-    expect(performance.now() - started).toBeLessThan(150);
+    expect(work.rounds).toBe(1);
+    // One look a tick, two more a landing, and for each input the items on screen and the one above them.
+    const onScreen = Math.ceil(hard.fallTicks / hard.gapMin) + 1;
+    const most =
+      endTickOf(hard.timeLimitSeconds) + 2 * hard.items + CATCH_INPUT_CAP * (onScreen + 1);
+    expect(work.reads).toBeLessThanOrEqual(most);
   });
 });
 

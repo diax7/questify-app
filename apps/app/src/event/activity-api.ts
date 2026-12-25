@@ -5,12 +5,16 @@ import type { Bilingual } from "#src/i18n/text.ts";
 export type ActivityEntry = Readonly<{
   id: string;
   at: string;
-  /** `quest` today; spends, awards and removals arrive later (T-207), and an unknown kind still shows. */
+  /** Why the points moved, such as `quest`, `redeem` or `removal`; `pending` for an answer in review. An unknown one still shows. */
   kind: string;
   scoreDelta: number;
   balanceDelta: number;
-  /** The quest's title for a quest; for anything else only its type. */
+  /** What it was for: the quest, the session, the reward. Null for a line about nothing in particular. */
   title: Bilingual | null;
+  /** The quest it belongs to, also for its bonus and its removal; missing on any other line. */
+  questId?: string;
+  /** Points that wait for the event team's word (FR-409); only such a line has them, and its two amounts are 0. */
+  points?: number;
   /** The boost that doubled it or its removal (T-307), shown as "×2"; null when none or from an older API. */
   multiplier: number | null;
   /** A first-N bonus line's N (T-313), "First-{slots} bonus"; null for any other line or an older API. */
@@ -54,8 +58,11 @@ function readCore(value: Record<string, unknown>): EntryCore | undefined {
     : undefined;
 }
 
-const titleOf = (reason: Record<string, unknown>): Bilingual | null =>
-  reason["type"] === "quest" && isText(reason["title"]) ? reason["title"] : null;
+/** An API from before PE-03 names only a quest, inside the reason. */
+function titleOf({ title }: Record<string, unknown>, reason: Record<string, unknown>) {
+  if (isText(title)) return title;
+  return reason["type"] === "quest" && isText(reason["title"]) ? reason["title"] : null;
+}
 
 const multiplierOf = (value: unknown): number | null =>
   typeof value === "number" && value > 1 ? value : null;
@@ -71,7 +78,9 @@ function readEntry(value: unknown): ActivityEntry | undefined {
   }
   return {
     ...core,
-    title: titleOf(reason),
+    title: titleOf(value, reason),
+    ...(typeof reason["questId"] === "string" ? { questId: reason["questId"] } : {}),
+    ...(typeof value["points"] === "number" ? { points: value["points"] } : {}),
     multiplier: multiplierOf(value["multiplier"]),
     bonusSlots: numberOrNull(value["bonusSlots"]),
     streakDays: numberOrNull(value["streakDays"]),

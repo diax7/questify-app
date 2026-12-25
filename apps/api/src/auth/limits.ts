@@ -2,8 +2,12 @@
 export const AUTH_LIMITS = {
   /** Failed password or code attempts per email in the window, counted across challenges. */
   failuresPerEmail: { max: 8, windowSeconds: 900 },
-  /** Failed attempts per client address (an IPv6 /64 counts as one address). */
-  failuresPerAddress: { max: 30, windowSeconds: 900 },
+  /**
+   * Wrong passwords per client address (an IPv6 /64 counts as one address): a brake on one password tried on many
+   * accounts. A venue's Wi-Fi is one address for a whole team and all its guests, so this is far above what people
+   * mistype, and it never stands in front of a code or a link that was emailed (ADR-850).
+   */
+  failuresPerAddress: { max: 300, windowSeconds: 900 },
   /** Challenges (emailed codes) a user can start per hour, however they are used. */
   challengesPerUser: { max: 5, windowSeconds: 3600 },
   challengeValiditySeconds: 600,
@@ -22,10 +26,10 @@ export const AUTH_LIMITS = {
    */
   signupResendsPerAddress: { max: 30, windowSeconds: 3600 },
   /**
-   * Staff sign-in resends asked for per client address, counted before the token is looked up, the same ceiling as the
-   * sign-up resend: five challenges an hour per person with three resends each, across a few people behind one address.
+   * Staff sign-in resends asked for per client address, counted before the token is looked up: when emails are late, a
+   * venue's whole team asks again (ADR-850). Each person has five challenges an hour with three resends each.
    */
-  signInResendsPerAddress: { max: 30, windowSeconds: 3600 },
+  signInResendsPerAddress: { max: 300, windowSeconds: 3600 },
   /** Organizers one signed-in person may create in a day. */
   organizersPerUser: { max: 5, windowSeconds: 86_400 },
   /** Team invites: pending per organizer, sent per day before and after the first event is activated (T-101). */
@@ -34,8 +38,8 @@ export const AUTH_LIMITS = {
   /** Operator invites by email per organizer per day, activated or not, in their own count (ADR-823, Dhia). */
   operatorEmailInvitesPerDay: { max: 500, windowSeconds: 86_400 },
   inviteValiditySeconds: 7 * 86_400,
-  /** Looking at or accepting an invite link without signing in, per client address. */
-  inviteChecksPerAddress: { max: 20, windowSeconds: 3600 },
+  /** Looking at or accepting an invite link without signing in, per client address: a team is trained in one room. */
+  inviteChecksPerAddress: { max: 300, windowSeconds: 3600 },
   /**
    * Sign-up and invite email for the whole platform per day (T-101). The provider sets no daily limit (Dhia,
    * 2026-11-11), so this is an abuse ceiling: one organizer at its 500 operator invites, or one person's five
@@ -45,6 +49,7 @@ export const AUTH_LIMITS = {
   /** The database caps attempts per challenge at 5 and resends at 3; these mirror those checks. */
   maxCodeAttempts: 5,
   maxResends: 3,
+  /** Sign-in and sign-up each send a mailbox one code a minute, again or anew; typing it to sign in ends the wait. */
   resendSpacingSeconds: 60,
   /** Idle limit and maximum age by role. Admins get shorter sessions (ADR-078 risk, R9). */
   session: {
@@ -53,8 +58,6 @@ export const AUTH_LIMITS = {
   },
   /** last_seen_at is written at most this often, so a page full of requests is not a page full of writes. */
   touchIntervalSeconds: 60,
-  /** The retention sweep runs at most this often per process. */
-  sweepIntervalMs: 10 * 60 * 1000,
   /** Password checks that may run at once, and how long another waits for a place. */
   verifyGate: { limit: 4, waitMs: 2000 },
 } as const;
@@ -95,6 +98,7 @@ export const COMPLETION_LIMITS = {
 export const PLAYER_SIGN_IN_LIMITS = {
   codeLifetimeSeconds: 300,
   triesPerCode: 3,
+  /** A phone or email gets one code a minute, sent again or asked for anew; typing it to sign in ends the wait. */
   resendSpacingSeconds: 60,
   maxResends: 3,
   emailFallbackAfterSeconds: 30,
@@ -103,12 +107,19 @@ export const PLAYER_SIGN_IN_LIMITS = {
   codesPerDeviceHour: { max: 10, windowSeconds: 3600 },
   /**
    * An address earns room from right codes typed from it (ADR-691): `max` at once, `perVerified` more for each contact
-   * that typed a right code of the same channel from it in the window (each contact once), up to `ceiling`.
+   * that typed a right code of the same channel from it in the window (each contact once), up to `ceiling`. SMS and
+   * email codes are counted apart, so a rush of one never closes the other; the SMS ceiling is the platform's own hourly
+   * budget (ADR-850).
    */
-  codesPerAddressHour: { max: 200, perVerified: 2, ceiling: 2000, windowSeconds: 3600 },
+  codesPerAddressHour: {
+    phone: { max: 600, perVerified: 2, ceiling: 5000, windowSeconds: 3600 },
+    email: { max: 200, perVerified: 2, ceiling: 2000, windowSeconds: 3600 },
+  },
   failuresPerContact: { max: 10, windowSeconds: 900 },
   failuresPerContactDay: { max: 30, windowSeconds: 86_400 },
   failuresPerAddress: { max: 100, perVerified: 1, ceiling: 500, windowSeconds: 900 },
+  /** The longest wait told while an address can still earn room: somebody's right code may open it any moment. */
+  earningWaitSeconds: 30,
   /** Access tokens live 1 hour and refresh tokens 180 days (migration 0013 holds the same numbers). */
   accessTokenSeconds: 3600,
   /** Codes a player may ask for to change or add a contact (T-108): every request counts, even one refused. */
@@ -118,3 +129,9 @@ export const PLAYER_SIGN_IN_LIMITS = {
   contactFailuresPerPlayer: { max: 10, windowSeconds: 900 },
   contactFailuresPerPlayerDay: { max: 30, windowSeconds: 86_400 },
 } as const;
+
+/**
+ * Personal links opened from one address (an invitation, an opt-out): a venue's Wi-Fi or a phone carrier puts thousands
+ * of people behind one address, and a link cannot be guessed, so this holds back a flood and nobody else (ADR-850).
+ */
+export const PERSONAL_LINKS_PER_ADDRESS = { max: 1200, windowSeconds: 60 } as const;

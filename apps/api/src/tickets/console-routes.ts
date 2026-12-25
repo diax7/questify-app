@@ -8,13 +8,7 @@ import { parse } from "#src/auth/request";
 import { BUCKETS } from "#src/auth/throttle";
 import { holdBack, type DeviceLimit } from "#src/devices/limits";
 import { HttpError } from "#src/http-error";
-import {
-  adminAnswer,
-  adminReturn,
-  consoleTicket,
-  consoleTicketCounts,
-  consoleTickets,
-} from "#src/tickets/console";
+import { adminAnswer, adminReturn, consoleTicket, consoleTickets } from "#src/tickets/console";
 import { keyOf, logAnswer, valueOf } from "#src/tickets/routes";
 import type { TicketDeps } from "#src/tickets/tickets";
 
@@ -110,11 +104,6 @@ export function registerConsoleTicketRoutes(scope: FastifyInstance, deps: Consol
       nextCursor: page.tickets[query.limit - 1]?.id ?? null,
       counts: page.counts,
     };
-  });
-
-  scope.get("/tickets/counts", admin, async (request, reply) => {
-    const adminId = await throttle(deps, request, reply);
-    return { counts: valueOf(request, reply, await consoleTicketCounts(deps, adminId)) };
   });
 
   scope.get("/tickets/:ticketId", admin, async (request, reply) => {

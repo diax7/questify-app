@@ -1,255 +1,236 @@
-import { formatNumber, type LocalizedText, type Theme } from "@questify/shared";
-import { useCallback, useEffect, useState } from "react";
-import { View } from "react-native";
-import { api } from "#src/api/app-session.ts";
-import { randomUuid } from "#src/api/uuid.ts";
+import { formatNumber } from "@questify/shared";
+import { useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { api, keyValueStore } from "#src/api/app-session.ts";
+import { IDEA_ART } from "#src/art/meaning.ts";
 import { Amount } from "#src/components/Amount.tsx";
 import { AppText } from "#src/components/AppText.tsx";
-import { Button, Problem } from "#src/components/Controls.tsx";
+import { Loaded } from "#src/components/Loaded.tsx";
+import { Note } from "#src/components/Note.tsx";
+import { Tag } from "#src/components/Tag.tsx";
+import type { PayingQuest } from "#src/event/award.ts";
 import { ChoiceList } from "#src/event/ChoiceList.tsx";
-import { useTerms } from "#src/event/EventContext.tsx";
-import { pollSaid } from "#src/event/play-words.ts";
-import { pollPhase, voteKey } from "#src/event/poll-entry.ts";
+import type { EntryProps } from "#src/event/entry.ts";
+import { useEvent } from "#src/event/EventContext.tsx";
+import type { Refused } from "#src/event/outcome-text.ts";
 import { castVote, secondsLeft } from "#src/event/plays.ts";
-import { clockText, fetchPoll, sharesOf, toggleChoice, type PollView } from "#src/event/polls.ts";
+import { PollResults } from "#src/event/PollResults.tsx";
+import { countsDown, fetchPoll, pollSpan, toggleChoice, type PollView } from "#src/event/polls.ts";
+import { SendButton } from "#src/event/SendButton.tsx";
+import { useSending } from "#src/event/sending.ts";
+import { noteSeenPolls } from "#src/event/told-cards.ts";
+import { useRefusal } from "#src/event/use-refusal.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
-import { useThemedStyles } from "#src/theme/theme.tsx";
+import { useRead } from "#src/questify/use-read.ts";
 
-type Clock = Readonly<{ serverNow: string; receivedAt: number }>;
+type PollRead = Readonly<{ view: PollView | "off"; receivedAt: number }>;
 
-/** The seconds left on the poll by the server's clock, ticking once a second while it is open. */
-function useSecondsLeft(closesAt: string | undefined, clock: Clock): number | null {
-  const [left, setLeft] = useState<number | null>(null);
-  useEffect(() => {
-    if (closesAt === undefined) {
-      return undefined;
-    }
-    const tick = () => setLeft(secondsLeft(closesAt, clock, Date.now()));
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  }, [closesAt, clock]);
-  return left;
+/** A live poll, read again when the page comes back; a quest that is none any more is a read that failed. */
+export function usePoll(questId: string) {
+  return useRead<PollRead>(async () => {
+    const view = await fetchPoll(api.session, questId);
+    return view === undefined || view === "not_live" ? null : { view, receivedAt: Date.now() };
+  }, [questId]);
 }
 
-/** A poll's counts as bars of the voters' shares, the player's own choices marked; never who voted (FR-242). */
-export function PollResults({ view }: Readonly<{ view: PollView }>) {
-  const { t, language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  if (view.counts === null) {
-    return null;
-  }
-  const shares = sharesOf(view.counts);
+/** The results of a poll the player has voted in, read again now that they have: they stand under the seal. */
+export function PollAfterVote({ questId }: Readonly<{ questId: string }>) {
+  const { data } = usePoll(questId);
+  return data === null || data.view === "off" ? null : <PollResults view={data.view} />;
+}
+
+/** The seconds left by the server's clock, counted once a second. */
+function useSecondsLeft(closesAt: string, serverNow: string, receivedAt: number): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return secondsLeft(closesAt, { serverNow, receivedAt }, now) ?? 0;
+}
+
+/** A live poll as a quest, for its seal: a poll that just began is newer than the list the phone holds. */
+const questOf = (id: string, { title, points }: PollView): PayingQuest => ({
+  id,
+  type: "vote",
+  title,
+  points,
+});
+
+/** They have voted, and the answer to that was lost on its way back. */
+export const hasVoted = (answer: Refused): boolean =>
+  answer.kind === "refused" && answer.code === "already_voted";
+
+export type PollProps = Pick<EntryProps, "onRefused"> &
+  Readonly<{
+    questId: string;
+    onPaid: (quest: PayingQuest, ...paid: Parameters<EntryProps["onPaid"]>) => void;
+    /** On its own card, with no quest's page around it that says what it asks and what it gives. */
+    card?: boolean;
+  }>;
+
+function Heading({ view }: Readonly<{ view: PollView }>) {
+  const { language } = useI18n();
   return (
-    <View style={styles.results}>
-      {view.options.map((option) => {
-        const percent = shares.find((share) => share.id === option.id)?.percent ?? 0;
-        const name = textIn(option.text, language);
-        const label = view.mine.includes(option.id) ? t("poll.yourChoice", { option: name }) : name;
-        return (
-          <View key={option.id} style={styles.row}>
-            <AppText variant="label">
-              {t("poll.share", { option: label, percent: formatNumber(percent, language) })}
-            </AppText>
-            <View style={styles.track}>
-              <View style={[styles.bar, { width: `${Math.min(100, percent)}%` }]} />
-            </View>
-          </View>
-        );
-      })}
-      <AppText muted>
-        {t("poll.voters", { count: formatNumber(view.counts.voters, language) })}
+    <View style={s.heading}>
+      <AppText variant="title" accessibilityRole="header" style={s.title}>
+        {textIn(view.title, language)}
       </AppText>
+      {view.points > 0 ? (
+        <Amount amount={formatNumber(view.points, language)} form="compact" variant="label" />
+      ) : null}
     </View>
   );
 }
 
-/** What the player sees once they voted, or once the poll closed: the counts, or when they will show. */
-function AfterVote({ view }: Readonly<{ view: PollView }>) {
-  const { t } = useI18n();
-  if (view.counts !== null) {
-    return <PollResults view={view} />;
-  }
-  if (view.results === "at_close" && !view.closed) {
-    return <AppText>{t("poll.resultsAtClose")}</AppText>;
-  }
-  return view.results === "never" ? <AppText muted>{t("poll.resultsNever")}</AppText> : null;
-}
-
-/** What the sheet shows for a read: the poll, a switch the organizer turned off, or a failure (a plain vote too). */
-const pollState = (
-  read: PollView | "not_live" | "off" | undefined,
-): PollView | "off" | "failed" => {
-  if (read === "off") return "off";
-  return read === undefined || read === "not_live" ? "failed" : read;
-};
-
-/** A poll that could not be read (with a retry), or one the organizer switched off (T-602c). */
-function PollUnavailable({ off, retry }: Readonly<{ off: boolean; retry: () => void }>) {
-  const { t } = useI18n();
-  if (off) return <AppText accessibilityRole="alert">{t("play.pollsOff")}</AppText>;
-  return (
-    <>
-      <AppText accessibilityRole="alert">{t("play.loadFailed")}</AppText>
-      <Button kind="quiet" label={t("common.retry")} onPress={retry} />
-    </>
-  );
-}
-
-/** The top of the poll: its title and points in the pop-up card, a plain "live" line in the quest sheet. */
-function PollHeader({ view, card }: Readonly<{ view: PollView; card: boolean }>) {
+/** What a voter has to know: that more than one may be taken, and how long there is. The marks say the rest. */
+function Rules({
+  several,
+  left,
+  clock,
+}: Readonly<{ several: boolean; left: number; clock: boolean }>) {
   const { t, language } = useI18n();
-  if (!card) {
-    return <AppText muted>{t("poll.live")}</AppText>;
-  }
+  if (!several && !clock) return null;
+  const time = pollSpan(left, language);
   return (
-    <>
-      <AppText variant="label">{textIn(view.title, language)}</AppText>
-      {view.points > 0 ? (
-        <Amount amount={formatNumber(view.points, language)} form="labelled" variant="label" />
-      ) : null}
-    </>
+    <View style={s.rules}>
+      {several ? <AppText variant="label">{t("poll.pickSeveral")}</AppText> : null}
+      {clock ? <Tag tone="hot" art={IDEA_ART.time} label={t("poll.closesIn", { time })} /> : null}
+    </View>
   );
 }
 
-/** "Closed", or the time left on the server's clock once it is known. */
-function PollCountdown({ closed, left }: Readonly<{ closed: boolean; left: number | null }>) {
-  const { t } = useI18n();
-  if (closed) {
-    return <AppText variant="label">{t("poll.closed")}</AppText>;
-  }
-  return left === null ? null : (
-    <AppText muted>{t("poll.closesIn", { time: clockText(left) })}</AppText>
-  );
-}
-
-/** The options, the prompt above them and Vote; the choices and the busy flag stay with the poll. */
-function VoteForm({
+/** The options of a poll that is open, with its clock and Vote. */
+function Ballot({
   view,
-  chosen,
-  busy,
-  onChoose,
-  onVote,
-}: Readonly<{
-  view: PollView;
-  chosen: readonly string[];
-  busy: boolean;
-  onChoose: (id: string) => void;
-  onVote: () => void;
-}>) {
-  const { t } = useI18n();
-  const several = view.choices === "several";
-  return (
-    <>
-      <AppText variant="label">{t(several ? "poll.pickSeveral" : "poll.pickOne")}</AppText>
-      <ChoiceList
-        choices={view.options}
-        chosen={chosen[0] ?? null}
-        multiple={several}
-        selected={chosen}
-        disabled={busy}
-        onChoose={onChoose}
-      />
-      <Button label={t("play.vote.send")} disabled={busy || chosen.length === 0} onPress={onVote} />
-    </>
-  );
-}
-
-/**
- * A live poll (FR-239 to FR-242): its options as one choice or several, a countdown on the server's clock, Vote, and
- * after it the results its policy allows. The same component in the quest sheet and in the live pop-up card. A retry
- * after a dropped connection keeps the same key for the same choices, so the vote is never counted twice.
- */
-export function PollEntry({
+  left,
   questId,
+  card,
+  reread,
   onPaid,
-  onVoted = () => undefined,
-  card = false,
-}: Readonly<{
-  questId: string;
-  onPaid: () => void;
-  onVoted?: () => void;
-  /** In the pop-up card, which has no quest title or points of its own above it. */
-  card?: boolean;
-}>) {
-  const { t, language } = useI18n();
-  const terms = useTerms();
-  const [view, setView] = useState<PollView | undefined | "failed" | "off">(undefined);
-  const [clock, setClock] = useState<Clock>({ serverNow: new Date().toISOString(), receivedAt: 0 });
+  onRefused,
+}: PollProps & Readonly<{ view: PollView; left: number; reread: () => void }>) {
+  const { t } = useI18n();
+  const { busy, send } = useSending();
   const [chosen, setChosen] = useState<readonly string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
-  const [problem, setProblem] = useState<LocalizedText | null>(null);
-  const [last, setLast] = useState<{ key: string; options: string } | undefined>(undefined);
-
-  const load = useCallback(async () => {
-    const read = pollState(await fetchPoll(api.session, questId));
-    if (typeof read === "object") setClock({ serverNow: read.serverNow, receivedAt: Date.now() });
-    setView(read);
-  }, [questId]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  const left = useSecondsLeft(typeof view === "object" ? view.closesAt : undefined, clock);
-
-  if (view === undefined) {
-    return null;
-  }
-  if (typeof view === "string") {
-    return <PollUnavailable off={view === "off"} retry={() => void load()} />;
-  }
+  const { refuse, ...refusal } = useRefusal();
+  const several = view.choices === "several";
   const vote = async () => {
-    const next = voteKey(last, chosen, randomUuid);
-    const key = next.key;
-    setLast(next);
-    setBusy(true);
-    setProblem(null);
-    const answer = await castVote(api.session, questId, chosen, key);
-    setBusy(false);
+    refuse(null);
+    const answer = await send(chosen.join(","), (key) =>
+      castVote(api.session, questId, chosen, key),
+    );
+    if (answer === null) return;
     if (answer.kind === "voted") {
-      setSaid(pollSaid(t, terms, language, answer));
-      onPaid();
-      onVoted();
-      await load();
+      onPaid(questOf(questId, view), answer, { under: <PollAfterVote questId={questId} /> });
       return;
     }
-    if (answer.kind === "refused") {
-      setProblem(answer.message);
-    } else if (answer.kind === "network") {
-      setSaid(t("join.network"));
-    }
+    refuse(answer);
+    // What they voted then takes the ballot's place.
+    if (hasVoted(answer)) reread();
+    onRefused(answer);
   };
-  const { closed, voting } = pollPhase(view, left);
   return (
     <>
-      <PollHeader view={view} card={card} />
-      {said === null ? null : <AppText accessibilityRole="alert">{said}</AppText>}
-      <Problem problem={problem} />
-      <PollCountdown closed={closed} left={left} />
-      {voting ? (
-        <VoteForm
-          view={view}
-          chosen={chosen}
-          busy={busy}
-          onChoose={(id) => setChosen((current) => toggleChoice(current, id, view.choices))}
-          onVote={() => void vote()}
-        />
+      {/* On its quest's page the line under the name says when it ends, until every second counts. */}
+      <Rules several={several} left={left} clock={card === true || countsDown(left)} />
+      <ChoiceList
+        choices={view.options}
+        chosen={chosen}
+        several={several}
+        disabled={busy}
+        onChoose={(id) => setChosen((current) => toggleChoice(current, id, view.choices))}
+      />
+      <SendButton
+        refusal={refusal}
+        label={t("play.vote.send")}
+        busy={busy}
+        disabled={chosen.length === 0}
+        onPress={() => void vote()}
+      />
+    </>
+  );
+}
+
+/** The organizer has switched live polls off (T-602c). */
+function PollsOff() {
+  const { t } = useI18n();
+  return <Note art={IDEA_ART.shut} text={t("play.pollsOff")} />;
+}
+
+/** A poll that takes no vote of this player any more: they have voted, or it has closed. */
+function Counted({ view }: Readonly<{ view: PollView }>) {
+  const { t } = useI18n();
+  const missed = view.closed && view.mine.length === 0;
+  return (
+    <>
+      {missed ? <Note art={IDEA_ART.shut} text={t("poll.closed")} /> : null}
+      <PollResults view={view} />
+    </>
+  );
+}
+
+function Poll({
+  view,
+  receivedAt,
+  reread,
+  card = false,
+  ...ballot
+}: PollProps & Readonly<{ view: PollView; receivedAt: number; reread: () => void }>) {
+  const left = useSecondsLeft(view.closesAt, view.serverNow, receivedAt);
+  const closed = view.closed || left === 0;
+  // It closed on the open page: from now on its results may be shown.
+  const justClosed = closed && !view.closed;
+  useEffect(() => {
+    if (justClosed) reread();
+  }, [justClosed, reread]);
+  return (
+    <>
+      {card ? <Heading view={view} /> : null}
+      {closed || view.mine.length > 0 ? (
+        <Counted view={{ ...view, closed }} />
       ) : (
-        <AfterVote view={view} />
+        <Ballot {...ballot} card={card} view={view} left={left} reread={reread} />
       )}
     </>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  results: { gap: theme.spacing.sm },
-  row: { gap: theme.spacing.xs },
-  track: {
-    height: theme.spacing.sm,
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.colors.border,
-    overflow: "hidden" as const,
+/**
+ * A live poll (FR-239 to FR-242): its options as one choice or several, a countdown on the server's clock and Vote; after
+ * it, or once it has closed, the results its policy allows. The same on a quest's page and on the card that comes by
+ * itself.
+ */
+export function PollEntry(props: PollProps) {
+  const { questId, card = false } = props;
+  const { eventId } = useEvent();
+  const read = usePoll(questId);
+  // Whoever has its page open need not be asked again by its card.
+  useEffect(() => {
+    if (!card) void noteSeenPolls(keyValueStore, eventId, [questId]);
+  }, [card, eventId, questId]);
+  return (
+    <Loaded read={read} size="section" rows={3}>
+      {({ view, receivedAt }) =>
+        view === "off" ? (
+          <PollsOff />
+        ) : (
+          <Poll {...props} view={view} receivedAt={receivedAt} reread={read.retry} />
+        )
+      }
+    </Loaded>
+  );
+}
+
+const s = StyleSheet.create({
+  heading: { alignItems: "center", gap: 6 },
+  title: { textAlign: "center" },
+  rules: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
   },
-  bar: { height: "100%" as const, backgroundColor: theme.colors.primaryAction },
 });

@@ -44,8 +44,9 @@ const planOf = (row: unknown): BigScreenPlan => {
 };
 
 /**
- * The event's picked scenes for its team (FR-631): the running list, what is offered (the ranking only while it is on,
- * FR-1612) and whether the big-screen add-on is active.
+ * The event's picked scenes for its team (FR-631): the running list, what is offered (`screen_scene_offered`: the ranking
+ * while it is on, how to join while a QR or a link may be used, the sponsors while there is one) and whether the
+ * big-screen add-on is active.
  *
  * @throws HttpError not_found for another organizer's event.
  */
@@ -62,7 +63,8 @@ export function readBigScreen(pool: Pool, team: Team, eventId: string): Promise<
  * Saves the picked scenes in order (an empty list is allowed), audited by the database.
  *
  * @throws HttpError big_screen_off while the add-on is not active, invalid_big_screen for an unknown, repeated or too
- *   many scenes or the ranking while it is off, not_found for another organizer's event.
+ *   many scenes (`scenes`) or one that is not offered (`ranking_off`, `join_off`, `no_sponsors`), not_found for another
+ *   organizer's event.
  */
 export function saveBigScreen(
   pool: Pool,

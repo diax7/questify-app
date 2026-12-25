@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import { MESSAGES, QUESTIFY_HOME_BLOCKS, type Language } from "@questify/shared";
 import { openBuilder } from "#e2e/builder.ts";
-import { CONTROL_PORT } from "#e2e/paths.ts";
+import { openMore, openPageMenu } from "#e2e/nav.ts";
+import { API_ORIGIN, CONTROL_PORT } from "#e2e/paths.ts";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
-const API = "http://127.0.0.1:4100";
+const API = API_ORIGIN;
 const DEFAULT_ORDER = [
   "banner",
   "notices",
@@ -20,9 +22,10 @@ const DEFAULT_ORDER = [
 
 /**
  * The console's Questify home editor (T-713, FR-1838), English and Arabic: the blocks move and hide, the always-shown ones
- * cannot be hidden, the phone follows the draft before anything is saved, a save reaches the public configuration at
- * once, and a revert puts it back. The banner's slides are written, checked (a title, an https link) and previewed. The
- * layout is one document for the platform, so only the desktop run edits it (the layout check walks the page on both).
+ * have a lock in the switch's place, nothing reaches the apps before a save, a save reaches the public configuration at
+ * once, and the last change can be undone. The banner's slides are written in a drawer and checked (a title, an https
+ * link). The layout is one document for the platform, so only the desktop run edits it (the layout check walks the page on
+ * both).
  */
 async function asAdmin(page: Page, project: string): Promise<void> {
   await openBuilder(page, project);
@@ -49,11 +52,16 @@ async function published(page: Page): Promise<{ blocks: string[]; banner: unknow
 
 const blockRows = (page: Page) =>
   page.getByRole("list", { name: /^(Blocks|الأقسام)$/ }).getByRole("listitem");
-const phoneBlocks = (page: Page) => page.getByTestId("home-preview").locator("[data-block]");
-const phoneOrder = async (page: Page): Promise<(string | null)[]> =>
-  Promise.all((await phoneBlocks(page).all()).map((row) => row.getAttribute("data-block")));
+/** The blocks' names, in the order the page lists them. */
+const listed = (page: Page): Promise<string[]> =>
+  blockRows(page).locator("strong, a").allTextContents();
+const named = (blocks: readonly string[], language: Language): string[] =>
+  blocks.map((block) => {
+    const known = QUESTIFY_HOME_BLOCKS.find((entry) => entry.block === block);
+    return known === undefined ? block : MESSAGES[known.title][language];
+  });
 
-test("blocks move and hide, the phone follows, a save reaches the apps at once, and a revert puts it back", async ({
+test("blocks move and hide, a save reaches the apps at once, and the last change is undone", async ({
   page,
 }, info) => {
   test.skip(info.project.name === "phone", "the layout is one document for the platform");
@@ -63,71 +71,66 @@ test("blocks move and hide, the phone follows, a save reaches the apps at once, 
   await expect(page.getByRole("heading", { name: "Questify home", level: 1 })).toBeVisible();
 
   await expect(blockRows(page)).toHaveCount(11);
-  await expect(blockRows(page).getByText("Always shown")).toHaveCount(6);
-  await expect(page.getByRole("checkbox", { name: "Show My events" })).toBeDisabled();
-  await expect(page.getByRole("checkbox", { name: "Show Daily streak" })).toBeEnabled();
-  expect(await phoneOrder(page)).toEqual(DEFAULT_ORDER);
+  expect(await listed(page)).toEqual(named(DEFAULT_ORDER, "en"));
+  await expect(blockRows(page).getByRole("img", { name: "Always shown" })).toHaveCount(6);
+  await expect(page.getByRole("checkbox", { name: "Show My events" })).toHaveCount(0);
+  const streak = page.getByRole("checkbox", { name: "Show Daily streak" });
+  await expect(streak).toBeChecked();
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Move Daily word earlier" }).click();
-  await page.getByRole("checkbox", { name: "Show Daily streak" }).uncheck();
-  const expected = [
-    "banner",
-    "notices",
-    "code",
-    "account",
-    "operator",
-    "invitations",
-    "dailyWord",
-    "dailyChallenge",
-    "events",
-    "quests",
-  ];
-  expect(await phoneOrder(page)).toEqual(expected);
+  await (await openMore(page, "Daily word")).getByRole("menuitem", { name: "Move up" }).click();
+  await streak.uncheck();
+  const moved = DEFAULT_ORDER.map((block) =>
+    block === "dailyChallenge" ? "dailyWord" : block === "dailyWord" ? "dailyChallenge" : block,
+  );
+  expect(await listed(page)).toEqual(named(moved, "en"));
   expect(await published(page)).toMatchObject({ blocks: DEFAULT_ORDER });
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Change saved.")).toBeVisible();
-  expect((await published(page)).blocks).toEqual(expected);
+  await save.click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect((await published(page)).blocks).toEqual(moved.filter((block) => block !== "streak"));
   await page.reload();
   await expect(blockRows(page).nth(7)).toContainText("Daily word");
-  await expect(page.getByRole("checkbox", { name: "Show Daily streak" })).not.toBeChecked();
-  await expect(page.getByText("Changed", { exact: true })).toBeVisible();
+  await expect(streak).not.toBeChecked();
 
-  await page.getByRole("button", { name: "Go back on the last change to Questify home" }).click();
+  await (await openPageMenu(page)).getByRole("menuitem", { name: "Undo the last change" }).click();
   await expect(page.getByText("Went back to the earlier version.")).toBeVisible();
   expect((await published(page)).blocks).toEqual(DEFAULT_ORDER);
-  await expect.poll(() => phoneOrder(page)).toEqual(DEFAULT_ORDER);
+  await expect.poll(() => listed(page)).toEqual(named(DEFAULT_ORDER, "en"));
   await expectNoSidewaysScroll(page);
 });
 
-test("the banner's slides are written, checked and shown on the phone, and a revert takes them away", async ({
+test("the banner's slides are written and checked in a drawer, and undoing the change takes them away", async ({
   page,
 }, info) => {
   test.skip(info.project.name === "phone", "the layout is one document for the platform");
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
   await page.goto("/en/console/home");
-  await expect(page.getByText("No slides yet")).toBeVisible();
+  const banner = blockRows(page).filter({ hasText: "Banner" });
+  await expect(banner).toContainText("No slides");
+  // An empty banner offers its first slide on the row, and the drawer opens with it.
+  await banner.getByRole("button", { name: "Add slide" }).click();
+  const drawer = page.getByRole("dialog", { name: "Banner slides" });
+  const save = drawer.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect(drawer.getByText("Slide 1 needs a title in Arabic or English.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit Banner" }).click();
-  await page.getByRole("button", { name: "Add slide" }).click();
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-  await expect(page.getByText("Slide 1 needs a title in Arabic or English.")).toBeVisible();
-
-  await page.getByLabel("Title (English)", { exact: true }).fill("Tickets are open");
-  await page.getByLabel("Line under the title (English)").fill("Book before Friday");
-  await expect(page.getByTestId("home-preview-slide")).toContainText("Tickets are open");
-  await expect(page.getByTestId("home-preview-slide")).toContainText("Book before Friday");
-
-  const tap = page.getByLabel("Tap opens");
-  await expect(tap.locator("option")).toHaveText(["Nothing", "A web link"]);
-  await tap.selectOption({ label: "A web link" });
-  await page.getByLabel("Link", { exact: true }).fill("http://questify.example/tickets");
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-  await expect(page.getByText("Enter a full link that starts with https.")).toBeVisible();
-  await page.getByLabel("Link", { exact: true }).fill("https://questify.example/tickets");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Change saved.")).toBeVisible();
+  await drawer.getByLabel("Title (English)", { exact: true }).fill("Tickets are open");
+  await drawer.getByLabel("Line under the title (English)").fill("Book before Friday");
+  const tap = drawer.getByLabel("Tap opens");
+  await expect(tap.locator("option")).toHaveText(["Nothing", "Web link"]);
+  await tap.selectOption({ label: "Web link" });
+  const link = drawer.getByLabel("Link", { exact: true });
+  await link.fill("http://questify.example/tickets");
+  await save.click();
+  await expect(drawer.getByText("Enter a full link that starts with https.")).toBeVisible();
+  await expect(link).toBeFocused();
+  await link.fill("https://questify.example/tickets");
+  await save.click();
+  await expect(drawer).toBeHidden();
+  await expect(banner).toContainText("Slides: 1");
 
   const shown = await published(page);
   expect(shown.banner).toMatchObject([
@@ -137,10 +140,11 @@ test("the banner's slides are written, checked and shown on the phone, and a rev
     },
   ]);
 
-  await page.getByRole("button", { name: "Go back on the last change to Questify home" }).click();
+  // The way back stands in the message, right after the save.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByText("Went back to the earlier version.")).toBeVisible();
   expect((await published(page)).banner).toEqual([]);
-  await expect(page.getByText("No slides yet")).toBeVisible();
+  await expect(banner).toContainText("No slides");
   await expectNoSidewaysScroll(page);
 });
 
@@ -155,18 +159,15 @@ test("in Arabic the editor reads right to left and a block moves, saves and goes
     page.getByRole("heading", { name: "صفحة Questify الرئيسية", level: 1 }),
   ).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(blockRows(page).getByText("يظهر دائمًا")).toHaveCount(6);
-  await expect(page.getByTestId("home-preview")).toHaveAttribute("dir", "rtl");
+  await expect(blockRows(page).getByRole("img", { name: "يظهر دائمًا" })).toHaveCount(6);
 
-  await page.getByRole("button", { name: "أخّر تحدي اليوم" }).click();
-  expect((await phoneOrder(page)).slice(7, 9)).toEqual(["dailyWord", "dailyChallenge"]);
+  await (await openMore(page, "تحدي اليوم")).getByRole("menuitem", { name: "نقل لأسفل" }).click();
+  expect((await listed(page)).slice(7, 9)).toEqual(["كلمة اليوم", "تحدي اليوم"]);
   await page.getByRole("button", { name: "حفظ", exact: true }).click();
-  await expect(page.getByText("حُفظ التغيير.")).toBeVisible();
+  await expect(page.getByText("حُفظت", { exact: true })).toBeVisible();
   expect((await published(page)).blocks.slice(7, 9)).toEqual(["dailyWord", "dailyChallenge"]);
 
-  await page
-    .getByRole("button", { name: "التراجع عن آخر تغيير في صفحة Questify الرئيسية" })
-    .click();
+  await (await openPageMenu(page)).getByRole("menuitem", { name: "التراجع عن آخر تغيير" }).click();
   await expect(page.getByText("عدنا إلى ما قبل التغيير.")).toBeVisible();
   expect((await published(page)).blocks).toEqual(DEFAULT_ORDER);
   await expectNoSidewaysScroll(page);

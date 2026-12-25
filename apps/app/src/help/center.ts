@@ -1,4 +1,4 @@
-import type { EventTicketKind, MessageKey, PlatformTicketKind } from "@questify/shared";
+import type { EventTicketKind, MessageKey, PlatformTicketKind, TicketKind } from "@questify/shared";
 import type { Session } from "#src/api/session.ts";
 import { sendAnswer, type MyTicket, type SendAnswer } from "#src/event/help.ts";
 import type { DeviceFacts } from "#src/help/device.ts";
@@ -13,19 +13,26 @@ export const CENTER_CARDS: readonly CenterCard[] = ["report", "event", "app", "s
 /** Whether a card goes to the event team (and needs an event) or to Questify (and never carries one). */
 export const cardNeedsEvent = (card: CenterCard): boolean => card === "report" || card === "event";
 
-export const CARD_TITLES: Readonly<Record<CenterCard, MessageKey>> = {
-  report: "help.type.report",
-  event: "help.type.event",
-  app: "help.type.app",
-  suggestion: "help.type.suggestion",
-};
+/** One way to ask: what it is called, the card it belongs to and the kind it sends (Q-209). */
+export type Way = Readonly<{ card: CenterCard; kind: TicketKind; title: MessageKey }>;
 
-/** The three choices of "Question or problem at the event" and the kind each one sends (Q-209). */
-export const EVENT_CHOICES = [
-  { kind: "question", label: "help.event.question" },
-  { kind: "prize", label: "help.event.prize" },
-  { kind: "problem", label: "help.event.other" },
-] as const satisfies readonly Readonly<{ kind: string; label: MessageKey }>[];
+/** Every way to ask, in the order they stand in: the event's team first, its catch-all last, then Questify. */
+export const WAYS: readonly Way[] = [
+  { card: "event", kind: "question", title: "help.event.question" },
+  { card: "event", kind: "prize", title: "help.event.prize" },
+  { card: "report", kind: "report_player", title: "help.type.report" },
+  { card: "event", kind: "problem", title: "me.helpOther" },
+  { card: "app", kind: "app_problem", title: "help.type.app" },
+  { card: "suggestion", kind: "suggestion", title: "help.type.suggestion" },
+];
+
+/** The way a link opens; null when it names only the event's card, which has three. */
+export const wayOf = (
+  initial: Readonly<{ card: CenterCard; kind: EventTicketKind | null }> | undefined,
+): Way | null =>
+  WAYS.find(
+    ({ card, kind }) => card === initial?.card && (card !== "event" || kind === initial.kind),
+  ) ?? null;
 
 /** The line for an answer the form shows in words; null when the answer needs no line or brings its own message. */
 export function sendLine(answer: SendAnswer, toQuestify: boolean): MessageKey | null {

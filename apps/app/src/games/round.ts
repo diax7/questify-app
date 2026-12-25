@@ -5,6 +5,7 @@ import {
   slidePuzzleV1,
   tapRushV1,
   type GameEngine,
+  type GameName,
   type MemoryState,
   type TimedInput,
 } from "@questify/shared";
@@ -30,6 +31,17 @@ export function drawable(game: string, engineVersion: number): boolean {
   const versions = Object.hasOwn(BOARDS, game) ? BOARDS[game] : undefined;
   return versions !== undefined && Object.hasOwn(versions, engineVersion);
 }
+
+const LIMITS: Readonly<Record<GameName, (params: unknown) => number>> = {
+  memory_match: (params) => memoryMatchV1.params.parse(params).timeLimitSeconds,
+  slide_puzzle: (params) => slidePuzzleV1.params.parse(params).timeLimitSeconds,
+  catch: (params) => catchV1.params.parse(params).timeLimitSeconds,
+  tap_rush: (params) => tapRushV1.params.parse(params).timeLimitSeconds,
+};
+
+/** A round's time limit in seconds, read by its own engine. */
+export const limitOf = ({ game, params }: Readonly<{ game: GameName; params: unknown }>): number =>
+  LIMITS[game](params);
 
 /**
  * One tap through the board's gate (ADR-212, CTO 1): the replay's own rules decide; a tap they refuse is dropped and

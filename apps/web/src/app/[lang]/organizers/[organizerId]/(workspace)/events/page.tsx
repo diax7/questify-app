@@ -11,7 +11,7 @@ export default async function EventsPage({ params }: Props) {
     <EventsPanel
       language={page.language}
       organizerId={organizerId}
-      canDuplicate={page.membership.eventScope === null}
+      canCreate={page.membership.eventScope === null}
     />
   ) : null;
 }

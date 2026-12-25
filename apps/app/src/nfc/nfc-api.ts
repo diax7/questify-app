@@ -1,8 +1,8 @@
-import type { LocalizedText } from "@questify/shared";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import type { Position } from "#src/event/location.ts";
 import { completionAnswer, type CompletionAnswer } from "#src/event/quests-api.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
+import { removedOr, type Common, type Removed } from "#src/operator/answers.ts";
 
 type Requester = Pick<Session, "request">;
 
@@ -47,7 +47,7 @@ export type TapProof = Readonly<{
   position: Position | null;
 }>;
 
-/** A player's tap; the key is the caller's (`keyFor`), so a retry after a lost answer never pays twice. */
+/** A player's tap; the key is the caller's (`createSender`), so a retry after a lost answer never pays twice. */
 export async function tapTag(session: Requester, proof: TapProof, key: string): Promise<TapAnswer> {
   const unread = proof.uid === null && proof.platform === "ios";
   return tapAnswerOf(
@@ -66,14 +66,8 @@ export async function tapTag(session: Requester, proof: TapProof, key: string): 
   );
 }
 
-/** A refusal in the API's own words. */
-export type NfcRefused = Readonly<{ kind: "refused"; code: string; message: LocalizedText | null }>;
-type Failed = NfcRefused | Readonly<{ kind: "network" | "signed_out" }>;
-
-const failedOf = (answer: AuthedResult): Failed =>
-  answer.kind === "error"
-    ? { kind: "refused", code: answer.code, message: answer.message }
-    : { kind: answer.kind === "signed_out" ? "signed_out" : "network" };
+/** An operator's call that did not succeed. */
+type Failed = Common | Removed;
 
 /** A quest the operator may write a tag for, and the tags they wrote (`GET …/nfc-tags`). */
 export type WritePage = Readonly<{
@@ -117,7 +111,9 @@ export async function fetchWritePage(
     method: "GET",
     path: `/v1/operator/events/${encodeURIComponent(eventId)}/nfc-tags`,
   });
-  return answer.kind === "ok" ? { kind: "page", page: writePageOf(answer.body) } : failedOf(answer);
+  return answer.kind === "ok"
+    ? { kind: "page", page: writePageOf(answer.body) }
+    : removedOr(answer);
 }
 
 const questPath = (eventId: string, questId: string) =>
@@ -134,7 +130,7 @@ export async function prepareWrite(
     path: `${questPath(eventId, questId)}/prepare`,
   });
   if (answer.kind !== "ok") {
-    return failedOf(answer);
+    return removedOr(answer);
   }
   const body = isRecord(answer.body) ? answer.body : {};
   return typeof body["url"] === "string" && typeof body["ticket"] === "string"
@@ -188,5 +184,5 @@ export async function confirmWrite(
     },
     headers: { "idempotency-key": key },
   });
-  return answer.kind === "ok" ? confirmedOf(answer.body) : failedOf(answer);
+  return answer.kind === "ok" ? confirmedOf(answer.body) : removedOr(answer);
 }

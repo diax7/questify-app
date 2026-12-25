@@ -1,9 +1,10 @@
-import type { EventStreak, ShopWindow } from "@questify/shared";
+import { PENDING_KIND, type EventStreak, type QuestFacts, type ShopWindow } from "@questify/shared";
 import type { Pool, PoolClient } from "pg";
 import { lockNoteOf, type CommunityLock } from "#src/community/lock-note";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 import { pickGoal, type Goal, type GoalReward } from "#src/home/goal";
+import { factsOf, wordsOf, type FactsRow } from "#src/quests/facts";
 import {
   readFirstBonuses,
   type FirstBonusCache,
@@ -14,6 +15,7 @@ import {
   switchedOffTypes,
   withoutSwitchedOff,
 } from "#src/quests/switched-off";
+import { nextQuest, readHeldAnswers, type HeldAnswer } from "#src/quests/up-next";
 import { resultsFor, type MyPrize } from "#src/results/results";
 import type { SettingsService } from "#src/settings/service";
 import { homeWindowOf, type EventShopRow } from "#src/rewards/shop-window";
@@ -33,13 +35,18 @@ export type HomeDeps = Readonly<{
 
 type Text = Readonly<{ ar: string | null; en: string | null }>;
 
-/** A quest as the event's members see it (`member_event_quests`, migration 0021). */
+/**
+ * A quest as the event's members see it (`member_event_quests`, migration 0021), with the facts its organizer gave (0216): all of
+ * them null while the quest is locked for this player.
+ */
 export type MemberQuest = Readonly<{
   id: string;
   title: Text;
   description: Text;
   type: string;
   points: number;
+  /** Total base points for all questions at this member's frozen rate, before bonuses. */
+  quizMaxPoints?: number | undefined;
   repeatCap: number;
   opensAt: Date | null;
   closesAt: Date | null;
@@ -69,11 +76,14 @@ export type MemberQuest = Readonly<{
   boost: RunningBoost | null;
   /** Its first-N bonus (T-313, FR-1840), or null: `left` from the 2-second cache, `mine` this player's own place. */
   firstBonus: QuestFirstBonus | null;
+  /** A vote the organizer opens live on the big screen (ADR-220); the same for every player. */
+  livePoll: boolean;
   /** Paused by the organizer (T-603b): it accepts no new start until resumed. */
   paused: boolean;
   /** A submission quest's kinds (T-301b): `text`, `photo` or both, so the app offers the camera; null otherwise. */
   submission: Readonly<{ accepts: readonly string[] }> | null;
-}>;
+}> &
+  Readonly<QuestFacts>;
 
 /** A quest's first-N bonus as a player sees it: `mine` once they got it, else null. */
 export type QuestFirstBonus = Readonly<{
@@ -122,7 +132,11 @@ export type CategoryRules = Readonly<{
 export type MemberCategory = Readonly<{ id: string; name: Text; quests: MemberQuest[] }> &
   CategoryRules;
 
-export type UpNext = Readonly<{ questId: string; title: Text; points: number; type: string }>;
+export type UpNext = Pick<
+  MemberQuest,
+  "title" | "points" | "type" | "quizMaxPoints" | "placeName" | "minutes"
+> &
+  Readonly<{ questId: string }>;
 
 export type EventStatusNow = "draft" | "scheduled" | "live" | "ended" | "archived";
 
@@ -231,28 +245,38 @@ export function questState(quest: MemberQuest, statusNow: EventStatusNow, now: D
 export const isOpen = (quest: MemberQuest, statusNow: EventStatusNow, now: Date): boolean =>
   questState(quest, statusNow, now) === "open";
 
-/**
- * Up next (FR-804, FR-1748): the pinned quest while it is open for this player; else the open quest with the most
- * points, the first in the event's order on a tie (Q-101: points per estimated minute once quests have a time).
- */
-export function pickUpNext(
+/** Every one of the player's answers that holds a quest; an event with no quest that takes answers has none. */
+const heldAnswers = async (
+  client: PoolClient,
+  eventId: string,
   quests: readonly MemberQuest[],
-  focusQuestId: string | null,
-  statusNow: EventStatusNow,
-  now: Date,
-): UpNext | null {
-  const open = quests.filter((quest) => isOpen(quest, statusNow, now));
-  const pinned = open.find((quest) => quest.id === focusQuestId);
-  const chosen =
-    pinned ??
-    open.reduce<MemberQuest | undefined>(
-      (best, quest) => (best === undefined || quest.points > best.points ? quest : best),
-      undefined,
-    );
-  return chosen === undefined
-    ? null
-    : { questId: chosen.id, title: chosen.title, points: chosen.points, type: chosen.type };
+): Promise<HeldAnswer[]> =>
+  quests.some((quest) => quest.type === "submission") ? readHeldAnswers(client, eventId) : [];
+
+/** The next quest (ADR-845) of the quests this player is shown, by the event's pin and the database's clock. */
+function nextOf(
+  quests: readonly MemberQuest[],
+  row: Pick<StandingRow, "status_now" | "rehearsal" | "now" | "focus_quest_id">,
+  held: readonly HeldAnswer[],
+): MemberQuest | undefined {
+  const status = playStatus(row.status_now, row.rehearsal);
+  const open = quests.filter((quest) => isOpen(quest, status, row.now));
+  return nextQuest(open, row.focus_quest_id, held);
 }
+
+/** The next quest as Home shows it. */
+const upNextOf = (quest: MemberQuest | undefined): UpNext | null =>
+  quest === undefined
+    ? null
+    : {
+        questId: quest.id,
+        title: quest.title,
+        points: quest.points,
+        type: quest.type,
+        quizMaxPoints: quest.quizMaxPoints,
+        placeName: quest.placeName,
+        minutes: quest.minutes,
+      };
 
 type QuestRow = Readonly<{
   category_id: string;
@@ -265,6 +289,7 @@ type QuestRow = Readonly<{
   description_en: string | null;
   type: string;
   points: number;
+  quiz_max_points: number | null;
   repeat_cap: number;
   opens_at: Date | null;
   closes_at: Date | null;
@@ -309,17 +334,15 @@ type QuestRow = Readonly<{
   paused: boolean;
   /** jsonb: a submission quest's `accepts`, or null for any other type. */
   submission_accepts: string[] | null;
-}>;
+  live_poll: boolean;
+}> &
+  FactsRow;
 
 /** The running boost a row names, with its end as a time. */
 const boostOf = (row: QuestRow): RunningBoost | null =>
   row.boost === null
     ? null
     : { multiplier: row.boost.multiplier, endsAt: new Date(row.boost.endsAt) };
-
-/** An item's name, or null when the row names none. */
-const itemName = (ar: string | null, en: string | null): Text | null =>
-  ar === null && en === null ? null : { ar, en };
 
 const rulesOf = (row: QuestRow): CategoryRules => ({
   orderMode: row.order_mode,
@@ -335,7 +358,7 @@ const rulesOf = (row: QuestRow): CategoryRules => ({
     points: row.completion_bonus,
     earned: Number(row.bonus_earned),
     settled: row.bonus_settled,
-    item: itemName(row.bonus_item_ar, row.bonus_item_en),
+    item: wordsOf(row.bonus_item_ar, row.bonus_item_en),
   },
   refresh: row.refresh,
   resetsAt: row.resets_at,
@@ -383,7 +406,7 @@ const gameOf = (row: QuestRow): MemberQuest["game"] =>
 /** The type-specific extras of a quest row: a passport's steps, an item, a spot, a meet's caps, a game's attempts. */
 const extrasOf = (row: QuestRow) => ({
   steps: stepsOf(row),
-  item: itemName(row.item_ar, row.item_en),
+  item: wordsOf(row.item_ar, row.item_en),
   place: placeOf(row),
   meet: meetOf(row),
   game: gameOf(row),
@@ -396,6 +419,7 @@ const questOf = (row: QuestRow, counts: ReadonlyMap<string, FirstBonusCount>): M
   description: { ar: row.description_ar, en: row.description_en },
   type: row.type,
   points: row.points,
+  quizMaxPoints: row.quiz_max_points ?? undefined,
   repeatCap: row.repeat_cap,
   opensAt: row.opens_at,
   closesAt: row.closes_at,
@@ -403,11 +427,13 @@ const questOf = (row: QuestRow, counts: ReadonlyMap<string, FirstBonusCount>): M
   earned: Number(row.earned),
   verification: row.verification,
   lock: row.lock,
+  ...factsOf(row),
   ...extrasOf(row),
   communityLock: lockNoteOf(row.community_lock),
   flash: row.flash_closes_at === null ? null : { closesAt: row.flash_closes_at },
   boost: boostOf(row),
   firstBonus: firstBonusOf(row, counts),
+  livePoll: row.live_poll,
   paused: row.paused,
 });
 
@@ -416,7 +442,15 @@ async function questRows(
   eventId: string,
   counts: ReadonlyMap<string, FirstBonusCount> = new Map(),
 ): Promise<MemberCategory[]> {
-  const { rows } = await client.query<QuestRow>("SELECT * FROM member_event_quests($1)", [eventId]);
+  // Keep the summary independent of the question reader, which is deliberately closed while
+  // a community goal holds the quiz. The same event and player scope apply to both reads.
+  const { rows } = await client.query<QuestRow>(
+    `SELECT q.*, v.maximum AS quiz_max_points
+     FROM member_event_quests($1) q
+     LEFT JOIN member_quiz_values($1) v ON v.quest_id = q.quest_id
+     ORDER BY q.category_position, q.category_id, q.quest_position, q.quest_id`,
+    [eventId],
+  );
   const categories = new Map<string, MemberCategory>();
   for (const row of rows) {
     const category = categories.get(row.category_id) ?? {
@@ -431,16 +465,29 @@ async function questRows(
   return [...categories.values()];
 }
 
+/** A player's answers to one quest that wait for review, and what they pay when they are approved; null while none waits. */
+type Waiting = Readonly<{ waiting: number; waitingPoints: number | null }>;
+
+/** A quest in the list: where it stands for this player, and which of their answers to it wait for review. */
+export type ListedQuest = MemberQuest & Waiting & Readonly<{ state: QuestState }>;
+
+function waitingFor(questId: string, held: readonly HeldAnswer[]): Waiting {
+  const answers = held.filter((answer) => answer.waiting && answer.questId === questId);
+  return {
+    waiting: answers.length,
+    waitingPoints:
+      answers.length === 0 ? null : answers.reduce((sum, answer) => sum + answer.points, 0),
+  };
+}
+
 export type QuestsView =
   | Readonly<{
       kind: "quests";
       event: Readonly<{ statusNow: EventStatusNow; timezone: string; rehearsal: boolean }>;
+      /** The next quest (ADR-845), the one Home names; null with nothing to do now. */
+      upNextId: string | null;
       categories: readonly (CategoryRules &
-        Readonly<{
-          id: string;
-          name: Text;
-          quests: readonly (MemberQuest & Readonly<{ state: QuestState }>)[];
-        }>)[];
+        Readonly<{ id: string; name: Text; quests: readonly ListedQuest[] }>)[];
     }>
   /** An enrollment waiting for the owner's approval (FR-1819): told so, and shown nothing else. */
   | Readonly<{ kind: "pending" }>
@@ -468,16 +515,20 @@ export async function memberQuests(
       await questRows(client, eventId, new Map(counts.map((count) => [count.questId, count]))),
       off,
     );
+    const quests = shown.flatMap((category) => category.quests);
+    const held = await heldAnswers(client, eventId, quests);
     const categories = shown.map((category) => ({
       ...category,
       quests: category.quests.map((quest) => ({
         ...quest,
         state: questState(quest, playStatus(row.status_now, row.rehearsal), row.now),
+        ...waitingFor(quest.id, held),
       })),
     }));
     return {
       kind: "quests",
       event: { statusNow: row.status_now, timezone: row.timezone, rehearsal: row.rehearsal },
+      upNextId: nextOf(quests, row, held)?.id ?? null,
       categories,
     } as const;
   });
@@ -525,14 +576,17 @@ async function standingOf(
 
 type ShopRewardRow = Readonly<{
   id: string;
+  kind: string;
   name_ar: string | null;
   name_en: string | null;
   price: number;
   stock_left: number;
   per_player_limit: number | null;
   held_by_me: number;
+  opens_at: Date | null;
   closes_at: Date | null;
   community_lock: unknown;
+  image: string | null;
 }>;
 
 /** The shop's rewards for the goal, in shop order (`shop_rewards`: the caller's own view, empty for a non-member). */
@@ -540,13 +594,16 @@ async function goalRewards(client: PoolClient, eventId: string): Promise<GoalRew
   const { rows } = await client.query<ShopRewardRow>("SELECT * FROM shop_rewards($1)", [eventId]);
   return rows.map((row) => ({
     id: row.id,
+    kind: row.kind,
     name: { ar: row.name_ar, en: row.name_en },
     price: row.price,
     stockLeft: row.stock_left,
     perPlayerLimit: row.per_player_limit,
     heldByMe: row.held_by_me,
+    opensAt: row.opens_at,
     closesAt: row.closes_at,
     communityLock: lockNoteOf(row.community_lock),
+    image: row.image ?? null,
   }));
 }
 
@@ -617,12 +674,7 @@ export async function readHome(
         questsDone: quests.filter(finished).length,
         questsTotal: quests.length,
       },
-      upNext: pickUpNext(
-        quests,
-        row.focus_quest_id,
-        playStatus(row.status_now, row.rehearsal),
-        row.now,
-      ),
+      upNext: upNextOf(nextOf(quests, row, await heldAnswers(client, eventId, quests))),
       ...(shopOn ? await shopAndGoal(client, eventId, row) : NO_SHOP),
       ...(row.status_now === "ended" ? await afterReveal(client, eventId) : NOT_REVEALED),
       streak: await readOwnEventStreak(client, eventId),
@@ -642,28 +694,23 @@ async function shopAndGoal(
   eventId: string,
   row: StandingRow,
 ): Promise<Readonly<{ shopWindow: ShopWindow | null; goal: Goal | null }>> {
-  const shopWindow = await readShopWindow(client, eventId);
-  if (shopWindow === null) {
+  // What a rehearsal account sees is open, the desk too.
+  const { rows } = await client.query<
+    EventShopRow & Readonly<{ desk_state: string; reservation_on: boolean }>
+  >("SELECT state, closes_at, desk_closes, desk_state, reservation_on FROM event_shop($1)", [
+    eventId,
+  ]);
+  const shop = rows[0];
+  if (shop === undefined) {
     return NO_SHOP;
   }
   const rewards = await goalRewards(client, eventId);
-  const goal = pickGoal(
-    rewards,
-    row.goal_reward_id,
-    Number(row.balance),
-    row.now,
-    shopWindow.state,
-  );
-  return { shopWindow, goal };
-}
-
-/** The shop's window as `event_shop` shows it to the caller (open to a rehearsal account); null without a row. */
-async function readShopWindow(client: PoolClient, eventId: string): Promise<ShopWindow | null> {
-  const { rows } = await client.query<EventShopRow>(
-    "SELECT state, closes_at, desk_closes FROM event_shop($1)",
-    [eventId],
-  );
-  return rows[0] === undefined ? null : homeWindowOf(rows[0]);
+  const goal = pickGoal(rewards, row.goal_reward_id, Number(row.balance), row.now, {
+    state: shop.state,
+    deskFinished: shop.desk_state === "finished",
+    reservation: shop.reservation_on !== false,
+  });
+  return { shopWindow: homeWindowOf(shop), goal };
 }
 
 const NOT_REVEALED = { win: null, finale: null } as const;
@@ -682,13 +729,23 @@ async function afterReveal(
   };
 }
 
-/** One line of a player's points record (FR-410), as `member_activity` gives it (migration 0023). */
+/**
+ * One line of a player's points record (FR-410): a ledger entry as `member_activity` gives it (migration 0023), or an answer
+ * of theirs that waits for review (`kind: "pending"`, migration 0212), whose points have not moved yet.
+ */
 export type ActivityEntry = Readonly<{
   id: string;
   at: Date;
   kind: string;
   scoreDelta: number;
   balanceDelta: number;
+  /** What the line is about, whatever its kind, in both languages; null when it has no name (a welcome, an award). */
+  title: Readonly<{ ar: string; en: string }> | null;
+  /** What a waiting answer pays when it is approved; no other line has it. */
+  points?: number;
+  /** The prize a reservation, its return, its hand-over or a purchase is about; null for every other line. */
+  rewardId: string | null;
+  /** The reader of the app before 0212: a title only for a quest. */
   reason: Readonly<{ type: "quest"; questId: string; title: Text }> | Readonly<{ type: string }>;
   /** The boost that doubled this entry or its removal (T-307), shown as "×2"; null when none. */
   multiplier: number | null;
@@ -710,18 +767,75 @@ type ActivityRow = Readonly<{
   multiplier: number | null;
   bonus_slots: number | null;
   streak_days: number | null;
+  reward_id: string | null;
 }>;
 
 export type ActivityView =
-  | Readonly<{ kind: "entries"; entries: readonly ActivityEntry[] }>
+  /** `nextCursor` is the last ledger line of a full page: the lines before it come next. */
+  | Readonly<{ kind: "entries"; entries: readonly ActivityEntry[]; nextCursor: string | null }>
   | Readonly<{ kind: "pending" }>
   | Readonly<{ kind: "not_member" }>;
 
-/** The player's own points record in the event, newest first, a page before `beforeId` (a ledger id), or the first. */
+/** A name to show: in one language only it stands for both; none at all is null. */
+function nameOf(ar: string | null, en: string | null): ActivityEntry["title"] {
+  const either = ar ?? en;
+  return either === null ? null : { ar: ar ?? either, en: en ?? either };
+}
+
+const ledgerLine = (entry: ActivityRow): ActivityEntry => ({
+  id: entry.id,
+  at: entry.at,
+  kind: entry.kind,
+  scoreDelta: Number(entry.score_delta),
+  balanceDelta: Number(entry.balance_delta),
+  title: nameOf(entry.title_ar, entry.title_en),
+  reason:
+    entry.quest_id === null
+      ? { type: entry.kind }
+      : {
+          type: "quest" as const,
+          questId: entry.quest_id,
+          title: { ar: entry.title_ar, en: entry.title_en },
+        },
+  rewardId: entry.reward_id,
+  multiplier: entry.multiplier,
+  bonusSlots: entry.bonus_slots,
+  streakDays: entry.streak_days,
+});
+
+/** Its id is no ledger id, so it can never be a cursor. */
+const pendingLine = (answer: HeldAnswer): ActivityEntry => ({
+  id: `${PENDING_KIND}-${answer.submissionId}`,
+  at: answer.sentAt,
+  kind: PENDING_KIND,
+  scoreDelta: 0,
+  balanceDelta: 0,
+  title: nameOf(answer.title.ar, answer.title.en),
+  points: answer.points,
+  reason: { type: "quest" as const, questId: answer.questId, title: answer.title },
+  rewardId: null,
+  multiplier: null,
+  bonusSlots: null,
+  streakDays: null,
+});
+
+type ActivityQuery = Readonly<{ eventId: string; beforeId: string | null; limit: number }>;
+
+/** The answers that wait for review: the first lines of the first page. */
+async function waitingLines(client: PoolClient, page: ActivityQuery): Promise<ActivityEntry[]> {
+  if (page.beforeId !== null) return [];
+  const held = await readHeldAnswers(client, page.eventId);
+  return held.filter((answer) => answer.waiting).map(pendingLine);
+}
+
+/**
+ * The player's own points record in the event, newest first: a page of ledger lines before `beforeId` (a ledger id), or the
+ * first page. The first page begins with the answers that wait for review, over and above its `limit`.
+ */
 export async function memberActivity(
   deps: HomeDeps,
   playerId: string,
-  page: Readonly<{ eventId: string; beforeId: string | null; limit: number }>,
+  page: ActivityQuery,
 ): Promise<ActivityView> {
   return asPlayer(deps, playerId, async (client) => {
     const row = await standingOf(client, playerId, page.eventId);
@@ -736,24 +850,10 @@ export async function memberActivity(
       page.beforeId,
       page.limit,
     ]);
-    const entries = rows.map((entry) => ({
-      id: entry.id,
-      at: entry.at,
-      kind: entry.kind,
-      scoreDelta: Number(entry.score_delta),
-      balanceDelta: Number(entry.balance_delta),
-      reason:
-        entry.quest_id === null
-          ? { type: entry.kind }
-          : {
-              type: "quest" as const,
-              questId: entry.quest_id,
-              title: { ar: entry.title_ar, en: entry.title_en },
-            },
-      multiplier: entry.multiplier,
-      bonusSlots: entry.bonus_slots,
-      streakDays: entry.streak_days,
-    }));
-    return { kind: "entries", entries } as const;
+    return {
+      kind: "entries",
+      entries: [...(await waitingLines(client, page)), ...rows.map(ledgerLine)],
+      nextCursor: rows.length === page.limit ? (rows.at(-1)?.id ?? null) : null,
+    } as const;
   });
 }

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loggerOptions } from "#src/app";
 import { createAuthKeys } from "#src/auth/keys";
 import { asDevicePlayer, labelDevice } from "#src/players/devices";
+import { endCodeWaits } from "#test/support/attempts";
 import { freshIp, startApp, testConfig, type TestApp } from "#test/support/auth-app";
 import { TEST_DATABASE_URL, createTestDatabase, type TestDatabase } from "#test/support/test-db";
 
@@ -105,13 +106,14 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("signed-in devices (HTTP)", () 
     url: string,
     phone: Phone | null,
     payload?: object,
+    address = freshIp(),
   ): Promise<LightMyRequestResponse> =>
     test.app.inject({
       method,
       url,
       headers: {
         ...(phone === null ? {} : { authorization: `Bearer ${phone.access}` }),
-        "x-forwarded-for": freshIp(),
+        "x-forwarded-for": address,
         ...(method === "POST" ? { "idempotency-key": randomUUID() } : {}),
       },
       ...(payload === undefined ? {} : { payload }),
@@ -283,6 +285,31 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("signed-in devices (HTTP)", () 
     );
   });
 
+  it("sends one code a minute to the player's phone, and leaves no wait when the code never went", async () => {
+    const player = await newPlayer();
+    const here = await signIn(player.id);
+    test.sms.next = { kind: "refused", reason: "blocked" };
+    expect((await askCode(here, { channel: "phone" })).statusCode).toBe(503);
+    test.sms.next = { kind: "sent" };
+    const asked = await askCode(here, { channel: "phone" });
+    expect(asked.statusCode).toBe(202);
+    const budget = await counted("sms_platform");
+    const early = await askCode(here, { channel: "phone" });
+    expect([early.statusCode, early.json<Row>()["code"]]).toEqual([429, "resend_too_soon"]);
+    expect(early.json<{ details: Row }>().details["retryAfterSeconds"]).toBe(
+      Number(early.headers["retry-after"]),
+    );
+    expect(await counted("sms_platform")).toBe(budget);
+    // The code already sent still answers: the refused request replaced nothing.
+    const right = await call("POST", "/v1/me/reauth/verify", here, {
+      challengeToken: asked.json<{ challengeToken: string }>().challengeToken,
+      code: test.sms.lastCode(player.phone),
+    });
+    expect(right.statusCode).toBe(200);
+    await endCodeWaits(db.owner);
+    expect((await askCode(here, { channel: "phone" })).statusCode).toBe(202);
+  });
+
   it("counts a wrong code against the player but not a right one, and refuses a verify once that window is full", async () => {
     const player = await newPlayer();
     const here = await signIn(player.id);
@@ -303,6 +330,22 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("signed-in devices (HTTP)", () 
     const held = await verify(code);
     expect([held.statusCode, held.json<Row>()["code"]]).toEqual([429, "too_many_attempts"]);
     expect(Number(held.headers["retry-after"])).toBeGreaterThan(0);
+  });
+
+  it("takes a right code though 499 wrong ones came from its Wi-Fi, and none at 500 (ADR-850)", async () => {
+    const [player, late] = [await newPlayer(), await newPlayer()];
+    const venue = freshIp();
+    const confirm = async (who: typeof player) => {
+      const here = await signIn(who.id);
+      const asked = await askCode(here, { channel: "phone" });
+      const { challengeToken } = asked.json<{ challengeToken: string }>();
+      const code = test.sms.lastCode(who.phone);
+      return call("POST", "/v1/me/reauth/verify", here, { challengeToken, code }, venue);
+    };
+    await fill("player_fail_address", keys.addressKey(venue), 499);
+    expect((await confirm(player)).statusCode).toBe(200);
+    await fill("player_fail_address", keys.addressKey(venue), 1);
+    expect((await confirm(late)).statusCode).toBe(429);
   });
 
   it("answers 401 when this device's sign-in has ended though its access token is still live", async () => {

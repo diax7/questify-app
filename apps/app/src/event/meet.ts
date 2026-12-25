@@ -66,7 +66,7 @@ export function metAnswerOf(answer: AuthedResult): MetAnswer {
   };
 }
 
-/** Scans another player's meet code: both are paid, or the refusal says why. The key is the caller's (`keyFor`). */
+/** Scans another player's meet code: both are paid, or the refusal says why. The key is the caller's (`createSender`). */
 export async function scanMeet(
   session: Pick<Session, "request">,
   code: string,

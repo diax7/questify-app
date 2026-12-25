@@ -1,0 +1,115 @@
+/* The event's community goals: each a row, and under it the way everybody goes together. */
+.road {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 0;
+  padding-block: var(--space-xs) var(--space-lg);
+  /* From the names of the rows to the end of their figures. */
+  padding-inline: calc(var(--space-lg) * 2 + 44px) var(--space-lg);
+}
+
+.road + li {
+  border-block-start: var(--line);
+}
+
+.way {
+  position: relative;
+}
+
+/* A milestone cuts the bar where it stands. */
+.mark {
+  position: absolute;
+  inset-block: -3px;
+  inline-size: 4px;
+  margin-inline-start: -2px;
+  background: var(--brass);
+  border: 1px solid var(--color-surface);
+  border-radius: var(--radius-pill);
+}
+
+.mark[data-reached] {
+  background: var(--ink);
+}
+
+/* As many rem as there are steps: a question about its width counts in this size, so "8em" there is 8rem for each. */
+.under {
+  container-type: inline-size;
+  font-size: calc(var(--steps) * 1rem);
+}
+
+/* A line for every step, the numbers under each other. */
+.steps {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-xs) var(--space-md);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5rem;
+  list-style: none;
+}
+
+.steps > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  min-inline-size: 0;
+  color: var(--color-text-muted);
+}
+
+.steps > li > :not(.at) {
+  grid-column: 2;
+}
+
+.at {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--ink);
+}
+
+.at svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.steps > [data-reached] {
+  color: var(--ink);
+}
+
+.steps > [data-reached] svg {
+  color: var(--pine);
+}
+
+@container (max-width: 42rem) {
+  .road {
+    padding-inline: var(--space-md);
+  }
+}
+
+/* With room for all of them, under every stretch of the bar stands the step it leads to, its number at the mark where it
+   ends. */
+@container (min-width: 8em) and (min-width: 30rem) {
+  .steps {
+    grid-template-columns: var(--stretches);
+    gap: 0;
+  }
+
+  .steps > li {
+    grid-column: auto;
+    grid-template-columns: none;
+    align-content: start;
+    justify-items: end;
+    padding-inline-start: var(--space-lg);
+    text-align: end;
+  }
+
+  .steps > li > :not(.at) {
+    grid-column: auto;
+  }
+}

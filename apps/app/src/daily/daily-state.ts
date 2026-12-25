@@ -1,5 +1,4 @@
 import type {
-  OwnDaily,
   DailyAnswerReply,
   DailyChallenge,
   DailyGuessReply,
@@ -57,6 +56,18 @@ export function wordIdFor(game: DailyWordGame, language: DailyLanguage): number 
 /** The attempt the next guess is (1 to 6). */
 export const nextAttempt = (game: DailyWordGame): number => (game.play?.guesses.length ?? 0) + 1;
 
+/** One row of the board: a word, and which guess at it. */
+export type WordRow = Readonly<{ wordId: number | null; attempt: number }>;
+/** The letters of a guess that is not sent yet, with the row they were typed in. */
+export type Typing = WordRow & Readonly<{ letters: readonly string[] }>;
+
+/**
+ * The letters that stand in a row. They stay for as long as the server holds no guess for it, whatever went wrong on the
+ * way, so nobody types a word twice; and none of them is left when the row is filled or the word is another one.
+ */
+export const lettersIn = (typing: Typing, { wordId, attempt }: WordRow): readonly string[] =>
+  typing.wordId === wordId && typing.attempt === attempt ? typing.letters : [];
+
 /**
  * The game with one guess written in. A reply for an attempt already held replaces it (a retried move returns the
  * stored one) and drops any later attempt; the finish arrives with the last guess.
@@ -75,18 +86,6 @@ export function withGuess(
   const kept = play.guesses.slice(0, Math.max(0, reply.guess.attempt - 1));
   const guesses = [...kept, { guess: reply.guess.guess, marks: reply.guess.marks }];
   return { ...game, play: { ...play, guesses, finished: reply.finished ?? play.finished } };
-}
-
-/** What a game screen shows for its read: a loading line, the full error, or the game (with a banner if the latest read failed). */
-export type ReadView = Readonly<{ screen: "loading" | "error" | "game"; banner: boolean }>;
-
-/**
- * A failed read hides a game only when none is held: with a game on screen a later failed read (a focus, a retry after
- * a conflict) keeps it, with a small banner, so the player never loses a game they are in the middle of.
- */
-export function readView(daily: OwnDaily | null, failed: boolean): ReadView {
-  if (daily === null) return { screen: failed ? "error" : "loading", banner: false };
-  return { screen: "game", banner: failed };
 }
 
 /** 0 absent, 1 elsewhere, 2 right place. */

@@ -409,7 +409,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("join fields and locks over HTT
         },
         card: {
           version: "0.2",
-          receives: [{}, {}, {}, { en: "Your answers in the fields below" }],
+          receives: [{}, {}, {}, { en: "Your answers to the event's questions" }],
         },
       });
 
@@ -484,7 +484,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("join fields and locks over HTT
       expect(wrong.json()).toMatchObject({
         code: "join_domain_required",
         details: { domains: ["acme.sa"] },
-        message: { en: "This event takes a verified email at: @acme.sa" },
+        message: {
+          ar: "تقبل هذه الفعالية بريدًا مؤكَّدًا على: \u2066@acme.sa\u2069",
+          en: "This event takes a verified email at: @acme.sa",
+        },
       });
     });
 

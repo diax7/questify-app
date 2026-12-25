@@ -1,4 +1,4 @@
-import { ConsoleReports } from "#src/components/ConsoleReports.tsx";
+import { ReportsPage } from "#src/components/console/ReportsPage.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
@@ -7,5 +7,5 @@ type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 export default async function ConsoleReportsPage({ params }: Props) {
   const { lang } = await params;
   const page = await consolePage(lang);
-  return <ConsoleReports language={page.language} />;
+  return <ReportsPage language={page.language} />;
 }

@@ -1,215 +1,149 @@
 "use client";
 
-import { ExplainThis } from "#src/components/ExplainThis.tsx";
 import type { Language } from "@questify/shared";
-import { useEffect, useState } from "react";
 import { CheersPanel } from "#src/components/CheersPanel.tsx";
 import { FinalePanel } from "#src/components/FinalePanel.tsx";
+import { eventApi, eventPages, useEventInfo } from "#src/components/organizer/EventScope.tsx";
+import { PairedScreens } from "#src/components/organizer/PairedScreens.tsx";
+import { MissingScenes, SceneList } from "#src/components/organizer/SceneList.tsx";
+import { useEventRead } from "#src/components/organizer/use-event-read.ts";
+import { useScenes, type Scenes } from "#src/components/organizer/use-scenes.ts";
 import { PhotoWallPanel } from "#src/components/PhotoWallPanel.tsx";
-import { Notes } from "#src/components/PrizesPanel.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
-import {
-  moveRow,
-  planOf,
-  rowsFor,
-  scenesToSave,
-  toggleRow,
-  type BigScreenPlan,
-  type Scene,
-  type SceneRow,
-} from "#src/lib/big-screen.ts";
-import { requestJson } from "#src/lib/post-json.ts";
-import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
-import { Button, ButtonLink } from "#src/ui/Button.tsx";
-import { Muted, Notice } from "#src/ui/Feedback.tsx";
-import { Checkbox } from "#src/ui/Field.tsx";
-import { PageHeader } from "#src/ui/PageHeader.tsx";
-import { Card, CardList, Section, Stack, Toolbar } from "#src/ui/Section.tsx";
+import type { DeviceLine } from "#src/lib/devices.ts";
+import { missingOf, pairedScreensOf, type BigScreenPlan } from "#src/lib/scene-plan.ts";
+import { setupPath, stepOfPage } from "#src/lib/setup.ts";
+import { ButtonLink } from "#src/ui/Button.tsx";
+import { Failed } from "#src/ui/Failed.tsx";
 import { infoTip } from "#src/ui/info.tsx";
+import { PageHeader } from "#src/ui/PageHeader.tsx";
+import { RowMenu } from "#src/ui/RowMenu.tsx";
+import { Section, Stack } from "#src/ui/Section.tsx";
+import { Skeleton } from "#src/ui/Skeleton.tsx";
+import { StateView } from "#src/ui/StateView.tsx";
 
 type Props = Readonly<{ language: Language; organizerId: string; eventId: string; owner: boolean }>;
 
-const SESSION_LOST = new Set(["unauthenticated", "session_expired"]);
+/** This page's address after the event's own. */
+const SLUG = "big-screen";
 
-/** The scenes in their order, each with a box and Up and Down; the offered ones only (FR-1612). */
-function SceneList({
-  language,
-  rows,
-  busy,
-  change,
-}: Readonly<{
-  language: Language;
-  rows: readonly SceneRow[];
-  busy: boolean;
-  change: (rows: readonly SceneRow[]) => void;
-}>) {
+/** So a screen that was just paired, and one that went silent, show by themselves. */
+const SCREENS_EVERY_MS = 15_000;
+
+/** The page's menu: the guided setup's step about the screens, opened alone (FR-1756). */
+function PageMenu({ language, organizerId, eventId }: Props) {
   const t = useTranslator(language);
-  const name = (scene: Scene) => t(`bigScreen.scene.${scene}`);
+  const step = stepOfPage(SLUG);
+  const event = { language, organizerId, eventId };
   return (
-    <CardList>
-      {rows.map((row, index) => (
-        <Card as="li" key={row.scene}>
-          <Checkbox
-            checked={row.on}
-            disabled={busy}
-            onChange={() => change(toggleRow(rows, row.scene))}
-            label={name(row.scene)}
-          />
-          <Toolbar>
-            <Button
-              variant="quiet"
-              disabled={busy || index === 0}
-              aria-label={t("bigScreen.up", { scene: name(row.scene) })}
-              onClick={() => change(moveRow(rows, index, -1))}
-            >
-              <span aria-hidden="true">↑</span>
-            </Button>
-            <Button
-              variant="quiet"
-              disabled={busy || index === rows.length - 1}
-              aria-label={t("bigScreen.down", { scene: name(row.scene) })}
-              onClick={() => change(moveRow(rows, index, 1))}
-            >
-              <span aria-hidden="true">↓</span>
-            </Button>
-          </Toolbar>
-        </Card>
-      ))}
-    </CardList>
+    <RowMenu
+      language={language}
+      items={[
+        step !== undefined && {
+          label: t("setup.explain"),
+          icon: "help",
+          href: setupPath(event, { step, only: true, from: SLUG }),
+        },
+      ]}
+    />
   );
 }
 
-/** The plan read now, or why it could not be; a lost session goes back to sign-in. */
-function usePlan(api: string, language: Language) {
+/** The big screen is an add-on: until Questify gives it to the event, the page says so and where to ask (OD-55). */
+function NotIncluded({ language, owner, pages }: Props & Readonly<{ pages: string }>) {
   const t = useTranslator(language);
-  const [plan, setPlan] = useState<BigScreenPlan | null>(null);
-  const [rows, setRows] = useState<readonly SceneRow[]>([]);
-  const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => {
-    void requestJson("GET", api).then((result) => {
-      const code = errorCodeOf(result.body);
-      if (code !== undefined && SESSION_LOST.has(code)) {
-        window.location.assign(`/${language}/sign-in?ended=1`);
-        return;
+  return (
+    <StateView
+      art="padlock"
+      title={t("studio.empty.notIncluded")}
+      action={
+        owner ? (
+          <ButtonLink variant="primary" href={`${pages}/features`}>
+            {t("studio.empty.notIncluded.action")}
+          </ButtonLink>
+        ) : null
       }
-      const read = result.ok ? planOf(result.body) : undefined;
-      if (read === undefined) {
-        setProblem(t("bigScreen.loadFailed"));
-        return;
-      }
-      setPlan(read);
-      setRows(rowsFor(read));
-    });
-  }, [api, language, t]);
-  return { plan, rows, setRows, problem, setProblem };
+    />
+  );
 }
 
-/** The notes above the list, the list and Save, once the plan is read. */
-function SceneEditor({
-  language,
+type Screens = ReturnType<typeof useEventRead<readonly DeviceLine[]>>;
+
+/** The paired screens, the scenes they show and their order, then the photo wall, the cheers and the finale. */
+function Parts({
+  pages,
+  screens,
+  scenes,
   plan,
-  rows,
-  busy,
-  change,
-  save,
-}: Readonly<{
-  language: Language;
-  plan: BigScreenPlan;
-  rows: readonly SceneRow[];
-  busy: boolean;
-  change: (rows: readonly SceneRow[]) => void;
-  save: () => void;
-}>) {
-  const t = useTranslator(language);
-  const locked = busy || !plan.enabled;
+  ...props
+}: Props & Readonly<{ pages: string; screens: Screens; scenes: Scenes; plan: BigScreenPlan }>) {
+  const t = useTranslator(props.language);
+  const standing = useEventInfo()?.facts?.statusNow;
+  const missing = missingOf(plan, standing === "ended" || standing === "archived");
   return (
     <>
-      {plan.enabled ? null : <Notice tone="danger">{t("bigScreen.off")}</Notice>}
-      {plan.offered.includes("ranking") ? null : <Muted>{t("bigScreen.rankingOff")}</Muted>}
+      <PairedScreens
+        language={props.language}
+        read={screens}
+        screens={screens.state.kind === "ready" ? screens.state.value : []}
+        devices={`${pages}/devices`}
+      />
       <Section title={t("bigScreen.scenes")}>
-        <SceneList language={language} rows={rows} busy={locked} change={change} />
-        {scenesToSave(rows).length === 0 ? <Muted>{t("bigScreen.none")}</Muted> : null}
-        <Toolbar>
-          <Button variant="primary" disabled={locked} onClick={save}>
-            {t("bigScreen.save")}
-          </Button>
-        </Toolbar>
+        <SceneList language={props.language} rows={scenes.rows} change={scenes.change} />
+        <MissingScenes
+          language={props.language}
+          missing={missing}
+          pages={pages}
+          owner={props.owner}
+        />
       </Section>
+      {plan.offered.includes("photo") ? <PhotoWallPanel {...props} /> : null}
+      <CheersPanel {...props} />
+      <FinalePanel {...props} />
     </>
   );
 }
 
 /**
- * The event's Big screen page (T-504, FR-631, FR-1612): tick the scenes the big screen shows and put them in order;
- * the ranking is offered only while the event's ranking is on. Save replaces the list; screens follow within seconds.
- * The Cheers switch and the owner's cheers moment (T-509) and the finale (T-307b) follow it.
+ * What stands under the page's title: the page's parts, or why they are not there. The scenes and the screens are read at
+ * once, and the page waits for both, so nothing in it moves down when the second answer comes.
  */
-export function BigScreenPanel({ language, organizerId, eventId, owner }: Props) {
+function Body(props: Props) {
+  const { language } = props;
   const t = useTranslator(language);
-  const api = `/v1/organizers/${organizerId}/events/${eventId}/big-screen`;
-  const { plan, rows, setRows, problem, setProblem } = usePlan(api, language);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const api = eventApi(props);
+  const pages = eventPages(props);
+  const scenes = useScenes(`${api}/${SLUG}`, language);
+  const screens = useEventRead(`${api}/devices`, pairedScreensOf, api, SCREENS_EVERY_MS);
+  if (scenes.failed) {
+    return <Failed language={language} retry={scenes.retry} />;
+  }
+  if (scenes.plan === null || screens.state.kind === "loading") {
+    return <Skeleton label={t("common.loading")} />;
+  }
+  return scenes.plan.enabled ? (
+    <Parts {...props} pages={pages} screens={screens} scenes={scenes} plan={scenes.plan} />
+  ) : (
+    <NotIncluded {...props} pages={pages} />
+  );
+}
 
-  const save = async () => {
-    setBusy(true);
-    setProblem(null);
-    setNotice(null);
-    const result = await requestJson(
-      "PUT",
-      api,
-      { scenes: scenesToSave(rows) },
-      { "idempotency-key": crypto.randomUUID() },
-    );
-    setBusy(false);
-    if (result.ok) {
-      setNotice(t("bigScreen.saved"));
-    } else {
-      setProblem(describeProblem(result.body, language, t).text);
-    }
-  };
-
+/**
+ * The event's Big screen page (T-504, FR-631, FR-1612): the paired screens, and the scenes they show, to switch on and off
+ * and put in order. Each change is saved at once, and the screens follow within seconds. The photo wall, the cheers
+ * moment (T-509) and the finale (T-307b) follow it.
+ */
+export function BigScreenPanel(props: Props) {
+  const t = useTranslator(props.language);
   return (
     <Stack as="section" aria-labelledby="big-screen-title">
       <PageHeader
         titleId="big-screen-title"
         title={t("bigScreen.title")}
         info={infoTip(t, "bigScreen.intro")}
-        actions={
-          <>
-            <ButtonLink href={`/${language}/organizers/${organizerId}/events/${eventId}/devices`}>
-              {t("devices.link")}
-            </ButtonLink>
-            <ExplainThis
-              language={language}
-              organizerId={organizerId}
-              eventId={eventId}
-              slug="big-screen"
-            />
-          </>
-        }
+        menu={<PageMenu {...props} />}
       />
-      <Notes
-        problem={problem}
-        notice={notice}
-        loading={plan === null && problem === null}
-        language={language}
-      />
-      {plan === null ? null : (
-        <SceneEditor
-          language={language}
-          plan={plan}
-          rows={rows}
-          busy={busy}
-          change={setRows}
-          save={() => void save()}
-        />
-      )}
-      {plan?.enabled === true && plan.offered.includes("photo") ? (
-        <PhotoWallPanel language={language} organizerId={organizerId} eventId={eventId} />
-      ) : null}
-      <CheersPanel language={language} organizerId={organizerId} eventId={eventId} owner={owner} />
-      <FinalePanel language={language} organizerId={organizerId} eventId={eventId} owner={owner} />
+      <Body {...props} />
     </Stack>
   );
 }

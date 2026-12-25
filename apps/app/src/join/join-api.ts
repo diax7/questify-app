@@ -1,7 +1,7 @@
 import type { JoinOption, LocalizedText } from "@questify/shared";
-import type { ApiResult, Client } from "#src/api/client.ts";
+import { askPublic, type Api } from "#src/api/ask-public.ts";
+import type { ApiResult } from "#src/api/client.ts";
 import type { AuthedResult, Session } from "#src/api/session.ts";
-import type { PendingJoin } from "#src/auth/sign-in-flow.ts";
 
 type Text = Readonly<{ ar: string | null; en: string | null }>;
 
@@ -25,7 +25,7 @@ export type JoinRules = Readonly<{
   welcomePoints: number | null;
 }>;
 
-const NO_RULES: JoinRules = {
+export const NO_RULES: JoinRules = {
   fields: [],
   guestListOnly: false,
   emailDomains: [],
@@ -62,9 +62,28 @@ export type JoinCard = Readonly<{
   nameNotice: NameNotice | null;
 }>;
 
-export type CardAnswer =
-  | Readonly<{ kind: "card"; event: CardEvent; card: JoinCard }>
-  | Readonly<{ kind: "not_found" | "throttled" | "network" }>;
+/** Why a card could not be read. After too many tries the server says how many seconds to wait. */
+export type NoCard =
+  | Readonly<{ kind: "throttled"; seconds: number }>
+  | Readonly<{ kind: "not_found" | "network" }>;
+
+export type CardAnswer = Readonly<{ kind: "card"; event: CardEvent; card: JoinCard }> | NoCard;
+
+/** How long to wait when the server does not say. */
+const A_MINUTE = 60;
+
+/** What a refused read of a card means: a 429 is throttled, a 404 no such code, anything else a lost connection. */
+export function noCard({
+  status,
+  details,
+}: Pick<Extract<ApiResult, { kind: "error" }>, "status" | "details">): NoCard {
+  if (status !== 429) return { kind: status === 404 ? "not_found" : "network" };
+  const seconds = details["retryAfterSeconds"];
+  return {
+    kind: "throttled",
+    seconds: typeof seconds === "number" && seconds > 0 ? seconds : A_MINUTE,
+  };
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -230,20 +249,30 @@ function cardAnswer(answer: ApiResult): CardAnswer {
     return { kind: "network" };
   }
   if (answer.kind === "error") {
-    return {
-      kind: answer.status === 429 ? "throttled" : answer.status === 404 ? "not_found" : "network",
-    };
+    return noCard(answer);
   }
   const read = readCard(answer.body);
   return read === undefined ? { kind: "network" } : { kind: "card", ...read };
 }
 
 /** The join card by its code, before or after sign-in (FR-121, FR-111). */
-export async function fetchCard(client: Client, code: string): Promise<CardAnswer> {
-  return cardAnswer(
-    await client.request({ method: "GET", path: `/v1/public/events/${encodeURIComponent(code)}` }),
-  );
+export async function askCard(api: Api, code: string): Promise<CardAnswer> {
+  return cardAnswer(await askPublic(api, `/v1/public/events/${encodeURIComponent(code)}`));
 }
+
+/** How a person came to a card (FR-112): an event says which ways it takes. */
+export type Via = "code" | "qr" | "link" | "public_list";
+
+/** What a person agreed to on a card, and what they answered there: all a join needs besides the event. */
+export type Consent = Readonly<{
+  cardVersion: string;
+  /** The audience the card said would see the player's full name (ADR-400); undefined when it said nothing. */
+  nameNotice: NameNotice["audience"] | undefined;
+  /** The answers typed on the card (FR-130): personal data. */
+  answers: Readonly<Record<string, string>>;
+  /** A place on the waiting list of a full event (FR-1821). */
+  waitlist: boolean;
+}>;
 
 export type JoinOutcome =
   | Readonly<{
@@ -303,62 +332,32 @@ function refusedOutcome(answer: Extract<AuthedResult, { kind: "error" }>): JoinO
   return { kind: "refused", code: answer.code, problem: answer.message };
 }
 
-/** The answers worth sending: none at all when the card asked nothing. */
-const answersPart = (answers: Readonly<Record<string, string>> | undefined) =>
-  answers === undefined || Object.keys(answers).length === 0 ? {} : { answers };
+/** The consent as the server takes it: nothing in it that the card did not say or ask. */
+const consentPart = ({ cardVersion, nameNotice, answers, waitlist }: Consent) => ({
+  cardVersion,
+  ...(nameNotice === undefined ? {} : { nameNotice }),
+  ...(Object.keys(answers).length === 0 ? {} : { answers }),
+  ...(waitlist ? { waitlist: true } : {}),
+});
 
-/**
- * Joins with the card the person saw (FR-121): by its code, saying how they came, with the card's answers; `waitlist`
- * joins a full event's waiting list (FR-1821). A join is idempotent by event and player, so a retry after a lost answer
- * is safe.
- */
-export async function joinEvent(
+/** Joins with the card the person saw (FR-121). Joining twice is one join, so a try after a lost answer is safe. */
+export async function joinByCode(
   session: Pick<Session, "request">,
-  join: PendingJoin,
-  waitlist = false,
+  { code, via }: Readonly<{ code: string; via: Via }>,
+  consent: Consent,
 ): Promise<JoinOutcome> {
-  return joinOutcome(
-    await session.request({
-      method: "POST",
-      path: "/v1/join",
-      body: {
-        joinCode: join.code,
-        via: join.via,
-        cardVersion: join.cardVersion,
-        ...(join.nameNotice === undefined ? {} : { nameNotice: join.nameNotice }),
-        ...answersPart(join.answers),
-        ...(waitlist ? { waitlist: true } : {}),
-      },
-    }),
-  );
+  const body = { joinCode: code, via, ...consentPart(consent) };
+  return joinOutcome(await session.request({ method: "POST", path: "/v1/join", body }));
 }
 
 /** Joins an event the player is invited to, without a code (FR-133). */
-export async function joinInvitation(
+export async function joinInvited(
   session: Pick<Session, "request">,
-  join: Readonly<{
-    eventId: string;
-    cardVersion: string;
-    /** The audience the card said would see the full name; left out when it said nothing (ADR-400). */
-    nameNotice?: NameNotice["audience"] | undefined;
-    answers?: Readonly<Record<string, string>> | undefined;
-  }>,
-  waitlist = false,
+  eventId: string,
+  consent: Consent,
 ): Promise<JoinOutcome> {
-  return joinOutcome(
-    await session.request({
-      method: "POST",
-      path: "/v1/join",
-      body: {
-        eventId: join.eventId,
-        via: "invite",
-        cardVersion: join.cardVersion,
-        ...(join.nameNotice === undefined ? {} : { nameNotice: join.nameNotice }),
-        ...answersPart(join.answers),
-        ...(waitlist ? { waitlist: true } : {}),
-      },
-    }),
-  );
+  const body = { eventId, via: "invite", ...consentPart(consent) };
+  return joinOutcome(await session.request({ method: "POST", path: "/v1/join", body }));
 }
 
 export type Invitation = Readonly<{ event: InvitedEvent; card: JoinCard }>;

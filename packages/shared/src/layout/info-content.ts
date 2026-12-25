@@ -168,15 +168,15 @@ const BLOCK_KEYS: Readonly<Record<PageBlockKind, readonly string[]>> = {
 
 /** An image part: a stored picture's id and its words; reading what was stored drops a part whose id is no id. */
 function readImageBlock(found: Record<string, unknown>, path: string, mode: Mode): Read<PageBlock> {
+  const image = readImageId(found["image"], `${path}.image`, { strict: true });
+  if (!image.ok) return image;
+  if (image.value === undefined) {
+    return fail(`${path}.image`, "must be an image of the event");
+  }
   const alt = readLocal(found["alt"], `${path}.alt`, INFO_LIMITS.imageAlt, mode, {
     required: true,
   });
-  const image = readImageId(found["image"], `${path}.image`, { strict: true });
-  if (!alt.ok) return alt;
-  if (!image.ok) return image;
-  return image.value === undefined
-    ? fail(`${path}.image`, "must be an image of the event")
-    : ok({ kind: "image", image: image.value, alt: alt.value });
+  return alt.ok ? ok({ kind: "image", image: image.value, alt: alt.value }) : alt;
 }
 
 function readLinkBlock(found: Record<string, unknown>, path: string, mode: Mode): Read<PageBlock> {

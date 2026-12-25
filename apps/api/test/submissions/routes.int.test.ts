@@ -216,6 +216,50 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("submission quests over HTTP", 
     expect(missing.statusCode).toBe(404);
   });
 
+  it("sends under the key of a refused try once its cause is gone (ADR-848): the app keeps the key for a retry", async () => {
+    const event = await newEvent();
+    const quest = await newQuest(event);
+    const sara = await newPlayer(event, false);
+    const key = randomUUID();
+    const sendAgain = (text = "Hello") => send(sara.token, quest, text, key);
+    expect((await sendAgain()).json().code).toBe("guidelines_required");
+    await owner(
+      `INSERT INTO player_acceptance (player_id, document, version, method)
+       VALUES ($1, 'community_guidelines', $2, 'submission')`,
+      [sara.id, GUIDELINES],
+    );
+    await owner("UPDATE quest SET visible = false WHERE id = $1", [quest]);
+    const hidden = await sendAgain();
+    expect([hidden.statusCode, hidden.json().code]).toEqual([403, "quest_not_open"]);
+    await owner("UPDATE quest SET visible = true WHERE id = $1", [quest]);
+    const empty = await sendAgain("  ");
+    expect([empty.statusCode, empty.json().code]).toEqual([422, "submission_text"]);
+    const sent = await sendAgain();
+    expect(sent.statusCode).toBe(201);
+    // Done now, so the key is taken: a retry gets this answer, another text is refused.
+    const retry = await sendAgain();
+    expect(retry.headers["idempotent-replayed"]).toBe("true");
+    expect(retry.json()).toEqual(sent.json());
+    expect((await sendAgain("Other")).json().code).toBe("idempotency_key_reused");
+    expect(
+      await owner("SELECT count(*)::int AS n FROM submission WHERE quest_id = $1", [quest]),
+    ).toEqual([{ n: 1 }]);
+  });
+
+  it("lets the team decide otherwise under the key of a refused decision", async () => {
+    const event = await newEvent();
+    const quest = await newQuest(event);
+    const sara = await newPlayer(event);
+    const id = String((await send(sara.token, quest, "Hello")).json().submissionId);
+    const key = randomUUID();
+    const decide = (payload: object) =>
+      dashboard("POST", `/events/${event}/submissions/${id}/review`, payload, key);
+    const refused = await decide({ decision: "reject", reason: " " });
+    expect([refused.statusCode, refused.json().code]).toEqual([400, "reason_required"]);
+    const rejected = await decide({ decision: "reject", reason: "Off topic" });
+    expect(rejected.json()).toMatchObject({ submissionId: id, status: "rejected" });
+  });
+
   it("closes the quest after a rejection without resubmit, and says why", async () => {
     const event = await newEvent();
     const quest = await newQuest(event);
@@ -237,6 +281,40 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("submission quests over HTTP", 
       reason: "x",
     });
     expect([remove.statusCode, remove.json().code]).toEqual([409, "already_reviewed"]);
+  });
+
+  it("gives a usual reason to the team and the player as a key, and refuses one it does not know", async () => {
+    const event = await newEvent();
+    const sara = await newPlayer(event);
+    const [first, second] = [await newQuest(event), await newQuest(event)];
+    const ids = [
+      String((await send(sara.token, first, "Hello")).json().submissionId),
+      String((await send(sara.token, second, "Hello")).json().submissionId),
+    ];
+    const waiting = await dashboard("GET", `/events/${event}/submissions?filter=pending`);
+    expect(waiting.json()).toMatchObject({
+      submissions: ids.map((id) => ({ id, resubmit: false, reason: null, reasonKey: null })),
+    });
+    const decide = (id: string | undefined, payload: object) =>
+      dashboard("POST", `/events/${event}/submissions/${id}/review`, payload);
+    for (const payload of [
+      { decision: "reject", reason: "Not clear", reasonKey: "blurry" },
+      { decision: "reject", reasonKey: "unclear" },
+      { decision: "approve", reasonKey: "unclear" },
+    ]) {
+      expect((await decide(ids[0], payload)).statusCode, JSON.stringify(payload)).toBe(400);
+    }
+    const usual = { reason: "Not clear", reasonKey: "unclear" };
+    expect((await decide(ids[0], { decision: "reject", ...usual })).statusCode).toBe(200);
+    expect((await decide(ids[1], { decision: "reject", reason: "My words" })).statusCode).toBe(200);
+    const newestFirst = [
+      { id: ids[1], reason: "My words", reasonKey: null },
+      { id: ids[0], ...usual },
+    ];
+    const done = await dashboard("GET", `/events/${event}/submissions?filter=done`);
+    expect(done.json()).toMatchObject({ submissions: newestFirst });
+    const mine = await app("GET", `/v1/events/${event}/submissions/mine`, sara.token);
+    expect(mine.json()).toMatchObject({ submissions: newestFirst });
   });
 
   it("pays an auto-approve quest at once and lets the team mark it seen", async () => {
@@ -265,22 +343,24 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("submission quests over HTTP", 
       [organizer, event, reviewer.id, ["review"], plain.id, ["award"]],
     );
     const queue = await app("GET", `/v1/operator/events/${event}/submissions`, reviewer.token);
-    expect(queue.json<{ submissions: Row[] }>().submissions.map((row) => row["id"])).toEqual([
-      String(sent.json().submissionId),
-    ]);
+    expect(queue.json()).toMatchObject({
+      submissions: [{ id: String(sent.json().submissionId), resubmit: false, reasonKey: null }],
+    });
     const off = await app("GET", `/v1/operator/events/${event}/submissions`, plain.token);
     expect([off.statusCode, off.json().code]).toEqual([403, "ability_off"]);
     const review = await app(
       "POST",
       `/v1/operator/events/${event}/submissions/${sent.json().submissionId}/review`,
       reviewer.token,
-      { decision: "reject", reason: "Please write more" },
+      { decision: "reject", reason: "Please write more", reasonKey: "wrong" },
     );
     expect(review.json()).toMatchObject({ status: "rejected" });
     const mine = await app("GET", `/v1/events/${event}/submissions/mine`, sara.token);
     expect(mine.json()).toMatchObject({
       pendingPoints: 0,
-      submissions: [{ status: "rejected", reason: "Please write more", resubmit: false }],
+      submissions: [
+        { status: "rejected", reason: "Please write more", reasonKey: "wrong", resubmit: false },
+      ],
     });
     expect(upserts.filter((write) => write.event === event)).toEqual([]);
 

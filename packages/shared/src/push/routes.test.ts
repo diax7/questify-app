@@ -17,7 +17,7 @@ describe("notificationRoute", () => {
       event_soon: "",
       poll_sent: "",
       community_step: "",
-      announcement: "",
+      announcement: "/announcements",
       flash_quest: "/quests",
       boost_start: "/quests",
       category_open: "/quests",
@@ -49,6 +49,33 @@ describe("notificationRoute", () => {
     expect(hrefOf("submission_approved", EVENT, { quest: "42" })).toBe(
       `/event/${EVENT}/quests?quest=42`,
     );
+  });
+
+  it("opens the page on the prize, the session or the request the notice is about", () => {
+    const named: readonly [string, string, string][] = [
+      ["reward_ready", "redemption", "/rewards"],
+      ["reward_ending", "redemption", "/rewards"],
+      ["rank_prize", "redemption", "/rewards"],
+      ["session_reminder", "session", "/agenda"],
+      ["session_message", "session", "/agenda"],
+    ];
+    for (const [kind, ref, page] of named) {
+      const opened = `/event/${EVENT}${page}`;
+      expect(hrefOf(kind, EVENT, { [ref]: QUEST }), kind).toBe(`${opened}?${ref}=${QUEST}`);
+      expect(hrefOf(kind, EVENT, { [ref]: "../x" }), kind).toBe(opened);
+    }
+    for (const kind of ["help_answered", "help_answered_questify", "help_solved"]) {
+      expect(hrefOf(kind, null, { ticket: QUEST }), kind).toBe(`/requests?ticket=${QUEST}`);
+      expect(hrefOf(kind, EVENT, { ticket: "a&b" }), kind).toBe("/requests");
+    }
+  });
+
+  it("carries no id a page does not open on", () => {
+    expect(hrefOf("announcement", EVENT, { announcement: QUEST })).toBe(
+      `/event/${EVENT}/announcements`,
+    );
+    expect(hrefOf("poll_sent", EVENT, { quest: QUEST })).toBe(`/event/${EVENT}`);
+    expect(hrefOf("shop_closing", EVENT, { quest: QUEST })).toBe(`/event/${EVENT}/rewards`);
   });
 
   it("puts only a checked id in a route", () => {

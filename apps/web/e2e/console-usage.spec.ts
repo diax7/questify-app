@@ -5,8 +5,9 @@ import { CONTROL_PORT } from "#e2e/paths.ts";
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 
 /**
- * The console's Usage view (T-609, FR-1730, ADR-394), desktop and phone, English and Arabic. The organizer a run just
- * created is the newest, so it is the first card; its event is a new draft with no players, so every figure is 0.
+ * The console's Usage view (T-609, FR-1730, ADR-394), desktop and phone, English and Arabic: one table of the organizers,
+ * whose names open their events. The organizer a run just created is the newest, so it is the first row; its event is a
+ * new draft with no players, so every figure is 0.
  */
 
 async function asAdmin(page: Page, project: string): Promise<void> {
@@ -31,16 +32,22 @@ test("in English an admin reads an organizer's figures and opens its events", as
   await asAdmin(page, info.project.name);
   await page.goto("/en/console/usage");
   await expect(page.getByRole("heading", { name: "Usage", level: 1 })).toBeVisible();
-  const card = page.getByTestId("usage-organizer").first();
-  await expect(card.getByText("Players", { exact: true })).toBeVisible();
-  await expect(card.getByText("Invitations sent", { exact: true })).toBeVisible();
-  await expect(card.getByText("Alert emails sent", { exact: true })).toBeVisible();
-  await card.getByRole("button", { name: "Show events" }).click();
-  const events = card.getByTestId("usage-events");
+  const table = page.getByRole("group", { name: "Usage" }).getByRole("table");
+  for (const column of ["Events", "Players", "Invitations sent", "Alert emails sent"]) {
+    await expect(table.getByRole("columnheader", { name: column, exact: true })).toHaveCount(1);
+  }
+  const row = table.locator("tbody").getByRole("row").first();
+  await expect(row.getByRole("cell")).toHaveText(["1", "0", "0", "0"]);
+  const organizer = row.getByRole("link");
+  await organizer.click();
+  const events = page.getByRole("dialog");
+  await expect(events.getByRole("listitem")).toContainText(
+    "Players: 0 · Invitations sent: 0 · Alert emails: 0",
+  );
   await expect(events.getByText("Draft", { exact: true })).toBeVisible();
-  await expect(events).toContainText("Players: 0 · Invitations sent: 0 · Alert emails: 0");
-  await card.getByRole("button", { name: "Hide events" }).click();
+  await events.getByRole("button", { name: "Close" }).click();
   await expect(events).toHaveCount(0);
+  await expect(organizer).toBeFocused();
   await expectNoSidewaysScroll(page);
 });
 
@@ -49,9 +56,9 @@ test("in Arabic the page and its events read right to left", async ({ page }, in
   await asAdmin(page, info.project.name);
   await page.goto("/ar/console/usage");
   await expect(page.getByRole("heading", { name: "الاستخدام", level: 1 })).toBeVisible();
-  const card = page.getByTestId("usage-organizer").first();
-  await card.getByRole("button", { name: "عرض الفعاليات" }).click();
-  await expect(card.getByTestId("usage-events")).toContainText("اللاعبون: 0");
+  const table = page.getByRole("group", { name: "الاستخدام" }).getByRole("table");
+  await table.locator("tbody").getByRole("link").first().click();
+  await expect(page.getByRole("dialog").getByRole("listitem")).toContainText("اللاعبون: 0");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expectNoSidewaysScroll(page);
 });

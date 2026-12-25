@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createAuthKeys } from "#src/auth/keys";
 import { AUTH_LIMITS } from "#src/auth/limits";
+import { BUCKETS } from "#src/auth/throttle";
+import { addAttempts, addressWindow } from "#test/support/attempts";
 import {
   DASHBOARD_ORIGIN,
   PASSWORD,
@@ -12,6 +15,7 @@ import {
   sessionCookieOf,
   signInFully,
   startApp,
+  testConfig,
   withSession,
   type TestApp,
 } from "#test/support/auth-app";
@@ -19,6 +23,7 @@ import { TEST_DATABASE_URL, createTestDatabase, type TestDatabase } from "#test/
 
 const NEW_PASSWORD = "an editor's own pass phrase";
 const OUTBOUND_KEY = createHash("sha256").update("questify.outbound_mail").digest();
+const keys = createAuthKeys(testConfig().auth.secret);
 
 describe.skipIf(TEST_DATABASE_URL === undefined)("the organizer team (T-101)", () => {
   let db: TestDatabase;
@@ -114,6 +119,17 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the organizer team (T-101)", (
         [org, `EV${counter}${Math.floor(Math.random() * 1e6)}`],
       )
     )[0]?.id ?? "";
+
+  const rename = (org: string, cookie: string, payload: object) =>
+    call("PATCH", `/v1/organizers/${org}`, cookie, payload);
+  const nameOf = async (org: string) =>
+    (await owner<{ name: string }>("SELECT name FROM organizer WHERE id = $1", [org]))[0]?.name;
+  const entriesOf = (org: string) =>
+    owner<{ actor_type: string; before: unknown; after: unknown; requested: boolean }>(
+      `SELECT actor_type, before, after, request_id IS NOT NULL AS requested FROM audit_log
+       WHERE organizer_id = $1 AND action = 'organizer.rename' ORDER BY id`,
+      [org],
+    );
 
   describe("inviting an editor who has no account", () => {
     it("emails a link; the link shows the organizer; a password and the sign-in code make them an editor", async () => {
@@ -351,6 +367,88 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the organizer team (T-101)", (
     });
   });
 
+  describe("changing the organizer's name (0223)", () => {
+    it("gives the owner the new name, cleaned, and records both names; the slug stays", async () => {
+      const org = await newOrganizer();
+      const slug = "SELECT slug FROM organizer WHERE id = $1";
+      const before = await owner(slug, [org.id]);
+      const answer = await rename(org.id, org.cookie, { name: "  Tabuk   Festivals " });
+      expect(answer.statusCode, answer.body).toBe(200);
+      expect(answer.json()).toEqual({ id: org.id, name: "Tabuk Festivals" });
+      expect(await nameOf(org.id)).toBe("Tabuk Festivals");
+      expect(await owner(slug, [org.id])).toEqual(before);
+      expect(await entriesOf(org.id)).toEqual([
+        {
+          actor_type: "staff",
+          before: { name: "Najd Events" },
+          after: { name: "Tabuk Festivals" },
+          requested: true,
+        },
+      ]);
+    });
+
+    it("refuses an editor, a stranger, another owner and a visitor", async () => {
+      const org = await newOrganizer();
+      const other = await newOrganizer();
+      const email = newEmail("editor");
+      await invite(org.id, org.cookie, email);
+      const editor = await joinAsNew(email);
+      const name = "Taken Over";
+      expect((await rename(org.id, editor, { name })).json()).toMatchObject({ code: "owner_only" });
+      expect((await rename(org.id, other.cookie, { name })).statusCode).toBe(404);
+      const visitor = await test.app.inject({
+        method: "PATCH",
+        url: `/v1/organizers/${org.id}`,
+        headers: browserHeaders(),
+        payload: { name },
+      });
+      expect(visitor.statusCode).toBe(401);
+      expect(await nameOf(org.id)).toBe("Najd Events");
+      expect(await entriesOf(org.id)).toEqual([]);
+    });
+
+    it("refuses a name that is too short, too long, hides a character or reads as an address", async () => {
+      const org = await newOrganizer();
+      for (const [name, why] of [
+        [" x ", "too_short"],
+        ["x".repeat(81), "too_long"],
+        ["Najd\u202eEvents", "control_characters"],
+        ["Account closed, visit pay-now.co", "looks_like_address"],
+      ] as const) {
+        const refused = await rename(org.id, org.cookie, { name });
+        expect(refused.statusCode, why).toBe(422);
+        expect(refused.json()).toMatchObject({
+          code: "invalid_organizer_name",
+          details: { reason: why },
+        });
+      }
+      for (const payload of [{}, { name: 7 }, { name: "Tabuk", slug: "tabuk" }]) {
+        expect((await rename(org.id, org.cookie, payload)).statusCode).toBe(400);
+      }
+      expect(await nameOf(org.id)).toBe("Najd Events");
+    });
+
+    it("allows five changes a day for one organizer, and does not count the same name", async () => {
+      const org = await newOrganizer();
+      const same = async (name: string) => {
+        const again = await rename(org.id, org.cookie, { name });
+        expect([again.statusCode, again.json().name]).toEqual([200, name]);
+      };
+      await same("Najd Events");
+      expect(await entriesOf(org.id)).toEqual([]);
+      for (let change = 1; change <= 5; change += 1) {
+        expect((await rename(org.id, org.cookie, { name: `Name ${change}` })).statusCode).toBe(200);
+      }
+      const sixth = await rename(org.id, org.cookie, { name: "Name 6" });
+      expect(sixth.statusCode).toBe(429);
+      expect(Number(sixth.headers["retry-after"])).toBeGreaterThan(80_000);
+      await same("Name 5");
+      expect(await entriesOf(org.id)).toHaveLength(5);
+      const other = await newOrganizer();
+      expect((await rename(other.id, other.cookie, { name: "Name 6" })).statusCode).toBe(200);
+    });
+  });
+
   describe("limits", () => {
     it("allows ten invites a day before any event is activated", async () => {
       const org = await newOrganizer();
@@ -403,22 +501,20 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the organizer team (T-101)", (
     });
 
     it("limits how often one address may look at or accept invite links", async () => {
-      const ip = freshIp();
-      for (let count = 0; count < 20; count += 1) {
-        await publicPost(
+      const [ip, elsewhere] = [freshIp(), freshIp()];
+      const { max } = AUTH_LIMITS.inviteChecksPerAddress;
+      await addAttempts(db.owner, addressWindow(keys, BUCKETS.inviteAddress, ip), max);
+      for (const [from, status] of [
+        [ip, 429],
+        [elsewhere, 410],
+      ] as const) {
+        const looked = await publicPost(
           "/v1/staff/invites/inspect",
           { token: "Z".repeat(43) },
-          { "x-forwarded-for": ip },
+          { "x-forwarded-for": from },
         );
+        expect(looked.statusCode, from).toBe(status);
       }
-      const blocked = await publicPost(
-        "/v1/staff/invites/inspect",
-        { token: "Z".repeat(43) },
-        {
-          "x-forwarded-for": ip,
-        },
-      );
-      expect(blocked.statusCode).toBe(429);
     });
   });
 

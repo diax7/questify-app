@@ -18,6 +18,8 @@ const LOCKED_PREFIXES = [
   "signIn.terms",
   "signIn.privacy",
   "signIn.accept",
+  "arrival.accept",
+  "arrival.fullName",
   "signIn.versions",
   "submission.guidelines",
   "staff.accept.",

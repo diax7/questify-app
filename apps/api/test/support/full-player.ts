@@ -55,6 +55,8 @@ BEGIN
   INSERT INTO seed_ids VALUES ('player', me::text), ('other', other::text), ('event', ev::text), ('org', org::text);
   INSERT INTO player_contact (player_id, phone_e164, email)
   VALUES (me, '+9665' || lpad(k, 8, '0'), 'full' || k || '@example.com');
+  INSERT INTO event_guest (event_id, kind, value)
+  VALUES (ev, 'phone', '+9665' || lpad(k, 8, '0')), (ev, 'email', 'full' || k || '@example.com');
   INSERT INTO player_fingerprint (player_id, fingerprint) VALUES (me, sha256(convert_to('fp' || k, 'UTF8')));
   INSERT INTO player_acceptance (player_id, document, version, method) VALUES (me, 'terms_of_use', '1', 'signup');
   INSERT INTO marketing_consent (player_id, channel, granted, method, text_version, language)
@@ -84,6 +86,13 @@ BEGIN
   INSERT INTO notification (notice_id, player_id) VALUES (nid, me);
   INSERT INTO player_admin_action (player_id, admin_id, kind, reason_code, note)
   VALUES (me, staff, 'contact_reveal', 'support_request', 'the player asked for help');
+  WITH opened AS (
+    INSERT INTO player_admin_action (player_id, admin_id, kind, reason_code, note)
+    VALUES (me, staff, 'give_back_contact', 'compromised', 'the player named an earlier number') RETURNING id)
+  INSERT INTO player_contact_return (player_id, channel, contact, contact_fp, token_hash, action_id, expires_at)
+  SELECT me, 'phone', '+9665' || lpad(k, 8, '0'), sha256(convert_to('fp' || k, 'UTF8')),
+         sha256(convert_to('back' || k, 'UTF8')), o.id, now() + interval '1 day'
+  FROM opened o;
 
   INSERT INTO enrollment (organizer_id, event_id, player_id) VALUES (org, ev, me) RETURNING id INTO n;
   INSERT INTO enrollment (organizer_id, event_id, player_id) VALUES (org, ev, other) RETURNING id INTO n2;

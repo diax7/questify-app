@@ -1,109 +1,76 @@
-import { frameDesign, type Equipment } from "@questify/shared";
+import { AVATARS, type Equipment } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { avatarFace } from "#src/components/avatar-face.ts";
-import { avatarLook } from "#src/components/avatar-look.ts";
+import { AVATAR_ART, characterArt, frameArt } from "#src/art/meaning.ts";
+import { avatarLook, faceOf } from "#src/components/avatar-look.ts";
 
-// The inline logic of Avatar as it was before the split, copied unchanged (the theme colour is the null case).
-function oldLook(name: string, username: string, size: number, equipment?: Equipment) {
-  const chosen = equipment?.character?.visualKey ?? name;
-  const face = avatarFace(chosen, username);
-  const frame = frameDesign(equipment?.frame?.visualKey);
-  const radius = frame?.rounded === false ? size * 0.25 : size / 2;
-  const border = frame === null ? 1 : Math.max(1, size * 0.06);
-  return {
-    chosen,
-    face,
-    radius,
-    border,
-    borderColor: frame === null ? null : "#8B5A2B",
-    ring:
-      frame === null
-        ? null
-        : {
-            position: "absolute",
-            inset: 0,
-            borderRadius: Math.max(0, radius - border),
-            borderWidth: border,
-            borderColor: frame.color,
-            borderStyle: frame.double ? "dashed" : "solid",
-          },
-    motif:
-      frame?.motif === true
-        ? {
-            position: "absolute",
-            top: 0,
-            width: Math.max(2, size * 0.08),
-            height: Math.max(2, size * 0.08),
-            backgroundColor: "#8B5A2B",
-            transform: [{ rotate: "45deg" }],
-          }
-        : null,
-  };
-}
+const item = (visualKey: string) => ({ visualKey }) as never;
 
-const item = (visualKey: string | null) => ({ visualKey }) as never;
+const wearing = (character: string | null, frame: string | null = null): Equipment => ({
+  character: character === null ? null : item(character),
+  frame: frame === null ? null : item(frame),
+  title: null,
+});
 
-const FRAME_KEYS: readonly (string | null | undefined)[] = [
-  undefined,
-  null,
-  "",
-  "bogus",
-  "frame-00",
-  ...Array.from({ length: 22 }, (_, index) => `frame-${String(index).padStart(2, "0")}`),
-  "toString",
-];
-const CHARACTER_KEYS: readonly (string | null | undefined)[] = [
-  undefined,
-  null,
-  "chest",
-  "fox",
-  "owl",
-  "bogus",
-  "toString",
-];
-const NAMES = ["fox", "chest", "explorer-hat", "bogus", "constructor", ""];
-const USERNAMES = ["", "sara", "عمر"];
-const SIZES = [0, 12, 24, 32, 40, 64, 100, 128];
+const BUSTS = ["falcon", "fox", "camel", "owl", "sand-cat", "oryx", "horse"];
+const THINGS = ["lantern", "explorer-hat", "chest"];
 
-const worn = (visualKey: string) =>
-  avatarLook("fox", "sara", 40, { frame: item(visualKey) } as unknown as Equipment);
-
-describe("avatarLook", () => {
-  it("matches the inline logic for every frame, character, name, username and size", () => {
-    let count = 0;
-    const equipments: (Equipment | undefined)[] = [undefined];
-    for (const character of CHARACTER_KEYS) {
-      for (const frame of FRAME_KEYS) {
-        equipments.push({
-          character: character === undefined ? null : item(character),
-          frame: frame === undefined ? null : item(frame),
-          title: null,
-        } as unknown as Equipment);
-        equipments.push({
-          ...(character === undefined ? {} : { character: item(character) }),
-          ...(frame === undefined ? {} : { frame: item(frame) }),
-        } as unknown as Equipment);
-      }
-    }
-    for (const equipment of equipments) {
-      for (const name of NAMES) {
-        for (const username of USERNAMES) {
-          for (const size of SIZES) {
-            expect(avatarLook(name, username, size, equipment)).toEqual(
-              oldLook(name, username, size, equipment),
-            );
-            count += 1;
-          }
-        }
-      }
-    }
-    expect(count).toBe((1 + 2 * CHARACTER_KEYS.length * FRAME_KEYS.length) * 6 * 3 * 8);
+describe("the character an avatar shows", () => {
+  it("is the one a player wears, else the one they chose", () => {
+    expect(faceOf("fox", undefined)).toBe("avatar-fox");
+    expect(faceOf("fox", wearing(null))).toBe("avatar-fox");
+    expect(faceOf("fox", wearing("oryx"))).toBe("avatar-oryx");
   });
 
-  it("wears a ring only for a known frame, and a diamond only when it has a motif", () => {
-    expect(worn("bogus").ring).toBeNull();
-    expect(worn("frame-01").ring).not.toBeNull();
-    expect(worn("frame-01").motif).not.toBeNull();
-    expect(worn("frame-02").motif).toBeNull();
+  it("falls back to the chosen one, then to a letter, for one a newer server adds", () => {
+    expect(faceOf("fox", wearing("dragon"))).toBe("avatar-fox");
+    expect(faceOf("dragon", wearing("toString"))).toBeNull();
+    expect(avatarLook("dragon", "sara", 40, undefined)).toMatchObject({ face: null, letter: "S" });
+    expect(avatarLook("dragon", "  عمر", 40, undefined).letter).toBe("ع");
+    expect(avatarLook("dragon", "👑king", 40, undefined).letter).toBe("👑");
+    expect(avatarLook("dragon", "", 40, undefined).letter).toBe("?");
+  });
+});
+
+describe("how it stands", () => {
+  it("fills the whole size without a frame, and the opening of a frame inside one", () => {
+    expect(avatarLook("fox", "sara", 100, undefined)).toMatchObject({ frame: null, round: 100 });
+    const framed = avatarLook("fox", "sara", 100, wearing(null, "frame-07"));
+    expect(framed.frame).toBe("frame-07");
+    expect(framed.round).toBe(71);
+    expect(avatarLook("fox", "sara", 100, wearing(null, "frame-99")).round).toBe(100);
+  });
+
+  it("keeps every head inside the round, and lets no bust float above its lower edge", () => {
+    for (const key of BUSTS) {
+      const { face, round, tall, drop } = avatarLook("fox", "sara", 100, wearing(key));
+      expect(face, key).toBe(characterArt(key));
+      expect(round / 2 + drop - tall / 2, key).toBeGreaterThanOrEqual(0);
+      expect(round / 2 + drop + tall / 2, key).toBeGreaterThan(round);
+    }
+  });
+
+  it("hangs a thing whole in the middle", () => {
+    for (const key of THINGS) {
+      const { face, round, tall } = avatarLook("fox", "sara", 100, wearing(key));
+      expect(face, key).toBe(characterArt(key));
+      expect(tall, key).toBeLessThan(round);
+    }
+  });
+
+  it("looks the same in every size", () => {
+    const [small, large] = [40, 120].map((size) =>
+      avatarLook("owl", "sara", size, wearing(null, "frame-01")),
+    );
+    expect(large!.tall / large!.round).toBeCloseTo(small!.tall / small!.round);
+    expect(large!.drop / large!.round).toBeCloseTo(small!.drop / small!.round);
+  });
+
+  it("knows the six avatars and every frame the catalogue has", () => {
+    expect(AVATARS.map((avatar) => faceOf(avatar, undefined))).toEqual(
+      AVATARS.map((avatar) => AVATAR_ART[avatar]),
+    );
+    expect(avatarLook("fox", "sara", 40, wearing(null, "frame-20")).frame).toBe(
+      frameArt("frame-20"),
+    );
   });
 });

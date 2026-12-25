@@ -8,7 +8,7 @@ import { withRequestContext } from "#src/db/context";
 import type { DeviceLimit } from "#src/devices/limits";
 import { routeKeyOf } from "#src/organizers/support-seat";
 
-/** A support view's reads: 240 a minute per admin (ADR-523), so a runaway page cannot flood the audit log. */
+/** A support visit's reads: 240 a minute per admin (ADR-523), so a runaway page cannot flood the audit log. */
 export const SUPPORT_VIEW_LIMIT = {
   bucket: BUCKETS.supportView,
   max: 240,
@@ -20,8 +20,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IN_COLUMNS = new Set(["organizerId", "eventId"]);
 const MAX_IDS = 4;
 
+/** Reads that need a body: the bulk award's preview names the members behind the phone numbers it is given. */
+const READS_BY_POST = new Set(["POST /events/:eventId/bulk-awards/preview"]);
+
 /** True for GET and HEAD, the only methods a view may use. */
 export const isRead = (method: string): boolean => method === "GET" || method === "HEAD";
+
+/** True when a support visit's request is recorded as a read. Its writes are recorded where they happen. */
+export const isVisitRead = (method: string, routeUrl: string): boolean =>
+  isRead(method) || READS_BY_POST.has(routeKeyOf(method, routeUrl));
 
 /**
  * The path ids a log row keeps (ADR-523): UUID values only, never a free-text parameter, lower-cased, at most four.
@@ -42,13 +49,14 @@ export function idsOf(params: unknown): Record<string, string> {
 }
 
 /**
- * A view's read, run by the organizer hook once the request is allowed (T-712, ADR-523): it is counted against the admin's `support_view` bucket (queued, so a page's parallel
- * reads all answer) and logged by `support_view_log` with the route pattern and path ids, each in its own short
- * transaction before the request turns read-only.
+ * A support visit's read, a view's or an edit's, run by the organizer hook once the request is allowed (T-712, ADR-523):
+ * it is counted against the admin's `support_view` bucket (queued, so a page's parallel reads all answer) and logged by
+ * `support_view_log` with the route pattern and path ids, each in its own short transaction before a view's request turns
+ * read-only.
  *
  * @throws HttpError `too_many_attempts` past the limit; `not_found` when the grant ended since the seat was read.
  */
-export async function enterView(
+export async function recordVisitRead(
   deps: AdminLimitDeps,
   request: FastifyRequest,
   reply: FastifyReply,
@@ -56,7 +64,7 @@ export async function enterView(
 ): Promise<void> {
   const adminId = request.staff?.account.id ?? "";
   await holdBackAdmin(deps, adminId, reply, SUPPORT_VIEW_LIMIT);
-  const route = routeKeyOf("GET", request.routeOptions.url ?? "");
+  const route = routeKeyOf(request.method, request.routeOptions.url ?? "");
   try {
     await withConnection(deps.pool, (client) =>
       withRequestContext(client, { staffUserId: adminId }, () =>

@@ -2,7 +2,6 @@ import {
   DEFAULT_LAYOUT,
   EMPTY_CONTENT,
   HOME_CARDS_MAX,
-  PAGE_BLOCKS_MAX,
   composedLayoutOf,
   readEventLayout,
   type EventLayout,
@@ -13,8 +12,7 @@ import { describe, expect, it } from "vitest";
 import {
   addCard,
   canAddCard,
-  canAddPart,
-  contentProblem,
+  contentFault,
   emptyContact,
   emptyFaq,
   emptyLink,
@@ -22,13 +20,14 @@ import {
   emptyPart,
   emptySlide,
   homeLabel,
+  isUnwritten,
   moveWithin,
   newCountdownCard,
   newTextCard,
   newCardId,
   pickText,
   removeCard,
-  replaceCard,
+  tomorrowOnTheHour,
 } from "#src/lib/home-content-editor.ts";
 
 const AT = "2030-01-01T09:00:00.000Z";
@@ -44,22 +43,13 @@ describe("newCardId", () => {
   });
 });
 
-describe("adding, changing and removing a card", () => {
+describe("adding and removing a card", () => {
   it("adds a card shown at the end of Home, and the new layout passes the server's check", () => {
     const layout = addCard(DEFAULT_LAYOUT, text("aaaaaa11", "Doors open"));
     expect(layout.home.order.at(-1)).toBe("card:aaaaaa11");
     expect(layout.home.hidden).toEqual(DEFAULT_LAYOUT.home.hidden);
     expect(layout.content.cards).toHaveLength(1);
     expect(readEventLayout(layout)).toEqual(layout);
-  });
-
-  it("changes one card and leaves the others", () => {
-    const two = addCard(addCard(DEFAULT_LAYOUT, text("aaaaaa11", "One")), text("bbbbbb22", "Two"));
-    const changed = replaceCard(two, text("bbbbbb22", "Changed"));
-    expect(changed.content.cards.map((card) => card.kind === "text" && card.body.en)).toEqual([
-      "One",
-      "Changed",
-    ]);
   });
 
   it("removes a card with its place and its switch, and nothing else", () => {
@@ -84,6 +74,11 @@ describe("adding, changing and removing a card", () => {
       layout = addCard(layout, text(`card${index}xxx`, "x"));
     }
     expect(canAddCard(layout)).toBe(false);
+  });
+
+  it("starts a countdown a day from now, on the hour, so its first moment is never in the past", () => {
+    expect(tomorrowOnTheHour(Date.parse("2030-01-01T09:20:00Z"))).toBe("2030-01-02T10:00:00.000Z");
+    expect(tomorrowOnTheHour(Date.parse("2030-01-01T09:00:00Z"))).toBe("2030-01-02T09:00:00.000Z");
   });
 
   it("starts a countdown that hides at zero, with its moment", () => {
@@ -127,6 +122,7 @@ const content = (changes: Partial<HomeContent>): HomeContent => ({
   ...EMPTY_CONTENT,
   ...changes,
 });
+const contentProblem = (draft: HomeContent) => contentFault(draft)?.says ?? null;
 const titled = { ...emptySlide(), title: { ar: "", en: "Hi" } };
 const labelled = { ...emptyLink(), label: { ar: "", en: "Go" } };
 
@@ -267,15 +263,63 @@ describe("the info page and the extra page", () => {
     expect(contentProblem(draft)).toEqual({ key, n });
   });
 
-  it("makes a part of each kind, and stops offering parts at the limit", () => {
+  it.each([
+    [{ banner: [emptySlide()] }, { where: "banner", entry: 0, field: "title" }],
+    [{ cards: [newTextCard("aaaaaa11")] }, { where: "card:aaaaaa11", entry: null, field: "body" }],
+    [
+      { about: words("Hi"), faq: [filledFaq, emptyFaq()] },
+      { where: "faq", entry: 1 },
+    ],
+    [
+      { contacts: [{ ...filledContact, value: "tel:1" }] },
+      { where: "contacts", entry: 0, field: "value" },
+    ],
+    [{ page: { ...filledPage, title: words("") } }, { where: "page", entry: null, field: "title" }],
+    [
+      { page: { ...filledPage, blocks: [filledPage.blocks[0], emptyPart("link")] } },
+      { where: "page", entry: 1, field: "label" },
+    ],
+  ] as const)("names the editor, the entry and the field at fault for %#", (parts, place) => {
+    expect(contentFault(content(parts as Partial<HomeContent>))).toMatchObject(place);
+  });
+
+  it("asks for the picture of an image part, on that part", () => {
+    const blocks = [filledPage.blocks[0], emptyPart("image")];
+    expect(contentFault(content({ page: { ...filledPage, blocks } }))).toEqual({
+      where: "page",
+      entry: 1,
+      field: "image",
+      says: { key: "design.pictureMissing", n: 2 },
+    });
+  });
+
+  it("makes a part of each kind", () => {
     expect(
-      ["heading", "text", "list", "link"].map((kind) => emptyPart(kind as never).kind),
-    ).toEqual(["heading", "text", "list", "link"]);
-    const full = {
-      ...filledPage,
-      blocks: Array.from({ length: PAGE_BLOCKS_MAX }, () => emptyPart("text")),
-    };
-    expect(canAddPart(filledPage)).toBe(true);
-    expect(canAddPart(full)).toBe(false);
+      ["heading", "text", "list", "image", "link"].map((kind) => emptyPart(kind as never).kind),
+    ).toEqual(["heading", "text", "list", "image", "link"]);
+  });
+});
+
+describe("a block or section without words", () => {
+  const written = content({
+    banner: [titled],
+    quickLinks: [labelled],
+    featured: { kind: "reward", id: "r" },
+    about: { ar: "نص", en: "" },
+    faq: [filledFaq],
+    contacts: [filledContact],
+    page: filledPage,
+  });
+  const waiting = ["banner", "quickLinks", "featured", "about", "faq", "contacts", "page"];
+
+  it("is known, for each one that waits for the organizer", () => {
+    expect(waiting.filter((key) => isUnwritten(key, EMPTY_CONTENT))).toEqual(waiting);
+    expect(waiting.filter((key) => isUnwritten(key, written))).toEqual([]);
+  });
+
+  it("is never one that the app fills itself", () => {
+    for (const key of ["ranking", "news", "countdown", "rules", "card:aaaaaa11"]) {
+      expect(isUnwritten(key, EMPTY_CONTENT), key).toBe(false);
+    }
   });
 });

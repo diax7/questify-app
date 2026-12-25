@@ -1,179 +1,138 @@
-import type { Theme, TicketKind } from "@questify/shared";
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import { api } from "#src/api/app-session.ts";
+import { joinList } from "@questify/shared";
+import { router } from "expo-router";
+import { StyleSheet, View } from "react-native";
+import { HELP_ART, questArt } from "#src/art/meaning.ts";
+import { isolatedLtr } from "#src/auth/sign-in-api.ts";
 import { AppText } from "#src/components/AppText.tsx";
-import { Avatar } from "#src/components/Avatar.tsx";
 import { Button } from "#src/components/Controls.tsx";
+import { Loaded } from "#src/components/Loaded.tsx";
+import { RehearsalStrip } from "#src/components/RehearsalStrip.tsx";
+import { Row, Rows } from "#src/components/Row.tsx";
 import { Screen } from "#src/components/Screen.tsx";
+import { StateView } from "#src/components/StateView.tsx";
+import { Tag } from "#src/components/Tag.tsx";
+import { isolatedName } from "#src/event/full-name.ts";
+import { isRehearsalStatus } from "#src/event/rehearsal.ts";
+import { kindLabel } from "#src/help/center.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
-import { fetchInbox, type InboxItem } from "#src/operator/inbox.ts";
+import { ageWords } from "#src/operator/age.ts";
+import type { InboxItem } from "#src/operator/inbox.ts";
 import { useOperator } from "#src/operator/OperatorContext.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
 import { PracticeLocked } from "#src/operator/Practice.tsx";
+import { useInbox } from "#src/operator/use-inbox.ts";
+import { written } from "#src/operator/written.ts";
 
-type Loaded = Readonly<{ items: readonly InboxItem[]; next: string | null }>;
-
-const ticketBadgeKey = (
-  ticketKind: TicketKind | null,
-): "operator.inbox.problem" | "operator.inbox.prize" | "operator.inbox.question" => {
-  if (ticketKind === "problem") return "operator.inbox.problem";
-  return ticketKind === "prize" ? "operator.inbox.prize" : "operator.inbox.question";
-};
-
-const openItem = (eventId: string, item: InboxItem) =>
-  item.kind === "submission"
-    ? router.push({ pathname: "/operator/[eventId]/review", params: { eventId, first: item.id } })
-    : router.push({
-        pathname: "/operator/[eventId]/ticket/[ticketId]",
-        params: { eventId, ticketId: item.id },
-      });
-
-/** One card: a submission (opens the review card) or a ticket (kind, @username, quest, preview, the watch-list mark). */
-function InboxCard({ eventId, item }: Readonly<{ eventId: string; item: InboxItem }>) {
+/** The words of a row: an answer goes by its quest, a request by what the person wrote. */
+function useRowWords({ kind, questTitle, username, preview, ticketKind, createdAt }: InboxItem) {
   const { t, language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const badge =
-    item.kind === "submission"
-      ? t("operator.inbox.submission")
-      : t(ticketBadgeKey(item.ticketKind));
-  const open = () => openItem(eventId, item);
+  const quest = questTitle === null ? "" : textIn(questTitle, language);
+  const who = username === null ? t("submissions.deletedPlayer") : isolatedLtr(`@${username}`);
+  const waits = ageWords(createdAt, t, language);
+  if (kind === "submission")
+    return { what: t("operator.inbox.submission"), title: quest, note: who, waits };
+  return {
+    what: t(kindLabel(ticketKind ?? "question")),
+    title: preview === null ? t("submissions.erased") : written(preview),
+    note: quest === "" ? who : `${who} · ${isolatedName(quest)}`,
+    waits,
+  };
+}
+
+/** One thing that waits: what kind it is, what it is about, who sent it and how long ago (FR-927). */
+function InboxRow({ item }: Readonly<{ item: InboxItem }>) {
+  const { t, language } = useI18n();
+  const { eventId } = useOperator();
+  const { what, title, note, waits } = useRowWords(item);
+  const { id, kind, ticketKind, marked } = item;
+  const photo = item.hasPhoto === true;
+  const art =
+    kind === "submission" ? questArt("submission").icon : HELP_ART[ticketKind ?? "question"];
+  const tags = [...(photo ? [t("crew.photo")] : []), ...(marked ? [t("tickets.marked")] : [])];
+  const spoken = [what, title, note, ...tags, waits].filter((word) => word !== "");
   return (
-    <Pressable accessibilityRole="button" onPress={open} style={styles.card}>
-      <View style={styles.row}>
-        <AppText variant="label">{badge}</AppText>
-        <Avatar name={item.avatar} username={item.username ?? ""} size={24} />
-        <AppText>
-          {item.username === null ? t("submissions.deletedPlayer") : `@${item.username}`}
+    <Row
+      art={art}
+      title={title}
+      note={note}
+      label={joinList(spoken, language)}
+      facts={
+        tags.length === 0 ? null : (
+          <View style={s.tags}>
+            {photo ? <Tag icon="image-outline" label={t("crew.photo")} /> : null}
+            {marked ? <Tag tone="bad" label={t("tickets.marked")} /> : null}
+          </View>
+        )
+      }
+      end={
+        <AppText variant="label" muted style={s.age}>
+          {waits}
         </AppText>
-      </View>
-      <AppText muted>
-        {item.questTitle === null
-          ? t("operator.inbox.eventWide")
-          : textIn(item.questTitle, language)}
-      </AppText>
-      {item.marked ? <AppText accessibilityRole="alert">{t("tickets.marked")}</AppText> : null}
-      <AppText numberOfLines={2}>{item.preview ?? t("submissions.erased")}</AppText>
-    </Pressable>
+      }
+      onPress={() =>
+        router.navigate(
+          kind === "submission"
+            ? `/operator/${eventId}/review?first=${id}`
+            : `/operator/${eventId}/ticket/${id}`,
+        )
+      }
+    />
   );
 }
 
-/**
- * Staff mode's Inbox (FR-927, T-310): submissions to review and help-desk requests as one list, oldest first, read on
- * every focus. With neither ability the tab says the inbox is off for this event.
- */
-function InboxTab() {
+/** Staff mode's Inbox (FR-927, T-310): answers to review and requests for help as one list, oldest first. */
+function Inbox() {
   const { t } = useI18n();
-  const { eventId, removed } = useOperator();
-  const [loaded, setLoaded] = useState<Loaded | "off" | "failed" | undefined>(undefined);
-  const load = useCallback(
-    async (cursor: string | null) => {
-      const answer = await fetchInbox(api.session, eventId, cursor);
-      if (answer.kind === "removed") {
-        removed();
-        return;
-      }
-      if (answer.kind !== "inbox") {
-        setLoaded(answer.kind);
-        return;
-      }
-      setLoaded((current) => ({
-        items:
-          cursor !== null && typeof current === "object"
-            ? [...current.items, ...answer.inbox.items]
-            : answer.inbox.items,
-        next: answer.inbox.nextCursor,
-      }));
-    },
-    [eventId, removed],
-  );
-  useFocusEffect(
-    useCallback(() => {
-      void load(null);
-    }, [load]),
-  );
+  const { event } = useOperator();
+  const inbox = useInbox();
   return (
-    <Screen title={t("operator.inbox")}>
-      <InboxBody eventId={eventId} loaded={loaded} load={load} />
+    <Screen
+      title={t("operator.inbox")}
+      strip={<RehearsalStrip shown={isRehearsalStatus(event?.statusNow)} />}
+      scroll
+      pull={inbox}
+    >
+      <Loaded read={inbox} rows={5}>
+        {({ off, items, more }) =>
+          items.length === 0 ? (
+            off ? (
+              <StateView art="op-inbox" title={t("operator.inbox.off")} />
+            ) : (
+              <StateView pose="coffee" title={t("operator.inbox.empty")} />
+            )
+          ) : (
+            <>
+              <Rows>
+                {items.map((item) => (
+                  <InboxRow key={`${item.kind}-${item.id}`} item={item} />
+                ))}
+              </Rows>
+              {more ? (
+                <Button
+                  kind="quiet"
+                  label={t("operator.inbox.more")}
+                  busy={inbox.retrying}
+                  onPress={inbox.readMore}
+                />
+              ) : null}
+            </>
+          )
+        }
+      </Loaded>
     </Screen>
   );
 }
 
-/** The list under the title: loading, off, failed with Retry, empty, the cards, and More. */
-function InboxBody({
-  eventId,
-  loaded,
-  load,
-}: Readonly<{
-  eventId: string;
-  loaded: Loaded | "off" | "failed" | undefined;
-  load: (cursor: string | null) => Promise<void>;
-}>) {
-  const { t } = useI18n();
-  return (
-    <ScrollView contentContainerStyle={{ gap: 12 }}>
-      {loaded === undefined ? <AppText muted>{t("common.loading")}</AppText> : null}
-      {loaded === "off" ? <AppText muted>{t("operator.inbox.off")}</AppText> : null}
-      {loaded === "failed" ? (
-        <>
-          <AppText accessibilityRole="alert">{t("operator.inbox.loadFailed")}</AppText>
-          <Button kind="quiet" label={t("common.retry")} onPress={() => void load(null)} />
-        </>
-      ) : null}
-      {typeof loaded === "object" ? (
-        <InboxItems eventId={eventId} loaded={loaded} load={load} />
-      ) : null}
-    </ScrollView>
-  );
-}
-
-/** A loaded list: the empty line, the cards, and More while the API holds more. */
-function InboxItems({
-  eventId,
-  loaded,
-  load,
-}: Readonly<{
-  eventId: string;
-  loaded: Loaded;
-  load: (cursor: string | null) => Promise<void>;
-}>) {
-  const { t } = useI18n();
-  return (
-    <>
-      {loaded.items.length === 0 ? <AppText muted>{t("operator.inbox.empty")}</AppText> : null}
-      {loaded.items.map((item) => (
-        <InboxCard key={`${item.kind}-${item.id}`} eventId={eventId} item={item} />
-      ))}
-      {loaded.next !== null ? (
-        <Button
-          kind="quiet"
-          label={t("operator.inbox.more")}
-          onPress={() => void load(loaded.next)}
-        />
-      ) : null}
-    </>
-  );
-}
-
-const makeStyles = (theme: Theme) => ({
-  card: {
-    gap: theme.spacing.xs,
-    padding: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-  },
-  row: { flexDirection: "row" as const, gap: theme.spacing.sm, alignItems: "center" as const },
-});
-
 /** Locked while practice mode is on (ADR-250): this tool writes real records. */
-export default function InboxTabRoute() {
+export default function InboxTab() {
   return (
-    <PracticeLocked title="operator.inbox" back={false}>
-      <InboxTab />
+    <PracticeLocked title="operator.inbox">
+      <Inbox />
     </PracticeLocked>
   );
 }
+
+const s = StyleSheet.create({
+  tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
+  age: { fontSize: 14, lineHeight: 21 },
+});

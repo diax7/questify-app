@@ -11,7 +11,7 @@ import {
 } from "@questify/shared";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import type { StepFlow } from "#src/components/SetupStepList.tsx";
+import type { StepFlow } from "#src/components/setup/StepList.tsx";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
 import type { SetupWizardState } from "#src/lib/use-setup-wizard.ts";
 
@@ -66,6 +66,7 @@ export function useStepMoves(input: Input): StepMoves {
       title: t("setup.unsaved.title"),
       body: t("setup.unsaved.body"),
       confirmLabel: t("setup.unsaved.confirm"),
+      tone: "danger",
       run,
     });
   };

@@ -1,6 +1,8 @@
 import {
   REGISTRIES,
+  buildSwitchesView,
   isOrganizerOverridable,
+  readPlatformSettings,
   reviewDemoRawSchema,
   reviewDemoView,
   type ReviewDemoPrepared,
@@ -18,6 +20,7 @@ import { generateCode, type AuthKeys } from "#src/auth/keys";
 import { door, type Admin } from "#src/console/doors";
 import { answerOf } from "#src/console/platform";
 import type { HttpError } from "#src/http-error";
+import { readStoredPlatform } from "#src/settings/store";
 
 export type ReviewDemoKeys = Pick<
   AuthKeys,
@@ -60,8 +63,16 @@ function reviewDoor<T>(pool: Pool, admin: Admin, work: (client: PoolClient) => P
   });
 }
 
+/** Whether an admin switched location quests on, for every event at once. */
+async function locationQuestsOn(client: PoolClient): Promise<boolean> {
+  const stored = readPlatformSettings(await readStoredPlatform(client));
+  const { features } = buildSwitchesView(REGISTRIES, stored);
+  return features.some(({ key, enabled }) => key === "locationQuests" && enabled);
+}
+
 async function viewOf(client: PoolClient, sql: string, values: unknown[]): Promise<ReviewDemoView> {
-  return reviewDemoView(reviewDemoRawSchema.parse(await answerOf(client, sql, values)));
+  const raw = reviewDemoRawSchema.parse(await answerOf(client, sql, values));
+  return reviewDemoView(raw, await locationQuestsOn(client));
 }
 
 /** The console page's state and readiness checklist (T-710, ADR-568). Read only; not audited. */

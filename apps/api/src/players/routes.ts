@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { AVATARS } from "@questify/shared";
 import { z } from "zod";
 import {
@@ -13,18 +13,16 @@ import {
   phoneNotSupported,
   playerAcceptanceRequired,
   resendLimit,
-  resendTooSoon,
   signupExpired,
   smsUnavailable,
-  tooManyAttempts,
   tooYoung,
   unauthenticated,
   usernameBlocked,
   usernameTaken,
+  waitRefused,
 } from "#src/auth/http-errors";
 import { callerOf, parse } from "#src/auth/request";
 import type { Asker, Issued, PlayerSignIn } from "#src/players/sign-in";
-import type { HttpError } from "#src/http-error";
 
 const BODY_LIMIT = 2048;
 import { deviceLabelBody } from "#src/players/devices";
@@ -68,11 +66,6 @@ export function askerOf(request: FastifyRequest): Asker {
   };
 }
 
-function throttled(reply: FastifyReply, retryAfterSeconds: number): HttpError {
-  reply.header("retry-after", String(retryAfterSeconds));
-  return tooManyAttempts({ retryAfterSeconds });
-}
-
 /** The phone-only refusals offer email, so the app can switch without guessing (FR-1812). */
 const UNAVAILABLE = {
   sms_unavailable: () => smsUnavailable({ emailOffered: true }),
@@ -114,8 +107,9 @@ export function registerPlayerAuthRoutes(app: FastifyInstance, signIn: PlayerSig
             throw phoneNotSupported({ emailOffered: true });
           case "invalid_email":
             throw invalidRequest();
+          case "resend_too_soon":
           case "throttled":
-            throw throttled(reply, result.retryAfterSeconds);
+            throw waitRefused(reply, result);
           default:
             throw UNAVAILABLE[result.kind]();
         }
@@ -134,10 +128,8 @@ export function registerPlayerAuthRoutes(app: FastifyInstance, signIn: PlayerSig
           case "resend_limit":
             throw resendLimit();
           case "resend_too_soon":
-            reply.header("retry-after", String(result.retryAfterSeconds));
-            throw resendTooSoon({ retryAfterSeconds: result.retryAfterSeconds });
           case "throttled":
-            throw throttled(reply, result.retryAfterSeconds);
+            throw waitRefused(reply, result);
           default:
             throw UNAVAILABLE[result.kind]();
         }
@@ -158,7 +150,7 @@ export function registerPlayerAuthRoutes(app: FastifyInstance, signIn: PlayerSig
           case "account_banned":
             throw accountBanned({ ...result.notice });
           case "throttled":
-            throw throttled(reply, result.retryAfterSeconds);
+            throw waitRefused(reply, result);
         }
       });
 

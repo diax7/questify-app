@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  adminAnswer,
-  adminReturn,
-  consoleTicket,
-  consoleTicketCounts,
-  consoleTickets,
-} from "#src/tickets/console";
+import { adminAnswer, adminReturn, consoleTicket, consoleTickets } from "#src/tickets/console";
 import { fakePool, pgError } from "#test/support/fake-pool";
 
 const ADMIN = "66666666-6666-4666-8666-666666666666";
@@ -114,14 +108,6 @@ describe("Questify's queue (T-312)", () => {
           }),
         ],
       },
-    });
-  });
-
-  it("reads the counts alone", async () => {
-    const { pool } = fakePool(() => ({ rows: [counts] }));
-    expect(await consoleTicketCounts({ pool }, ADMIN)).toEqual({
-      kind: "done",
-      value: { open: 2, closed: 5, openDirect: 1, openEscalated: 1 },
     });
   });
 

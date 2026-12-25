@@ -1,0 +1,384 @@
+/* What lies over the page: the drawer and the phone's sheet, the save bar at the end of a form, and the one message. On a
+   phone inside an event they start under the top bar, which says which event it is (`--clear-top`, `shell.module.css`). */
+
+/* Drawer and PhoneSheet are native modal dialogs: the browser lifts them over everything and dims the page. */
+.panel {
+  position: fixed;
+  margin: 0;
+  max-inline-size: none;
+  max-block-size: none;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 5rem 6rem;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: none;
+  box-shadow: var(--shadow-md);
+}
+
+.panel[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel::backdrop {
+  inset-block-start: var(--clear-top, 0px);
+  background: var(--scrim);
+}
+
+.drawer {
+  inset-block: var(--clear-top, 0px) 0;
+  inset-inline: auto 0;
+  inline-size: 34rem;
+  block-size: calc(100dvh - var(--clear-top, 0px));
+  border-inline-start: 1px solid var(--divider);
+}
+
+.drawerWide {
+  inline-size: min(56rem, 100%);
+}
+
+.sheet {
+  inset-block: auto 0;
+  inset-inline: 0;
+  inline-size: min(100%, 34rem);
+  margin-inline: auto;
+  block-size: calc(100dvh - var(--clear-top, 0px) - 1.5rem);
+  border-start-start-radius: var(--radius-lg);
+  border-start-end-radius: var(--radius-lg);
+}
+
+.panelHead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 12;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-block-size: 4.25rem;
+  padding-block: calc(var(--space-sm) + var(--panel-edge, env(safe-area-inset-top))) var(--space-sm);
+  padding-inline: var(--space-xl) var(--space-md);
+  background: var(--color-navigation-bar);
+  border-block-end: var(--line);
+}
+
+.panelTitle {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  min-inline-size: 0;
+}
+
+.panelTitle h2 {
+  font-size: var(--text-xl);
+  color: var(--ink);
+}
+
+.panelBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  padding: var(--space-xl) var(--space-xl) 0;
+  min-inline-size: 0;
+}
+
+/* Somebody's own words keep the direction of their language and stand at the side where the panel's other lines start. */
+.panelBody :where([dir="auto"]:not(input, textarea)) {
+  text-align: match-parent;
+  text-align: -webkit-match-parent;
+}
+
+/* Room under the last thing in the panel; the save bar, when there is one, is that room. */
+.panelBody::after {
+  content: "";
+  flex: none;
+  block-size: 1px;
+}
+
+/* The panel's own buttons, at its bottom edge whatever stands above them; on a phone they share the width. */
+.panelFoot {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 11;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm) var(--space-md);
+  padding-block: var(--space-md) max(var(--space-md), env(safe-area-inset-bottom));
+  padding-inline: var(--space-xl);
+  background: var(--cream);
+  border-block-start: 1px solid var(--divider);
+}
+
+/* What the button under it is about to do, on a line of its own. */
+:is(.panelFoot, .saveBar) > .outcome {
+  flex: 1 0 100%;
+  min-inline-size: 0;
+}
+
+/* A form with the live phone beside it. */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-xl);
+}
+
+.pairMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-inline-size: 0;
+}
+
+.pairSide {
+  position: sticky;
+  inset-block-start: 5.75rem;
+}
+
+/* Under the width where the live phone has room (`useRoomForPhone`). */
+@media (max-width: 79.99rem) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pairSide {
+    display: none;
+  }
+
+  .drawerWide {
+    inline-size: 34rem;
+  }
+}
+
+@media (max-width: 45rem) {
+  .drawer,
+  .drawerWide {
+    inline-size: 100%;
+    border: none;
+  }
+
+  .panelHead {
+    padding-inline-start: var(--space-lg);
+  }
+
+  .panelBody,
+  .panelFoot {
+    padding-inline: var(--space-lg);
+  }
+
+  .panelFoot > * {
+    flex: 1 1 0;
+  }
+}
+
+/* The end of a form while something in it is unsaved. */
+.saveBar {
+  position: sticky;
+  inset-block-end: calc(
+    var(--space-md) + var(--live-bar, 0px) + var(--edge, env(safe-area-inset-bottom))
+  );
+  z-index: 11;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--cream);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.standing {
+  flex: 1 1 auto;
+  margin: 0;
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.saved {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  text-align: end;
+}
+
+/* In a drawer the bar is its bottom edge. */
+.panelBody .saveBar {
+  inset-block-end: 0;
+  margin-inline: calc(-1 * var(--space-xl));
+  padding-inline: var(--space-xl);
+  padding-block-end: max(var(--space-md), env(safe-area-inset-bottom));
+  border-inline: none;
+  border-block-end: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@media (max-width: 45rem) {
+  /* Discard brings its own air, so "Unsaved", "Discard" and "Save and publish" share one line of a phone. */
+  .saveBar {
+    column-gap: 0;
+  }
+
+  .panelBody .saveBar {
+    margin-inline: calc(-1 * var(--space-lg));
+    padding-inline: var(--space-lg);
+  }
+}
+
+/* The one message, at the bottom of the window over everything but a dialog's own edge. What stands down there itself says how
+   high the message has to be (`--toast-rise`). */
+.toasts {
+  position: fixed;
+  inset-inline: var(--space-md);
+  inset-block-end: calc(
+    var(--toast-rise, var(--space-xl)) + var(--live-bar, 0px) +
+      var(--edge, env(safe-area-inset-bottom))
+  );
+  z-index: 45;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* Both are there after a choice that waits for Save and can be taken back: the message stands over the bar. */
+html:has(.saveBar) {
+  --toast-rise: 6rem;
+}
+
+.toast {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-inline-size: min(100%, 36rem);
+  min-block-size: 3rem;
+  padding-block: var(--space-xs);
+  padding-inline: var(--space-lg);
+  font-weight: var(--weight-medium);
+  color: var(--cream);
+  background: var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
+}
+
+.toast > svg {
+  color: var(--gleam);
+}
+
+.toastText {
+  min-inline-size: 0;
+  padding-block: var(--space-xs);
+  line-height: var(--leading-tight);
+}
+
+.toastUndo {
+  flex: none;
+  min-block-size: var(--control-height);
+  margin-inline-start: var(--space-sm);
+  padding-inline: var(--space-sm);
+  font: inherit;
+  font-weight: var(--weight-strong);
+  color: var(--gleam);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.toastUndo:hover {
+  text-decoration-thickness: 2px;
+}
+
+.toastUndo:focus-visible {
+  outline-color: var(--gleam);
+}
+
+.toastBad {
+  color: var(--ink);
+  background: var(--color-danger-surface);
+  border: 1px solid var(--color-hot);
+  padding-inline-end: var(--space-xs);
+}
+
+.toastBad > svg {
+  color: var(--error);
+}
+
+@media (max-width: 40rem) {
+  /* The buttons of the save bar may need a line of their own. */
+  html:has(.saveBar) {
+    --toast-rise: 9rem;
+  }
+
+  .toasts {
+    inset-block-end: calc(
+      var(--toast-rise, 5rem) + var(--live-bar, 0px) + var(--edge, env(safe-area-inset-bottom))
+    );
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawer[open] {
+    animation: slideIn 270ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  :global([dir="rtl"]) .drawer[open] {
+    animation-name: slideInStart;
+  }
+
+  .sheet[open] {
+    animation: rise 270ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  .saveBar,
+  .toast {
+    animation: arrive 270ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  @keyframes slideIn {
+    from {
+      translate: 6rem 0;
+      opacity: 0.4;
+    }
+  }
+
+  @keyframes slideInStart {
+    from {
+      translate: -6rem 0;
+      opacity: 0.4;
+    }
+  }
+
+  @keyframes rise {
+    from {
+      translate: 0 40%;
+      opacity: 0.4;
+    }
+  }
+
+  @keyframes arrive {
+    from {
+      translate: 0 0.75rem;
+      opacity: 0;
+    }
+  }
+}
+
+@media print {
+  .saveBar,
+  .toasts {
+    display: none;
+  }
+}

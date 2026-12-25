@@ -1,40 +1,62 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { openMore } from "#e2e/nav.ts";
+import {
+  MORE_OPTIONS,
+  addQuest,
+  lineIn,
+  newQuest,
+  openFold,
+  openForm,
+  questRow,
+} from "#e2e/quest-form.ts";
 
 /**
  * Vote and quiz quests in the builder (T-302), in Arabic: a vote's own options, a quiz with a timer and its right
- * answer, neither offering "more than once", and the vote's counts when it is opened again.
+ * answer, neither offering "more than once", and the vote's counts behind its own menu.
  */
+/** The round button that makes one answer of a quiz the right one. */
+const rightOf = (form: Locator, line: string): Locator =>
+  form
+    .getByRole("group", { name: line, exact: true })
+    .getByRole("radio", { name: "الإجابة الصحيحة" });
+
 test("builds a vote and a quiz, each played once", async ({ page }, info) => {
   test.setTimeout(90_000);
   await openBuilder(page, info.project.name);
 
-  await page.getByRole("button", { name: "إضافة مهمة" }).click();
-  await page.getByRole("combobox", { name: /^نوع مهمة/ }).selectOption("vote");
-  await page.getByLabel("العنوان بالعربية", { exact: true }).fill("أفضل جناح");
-  await expect(page.getByLabel("يمكن إكمالها أكثر من مرة")).toHaveCount(0);
-  await page.getByLabel("الخيار 1 بالعربية").fill("الروبوتات");
-  await page.getByLabel("الخيار 2 بالعربية").fill("الفضاء");
-  await page.getByRole("button", { name: "إضافة خيار" }).click();
-  await page.getByLabel("الخيار 3 بالعربية").fill("المحيطات");
-  await page.getByRole("button", { name: "حذف الخيار 3" }).click();
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  await expect(page.getByText("أفضل جناح", { exact: true })).toBeVisible();
+  const vote = await newQuest(page, "vote", "أفضل جناح");
+  await openFold(vote, MORE_OPTIONS);
+  await expect(vote.getByRole("checkbox", { name: "الظهور في التطبيق" })).toBeVisible();
+  await expect(vote.getByRole("textbox", { name: /^أقصى عدد مرات/ })).toHaveCount(0);
+  await lineIn(vote, "الخيار 1").fill("الروبوتات");
+  await lineIn(vote, "الخيار 2").fill("الفضاء");
+  await vote.getByRole("button", { name: "إضافة خيار" }).click();
+  await expect(lineIn(vote, "الخيار 3")).toBeFocused();
+  await lineIn(vote, "الخيار 3").fill("المحيطات");
+  await vote.getByRole("button", { name: "حذف الخيار 3" }).click();
+  await expect(lineIn(vote, "الخيار 3")).toHaveCount(0);
+  await addQuest(vote);
+  await expect(questRow(page, "أفضل جناح")).toBeVisible();
 
-  await page.getByRole("button", { name: "إضافة مهمة" }).click();
-  await page.getByRole("combobox", { name: /^نوع مهمة/ }).selectOption("quiz");
-  await page.getByLabel("العنوان بالعربية", { exact: true }).fill("اختبار التاريخ");
-  await page.getByLabel(/^الوقت لكل سؤال بالثواني/).fill("30");
-  await page.getByLabel("نص السؤال بالعربية").fill("متى تأسست الدرعية؟");
-  await page.getByLabel("الخيار 1 بالعربية").fill("1727");
-  await page.getByLabel("الخيار 2 بالعربية").fill("1902");
-  await page.getByLabel("الإجابة الصحيحة").selectOption({ label: "الخيار 1" });
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  await expect(page.getByText("اختبار التاريخ", { exact: true })).toBeVisible();
+  const quiz = await newQuest(page, "quiz", "اختبار التاريخ");
+  await quiz.getByRole("textbox", { name: "نص السؤال بالعربية" }).fill("متى تأسست الدرعية؟");
+  await lineIn(quiz, "الخيار 1").fill("1902");
+  await lineIn(quiz, "الخيار 2").fill("1727");
+  await rightOf(quiz, "الخيار 2").check();
+  await expect(rightOf(quiz, "الخيار 1")).not.toBeChecked();
+  await quiz.getByRole("textbox", { name: "الثواني لكل سؤال" }).fill("30");
+  await addQuest(quiz);
+  await expect(questRow(page, "اختبار التاريخ")).toBeVisible();
 
-  const vote = page.getByRole("listitem").filter({ hasText: "أفضل جناح" });
-  await vote.getByRole("button", { name: "تعديل" }).click();
-  await expect(page.getByRole("heading", { name: "الأصوات" })).toBeVisible();
-  await expect(page.getByText("عدد المصوّتين: 0")).toBeVisible();
-  await expect(page.getByLabel("الخيار 2 بالعربية")).toHaveValue("الفضاء");
+  const again = await openForm(page, "اختبار التاريخ");
+  await expect(rightOf(again, "الخيار 2")).toBeChecked();
+  await expect(again.getByRole("textbox", { name: "الثواني لكل سؤال" })).toHaveValue("30");
+  await page.keyboard.press("Escape");
+  await expect(again).toHaveCount(0);
+
+  await expect(lineIn(await openForm(page, "أفضل جناح"), "الخيار 2")).toHaveValue("الفضاء");
+  await page.keyboard.press("Escape");
+  await (await openMore(page, "أفضل جناح")).getByRole("menuitem", { name: "الأصوات" }).click();
+  await expect(page.getByRole("dialog").getByText("عدد المصوّتين: 0")).toBeVisible();
 });

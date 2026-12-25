@@ -22,7 +22,13 @@ const CASES: readonly Case[] = [
       retryAt: "2026-01-01T00:00:00.000Z",
     },
     false,
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     {
@@ -43,7 +49,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "enrollment_inactive",
-      message: "You cannot take part in this event right now.",
+      message: "You can't take part in this event right now.",
       details: { reason: "why" },
       denied: false,
     },
@@ -67,7 +73,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "quest_not_open",
-      message: "This quest is not open right now.",
+      message: "This isn't open right now.",
       details: { reason: "why" },
       denied: false,
     },
@@ -91,7 +97,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "operator_play_off",
-      message: "The organizer has not allowed you to play this event.",
+      message: "The organizer hasn't allowed you to play this event.",
       details: {},
       denied: false,
     },
@@ -115,7 +121,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "not_vote_quest",
-      message: "This quest is not a vote.",
+      message: "There's no vote here.",
       details: {},
       denied: false,
     },
@@ -139,7 +145,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "not_quiz_quest",
-      message: "This quest is not a quiz.",
+      message: "There's no quiz here.",
       details: {},
       denied: false,
     },
@@ -163,7 +169,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "not_survey_quest",
-      message: "This quest is not a survey.",
+      message: "There's no survey here.",
       details: {},
       denied: false,
     },
@@ -187,7 +193,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "not_share_quest",
-      message: "This quest is not a share quest.",
+      message: "There's nothing to share here.",
       details: {},
       denied: false,
     },
@@ -211,7 +217,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "not_passport_quest",
-      message: "This quest is not a passport.",
+      message: "There's no stamp card here.",
       details: {},
       denied: false,
     },
@@ -235,7 +241,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "not_meet_quest",
-      message: "This quest is not a meet quest.",
+      message: "There's no one to meet here.",
       details: {},
       denied: false,
     },
@@ -259,7 +265,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "not_game_quest",
-      message: "This quest is not a mini-game.",
+      message: "There's no game here.",
       details: {},
       denied: false,
     },
@@ -307,7 +313,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "not_hidden",
-      message: "This category is not hidden.",
+      message: "This isn't hidden.",
       details: {},
       denied: false,
     },
@@ -331,7 +337,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "invalid_code",
-      message: "This code does not work for this quest.",
+      message: "This code doesn't work here. Check it and try again.",
       details: {},
       denied: false,
     },
@@ -403,7 +409,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "unknown_option",
-      message: "That choice is not in this quest.",
+      message: "That choice isn't available here.",
       details: {},
       denied: false,
     },
@@ -451,7 +457,7 @@ const CASES: readonly Case[] = [
     {
       status: 409,
       code: "already_completed",
-      message: "You already completed this quest.",
+      message: "You've already done this.",
       details: {},
       denied: false,
     },
@@ -475,7 +481,7 @@ const CASES: readonly Case[] = [
     {
       status: 422,
       code: "idempotency_key_reused",
-      message: "This key was already used with a different request.",
+      message: "That didn't go through. Refresh the page and try again.",
       details: {},
       denied: false,
     },
@@ -571,7 +577,7 @@ const CASES: readonly Case[] = [
     {
       status: 409,
       code: "question_not_served",
-      message: "This question is not open yet.",
+      message: "This question isn't open yet.",
       details: {},
       denied: false,
     },
@@ -724,7 +730,7 @@ const CASES: readonly Case[] = [
     {
       status: 409,
       code: "already_completed",
-      message: "You already completed this quest.",
+      message: "You've already done this.",
       details: {},
       denied: false,
     },
@@ -732,7 +738,13 @@ const CASES: readonly Case[] = [
   [
     { kind: "not_found" },
     true,
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { kind: "feature_off", reason: "x" },

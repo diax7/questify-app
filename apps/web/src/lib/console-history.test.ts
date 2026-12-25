@@ -8,7 +8,10 @@ const API = join(__dirname, "../../../api");
 const ACTION = /^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/;
 
 /** Actions an audit writer can produce that are shown by their stored name, each with why. */
-const UNWORDED: Readonly<Record<string, string>> = {};
+const UNWORDED: Readonly<Record<string, string>> = {
+  "announcement.schedule":
+    "never written: the event's own history tells a scheduled announcement so, with words of its own",
+};
 
 /**
  * Writers whose action is built at run time, with every action they can produce. A new writer of this kind fails
@@ -33,10 +36,14 @@ const DYNAMIC: Readonly<Record<string, readonly string[]>> = {
   "souvenirs/routes.ts: action": [],
   "console/players/tiers.ts: action": [],
   "invitation-campaigns/routes.ts: action": [],
-  // Not audit writes: a route switch, and the history list reading `action` back from the rows.
+  // Not audit writes: a route switch, and the history list and the Admin log reading `action` back from the rows.
   "control/routes.ts: action": [],
+  "console/activity.ts: row.action": [],
   "console/organizers.ts: action": [],
   "console/organizers.ts: row.action": [],
+  // The button of an email.
+  "auth/email/email-change-templates.ts: stop.ar": [],
+  "auth/email/email-change-templates.ts: stop.en": [],
 };
 
 /** SQL functions that take the action (or its last word) as an argument: the argument that holds it, and its prefix. */
@@ -178,9 +185,12 @@ function expressionEnd(text: string, from: number): number {
 /**
  * True when an `action` in the API's TypeScript is not a string literal (or a choice between two): a template with
  * `${`, a concatenation, an identifier or a member. Types (`string`, `TierAction`, a union of literals, a function type)
- * are not values and pass.
+ * are not values and pass, and so does an object: it is the button of an email, never the name of an action.
  */
 function isDynamicAction(expression: string): boolean {
+  if (/^\s*\{/.test(expression)) {
+    return false;
+  }
   if (/`[^`]*\$\{/.test(expression)) {
     return true;
   }
@@ -289,9 +299,14 @@ function readTypeScript(file: string, text: string, found: Found): void {
   }
 }
 
+/** The emails: their `action` is a button, and none of these files may write a log entry (checked below). */
+const EMAILS = join(API, "src/auth/email");
+
 function writtenActions(): Found {
   const found: Found = { actions: new Set(), dynamicIn: new Set() };
-  const sources = filesUnder(join(API, "src"), /\.ts$/).filter((file) => !/\.test\./.test(file));
+  const sources = filesUnder(join(API, "src"), /\.ts$/).filter(
+    (file) => !/\.test\./.test(file) && !file.startsWith(EMAILS),
+  );
   sources.forEach((file) =>
     readTypeScript(relative(join(API, "src"), file), readFileSync(file, "utf8"), found),
   );
@@ -332,6 +347,12 @@ describe("the words for every audit action the API can write", () => {
 
   it("knows every writer that builds its action at run time", () => {
     expect(unknownBuilders).toEqual([]);
+  });
+
+  it("leaves out only the emails, which write no entry", () => {
+    const emails = readAll(filesUnder(EMAILS, /\.ts$/));
+    expect(emails.length).toBeGreaterThan(5);
+    expect(emails.filter((text) => /recordAudit|audit_log/.test(text))).toEqual([]);
   });
 
   it("has words for every action, or lists it as shown by its stored name", () => {
@@ -382,6 +403,25 @@ describe("the history texts", () => {
       expect(text.ar.trim(), key).not.toBe("");
       expect(text.en.trim(), key).not.toBe("");
     }
+  });
+});
+
+describe("the history on an event's own page", () => {
+  // The page lists the actions `change-sets/event-history.ts` allows, inside the event, so its words apply (FR-942).
+  it("names quests and categories with the event's words", () => {
+    const source = readFileSync(join(API, "src/change-sets/event-history.ts"), "utf8");
+    const list = /const ACTIONS = \[([^\]]*)\]/.exec(source)?.[1] ?? "";
+    const actions = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1] ?? "");
+    expect(actions.length).toBeGreaterThan(50);
+    const plain = actions
+      .map((action) => historyKeyOf(action))
+      .filter((key) => key !== undefined)
+      .filter((key) => {
+        const text = MESSAGES[key];
+        const prose = `${text.en} ${text.ar}`.replaceAll(/\{\w+\}/g, "");
+        return /\b(?:quest|categor|player|operator)|مهمة|مهام|فئ|لاعب|مشغّل/i.test(prose);
+      });
+    expect(plain).toEqual([]);
   });
 });
 

@@ -83,7 +83,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("questify quests routes (T-403b
     expect(adminCampaignSchema.parse(published.json().campaign).status).toBe("published");
     const list = adminQuestifySchema.parse((await admin("GET", "")).json());
     expect(list.alwaysOn.map((row) => row.metric)).toEqual(["events", "cities", "interests_set"]);
-    expect(list.campaigns.find((row) => row.id === campaign.id)?.quests).toEqual([quest]);
+    expect(list.alwaysOn.map((row) => row.rhythm)).toEqual(["once", "once", "once"]);
+    expect(list.campaigns.find((row) => row.id === campaign.id)?.quests).toEqual([
+      { ...quest, rhythm: "season", finished: 0 },
+    ]);
 
     await f.owner(
       "UPDATE questify_campaign SET starts_at = now() - interval '1 hour' WHERE id = $1",

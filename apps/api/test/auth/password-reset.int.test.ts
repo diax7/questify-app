@@ -4,6 +4,7 @@ import { loggerOptions } from "#src/app";
 import { createAuthKeys } from "#src/auth/keys";
 import { addressBucket } from "#src/auth/normalize";
 import { BUCKETS } from "#src/auth/throttle";
+import { addAttempts, addressWindow, countAttempts } from "#test/support/attempts";
 import {
   BREACHED_PASSWORD,
   DASHBOARD_ORIGIN,
@@ -292,19 +293,22 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff password reset and chang
       expect(await countIn(BUCKETS.failAddress, keys.addressKey(addressBucket(ip)))).toBe(0);
     });
 
-    it("counts an unknown token against the address, and stops it at 30 failures", async () => {
+    it("counts an unknown token against the address and stops it at 300 failures, but never a right link (ADR-850)", async () => {
+      const email = newEmail();
+      await createStaff(db.owner, { email });
+      await requestReset(email);
       const ip = freshIp();
+      const from = { "x-forwarded-for": ip };
+      const window = addressWindow(keys, BUCKETS.failAddress, ip);
       const unknown = "U".repeat(43);
-      expect((await confirm(unknown, NEW_PASSWORD, { "x-forwarded-for": ip })).statusCode).toBe(
-        410,
-      );
-      expect(await countIn(BUCKETS.failAddress, keys.addressKey(addressBucket(ip)))).toBe(1);
-      for (let count = 1; count < 30; count += 1) {
-        await confirm(unknown, NEW_PASSWORD, { "x-forwarded-for": ip });
-      }
-      expect((await confirm(unknown, NEW_PASSWORD, { "x-forwarded-for": ip })).statusCode).toBe(
-        429,
-      );
+      expect((await confirm(unknown, NEW_PASSWORD, from)).statusCode).toBe(410);
+      expect(await countAttempts(db.owner, window)).toBe(1);
+      await addAttempts(db.owner, window, 299);
+      const stopped = await confirm(unknown, NEW_PASSWORD, from);
+      expect(stopped.statusCode).toBe(429);
+      expect(Number(stopped.headers["retry-after"])).toBeGreaterThan(0);
+      expect(await countAttempts(db.owner, window)).toBe(300);
+      expect((await confirm(linkToken(email), NEW_PASSWORD, from)).statusCode).toBe(204);
     });
 
     it.each([

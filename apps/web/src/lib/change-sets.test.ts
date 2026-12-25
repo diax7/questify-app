@@ -50,9 +50,32 @@ describe("change set review helpers", () => {
     expect(valueText(["a", "b"], t)).toBe('["a","b"]');
   });
 
-  it("names a field in the page's words, or by its own name when it has none", () => {
+  it("names a field in the page's words, and never by its name in the code", () => {
     expect(fieldLabel("quest", "titleEn", t)).toBe("Title in English");
     expect(fieldLabel("reward", "tags", t)).toBe("Tags");
-    expect(fieldLabel("category", "somethingNew", t)).toBe("somethingNew");
+    expect(fieldLabel("category", "somethingNew", t)).toBe("Settings");
+  });
+
+  it("tells a quest's place in words from its pin, and names its other facts and the picture of a prize", () => {
+    const quest = [
+      "placeNameAr",
+      "placeNameEn",
+      "place",
+      "minutes",
+      "difficulty",
+      "tipAr",
+      "tipEn",
+    ];
+    expect(quest.map((field) => fieldLabel("quest", field, t))).toEqual([
+      "Place in Arabic",
+      "Place in English",
+      "Map pin",
+      "Minutes",
+      "Difficulty",
+      "Tip in Arabic",
+      "Tip in English",
+    ]);
+    expect(fieldLabel("quest", "entryCode", t)).toBe("Code");
+    expect(fieldLabel("reward", "image", t)).toBe("Picture");
   });
 });

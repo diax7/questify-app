@@ -1,4 +1,4 @@
-import { ConsoleSeasons } from "#src/components/ConsoleSeasons.tsx";
+import { SeasonsPage } from "#src/components/console/SeasonsPage.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
@@ -7,5 +7,5 @@ type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 export default async function ConsoleSeasonsPage({ params }: Props) {
   const { lang } = await params;
   const page = await consolePage(lang);
-  return <ConsoleSeasons language={page.language} />;
+  return <SeasonsPage language={page.language} />;
 }

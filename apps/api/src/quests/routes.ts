@@ -1,6 +1,11 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
-import { PLACE_RADIUS, unavailableSubmissionKind } from "@questify/shared";
+import {
+  PLACE_RADIUS,
+  QUEST_DIFFICULTIES,
+  QUEST_FACT_LIMITS,
+  unavailableSubmissionKind,
+} from "@questify/shared";
 import {
   acceptsLocked,
   categoryInUse,
@@ -121,6 +126,17 @@ const questFields = {
     .optional(),
   // A flash quest (T-307): shown to players only inside its window.
   flash: z.boolean().optional(),
+  // The four facts (0216), null clears one. `placeName` is the place in words; `place` above is the pin.
+  placeName: text(QUEST_FACT_LIMITS.placeName).nullable().optional(),
+  minutes: z
+    .number()
+    .int()
+    .min(QUEST_FACT_LIMITS.minutes.min)
+    .max(QUEST_FACT_LIMITS.minutes.max)
+    .nullable()
+    .optional(),
+  difficulty: z.enum(QUEST_DIFFICULTIES).nullable().optional(),
+  tip: text(QUEST_FACT_LIMITS.tip).nullable().optional(),
   // The first-N bonus (T-313): set, stop or off (null); the ranges are the builder's (422 invalid_first_bonus).
   firstBonus: z
     .union([
@@ -192,6 +208,10 @@ export const questView = (quest: BuilderQuest) => ({
   verification: quest.verification,
   itemId: quest.itemId,
   place: quest.place,
+  placeName: quest.placeName,
+  minutes: quest.minutes,
+  difficulty: quest.difficulty,
+  tip: quest.tip,
   pollSentAt: isoOf(quest.pollSentAt),
   flash: quest.flash,
   flashLaunchedAt: isoOf(quest.flashLaunchedAt),

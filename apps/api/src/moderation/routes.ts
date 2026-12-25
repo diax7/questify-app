@@ -20,6 +20,7 @@ import {
   maskExclusion,
   removeExclusion,
   setBan,
+  PLAYER_STANDINGS,
   type ExclusionKind,
   type ModerationDeps,
 } from "#src/moderation/moderation";
@@ -43,6 +44,7 @@ const playersQuery = z.strictObject({
   cursor: z.string().max(200).optional(),
   limit: z.string().optional(),
   q: z.string().max(30).optional(),
+  status: z.enum(PLAYER_STANDINGS).optional(),
 });
 const banBody = z.strictObject({ banned: z.boolean() });
 const requestsQuery = z.strictObject({
@@ -79,11 +81,8 @@ function pageOf(query: Readonly<{ cursor?: string | undefined; limit?: string | 
   }
 }
 
-/**
- * The event team's view of its players and their standing (T-208), inside the organizer scope: the list for members,
- * bans and the exclusion list for the owner. The database checks the membership, the event limit and the owner again.
- */
-export function registerModerationRoutes(scope: FastifyInstance, deps: ModerationDeps): void {
+/** The list of the event's players, and one line of it. */
+function registerPlayerReads(scope: FastifyInstance, deps: ModerationDeps): void {
   scope.get("/events/:eventId/players", member, async (request) => {
     const { eventId } = parse(eventParams, request.params);
     const query = parse(playersQuery, request.query);
@@ -93,6 +92,7 @@ export function registerModerationRoutes(scope: FastifyInstance, deps: Moderatio
       afterId,
       limit,
       prefix: query.q?.trim() || null,
+      standing: query.status,
     });
     if (players === null) {
       throw notFound();
@@ -106,6 +106,24 @@ export function registerModerationRoutes(scope: FastifyInstance, deps: Moderatio
           : null,
     };
   });
+
+  // One player of the list, for a page that links to them: the same line, or the same 404 as an event that is not theirs.
+  scope.get("/events/:eventId/players/:enrollmentId", member, async (request) => {
+    const target = parse(playerParams, request.params);
+    const [player] = (await listPlayers(deps, organizerContextOf(request), target)) ?? [];
+    if (player === undefined) {
+      throw notFound();
+    }
+    return { player };
+  });
+}
+
+/**
+ * The event team's view of its players and their standing (T-208), inside the organizer scope: the list for members,
+ * bans and the exclusion list for the owner. The database checks the membership, the event limit and the owner again.
+ */
+export function registerModerationRoutes(scope: FastifyInstance, deps: ModerationDeps): void {
+  registerPlayerReads(scope, deps);
 
   // FR-321, FR-1605: the owner bans a player from the event or lifts the ban; the record stays.
   scope.put("/events/:eventId/players/:enrollmentId/ban", owner, async (request) => {

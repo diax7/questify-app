@@ -15,7 +15,7 @@ test("deletes an account from the web page with a code sent to its email, no app
   expect(made.status()).toBe(204);
 
   await page.goto("/en/delete-account");
-  await expect(page.getByRole("heading", { name: "Delete account", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Delete your account", level: 1 })).toBeVisible();
   await expect(page.getByText("one-way fingerprint")).toBeVisible();
   await page.getByRole("radio", { name: "Email" }).check();
   await page.getByRole("textbox", { name: "Email" }).fill(email);
@@ -27,7 +27,7 @@ test("deletes an account from the web page with a code sent to its email, no app
   await page.getByRole("textbox", { name: "Code" }).fill("000000");
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(
-    page.getByRole("alert").filter({ hasText: "That code is not correct." }),
+    page.getByRole("alert").filter({ hasText: "That code isn't correct." }),
   ).toBeVisible();
   await page.getByRole("textbox", { name: "Code" }).fill(await codeFor(email));
   await page.getByRole("button", { name: "Confirm" }).click();
@@ -43,7 +43,37 @@ test("answers an unknown contact like a known one, in Arabic and right to left",
   await page.goto("/ar/delete-account");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("heading", { name: "حذف الحساب", level: 1 })).toBeVisible();
-  await page.getByRole("textbox", { name: "رقم الجوال" }).fill("0551234567");
+  // A new number for each run: the page asks about one contact once a minute.
+  const phone = `055${String(Date.now() % 10_000_000).padStart(7, "0")}`;
+  await page.getByRole("textbox", { name: "رقم الجوال" }).fill(phone);
   await page.getByRole("button", { name: "أرسل رمز التأكيد" }).click();
   await expect(page.getByRole("status")).toContainText("إن كان هذا الرقم أو البريد مسجّلًا في حساب");
+});
+
+test("counts a wait down on the button, which keeps the focus and works again after it", async ({
+  page,
+}) => {
+  await freshAddress(page);
+  let asked = 0;
+  await page.route("**/v1/deletion/code", (route) => {
+    asked += 1;
+    const wait = {
+      code: "too_many_attempts",
+      message: { ar: "محاولات كثيرة.", en: "Too many attempts." },
+      requestId: "e2e",
+      details: { retryAfterSeconds: 4 },
+    };
+    return asked === 1
+      ? route.fulfill({ status: 429, json: wait })
+      : route.fulfill({ json: { challengeToken: "c".repeat(43), expiresInSeconds: 600 } });
+  });
+  await page.goto("/en/delete-account");
+  await page.getByRole("textbox", { name: "Mobile number" }).fill("0551234567");
+  await page.getByRole("button", { name: "Send a confirmation code" }).click();
+  const waiting = page.getByRole("button", { name: /0:0\d/ });
+  await expect(waiting).toBeVisible();
+  await expect(waiting).toBeFocused();
+  await page.getByRole("button", { name: "Send a confirmation code" }).click();
+  await expect(page.getByRole("textbox", { name: "Code" })).toBeFocused();
+  expect(asked).toBe(2);
 });

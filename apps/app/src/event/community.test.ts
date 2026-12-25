@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   communityNews,
   communityOf,
-  fillOf,
   lineOf,
   markerOf,
   rewardText,
@@ -78,11 +77,7 @@ describe("the community card (T-306b)", () => {
     expect(liveStateOf({ polls: [], closed: [] })?.community).toBeNull();
   });
 
-  it("fills the bar up to full and places the markers along it", () => {
-    expect(fillOf({ progress: 50, target: 200 })).toBe(0.25);
-    expect(fillOf({ progress: 300, target: 200 })).toBe(1);
-    expect(fillOf({ progress: -5, target: 200 })).toBe(0);
-    expect(fillOf({ progress: 5, target: 0 })).toBe(0);
+  it("places the markers of its steps along the bar", () => {
     expect(markerOf({ threshold: 40 }, 200)).toBe(0.2);
     expect(markerOf({ threshold: 400 }, 200)).toBe(1);
     expect(markerOf({ threshold: 40 }, 0)).toBe(0);
@@ -289,7 +284,7 @@ describe("rewardText", () => {
     expect(textOf({ kind: "points", points: 1200 }, false, "en")).toBe(
       "+1,200 for everyone who took part",
     );
-    expect(textOf({ kind: "points", points: 5 }, false, "ar")).toBe("+5 لكل من شارك");
+    expect(textOf({ kind: "points", points: 5 }, false, "ar")).toBe("\u200e+5 لكل من شارك");
     expect(textOf({ kind: "points" }, false, "en")).toBe("+0 for everyone who took part");
     expect(textOf({ kind: "points", points: 5 }, true, "en")).toMatch(/^\+5 for every /);
   });

@@ -1,178 +1,94 @@
-import { type MemberAnnouncement, type Theme } from "@questify/shared";
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
-import { ScrollView, View } from "react-native";
+import type { MemberAnnouncement } from "@questify/shared";
+import { StyleSheet, View } from "react-native";
 import { api } from "#src/api/app-session.ts";
+import { Art } from "#src/art/Art.tsx";
+import { IDEA_ART } from "#src/art/meaning.ts";
 import { AppText } from "#src/components/AppText.tsx";
-import { BackButton } from "#src/components/BackButton.tsx";
-import { Button } from "#src/components/Controls.tsx";
-import { Screen } from "#src/components/Screen.tsx";
+import { Card } from "#src/components/Card.tsx";
+import { Loaded } from "#src/components/Loaded.tsx";
+import { StateView } from "#src/components/StateView.tsx";
+import { fetchAnnouncements } from "#src/event/announcements.ts";
+import { useKnownAround } from "#src/event/around.ts";
 import { useEvent } from "#src/event/EventContext.tsx";
-import { memberAnnouncementsOf, happeningNow, type Happening } from "#src/event/announcements.ts";
-import { fetchQuests } from "#src/event/quests-api.ts";
+import { EventPage } from "#src/event/EventScreen.tsx";
+import { useClock } from "#src/event/use-clock.ts";
+import { useZone } from "#src/event/use-zone.ts";
+import { whenText } from "#src/event/when.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
-import { stampOf } from "#src/push/center.ts";
+import { Enter } from "#src/motion/Enter.tsx";
 import { ReportButton } from "#src/questify/ReportButton.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
+import { useRead } from "#src/questify/use-read.ts";
 
-async function readRunning(eventId: string): Promise<Happening[]> {
-  const quests = await fetchQuests(api.session, eventId);
-  if (quests.kind !== "quests") return [];
-  if (["ended", "archived"].includes(quests.view.event.statusNow)) return [];
-  return happeningNow(quests.view.categories, Date.now());
-}
+/** As many as the server sends at once. */
+const MOST = 50;
 
-function useAnnouncementReads(eventId: string, full: boolean) {
-  const [rows, setRows] = useState<MemberAnnouncement[]>();
-  const [running, setRunning] = useState<Happening[]>([]);
-  const [failed, setFailed] = useState(false);
-  const [attempt, retry] = useState(0);
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      const load = async () => {
-        const answer = await api.session.request({
-          method: "GET",
-          path: `/v1/events/${encodeURIComponent(eventId)}/announcements?size=${full ? 50 : 3}`,
-        });
-        if (!active) return;
-        if (answer.kind === "signed_out") {
-          router.replace("/sign-in");
-          return;
-        }
-        const read = answer.kind === "ok" ? memberAnnouncementsOf(answer.body) : undefined;
-        setFailed(read === undefined);
-        setRows(read);
-        if (!full) {
-          const found = await readRunning(eventId);
-          if (active) setRunning(found);
-        }
-      };
-      setRows(undefined);
-      setRunning([]);
-      setFailed(false);
-      void load();
-      const timer = setInterval(() => void load(), 30_000);
-      return () => {
-        active = false;
-        clearInterval(timer);
-      };
-    }, [eventId, full, attempt]),
-  );
-  return { rows, running, failed, retry: () => retry((value) => value + 1) };
-}
+/** The horn of the newest one. A title of one or two lines stands in its middle, a longer one beside it from the top. */
+const HORN = 56;
 
-/** The announcements; on the full list each has Report (FR-1411), Home's strip stays short. */
-function AnnouncementRows({
-  rows,
-  reportable = false,
-}: Readonly<{ rows: readonly MemberAnnouncement[]; reportable?: boolean }>) {
+/** One announcement with all it says, when it came, and the way to report it (FR-1411). The newest has the horn. */
+function Announcement({
+  said: { id, title, body, sentAt },
+  newest,
+  now,
+}: Readonly<{ said: MemberAnnouncement; newest: boolean; now: number }>) {
   const { language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
+  const zone = useZone();
   return (
-    <>
-      {rows.map((row) => (
-        <View key={row.id} style={styles.card}>
-          <AppText variant="label">{textIn(row.title, language)}</AppText>
-          <AppText>{textIn(row.body, language)}</AppText>
-          <AppText muted>{stampOf(row.sentAt, language)}</AppText>
-          {reportable ? (
-            <ReportButton subject={{ kind: "announcement", targetId: row.id }} />
-          ) : null}
+    <Card tone={newest ? "glow" : "ivory"}>
+      <View style={s.head}>
+        {newest ? <Art name={IDEA_ART.announcement} size={HORN} /> : null}
+        <View style={[s.beside, newest && s.besideHorn]}>
+          <AppText variant="title" accessibilityRole="header" style={s.title}>
+            {textIn(title, language)}
+          </AppText>
         </View>
-      ))}
-    </>
+      </View>
+      <AppText>{textIn(body, language)}</AppText>
+      <View style={s.foot}>
+        <AppText muted style={s.time}>
+          {whenText(sentAt, now, zone, language)}
+        </AppText>
+        <ReportButton subject={{ kind: "announcement", targetId: id }} />
+      </View>
+    </Card>
   );
 }
 
-export function EventHomeStrips({ eventId }: Readonly<{ eventId: string }>) {
-  const { t, language } = useI18n();
-  const { featureOn } = useEvent();
-  const state = useAnnouncementReads(eventId, false);
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.list}>
-      {featureOn("agenda") ? (
-        <Button
-          kind="quiet"
-          label={t("agenda.link")}
-          onPress={() => router.push(`/event/${eventId}/agenda`)}
-        />
-      ) : null}
-      {featureOn("maps") ? (
-        <Button
-          kind="quiet"
-          label={t("mapsView.link")}
-          onPress={() => router.push(`/event/${eventId}/maps`)}
-        />
-      ) : null}
-      {state.running.length === 0 ? null : (
-        <View style={styles.card}>
-          <AppText variant="title">{t("happening.title")}</AppText>
-          {state.running.map((row) => (
-            <Button
-              kind="quiet"
-              key={row.id}
-              label={`${t(row.kind === "boost" ? "quests.boost.badge" : "quests.flash.badge")} · ${textIn(row.title, language)}`}
-              onPress={() => router.push(`/event/${eventId}/quests`)}
-            />
-          ))}
-        </View>
-      )}
-      {state.failed ? (
-        <>
-          <AppText>{t("announcements.loadFailed")}</AppText>
-          <Button label={t("common.retry")} onPress={state.retry} />
-        </>
-      ) : null}
-      {state.rows === undefined || state.rows.length === 0 ? null : (
-        <>
-          <AppText variant="title">{t("announcements.title")}</AppText>
-          <AnnouncementRows rows={state.rows} />
-          <Button
-            kind="quiet"
-            label={t("announcements.seeAll")}
-            onPress={() => router.push(`/event/${eventId}/announcements`)}
-          />
-        </>
-      )}
-    </View>
-  );
-}
-
+/** Everything the organizer announced (FR-807), the newest first. A new one comes in while the page is open. */
 export function AnnouncementsScreen() {
-  const { eventId } = useLocalSearchParams<{ eventId: string }>();
   const { t } = useI18n();
-  const state = useAnnouncementReads(eventId, true);
-  const styles = useThemedStyles(makeStyles);
+  const { eventId } = useEvent();
+  const now = useClock();
+  const minute = Math.floor(now / 60_000);
+  const read = useRead(() => fetchAnnouncements(api.session, eventId, MOST), [eventId, minute]);
+  // Home has read the newest already: they stand here at once, until the whole list is there.
+  const known = useKnownAround(eventId)?.news ?? [];
+  const data = read.data ?? (known.length > 0 ? known : null);
   return (
-    <Screen title={t("announcements.title")}>
-      <BackButton />
-      <ScrollView contentContainerStyle={styles.list}>
-        {state.failed ? (
-          <>
-            <AppText>{t("announcements.loadFailed")}</AppText>
-            <Button label={t("common.retry")} onPress={state.retry} />
-          </>
-        ) : state.rows === undefined ? (
-          <AppText>{t("common.loading")}</AppText>
-        ) : state.rows.length === 0 ? (
-          <AppText>{t("announcements.empty")}</AppText>
-        ) : (
-          <AnnouncementRows rows={state.rows} reportable />
-        )}
-      </ScrollView>
-    </Screen>
+    <EventPage title={t("announcements.title")} scroll pull={read}>
+      <Loaded read={{ ...read, data }}>
+        {(all) =>
+          all.length === 0 ? (
+            <StateView art={IDEA_ART.announcement} title={t("announcements.empty")} />
+          ) : (
+            all.map((said, index) => (
+              <Enter key={said.id} index={index}>
+                <Announcement said={said} newest={index === 0} now={now} />
+              </Enter>
+            ))
+          )
+        }
+      </Loaded>
+    </EventPage>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  list: { gap: theme.spacing.md },
-  card: {
-    gap: theme.spacing.sm,
-    padding: theme.spacing.md,
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-  },
+const s = StyleSheet.create({
+  head: { flexDirection: "row", gap: 12 },
+  beside: { flex: 1, justifyContent: "center" },
+  besideHorn: { minHeight: HORN },
+  title: { fontSize: 19, lineHeight: 29 },
+  foot: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: -8 },
+  time: { flex: 1, fontSize: 14, lineHeight: 22 },
 });

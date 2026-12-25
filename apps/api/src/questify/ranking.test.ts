@@ -73,10 +73,14 @@ describe("readQuestifyRanking (T-408)", () => {
     await expect(readQuestifyRanking(empty.client, "lifetime")).rejects.toThrow(/no result/);
   });
 
-  it("refuses an answer carrying a key the door must never send", async () => {
+  it("drops a key the door must never send, and fails on a damaged row", async () => {
     const { client } = await clientAnswering(() => ({
       rows: [{ r: { board: "all", rows: [], me: { ...shown, playerId: "x" } } }],
     }));
-    await expect(readQuestifyRanking(client, "lifetime")).rejects.toThrow();
+    expect((await readQuestifyRanking(client, "lifetime")).me).toEqual(shown);
+    const damaged = await clientAnswering(() => ({
+      rows: [{ r: { board: "all", rows: [], me: { ...shown, rank: "first" } } }],
+    }));
+    await expect(readQuestifyRanking(damaged.client, "lifetime")).rejects.toThrow();
   });
 });

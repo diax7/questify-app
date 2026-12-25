@@ -1,4 +1,4 @@
-import type { PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 import {
   ENGINE_VERSIONS,
   gameTarget,
@@ -18,6 +18,7 @@ import {
   boostApplied,
   bonusPaid,
   itemGiven,
+  lastTryBonus,
   levelReached,
   type Boosted,
   type Bonus,
@@ -26,6 +27,7 @@ import {
 } from "#src/completions/complete";
 import { heldBack, type PlayerLimit } from "#src/plays/limits";
 import { run, type Done, type PlayDeps } from "#src/plays/run";
+import { sweep, type SweepRun } from "#src/db/sweep";
 import { firstBonusPaid, type OwnFirstBonus } from "#src/quests/first-bonus";
 import { streakBonusPaid } from "#src/streaks/streaks";
 
@@ -92,12 +94,15 @@ export type GameResult = Readonly<{
   result: unknown;
   target: GameTarget;
   attemptsLeft: number | null;
+  /** The quest is over for this player: it was passed, or this was the last try. */
+  closed: boolean;
   completionId: string | null;
   points: number;
   score: number;
   balance: number;
   replayed: boolean;
   levelUp: LevelUp | null;
+  /** What the quest's stage paid when this round finished it, also a last try that fell short. */
   bonus: Bonus | null;
   item: ItemGiven | null;
   /** The boost that doubled this round's pay (T-307), or null. */
@@ -282,6 +287,8 @@ type FinishRow = Readonly<{
   replayed: boolean;
   result: unknown;
   reason: string | null;
+  /** The quest is over for the player: passed, or no try left and no round open (migration 0257). */
+  closed: boolean;
 }>;
 
 export type ResultRequest = Readonly<{
@@ -357,17 +364,20 @@ async function finishOf(
   if (row.verdict === "refused") {
     return { verdict: row.verdict, reason: row.reason, answer: { impossible: row.attempts_left } };
   }
+  const lastTry = row.verdict === "short" && row.closed;
   const answer: GameResult = {
     verdict: row.verdict,
     result: row.result,
     target,
     attemptsLeft: row.attempts_left,
+    closed: row.closed,
     completionId: row.completion_id,
     points: Number(row.points ?? 0),
     score: Number(row.score),
     balance: Number(row.balance),
     replayed: row.replayed,
     ...(await extrasOf(client, row.completion_id)),
+    ...(lastTry ? { bonus: await lastTryBonus(client, request.roundId) } : {}),
   };
   return { verdict: row.verdict, reason: row.reason, answer };
 }
@@ -433,26 +443,13 @@ export async function sendResult(
   return resultOutcomeOf(finished.value.answer);
 }
 
-/** Rounds closed per tick at most; the next tick takes the rest. */
-const SWEEP_BATCH = 50;
-
 /**
- * Closes the rounds left open past their window (ADR-213), one per transaction, as the system; a closed last attempt
- * may pay its category bonus. Answers how many it closed.
+ * Closes the rounds left open past their window (ADR-213), as the system; a closed last attempt may pay its category
+ * bonus. Answers how many it closed.
  */
-export async function closeDueRounds(deps: PlayDeps): Promise<number> {
-  let closed = 0;
-  for (let i = 0; i < SWEEP_BATCH; i += 1) {
-    const outcome = await run(deps, {}, async (client) => {
-      const { rows } = await client.query<{ outcome: string | null }>(
-        "SELECT close_one_due_round() AS outcome",
-      );
-      return rows[0]?.outcome ?? null;
-    });
-    if (outcome.kind !== "done" || outcome.value === null) {
-      break;
-    }
-    closed += 1;
-  }
-  return closed;
-}
+export const closeDueRounds = (pool: Pool, thisRun: SweepRun): Promise<number> =>
+  sweep(
+    pool,
+    { due: "SELECT due_rounds($1) AS id", settle: "SELECT close_due_round($1) AS outcome" },
+    thisRun,
+  );

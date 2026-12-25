@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { ApiRequest } from "#src/api/client.ts";
 import type { AuthedResult } from "#src/api/session.ts";
 import {
+  currentOffer,
+  groupPrizes,
+  reservationOf,
+  reviewOffer,
+  withPurchase,
+  withReturned,
+} from "#src/event/market.ts";
+import {
   acceptDeskSale,
   acceptHandover,
   cancelRedemption,
@@ -11,7 +19,7 @@ import {
   declineHandover,
   fetchDeskItems,
   fetchShop,
-  inSection,
+  keepShop,
   minutesLeft,
   readShop,
   sourceOf,
@@ -20,6 +28,7 @@ import {
   sectionsOf,
   setGoal,
   startCollect,
+  type Settled,
   type ShopReward,
   type ShopView,
 } from "#src/event/shop-api.ts";
@@ -42,6 +51,7 @@ const REWARD: ShopReward = {
   section: "merch",
   tags: { new: false, limited: false, popular: false },
   communityLock: null,
+  image: "photo",
 };
 
 const VIEW: ShopView = {
@@ -68,25 +78,185 @@ const VIEW: ShopView = {
   redemptions: [],
 };
 
-function sessionAnswering(answer: AuthedResult) {
+/** A session that gives these answers one after another, and the last of them from then on. */
+function sessionAnswering(...answers: readonly [AuthedResult, ...AuthedResult[]]) {
   const calls: Omit<ApiRequest, "accessToken">[] = [];
   return {
     calls,
     session: {
       request: async (request: Omit<ApiRequest, "accessToken">) => {
         calls.push(request);
-        return answer;
+        return answers[Math.min(calls.length, answers.length) - 1] ?? answers[0];
       },
     },
   };
 }
 
+const failing = (status: number, code: string): AuthedResult => ({
+  kind: "error",
+  status,
+  code,
+  message: MESSAGE,
+  details: {},
+  headers,
+});
+
 const GEMS = { ar: { one: "جوهرة", many: "جواهر" }, en: { one: "gem", many: "gems" } };
+
+describe("prize store", () => {
+  it("requires another look when an open offer changes or a restriction applies", () => {
+    expect(currentOffer(VIEW, REWARD, NOW)).toBe(true);
+    expect(currentOffer(VIEW, { ...REWARD, price: 150 }, NOW)).toBe(false);
+    expect(currentOffer({ ...VIEW, rewards: [] }, REWARD, NOW)).toBe(false);
+    expect(currentOffer({ ...VIEW, rewards: [{ ...REWARD, stockLeft: 0 }] }, REWARD, NOW)).toBe(
+      false,
+    );
+    expect(currentOffer({ ...VIEW, balance: 50 }, REWARD, NOW)).toBe(false);
+    expect(currentOffer({ ...VIEW, shop: { ...VIEW.shop, reservation: false } }, REWARD, NOW)).toBe(
+      false,
+    );
+  });
+  it("tells another deal before anything else, and what stands in the way of the same one", () => {
+    const later = { ...REWARD, opensAt: "2030-01-01T10:00:01Z" };
+    const locked = { ...VIEW, rewards: [later] };
+    expect(reviewOffer(VIEW, REWARD, NOW)).toEqual({
+      stage: "same",
+      reward: REWARD,
+      action: "redeem",
+    });
+    expect(reviewOffer(locked, REWARD, NOW)).toEqual({
+      stage: "same",
+      reward: later,
+      action: "not_yet",
+    });
+    for (const other of [
+      { price: 150 },
+      { kind: "digital" },
+      { name: { ar: "هودي", en: "Cap" } },
+      { name: { ar: "قبعة", en: "Hoodie" } },
+    ]) {
+      expect(reviewOffer(VIEW, { ...REWARD, ...other }, NOW)).toEqual({
+        stage: "changed",
+        reward: REWARD,
+      });
+    }
+  });
+  it("says that a prize is gone when the shop no longer has it, or has closed", () => {
+    const closed = { ...VIEW, shop: { ...VIEW.shop, state: "closed" } };
+    expect(reviewOffer({ ...VIEW, rewards: [] }, REWARD, NOW)).toEqual({ stage: "removed" });
+    expect(reviewOffer(closed, REWARD, NOW)).toEqual({ stage: "removed" });
+  });
+  it("keeps active pickup deadlines ahead of codes and completed rewards without guessing an expiry", () => {
+    const receipts =
+      readShop({
+        ...VIEW,
+        redemptions: [
+          { id: "later", status: "reserved", reservedUntil: "2027-01-01T10:00:00Z" },
+          { id: "code", status: "delivered" },
+          { id: "past", status: "handed_over" },
+          { id: "unknown", status: "reserved" },
+          { id: "first", status: "reserved", reservedUntil: "2020-01-01T10:00:00Z" },
+        ],
+      })?.redemptions ?? [];
+    const grouped = groupPrizes(receipts);
+    expect(grouped.pickup.map((i) => i.id)).toEqual(["first", "later", "unknown"]);
+    expect(grouped.codes.map((i) => i.id)).toEqual(["code"]);
+    expect(grouped.history.map((i) => i.id)).toEqual(["past"]);
+    expect(receipts[0]?.id).toBe("later");
+  });
+});
+
+describe("the ticket of a prize", () => {
+  const held = { ...REWARD, heldByMe: 1 };
+  const pickup = {
+    id: "p1",
+    rewardId: REWARD.id,
+    kind: "item",
+    name: REWARD.name,
+    price: REWARD.price,
+    status: "reserved",
+    reservedUntil: "2030-01-01T10:00:00Z",
+  };
+  const shop = (redemptions: unknown[]) => readShop({ ...VIEW, rewards: [held], redemptions })!;
+
+  it("is the reservation from the shop that waits, never an award or a past one", () => {
+    const view = shop([pickup]);
+    expect(reservationOf(held, view)?.id).toBe("p1");
+    expect(reservationOf(REWARD, view)).toBeUndefined();
+    expect(reservationOf(held, shop([{ ...pickup, status: "handed_over" }]))).toBeUndefined();
+    expect(reservationOf(held, shop([{ ...pickup, source: "rank" }]))).toBeUndefined();
+    expect(reservationOf({ ...held, id: "other" }, view)).toBeUndefined();
+  });
+
+  it("is the most urgent one of several", () => {
+    const sooner = { ...pickup, id: "p2", reservedUntil: "2030-01-01T09:00:00Z" };
+    expect(reservationOf(held, shop([pickup, sooner]))?.id).toBe("p2");
+  });
+});
+
+/** What the server says about the redemption `id` in this state; the name and the reward are the list's to know. */
+function said(id: string, status: string, balance: number, stockLeft: number | null): Settled {
+  const list = readShop({ rewards: [], shop: {}, redemptions: [{ id, status, price: 200 }] });
+  return { kind: "done", redemption: list!.redemptions[0]!, balance, stockLeft };
+}
+
+describe("the shop by the answer of the player's own call", () => {
+  const other = { ...REWARD, id: "r2" };
+  const shop = { ...VIEW, rewards: [REWARD, other] };
+  const bought = withPurchase(shop, REWARD, said("p1", "reserved", 100, 2));
+
+  it("spends the points, takes one from the stock and shows the reservation first", () => {
+    expect(bought).toMatchObject({
+      balance: 100,
+      shop: { firstRedemption: false },
+      rewards: [{ id: "r1", stockLeft: 2, heldByMe: 1 }, other],
+      redemptions: [
+        { id: "p1", rewardId: "r1", status: "reserved", name: REWARD.name, image: "photo" },
+      ],
+    });
+    expect(reservationOf(bought.rewards[0]!, bought)?.id).toBe("p1");
+    const twice = withPurchase(bought, bought.rewards[0]!, said("p2", "reserved", 0, 1));
+    expect(twice.rewards[0]).toMatchObject({ stockLeft: 1, heldByMe: 2 });
+    expect(twice.redemptions.map((item) => item.id)).toEqual(["p2", "p1"]);
+  });
+
+  it("offers a reward no longer than the limit and the points allow", () => {
+    const once = { ...REWARD, perPlayerLimit: 1 };
+    const after = withPurchase(
+      { ...VIEW, balance: 900, rewards: [once] },
+      once,
+      said("p1", "reserved", 700, 2),
+    );
+    expect(rewardAction(after.rewards[0]!, after, NOW)).toBe("limit");
+    expect(rewardAction(bought.rewards[0]!, bought, NOW)).toBe("too_dear");
+  });
+
+  it("changes nothing more when the same purchase is answered again", () => {
+    expect(withPurchase(bought, REWARD, said("p1", "reserved", 100, 2))).toEqual(bought);
+  });
+
+  it("keeps the number in stock when the answer does not say it", () => {
+    const silent = withPurchase(shop, REWARD, said("p1", "reserved", 100, null));
+    expect(silent.rewards[0]?.stockLeft).toBe(REWARD.stockLeft);
+  });
+
+  it("brings points, stock and the player's limit back with a reservation, once", () => {
+    const back = withReturned(bought, said("p1", "cancelled", 300, 3));
+    expect(back).toMatchObject({
+      balance: 300,
+      rewards: [{ id: "r1", stockLeft: 3, heldByMe: 0 }, other],
+      redemptions: [{ id: "p1", status: "cancelled", name: REWARD.name }],
+    });
+    expect(withReturned(back, said("p1", "cancelled", 300, 3))).toEqual(back);
+    const unknown = withReturned(shop, said("p9", "cancelled", 500, 3));
+    expect(unknown).toEqual({ ...shop, balance: 500 });
+  });
+});
 
 describe("setGoal", () => {
   it("puts the goal, or null to clear it, and answers the API's words on a refusal", async () => {
     const ok = sessionAnswering({ kind: "ok", status: 200, body: { goalRewardId: "r1" }, headers });
-    expect(await setGoal(ok.session, "e1", "r1")).toMatchObject({ kind: "done" });
+    expect(await setGoal(ok.session, "e1", "r1")).toEqual({ kind: "done", goalRewardId: "r1" });
     await setGoal(ok.session, "e1", null);
     expect(ok.calls).toEqual([
       { method: "PUT", path: "/v1/events/e1/goal", body: { rewardId: "r1" } },
@@ -101,9 +271,14 @@ describe("setGoal", () => {
       headers,
     });
     expect(await setGoal(gone.session, "e1", "r1")).toEqual({ kind: "refused", problem: MESSAGE });
-    expect(await setGoal(sessionAnswering({ kind: "network" }).session, "e1", null)).toEqual({
-      kind: "network",
-    });
+    for (const lost of [
+      { kind: "network" } as const,
+      { kind: "ok", status: 200, body: "<html>", headers } as const,
+    ]) {
+      expect(await setGoal(sessionAnswering(lost).session, "e1", null)).toEqual({
+        kind: "network",
+      });
+    }
   });
 });
 
@@ -124,7 +299,10 @@ describe("readShop", () => {
       },
       balance: 40,
       goalRewardId: "r1",
-      rewards: [{ ...REWARD, kind: "mystery_box", tags: { popular: true } }, { name: "no id" }],
+      rewards: [
+        { ...REWARD, kind: "mystery_box", tags: { popular: true }, image: "picture-1" },
+        { name: "no id" },
+      ],
       redemptions: [
         {
           id: "d1",
@@ -133,9 +311,17 @@ describe("readShop", () => {
           reservedUntil: "2030-01-01T12:00:00Z",
           collectUntil: "2030-01-01T10:05:00Z",
           rank: 2,
+          image: "picture-1",
         },
         {},
-        { id: "d2", kind: "digital", status: "delivered", code: "GIFT-1", reservedUntil: null },
+        {
+          id: "d2",
+          kind: "digital",
+          status: "delivered",
+          code: "GIFT-1",
+          reservedUntil: null,
+          endedAt: "2030-01-01T09:00:00Z",
+        },
         { id: "d3", kind: "digital", status: "delivered", codeUnavailable: true },
         { id: "d4", kind: "digital", status: "delivered", code: "TEST-1A2B3C4D", testCode: true },
       ],
@@ -164,7 +350,9 @@ describe("readShop", () => {
     expect(view?.rewards[0]).toMatchObject({
       kind: "mystery_box",
       tags: { new: false, popular: true },
+      image: "picture-1",
     });
+    expect(readShop({ shop: {}, rewards: [{ id: "old" }] })?.rewards[0]?.image).toBeNull();
     expect(view?.redemptions).toEqual([
       {
         id: "d1",
@@ -174,11 +362,13 @@ describe("readShop", () => {
         status: "reserved",
         reservedUntil: "2030-01-01T12:00:00Z",
         collectUntil: "2030-01-01T10:05:00Z",
+        endedAt: null,
         code: null,
         codeUnavailable: false,
         testCode: false,
         rank: 2,
         source: "rank",
+        image: "picture-1",
       },
       {
         id: "d2",
@@ -188,11 +378,13 @@ describe("readShop", () => {
         status: "delivered",
         reservedUntil: null,
         collectUntil: null,
+        endedAt: "2030-01-01T09:00:00Z",
         code: "GIFT-1",
         codeUnavailable: false,
         testCode: false,
         rank: null,
         source: "shop",
+        image: null,
       },
       {
         id: "d3",
@@ -202,11 +394,13 @@ describe("readShop", () => {
         status: "delivered",
         reservedUntil: null,
         collectUntil: null,
+        endedAt: null,
         code: null,
         codeUnavailable: true,
         testCode: false,
         rank: null,
         source: "shop",
+        image: null,
       },
       {
         id: "d4",
@@ -216,11 +410,13 @@ describe("readShop", () => {
         status: "delivered",
         reservedUntil: null,
         collectUntil: null,
+        endedAt: null,
         code: "TEST-1A2B3C4D",
         codeUnavailable: false,
         testCode: true,
         rank: null,
         source: "shop",
+        image: null,
       },
     ]);
   });
@@ -423,11 +619,6 @@ describe("sections", () => {
   it("lists the sections present in the shop's order, unknown ones last", () => {
     expect(sectionsOf(rewards)).toEqual(["featured", "food", "seasonal"]);
   });
-
-  it("filters by a section, or shows all", () => {
-    expect(inSection(rewards, "food").map((r) => r.id)).toEqual(["a"]);
-    expect(inSection(rewards, null)).toHaveLength(4);
-  });
 });
 
 describe("minutesLeft", () => {
@@ -435,6 +626,20 @@ describe("minutesLeft", () => {
     expect(minutesLeft("2030-01-01T10:00:30Z", NOW)).toBe(1);
     expect(minutesLeft("2030-01-01T09:00:00Z", NOW)).toBe(0);
     expect(minutesLeft(null, NOW)).toBe(0);
+  });
+});
+
+describe("keepShop", () => {
+  const shop = { kind: "shop", view: {} as ShopView } as const;
+  const newer = { kind: "shop", view: {} as ShopView } as const;
+  it("keeps the shop on screen when a later read is lost, and takes every other answer", () => {
+    expect(keepShop(shop, { kind: "network" })).toBe(shop);
+    const off = { kind: "network", refused: true } as const;
+    expect(keepShop(shop, off)).toBe(off);
+    expect(keepShop(shop, newer)).toBe(newer);
+    expect(keepShop(shop, { kind: "gone" })).toEqual({ kind: "gone" });
+    expect(keepShop(undefined, { kind: "network" })).toEqual({ kind: "network" });
+    expect(keepShop({ kind: "gone" }, { kind: "network" })).toEqual({ kind: "network" });
   });
 });
 
@@ -460,46 +665,55 @@ describe("the calls", () => {
     });
     const broken = sessionAnswering({ kind: "ok", status: 200, body: "<html>", headers });
     expect(await fetchShop(broken.session, "e1")).toEqual({ kind: "network" });
+    // The server's no, as for a shop that is switched off: nobody has to ask again.
+    const off = sessionAnswering({
+      kind: "error",
+      status: 403,
+      code: "feature_off",
+      message: MESSAGE,
+      details: {},
+      headers,
+    });
+    expect(await fetchShop(off.session, "e1")).toEqual({ kind: "network", refused: true });
+    // A gateway's no is none of the server's.
+    const gateway = sessionAnswering(failing(403, "unknown_error"));
+    expect(await fetchShop(gateway.session, "e1")).toEqual({ kind: "network" });
   });
 
-  it("reserves with the tap's key and answers the new balance, or the API's words", async () => {
-    const ok = sessionAnswering({ kind: "ok", status: 201, body: { balance: 100 }, headers });
-    expect(await reserveReward(ok.session, "r1", "key-1")).toEqual({
+  it("reserves at the price on the button with the wish's key, and answers what it changed or the API's words", async () => {
+    const reservedUntil = "2030-01-01T12:00:00.000Z";
+    const reserving = (redemption: object, balance: number) =>
+      sessionAnswering({
+        kind: "ok",
+        status: 201,
+        body: { redemption, balance, stockLeft: 2, replayed: false },
+        headers,
+      });
+    const item = { id: "p2", kind: "item", status: "reserved", price: 200, reservedUntil };
+    const ok = reserving(item, 100);
+    expect(await reserveReward(ok.session, REWARD, "key-1")).toMatchObject({
       kind: "done",
+      redemption: { ...item, code: null, source: "shop" },
       balance: 100,
-      code: null,
-      testCode: false,
-    });
-    const digital = sessionAnswering({
-      kind: "ok",
-      status: 201,
-      body: { balance: 50, redemption: { status: "delivered", code: "GIFT-9" } },
-      headers,
-    });
-    expect(await reserveReward(digital.session, "r1", "key-3")).toEqual({
-      kind: "done",
-      balance: 50,
-      code: "GIFT-9",
-      testCode: false,
-    });
-    const rehearsal = sessionAnswering({
-      kind: "ok",
-      status: 201,
-      body: {
-        balance: 45,
-        redemption: { status: "delivered", code: "TEST-1A2B3C4D", testCode: true },
-      },
-      headers,
-    });
-    expect(await reserveReward(rehearsal.session, "r1", "key-5")).toMatchObject({
-      code: "TEST-1A2B3C4D",
-      testCode: true,
+      stockLeft: 2,
     });
     expect(ok.calls[0]).toEqual({
       method: "POST",
       path: "/v1/rewards/r1/reserve",
       headers: { "idempotency-key": "key-1" },
+      body: { price: 200 },
     });
+    const code = { id: "p3", kind: "digital", status: "delivered", price: 50, reservedUntil: null };
+    for (const more of [
+      { code: "GIFT-9" },
+      { code: "TEST-1A2B3C4D", testCode: true },
+      { codeUnavailable: true },
+    ]) {
+      const digital = reserving({ ...code, ...more }, 50);
+      expect(await reserveReward(digital.session, REWARD, "key-3")).toMatchObject({
+        redemption: { code: null, testCode: false, codeUnavailable: false, ...more },
+      });
+    }
     const sold = sessionAnswering({
       kind: "error",
       status: 409,
@@ -508,10 +722,29 @@ describe("the calls", () => {
       details: {},
       headers,
     });
-    expect(await reserveReward(sold.session, "r1", "key-2")).toEqual({
+    expect(await reserveReward(sold.session, REWARD, "key-2")).toEqual({
       kind: "refused",
       problem: MESSAGE,
     });
+  });
+
+  it("calls a reservation lost as long as nobody can say whether it was made", async () => {
+    for (const [answer, problem] of [
+      [{ kind: "network" }, undefined],
+      [failing(503, "busy"), MESSAGE],
+      [failing(409, "request_in_progress"), MESSAGE],
+      // Said on the way to the server, or by a door every call has to pass.
+      [failing(408, "timeout"), MESSAGE],
+      [failing(429, "too_many_requests"), MESSAGE],
+      [failing(403, "unknown_error"), MESSAGE],
+      [failing(403, "legal_acceptance_required"), MESSAGE],
+      [failing(404, "event_unavailable"), MESSAGE],
+      [{ kind: "ok", status: 200, body: "<html>", headers }, undefined],
+      [{ kind: "ok", status: 200, body: { redemption: { id: "p2" } }, headers }, undefined],
+    ] as const) {
+      const { session } = sessionAnswering(answer);
+      expect(await reserveReward(session, REWARD, "key-1")).toEqual({ kind: "network", problem });
+    }
   });
 
   it("shows the server's words when the owner paused the player (FR-518), on reserve and on Collect", async () => {
@@ -526,7 +759,7 @@ describe("the calls", () => {
       details: {},
       headers,
     } as const;
-    expect(await reserveReward(sessionAnswering(paused).session, "r1", "key-4")).toEqual({
+    expect(await reserveReward(sessionAnswering(paused).session, REWARD, "key-4")).toEqual({
       kind: "refused",
       problem: paused.message,
     });
@@ -537,12 +770,14 @@ describe("the calls", () => {
   });
 
   it("cancels by the reservation's id", async () => {
-    const ok = sessionAnswering({ kind: "ok", status: 200, body: { balance: 300 }, headers });
-    expect(await cancelRedemption(ok.session, "d1")).toEqual({
+    const redemption = { id: "d1", status: "cancelled", price: 200 };
+    const body = { redemption, balance: 300, stockLeft: 3, replayed: false };
+    const ok = sessionAnswering({ kind: "ok", status: 200, body, headers });
+    expect(await cancelRedemption(ok.session, "d1")).toMatchObject({
       kind: "done",
+      redemption,
       balance: 300,
-      code: null,
-      testCode: false,
+      stockLeft: 3,
     });
     expect(ok.calls[0]).toEqual({ method: "POST", path: "/v1/redemptions/d1/cancel" });
     expect(await cancelRedemption(sessionAnswering({ kind: "network" }).session, "d1")).toEqual({
@@ -551,9 +786,16 @@ describe("the calls", () => {
   });
 });
 
+/** What the server says when an offer was let go. */
+const LET_GO: AuthedResult = { kind: "ok", status: 204, body: undefined, headers };
+
 describe("the desk's calls (T-206)", () => {
   it("collects, accepts with the tap's key and declines by the reservation's id", async () => {
-    const ok = sessionAnswering({ kind: "ok", status: 200, body: {}, headers });
+    const ok = sessionAnswering(
+      { kind: "ok", status: 200, body: { collectUntil: "x" }, headers },
+      { kind: "ok", status: 200, body: { status: "handed_over", replayed: false }, headers },
+      LET_GO,
+    );
     expect(await startCollect(ok.session, "d1")).toEqual({ kind: "done" });
     expect(await acceptHandover(ok.session, "d1", "key-9")).toEqual({ kind: "done" });
     expect(await declineHandover(ok.session, "d1")).toEqual({ kind: "done" });
@@ -592,7 +834,14 @@ describe("the desk's calls (T-206)", () => {
       status: 200,
       body: {
         items: [
-          { id: "d1", kind: "experience", name: { en: "Lounge" }, state: "offered", until: "x" },
+          {
+            id: "d1",
+            eventId: "e1",
+            kind: "experience",
+            name: { en: "Lounge" },
+            state: "offered",
+            until: "x",
+          },
           { id: "d2", state: "?" },
           { name: "no id" },
         ],
@@ -605,12 +854,20 @@ describe("the desk's calls (T-206)", () => {
       items: [
         {
           id: "d1",
+          eventId: "e1",
           kind: "experience",
           name: { ar: null, en: "Lounge" },
           state: "offered",
           until: "x",
         },
-        { id: "d2", kind: "item", name: { ar: null, en: null }, state: "collecting", until: null },
+        {
+          id: "d2",
+          eventId: null,
+          kind: "item",
+          name: { ar: null, en: null },
+          state: "collecting",
+          until: null,
+        },
       ],
       sales: [],
       watch: true,
@@ -618,9 +875,9 @@ describe("the desk's calls (T-206)", () => {
     expect(ok.calls[0]).toEqual({ method: "GET", path: "/v1/me/desk-items" });
     const broken = sessionAnswering({ kind: "ok", status: 200, body: { items: "no" }, headers });
     expect(await fetchDeskItems(broken.session)).toEqual({ kind: "network" });
-    expect(await fetchDeskItems(sessionAnswering({ kind: "network" }).session)).toEqual({
-      kind: "network",
-    });
+    for (const kind of ["network", "signed_out"] as const) {
+      expect(await fetchDeskItems(sessionAnswering({ kind }).session)).toEqual({ kind });
+    }
   });
 
   it("reads the desk's offers to sell (T-612), leaving rows without an id out", async () => {
@@ -632,6 +889,9 @@ describe("the desk's calls (T-206)", () => {
         sales: [
           {
             id: "s1",
+            eventId: "fair",
+            rewardId: "hoodie",
+            kind: "experience",
             name: { en: "Hoodie" },
             price: 300,
             offerUntil: "2030-01-01T10:02:00Z",
@@ -655,6 +915,9 @@ describe("the desk's calls (T-206)", () => {
       sales: [
         {
           id: "s1",
+          eventId: "fair",
+          rewardId: "hoodie",
+          kind: "experience",
           name: { ar: null, en: "Hoodie" },
           price: 300,
           until: "2030-01-01T10:02:00Z",
@@ -666,6 +929,9 @@ describe("the desk's calls (T-206)", () => {
         },
         {
           id: "s2",
+          eventId: null,
+          rewardId: null,
+          kind: "item",
           name: { ar: null, en: null },
           price: 5,
           until: null,
@@ -683,7 +949,8 @@ describe("the desk's calls (T-206)", () => {
   });
 
   it("pays for the desk's offer with the tap's key, and declines it by the sale's id", async () => {
-    const ok = sessionAnswering({ kind: "ok", status: 200, body: {}, headers });
+    const paid = { status: "accepted", redemptionId: "d1", balance: 60, replayed: false };
+    const ok = sessionAnswering({ kind: "ok", status: 200, body: paid, headers }, LET_GO);
     expect(await acceptDeskSale(ok.session, "s1", "key-7")).toEqual({ kind: "done" });
     expect(await declineDeskSale(ok.session, "s1")).toEqual({ kind: "done" });
     expect(ok.calls).toEqual([
@@ -708,6 +975,18 @@ describe("the desk's calls (T-206)", () => {
     });
     const offline = sessionAnswering({ kind: "network" });
     expect(await acceptDeskSale(offline.session, "s1", "k")).toEqual({ kind: "network" });
+  });
+
+  it("takes only the server's own word that something changed hands or was let go", async () => {
+    const lost = { kind: "network" };
+    // Such as the sign-in page of a venue's Wi-Fi, which answers 200 to everything.
+    for (const body of ["<html>", undefined, {}, { status: "ok" }]) {
+      const { session } = sessionAnswering({ kind: "ok", status: 200, body, headers });
+      expect(await acceptHandover(session, "d1", "k")).toEqual(lost);
+      expect(await acceptDeskSale(session, "s1", "k")).toEqual(lost);
+      expect(await declineHandover(session, "d1")).toEqual(lost);
+      expect(await declineDeskSale(session, "s1")).toEqual(lost);
+    }
   });
 
   it("counts down in minutes and seconds, never below zero", () => {

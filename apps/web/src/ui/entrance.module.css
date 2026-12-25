@@ -1,0 +1,98 @@
+/* The cards to sign in and to sign up: the title with the lantern, the ways on, and the way for players. */
+.signTitle strong {
+  font-size: var(--text-sm);
+  color: var(--brass-ink);
+  font-weight: var(--weight-strong);
+}
+.signTitle strong:lang(en) {
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+
+.signTitle,
+.forPlayers {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  line-height: var(--leading-tight);
+}
+
+.signTitle img {
+  margin-inline-start: calc(-1 * var(--space-sm));
+  object-fit: contain;
+  transform-origin: 50% 4%;
+}
+
+/* A line each, the same at every width and in both languages. */
+.ways {
+  display: grid;
+}
+
+.ways > a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  min-block-size: var(--control-height);
+  color: var(--pine);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+  border-block-start: var(--line);
+}
+
+.ways > a:hover {
+  text-decoration: underline;
+}
+
+/* What an organizer agrees to: a line each, its box beside the first words. */
+.consents {
+  display: grid;
+}
+
+.consents > label {
+  min-block-size: 3rem;
+  padding-block: var(--space-md);
+}
+
+.forPlayers {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block-start: var(--space-lg);
+  border-block-start: 1px solid var(--divider);
+}
+
+.forPlayers a {
+  padding-inline: var(--space-md);
+}
+
+@media (max-width: 32rem) {
+  .signTitle strong:lang(en) {
+    letter-spacing: 0.025em;
+    text-transform: none;
+  }
+
+  .forPlayers a {
+    inline-size: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .signTitle img {
+    animation: settleLamp 900ms ease-out;
+  }
+
+  @keyframes settleLamp {
+    0% {
+      transform: rotate(-15deg);
+    }
+    32% {
+      transform: rotate(9deg);
+    }
+    66% {
+      transform: rotate(-4deg);
+    }
+    100% {
+      transform: rotate(0);
+    }
+  }
+}

@@ -1,14 +1,16 @@
-import type { Theme } from "@questify/shared";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { EXPEDITION as c } from "@questify/shared";
 import { router, useIsFocused } from "expo-router";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { keyValueStore } from "#src/api/app-session.ts";
 import { ADD_EMAIL_SHOWN_KEY, offersAddEmail } from "#src/account/add-email.ts";
 import { usePlayer } from "#src/auth/player.tsx";
 import { AppText } from "#src/components/AppText.tsx";
+import { Card } from "#src/components/Card.tsx";
 import { Button } from "#src/components/Controls.tsx";
+import { InfoTip } from "#src/components/InfoTip.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
 
 /**
  * The add-email invitation (FR-1817): shown once per sign-in on this phone to a phone-only player, on whichever home
@@ -17,7 +19,6 @@ import { useThemedStyles } from "#src/theme/theme.tsx";
  */
 export function AddEmailCard() {
   const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
   const { state } = usePlayer();
   const me = state.status === "signed_in" ? state.me : undefined;
   const [visible, setVisible] = useState(false);
@@ -40,10 +41,15 @@ export function AddEmailCard() {
   if (!visible) {
     return null;
   }
+  const title = t("addEmail.title");
   return (
-    <View style={styles.card}>
-      <AppText variant="title">{t("addEmail.title")}</AppText>
-      <AppText>{t("addEmail.body")}</AppText>
+    <Card>
+      <View style={s.head}>
+        <Ionicons name="mail-outline" size={24} color={c.pine} aria-hidden />
+        <InfoTip info={t("addEmail.body")} subject={title}>
+          <AppText variant="label">{title}</AppText>
+        </InfoTip>
+      </View>
       <Button
         label={t("account.addEmail")}
         onPress={() => {
@@ -52,17 +58,10 @@ export function AddEmailCard() {
         }}
       />
       <Button kind="quiet" label={t("addEmail.skip")} onPress={() => setVisible(false)} />
-    </View>
+    </Card>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  card: {
-    gap: theme.spacing.sm,
-    padding: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-  },
+const s = StyleSheet.create({
+  head: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
 });

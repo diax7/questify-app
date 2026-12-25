@@ -1,19 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { adventurePalette, adventureTheme } from "#src/design/adventure";
+import { contrast } from "#src/design/contrast";
 import { DEFAULT_THEME, THEMES } from "#src/design/themes";
-
-function luminance(hex: string): number {
-  const channel = (offset: number): number => {
-    const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-}
-
-function contrast(a: string, b: string): number {
-  const [light, dark] = [luminance(a), luminance(b)].toSorted((x, y) => y - x);
-  return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
-}
 
 describe.each(Object.entries(THEMES))("the %s theme", (id, theme) => {
   it("is registered under its own id", () => {
@@ -86,8 +74,8 @@ describe("the adventure theme", () => {
     }
   });
 
-  it("sets titles in Baloo Bhaijaan 2 and reading text in Rubik (ADR-017)", () => {
-    expect(adventureTheme.fonts).toEqual({ display: "Baloo Bhaijaan 2", body: "Rubik" });
+  it("sets titles in Fraunces and reading text in DM Sans (ADR-843)", () => {
+    expect(adventureTheme.fonts).toEqual({ display: "Fraunces", body: "DM Sans" });
     expect(adventureTheme.text.display.font).toBe("display");
     expect(adventureTheme.text.title.font).toBe("display");
     expect(adventureTheme.text.body.font).toBe("body");

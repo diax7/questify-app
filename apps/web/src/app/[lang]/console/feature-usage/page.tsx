@@ -1,4 +1,4 @@
-import { ConsoleFeatureUsage } from "#src/components/ConsoleFeatureUsage.tsx";
+import { FeatureUsagePage } from "#src/components/console/UsagePage.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
@@ -7,5 +7,5 @@ type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 export default async function ConsoleFeatureUsagePage({ params }: Props) {
   const { lang } = await params;
   const page = await consolePage(lang);
-  return <ConsoleFeatureUsage language={page.language} />;
+  return <FeatureUsagePage language={page.language} />;
 }

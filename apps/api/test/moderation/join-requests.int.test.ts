@@ -93,9 +93,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("join requests over HTTP", () =
       const body = page.json<{ requests: Row[]; pending: number; nextCursor: string | null }>();
       expect(body.requests.map((row) => row["enrollmentId"])).toEqual([first]);
       expect(body.pending).toBe(1);
-      expect(Object.keys(body.requests[0] ?? {}).toSorted()).toEqual(
-        ["avatar", "enrollmentId", "requestedAt", "status", "username", "waitlisted"].toSorted(),
-      );
+      expect(Object.keys(body.requests[0] ?? {}).toSorted()).toEqual([
+        "avatar",
+        "enrollmentId",
+        "frame",
+        "requestedAt",
+        "status",
+        "username",
+        "waitlisted",
+      ]);
       const next = await call(
         "GET",
         `/events/${event}/join-requests?cursor=${body.nextCursor ?? ""}`,

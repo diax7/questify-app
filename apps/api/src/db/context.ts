@@ -1,5 +1,5 @@
 import type { Client, Pool, PoolClient } from "pg";
-import { setLocalSettings } from "#src/db/connection";
+import { rollBack, setLocalSettings, withConnection } from "#src/db/connection";
 
 /** Who is making the request. The database reads this to apply row-level security. */
 export type RequestContext = Readonly<{
@@ -70,17 +70,18 @@ export async function withRequestContext<T>(
     await client.query("COMMIT");
     return result;
   } catch (error) {
-    await client.query("ROLLBACK");
+    await rollBack(client, error);
     throw error;
   }
 }
 
 /**
  * Runs `work` on a connection of `pool` in one transaction with `context`, then always rolls it back, never commits,
- * on success and on error (the practice scan's API wall, ADR-249). When the rollback itself fails, the connection is
- * released with that error so the pool destroys it rather than lend out a transaction left open.
+ * on success and on error (the practice scan's API wall, ADR-249). When the rollback itself fails, the transaction is
+ * still open, so `withConnection` destroys the connection rather than lend it out again.
  *
- * @throws RangeError when an id is not a UUID. Rethrows what `work` throws, or the rollback's own failure.
+ * @throws RangeError when an id is not a UUID. Rethrows what `work` throws, or the rollback's failure after work that
+ *   succeeded.
  */
 export async function withRolledBackContext<T>(
   pool: Pool,
@@ -88,25 +89,17 @@ export async function withRolledBackContext<T>(
   work: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   const values = settingsOf(context);
-  const client = await pool.connect();
-  let outcome: Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; error: unknown }>;
-  try {
-    await client.query(beginOf(context));
-    await setLocalSettings(client, values);
-    outcome = { ok: true, value: await work(client) };
-  } catch (error) {
-    outcome = { ok: false, error };
-  }
-  try {
+  return withConnection(pool, async (client) => {
+    let value: T;
+    try {
+      await client.query(beginOf(context));
+      await setLocalSettings(client, values);
+      value = await work(client);
+    } catch (error) {
+      await rollBack(client, error);
+      throw error;
+    }
     await client.query("ROLLBACK");
-  } catch (error) {
-    const broken = error instanceof Error ? error : new Error(String(error));
-    client.release(broken);
-    throw broken;
-  }
-  client.release();
-  if (!outcome.ok) {
-    throw outcome.error;
-  }
-  return outcome.value;
+    return value;
+  });
 }

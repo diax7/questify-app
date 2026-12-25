@@ -1,12 +1,12 @@
 import {
-  ITEM_KINDS,
+  formatNumber,
+  joinList,
   type AchievementReward,
   type AchievementTier,
   type Language,
   type LevelRewards,
   type ProfileItem,
 } from "@questify/shared";
-import { joinSpoken } from "#src/i18n/text.ts";
 import type { Translate } from "#src/i18n/words.ts";
 import type { QuestifyLevel } from "#src/questify/level.ts";
 
@@ -35,9 +35,6 @@ export function stonesOf(rewards: LevelRewards): readonly Stone[] {
   }));
 }
 
-/** A title's preview is a name plate that already shows its name, so the card around it leaves the name out. */
-export const previewNamesItem = (item: ProfileItem): boolean => item.kind === "title";
-
 /** The nearest level ahead that gives an item, or null at the top. */
 export function nextReward(
   stones: readonly Stone[],
@@ -55,52 +52,24 @@ export const levelOfRewards = (rewards: LevelRewards): QuestifyLevel => ({
   title: rewards.level.title,
 });
 
-const STONE_KEY = {
-  reached: { item: "journey.stoneReached", plain: "journey.stoneReachedPlain" },
-  current: { item: "journey.stoneCurrent", plain: "journey.stoneCurrentPlain" },
-  locked: { item: "journey.stoneLocked", plain: "journey.stoneLockedPlain" },
-} as const satisfies Record<StoneState, Record<"item" | "plain", string>>;
-
-/**
- * What a screen reader says for a stone: the level, the item and where the player stands. Level 1 is "where you start";
- * a later level that gives no item says only where the player stands.
- */
-export function stoneLabel(t: Translate, language: Language, stone: Stone): string {
-  const keys = STONE_KEY[stone.state];
-  if (stone.item !== null) {
-    return t(keys.item, { level: stone.level, item: stone.item.name[language] });
-  }
-  return stone.level === 1
-    ? t("journey.stoneStart", { level: stone.level })
-    : t(keys.plain, { level: stone.level });
+/** Where the player stands to a post, in words: past it, at it, or how far it still is. */
+function standing(t: Translate, language: Language, { state, xpFrom }: Stone, xp: number): string {
+  if (state === "locked")
+    return t("me.toGo", { xp: formatNumber(Math.max(0, xpFrom - xp), language) });
+  return state === "current" ? t("mapsView.here") : t("me.reached");
 }
 
-/** What a screen reader says for the level plaque: "Level 3, Explorer". */
-export const plaqueLabel = (t: Translate, language: Language, rewards: LevelRewards): string =>
-  joinSpoken(
-    language,
-    t("level.number", { level: rewards.level.number }),
-    rewards.level.title[language],
-  );
-
-/** What a screen reader says for the next reward card: "Next reward: Crown, Level 4". */
-export const nextRewardLabel = (
-  t: Translate,
-  language: Language,
-  level: number,
-  item: ProfileItem,
-): string =>
-  joinSpoken(
-    language,
-    t("locker.next", { item: item.name[language] }),
-    t("level.number", { level }),
-  );
-
-/** Whether the player has the item, holds the tier and waits for the next sync to give it, or has not reached the tier. */
-export type RewardState = "owned" | "soon" | "locked";
-
-export const achievementState = (reward: AchievementReward): RewardState =>
-  reward.owned ? "owned" : reward.earned ? "soon" : "locked";
+/**
+ * What a post is called, in the order it is seen: its level, what that gives, and where the player stands to it. Level 1
+ * is where everybody starts.
+ */
+export function stoneLabel(t: Translate, language: Language, stone: Stone, xp: number): string {
+  const { level, item } = stone;
+  if (level === 1 && item === null) return t("journey.stoneStart", { level });
+  const name = t("level.number", { level });
+  const where = standing(t, language, stone, xp);
+  return joinList(item === null ? [name, where] : [name, item.name[language], where], language);
+}
 
 const REACH_KEY = {
   bronze: "journey.reach.bronze",
@@ -111,35 +80,3 @@ const REACH_KEY = {
 /** "Reach gold in Wanderer": what the player does to unlock the item. */
 export const reachLine = (t: Translate, language: Language, reward: AchievementReward): string =>
   t(REACH_KEY[reward.tier], { name: reward.name[language] });
-
-/** What a screen reader says for an achievement reward in each state. */
-export function achievementLabel(
-  t: Translate,
-  language: Language,
-  reward: AchievementReward,
-): string {
-  const params = { item: reward.item.name[language], name: reward.name[language] };
-  const state = achievementState(reward);
-  if (state === "owned") {
-    return t("journey.achievementOwned", params);
-  }
-  return state === "soon"
-    ? t("journey.achievementSoon", params)
-    : t("journey.achievementLocked", { item: params.item, reach: reachLine(t, language, reward) });
-}
-
-/** The locker tab to open on: the kind a Journey item names in the route's `kind`, else the first tab, as it always was. */
-export const lockerStartKind = (value: unknown): ProfileItem["kind"] =>
-  ITEM_KINDS.find((kind) => kind === value) ?? "character";
-
-/** The XP line under the bar: "1,400 of 2,000 XP"; at the top level there is no next number. */
-export function xpLine(
-  t: Translate,
-  rewards: LevelRewards,
-  format: (value: number) => string,
-): string {
-  const next = rewards.level.nextLevelAt;
-  return next === null
-    ? t("level.top")
-    : t("journey.xpLine", { xp: format(rewards.level.xp), next: format(next) });
-}

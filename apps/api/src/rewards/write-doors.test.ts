@@ -72,14 +72,18 @@ describe("createReward", () => {
     section: null,
     tag_new: false,
     tag_limited: false,
+    image: null,
     position: 2,
   };
 
   function run(
     input: Parameters<typeof createReward>[3],
-    options: Readonly<{ count?: number; desk?: boolean }> = {},
+    options: Readonly<{ count?: number; desk?: boolean; unknownImage?: boolean }> = {},
   ) {
     const fake = fakePool((sql) => {
+      if (sql.includes("media_images_use") && options.unknownImage === true) {
+        throw Object.assign(new Error("no such image"), { code: "MI422", detail: "image" });
+      }
       if (sql.includes("count(*)")) {
         return [{ n: options.count ?? 0 }];
       }
@@ -175,6 +179,7 @@ describe("createReward", () => {
         closesAt: null,
         section: null,
         tags: { new: false, limited: false },
+        image: null,
         position: 2,
       },
     });
@@ -194,6 +199,7 @@ describe("createReward", () => {
       "merch",
       true,
       false,
+      null,
       2,
     ]);
     expect(mocked.audits).toEqual([
@@ -212,9 +218,41 @@ describe("createReward", () => {
           closesAt: null,
           section: null,
           tags: { new: false, limited: false },
+          image: null,
         },
       },
     ]);
+  });
+
+  const PICTURE = "00000000-0000-4000-8000-000000000009";
+  const pictured = {
+    kind: "experience",
+    name: { en: "Cap" },
+    price: 1,
+    stock: 1,
+    image: PICTURE,
+  } as const;
+
+  it("names the picture after the other checks and before the write, and stores its id", async () => {
+    const { result, statements } = run(pictured);
+    expect((await result).kind).toBe("done");
+    expect(dataSql(statements)).toEqual([
+      "SELECT count(*)::int AS",
+      "SELECT media_images_use($1, $2::uuid[],",
+      "INSERT INTO reward",
+    ]);
+    const named = statements.find((s) => s.sql.includes("media_images_use"));
+    expect(named?.values).toEqual([EVENT, [PICTURE], ["picture"], ["image"]]);
+    expect(statements.find((s) => s.sql.includes("INSERT INTO reward"))?.values.at(-2)).toBe(
+      PICTURE,
+    );
+  });
+
+  it("rolls the save back and answers the field when the picture is unknown", async () => {
+    const { result, statements } = run(pictured, { unknownImage: true });
+    expect(await result).toEqual({ kind: "image_unknown", field: "image" });
+    expect(statements.at(-1)?.sql).toBe("ROLLBACK");
+    expect(mocked.audits).toEqual([]);
   });
 });
 

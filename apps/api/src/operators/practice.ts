@@ -52,8 +52,9 @@ type Judged =
   | Readonly<{ kind: "not_operator" }>;
 
 /**
- * The database's answer as the station shows it. A code the real scan's table does not know (a deadlock, a
- * serialization failure, a bug), or a key clash a fresh key cannot cause, is thrown: a 500, never a red result.
+ * The database's answer as the station shows it. A code the real scan's table does not know (a lock held too long, a
+ * deadlock, a bug), or a key clash a fresh key cannot cause, is thrown with that code, as if the database had raised it:
+ * 503 when it was only busy, else a 500, never a red result.
  */
 function judged(row: Row): Judged {
   if (row.outcome === "completed") {
@@ -74,7 +75,8 @@ function refusedJudged(row: Row): Judged {
   }
   const refusal = REFUSALS[row.refusal ?? ""]?.(row.refusal_detail ?? undefined);
   if (refusal === undefined || refusal.kind === "key_reused" || refusal.kind === "completed") {
-    throw new Error(`The practice scan was refused with an unexpected SQLSTATE ${row.refusal}.`);
+    const message = `The practice scan was refused with an unexpected SQLSTATE ${row.refusal}.`;
+    throw Object.assign(new Error(message), { code: row.refusal });
   }
   return refusal;
 }

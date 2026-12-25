@@ -355,7 +355,7 @@ const CASES: readonly Case[] = [
     {
       status: 409,
       code: "limit_reached",
-      message: "This event has reached its limit.",
+      message: "This event has reached its limit for these. Remove one to add another.",
       details: {},
       denied: false,
     },
@@ -365,7 +365,7 @@ const CASES: readonly Case[] = [
     {
       status: 409,
       code: "not_screen_qr",
-      message: "This quest doesn't use a QR on a screen.",
+      message: "A QR code on a screen isn't used here.",
       details: {},
       denied: false,
     },
@@ -375,7 +375,7 @@ const CASES: readonly Case[] = [
     {
       status: 409,
       code: "not_kiosk",
-      message: "This quest doesn't use a kiosk.",
+      message: "A kiosk isn't used here.",
       details: {},
       denied: false,
     },
@@ -626,7 +626,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -636,7 +636,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -646,7 +646,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -656,7 +656,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -666,7 +666,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -676,7 +676,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -686,7 +686,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -696,7 +696,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -706,7 +706,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -716,7 +716,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -726,7 +726,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "not_operator",
-      message: "You are no longer an operator at this event.",
+      message: "You're no longer on this event's team.",
       details: {},
       denied: false,
     },
@@ -736,7 +736,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -746,7 +746,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -756,7 +756,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -766,7 +766,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -776,7 +776,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -786,7 +786,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -796,7 +796,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -806,7 +806,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -816,7 +816,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -826,7 +826,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -836,7 +836,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "ability_off",
-      message: "The owner turned this off for you.",
+      message: "The organizer turned this off for you.",
       details: {},
       denied: false,
     },
@@ -846,7 +846,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_quests",
-      message: "This quest isn't one of yours.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
@@ -856,7 +856,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_quests",
-      message: "This quest isn't one of yours.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
@@ -866,7 +866,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_quests",
-      message: "This quest isn't one of yours.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
@@ -876,7 +876,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_quests",
-      message: "This quest isn't one of yours.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
@@ -886,7 +886,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_quests",
-      message: "This quest isn't one of yours.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
@@ -896,7 +896,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_quests",
-      message: "This quest isn't one of yours.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
@@ -906,7 +906,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_quests",
-      message: "This quest isn't one of yours.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
@@ -916,7 +916,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_quests",
-      message: "This quest isn't one of yours.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
@@ -926,7 +926,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_quests",
-      message: "This quest isn't one of yours.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
@@ -936,7 +936,7 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_quests",
-      message: "This quest isn't one of yours.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
@@ -946,98 +946,230 @@ const CASES: readonly Case[] = [
     {
       status: 403,
       code: "outside_quests",
-      message: "This quest isn't one of yours.",
+      message: "This isn't assigned to you.",
       details: {},
       denied: false,
     },
   ],
   [
     { code: "OQ404" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "OQ404", detail: "" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "OQ404", detail: "kind" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "OQ404", detail: "label" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "OQ404", detail: "event_closed" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "OQ404", detail: "limit_reached" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "OQ404", detail: "not_screen_qr" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "OQ404", detail: "not_kiosk" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "OQ404", detail: "wrong_kind" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "OQ404", detail: "code_taken" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "OQ404", detail: "unknown_detail" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "AN404" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "AN404", detail: "" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "AN404", detail: "kind" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "AN404", detail: "label" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "AN404", detail: "event_closed" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "AN404", detail: "limit_reached" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "AN404", detail: "not_screen_qr" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "AN404", detail: "not_kiosk" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "AN404", detail: "wrong_kind" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "AN404", detail: "code_taken" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [
     { code: "AN404", detail: "unknown_detail" },
-    { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+    {
+      status: 404,
+      code: "not_found",
+      message: "We couldn't find that.",
+      details: {},
+      denied: false,
+    },
   ],
   [{ code: "XX000" }, "returned"],
   [{ code: "XX000", detail: "" }, "returned"],

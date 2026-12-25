@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "pg";
 import { migrate } from "#src/db/migrate";
+import { MIGRATIONS, createFromTemplate, prepareTemplate } from "#test/support/template-db";
 
 /** Admin connection string of a throw-away PostgreSQL server. Integration tests are skipped when it is not set. */
 export const TEST_DATABASE_URL = process.env["TEST_DATABASE_URL"];
@@ -30,11 +31,13 @@ const NAME = /^questify_test_(?:media_)?(?:([0-9]{10})_)?[0-9a-f]{12}$/;
 /**
  * Drops test databases left behind by killed runs (a mutation run that was stopped, a crash): names carry their
  * creation time, and anything older than two hours, or from before names carried it, is a leftover. Without this, each
- * killed run leaves its databases and the local server's disk only grows.
+ * killed run leaves its databases and the local server's disk only grows. One that someone is connected to is in use,
+ * however old: the demo world runs on such a database for days.
  */
 async function sweepLeftovers(admin: Client): Promise<void> {
   const { rows } = await admin.query<{ datname: string }>(
-    "SELECT datname FROM pg_database WHERE datname LIKE 'questify_test_%' ORDER BY oid",
+    `SELECT d.datname FROM pg_database d WHERE d.datname LIKE 'questify_test_%'
+       AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datid = d.oid) ORDER BY d.oid`,
   );
   const now = Math.floor(Date.now() / 1000);
   const stale = rows
@@ -89,18 +92,8 @@ export async function connectAsOwner(db: TestDatabase): Promise<Client> {
   return connect(url.toString());
 }
 
-/** Creates a fresh database, runs the roles script and every migration, and connects the three roles. */
-export async function createTestDatabase(
-  migrationDirectory = join(API_ROOT, "migrations"),
-): Promise<TestDatabase> {
-  if (TEST_DATABASE_URL === undefined) {
-    throw new Error("TEST_DATABASE_URL is not set.");
-  }
-  const name = `questify_test_${Math.floor(Date.now() / 1000)}_${randomBytes(6).toString("hex")}`;
-  const admin = await connect(TEST_DATABASE_URL);
-  await sweepLeftovers(admin);
-  await admin.query(`CREATE DATABASE ${name}`);
-  // Roles are shared by the whole server, so test files running in parallel must set them one at a time.
+/** The roles, which the whole server shares, so test files running in parallel set them one at a time. */
+async function setUpRoles(admin: Client): Promise<void> {
   await admin.query("SELECT pg_advisory_lock($1)", [ROLE_SETUP_LOCK]);
   try {
     await admin.query(await readFile(join(API_ROOT, "db", "roles.sql"), "utf8"));
@@ -109,25 +102,76 @@ export async function createTestDatabase(
   } finally {
     await admin.query("SELECT pg_advisory_unlock($1)", [ROLE_SETUP_LOCK]);
   }
+}
 
-  const owner = await connect(urlFor(TEST_DATABASE_URL, name));
-  await migrate(owner, migrationDirectory);
+const openAsOwner = (database: string): Promise<Client> =>
+  connect(urlFor(TEST_DATABASE_URL ?? "", database));
+
+/** Builds what the test databases are copied from (`template-db.ts`), so that no test file waits for it. */
+export async function prepareTestDatabases(url: string): Promise<void> {
+  const admin = await connect(url);
+  try {
+    await setUpRoles(admin);
+    await prepareTemplate(admin, openAsOwner);
+  } finally {
+    await admin.end();
+  }
+}
+
+/**
+ * Creates a fresh database with every migration applied and connects the three roles. A test of an upgrade gives its own
+ * folder of migrations, which are run one by one.
+ */
+export async function createTestDatabase(migrationDirectory = MIGRATIONS): Promise<TestDatabase> {
+  if (TEST_DATABASE_URL === undefined) {
+    throw new Error("TEST_DATABASE_URL is not set.");
+  }
+  const name = `questify_test_${Math.floor(Date.now() / 1000)}_${randomBytes(6).toString("hex")}`;
+  const admin = await connect(TEST_DATABASE_URL);
+  await sweepLeftovers(admin);
+  await setUpRoles(admin);
+  if (migrationDirectory === MIGRATIONS) await createFromTemplate(admin, openAsOwner, name);
+  else await admin.query(`CREATE DATABASE ${name}`);
+  const owner = await openAsOwner(name);
+  if (migrationDirectory !== MIGRATIONS) await migrate(owner, migrationDirectory);
   // 0200 revokes CONNECT from PUBLIC; the outsider stands for a stranger who got a connection anyway, so its one right
   // here is to connect (a test that stops before 0200 needs no grant, and the grant changes nothing there).
   await owner.query(`GRANT CONNECT ON DATABASE ${name} TO questify_outsider`);
-  const app = await connect(urlFor(TEST_DATABASE_URL, name, "questify_app"));
-  const outsider = await connect(urlFor(TEST_DATABASE_URL, name, "questify_outsider"));
+  return connectRoles(owner, name, () => dropWhenQuiet(admin, name));
+}
 
+async function connectRoles(
+  owner: Client,
+  name: string,
+  after: () => Promise<void>,
+): Promise<TestDatabase> {
+  const app = await connect(urlFor(TEST_DATABASE_URL ?? "", name, "questify_app"));
+  const outsider = await connect(urlFor(TEST_DATABASE_URL ?? "", name, "questify_outsider"));
   return {
     owner,
     app,
     outsider,
-    appUrl: urlFor(TEST_DATABASE_URL, name, "questify_app"),
+    appUrl: urlFor(TEST_DATABASE_URL ?? "", name, "questify_app"),
     close: async () => {
       await Promise.all([owner.end(), app.end(), outsider.end()]);
-      await dropWhenQuiet(admin, name);
+      await after();
     },
   };
+}
+
+/** Opens a test database that an earlier process left, with the migrations that came since. Closing leaves it there again. */
+export async function reopenTestDatabase(name: string): Promise<TestDatabase> {
+  if (!NAME.test(name)) throw new Error("Not a test database.");
+  const admin = await connect(TEST_DATABASE_URL ?? "");
+  await setUpRoles(admin).finally(() => admin.end());
+  const owner = await openAsOwner(name);
+  try {
+    await migrate(owner, MIGRATIONS);
+  } catch (error) {
+    await owner.end();
+    throw error;
+  }
+  return connectRoles(owner, name, () => Promise.resolve());
 }
 
 /**
@@ -179,15 +223,24 @@ export async function createMediaTestDatabase(): Promise<MediaTestDatabase> {
   } finally {
     await admin.query("SELECT pg_advisory_unlock($1)", [ROLE_SETUP_LOCK]);
   }
-  const owner = await connect(urlFor(TEST_DATABASE_URL, name));
+  return openMediaTestDatabase(name, () => dropWhenQuiet(admin, name));
+}
+
+/** Opens a media test database by name, with every migration of its series; without `after`, closing leaves it there. */
+export async function openMediaTestDatabase(
+  name: string,
+  after: () => Promise<void> = () => Promise.resolve(),
+): Promise<MediaTestDatabase> {
+  if (!NAME.test(name)) throw new Error("Not a test database.");
+  const owner = await openAsOwner(name);
   await migrate(owner, join(API_ROOT, "media-migrations"), { series: "media" });
   return {
     owner,
-    appUrl: urlFor(TEST_DATABASE_URL, name, "questify_media_app"),
+    appUrl: urlFor(TEST_DATABASE_URL ?? "", name, "questify_media_app"),
     name,
     close: async () => {
       await owner.end();
-      await dropWhenQuiet(admin, name);
+      await after();
     },
   };
 }
@@ -263,4 +316,22 @@ export async function addMember(
     [organizerId, id, role, eventScope],
   );
   return id;
+}
+
+/**
+ * A signed-in dashboard session of a staff account, opened this many minutes ago.
+ * @returns the hash of its token, as the database functions take it.
+ */
+export async function addStaffSession(
+  owner: Client,
+  staffUserId: string,
+  minutesAgo = 0,
+): Promise<Buffer> {
+  const tokenHash = randomBytes(32);
+  await owner.query(
+    `INSERT INTO staff_session (staff_user_id, token_hash, created_at)
+     VALUES ($1, $2, now() - make_interval(mins => $3))`,
+    [staffUserId, tokenHash, minutesAgo],
+  );
+  return tokenHash;
 }

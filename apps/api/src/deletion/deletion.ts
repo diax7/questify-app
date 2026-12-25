@@ -4,14 +4,13 @@ import type { Deferred } from "#src/auth/deferred";
 import { deletionCodeEmail } from "#src/auth/email/templates";
 import { generateCode, generateToken, hashToken } from "#src/auth/keys";
 import { PLAYER_SIGN_IN_LIMITS } from "#src/auth/limits";
-import { addressBucket } from "#src/auth/normalize";
 import { reasonOf, say } from "#src/auth/sign-in";
-import { BUCKETS } from "#src/auth/throttle";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 import { onlyRow } from "#src/db/rows";
 import type { IdempotencyStore } from "#src/idempotency-store";
 import {
+  codeNotSent,
   contactOf,
   holdWindows,
   typedCode,
@@ -21,12 +20,14 @@ import {
   type PlayerSignInDeps,
 } from "#src/players/sign-in";
 import {
+  addressFailures,
   firstFull,
   recordAll,
   sendCounts,
   withSendBudget,
   type Channel,
   type Count,
+  type SendRefused,
   type Throttled,
   type Unavailable,
 } from "#src/players/sign-in-limits";
@@ -47,7 +48,7 @@ type Contact = Readonly<{ channel: Channel; value: string }>;
 export type CodeResult =
   | Readonly<{ kind: "code_sent"; challengeToken: string; expiresInSeconds: number }>
   | Readonly<{ kind: "phone_not_supported" | "invalid_email" }>
-  | Throttled
+  | SendRefused
   | Unavailable;
 
 /** A handover still waiting (FR-128): a reserved shop prize or a rank prize at the desk. */
@@ -101,7 +102,7 @@ async function startChallenge(
   contact: Contact,
   counts: readonly Count[],
   asker: Asker,
-): Promise<Opened | Throttled> {
+): Promise<Opened | SendRefused> {
   const where = { step: "deletion_code", channel: contact.channel, contact: contact.value };
   const refused = await holdWindows(deps, client, counts, asker, where);
   if (refused !== undefined) {
@@ -135,7 +136,7 @@ async function openChallenge(
   deps: DeletionDeps,
   contact: Contact,
   asker: Asker,
-): Promise<Opened | Throttled | Unavailable> {
+): Promise<Opened | SendRefused | Unavailable> {
   const counts = sendCounts(deps.keys, contact, asker.address, asker.deviceId);
   return withConnection(deps.pool, async (client) => {
     const where = { step: "deletion_code", channel: contact.channel };
@@ -173,7 +174,11 @@ async function deliver(
   try {
     await deps.email.send({
       to: send.contact.value,
-      ...deletionCodeEmail({ code: send.code, expiresInMinutes: L.codeLifetimeSeconds / 60 }),
+      ...deletionCodeEmail({
+        code: send.code,
+        expiresInMinutes: L.codeLifetimeSeconds / 60,
+        lang: send.lang,
+      }),
     });
     say(deps, asker, "player.deletion_code_sent", { channel: "email" });
     return "sent";
@@ -191,7 +196,8 @@ const sent = (token: string): CodeResult => ({
 
 /**
  * The web page's code request (FR-127): always the same answer, and a challenge is always written; the code goes out
- * after the answer, and only when an account uses the contact. Whether one does is never said.
+ * after the answer, and only when an account uses the contact. Whether one does is never said: the minute until the next
+ * code holds for both, even when the send failed.
  */
 export async function requestCode(
   deps: DeletionDeps,
@@ -260,17 +266,11 @@ export async function requestOwnCode(
     return sent(opened.token);
   }
   const delivered = await deliver(deps, asker, { contact, code: opened.code, lang: input.lang });
-  return delivered === "sent" ? sent(opened.token) : { kind: delivered };
-}
-
-function failureCountsOf(deps: DeletionDeps, address: string): Count[] {
-  return [
-    {
-      bucket: BUCKETS.playerFailAddress,
-      key: deps.keys.addressKey(addressBucket(address)),
-      limit: L.failuresPerAddress,
-    },
-  ];
+  if (delivered !== "sent") {
+    await codeNotSent(deps, contact);
+    return { kind: delivered };
+  }
+  return sent(opened.token);
 }
 
 async function pendingOf(client: PoolClient, deletionHash: Buffer): Promise<PendingHandover[]> {
@@ -298,7 +298,7 @@ export async function verifyCode(
   input: Readonly<{ challengeToken: string; code: string }>,
   asker: Asker,
 ): Promise<VerifyResult> {
-  const failures = failureCountsOf(deps, asker.address);
+  const failures = [addressFailures(deps.keys, asker.address)];
   const deletionToken = generateToken().token;
   const result = await asSystem(deps, async (client): Promise<VerifyResult> => {
     const full = await firstFull(client, failures);

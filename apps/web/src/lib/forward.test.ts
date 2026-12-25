@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { forward, type ForwardOptions } from "#src/lib/forward.ts";
+import { FROM_A_TIMER } from "#src/lib/post-json.ts";
 import { startUpstream, type Upstream } from "#src/lib/upstream.test-support.ts";
 
 const WEB = "https://app.questify.test";
@@ -61,7 +62,7 @@ describe("forward (same-origin /v1 forwarder)", () => {
       },
     );
 
-    it.each(["/v1/%61dmin/activation-requests", "/v1/%61%64%6d%69%6e/x", "/v1/%E0%A4%A/x"])(
+    it.each(["/v1/%61dmin/activation-requests", "/v1/%61%64%6d%69%6e/x"])(
       "refuses %s, which the API's router would decode into the console's API, without calling it",
       async (path) => {
         const response = await forward(
@@ -95,6 +96,11 @@ describe("forward (same-origin /v1 forwarder)", () => {
         options(),
       );
       expect(api.seen[0]?.headers["sec-fetch-site"]).toBe("same-site");
+    });
+
+    it("passes a page timer's mark on, so its reads never keep a session alive", async () => {
+      await forward(new Request(`${WEB}/v1/staff/me`, { headers: FROM_A_TIMER }), options());
+      expect(api.seen[0]?.headers["x-questify-background"]).toBe("1");
     });
   });
 

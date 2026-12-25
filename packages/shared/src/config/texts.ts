@@ -21,6 +21,7 @@ import type { ConfigIssue, Validation } from "./validate";
 export const EVENT_TEXT_KEYS = [
   "nav.home",
   "nav.quests",
+  "nav.map",
   "nav.scan",
   "nav.rewards",
   "nav.ranking",
@@ -38,8 +39,8 @@ export type EventTexts = Overrides;
 export const NO_EVENT_TEXTS: EventTexts = NO_OVERRIDES;
 
 /**
- * An event's text may leave out the placeholders the app fills with the event's own quest, category and player words
- * (renaming Quests to Adventures means the word is gone); any other placeholder, such as a count, must stay.
+ * An event's text may leave out the placeholders the app fills with the event's own words (renaming Quests to
+ * Adventures means the word is gone); any other placeholder, such as a count, must stay.
  */
 const EVENT_TEXT_RULE: PlaceholderRule = {
   optional: new Set(Object.keys(wordParams(DEFAULT_TERMS, "en"))),

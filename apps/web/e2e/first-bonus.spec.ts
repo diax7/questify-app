@@ -1,14 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
-import { CONTROL_PORT } from "#e2e/paths.ts";
+import { eventOf } from "#e2e/new-event.ts";
+import { API_ORIGIN, CONTROL_PORT } from "#e2e/paths.ts";
+import { MORE_OPTIONS, addQuest, newQuest, openFold, openForm, questRow } from "#e2e/quest-form.ts";
 
 /**
  * The first-N bonus (T-313), in Arabic: a quest saved with a bonus for its first 2 players shows "First 2: 2 left";
  * two players complete it through the API and each gets the bonus, the third finds it all taken; the list then says
- * none is left and the form keeps the bonus's points read-only. Desktop and phone.
+ * none is left and the form keeps the bonus's points as they are. Desktop and phone.
  */
 
-const API = "http://127.0.0.1:4100";
+const API = API_ORIGIN;
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
@@ -23,25 +25,18 @@ test("pays the bonus to the first two players, and the third finds it all taken"
 }, info) => {
   test.setTimeout(120_000);
   await openBuilder(page, info.project.name);
-  await page.getByRole("button", { name: "إضافة مهمة" }).click();
-  await page.getByRole("combobox", { name: /^نوع مهمة/ }).selectOption("enter_code");
-  await page.getByLabel("العنوان بالعربية", { exact: true }).fill("بوابة الدخول");
-  await page.getByLabel("الرمز", { exact: true }).fill("NAJD2030");
-  await page.getByLabel("مكافأة الأوائل").check();
-  await page.getByLabel(/^المكافأة \(/).fill("25");
-  await page.getByLabel(/^لأول كم/).fill("2");
-  await expect(page.getByText(/^أول 2 يُنهون هذه/)).toBeVisible();
+  const form = await newQuest(page, "enter_code", "بوابة الدخول");
+  await form.getByRole("textbox", { name: "الرمز", exact: true }).fill("NAJD2030");
+  await openFold(form, MORE_OPTIONS);
+  await form.getByRole("checkbox", { name: "مكافأة الأوائل" }).check();
+  await form.getByRole("textbox", { name: /^المكافأة \(/ }).fill("25");
+  await form.getByRole("textbox", { name: /^لأول كم/ }).fill("2");
   await expectNoSidewaysScroll(page);
-  await page.getByRole("button", { name: "إنشاء مهمة" }).click();
-  const quest = page.getByRole("listitem").filter({ hasText: "بوابة الدخول" });
+  await addQuest(form);
+  const quest = questRow(page, "بوابة الدخول");
   await expect(quest.getByText("أول 2: بقي 2")).toBeVisible();
 
-  const eventId =
-    page
-      .url()
-      .replace(/\/quests$/, "")
-      .split("/")
-      .at(-1) ?? "";
+  const { eventId } = eventOf(page);
   await page.request.post(`${CONTROL}/event-status`, { data: { eventId, status: "live" } });
   const tokenOf = async (n: number) =>
     (
@@ -78,9 +73,10 @@ test("pays the bonus to the first two players, and the third finds it all taken"
 
   await page.reload();
   await expect(quest.getByText("أول 2: بقي 0")).toBeVisible();
-  await quest.getByRole("button", { name: "تعديل" }).click();
-  await expect(page.getByLabel(/^المكافأة \(/)).toHaveAttribute("readonly", "");
-  await expect(page.getByText("حصل عليها 2 حتى الآن، فلا تتغيّر قيمتها")).toBeVisible();
-  await expect(page.getByRole("button", { name: "أوقف المكافأة" })).toHaveCount(0);
+  // Somebody has it already: its worth stays, and the info button beside it says why. For how many can still change.
+  const paid = await openForm(page, "بوابة الدخول");
+  await expect(paid.getByRole("textbox", { name: /^المكافأة \(/ })).toBeDisabled();
+  await expect(paid.getByText("حصل عليها 2 حتى الآن، فلا تتغيّر قيمتها")).toBeAttached();
+  await expect(paid.getByRole("textbox", { name: /^لأول كم/ })).toBeEnabled();
   await expectNoSidewaysScroll(page);
 });

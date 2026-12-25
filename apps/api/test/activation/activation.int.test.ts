@@ -141,6 +141,31 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event activation over HTTP", (
       expect((await team("GET", randomUUID())).statusCode).toBe(404);
       expect((await team("POST", randomUUID())).statusCode).toBe(404);
     });
+
+    it("answers another organizer's owner as for an event that does not exist, a public live one too", async () => {
+      const { id } = await newDraft();
+      await activate(id, { limit: { mode: "soft", value: 5000 }, addons: ["bigScreen"] });
+      const [other] = await owner<{ id: string }>(
+        "INSERT INTO organizer (name, slug) VALUES ('Next Door', 'next-door') RETURNING id",
+      );
+      const neighbour = await createStaff(db.owner, { email: "owner@next-door.test" });
+      await owner(
+        "INSERT INTO organizer_member (organizer_id, staff_user_id, role) VALUES ($1, $2, 'owner')",
+        [other?.id, neighbour],
+      );
+      const cookie = await signInFully(test, "owner@next-door.test");
+      const ask = (event: string) =>
+        call("GET", `/v1/organizers/${other?.id}/events/${event}/activation`, cookie);
+      expect(
+        await owner(
+          "SELECT access, event_status_now(status, starts_at, ends_at) AS now FROM event WHERE id = $1",
+          [id],
+        ),
+      ).toEqual([{ access: "public", now: "live" }]);
+      const [theirs, none] = [await ask(id), await ask(randomUUID())];
+      expect([theirs.statusCode, none.statusCode]).toEqual([404, 404]);
+      expect(theirs.json<{ code: string }>().code).toBe(none.json<{ code: string }>().code);
+    });
   });
 
   describe("the console", () => {

@@ -1,3 +1,4 @@
+import { EXPEDITION } from "#src/design/expedition";
 import type { Theme } from "#src/design/theme";
 
 /**
@@ -6,6 +7,19 @@ import type { Theme } from "#src/design/theme";
  * are the achievement rings.
  */
 export const adventurePalette = {
+  night: EXPEDITION.night,
+  rule: EXPEDITION.rule,
+  tea: EXPEDITION.shade,
+  brass: EXPEDITION.gold,
+  paper: EXPEDITION.paper,
+  cream: EXPEDITION.cream,
+  ink: EXPEDITION.ink,
+  pine: EXPEDITION.pine,
+  seaGlass: "#45BFA4",
+  sandstone: "#DCCBA9",
+  slate: "#715337",
+  moon: "#DBEAE7",
+  dusk: "#207784",
   treasureGold: "#FFC94D",
   honeyGlow: "#FFA93C",
   adventureOrange: "#FF7A3D",
@@ -19,42 +33,42 @@ export const adventurePalette = {
   emberMist: "#FDE8E0",
   // Achievement rings (FR-707): darker than the deck's gold so each ring shows on the parchment.
   tierBronze: "#A8642A",
-  tierSilver: "#7B8794",
-  tierGold: "#B87A00",
+  tierSilver: "#717D87",
+  tierGold: "#A86B18",
 } as const;
 
 const p = adventurePalette;
 
-/** The adventure theme: wood, parchment and gold (ADR-013), Baloo Bhaijaan 2 and Rubik (ADR-017). */
+/** The adventure theme: ivory, palm green and brass (ADR-843), Fraunces and DM Sans (ADR-017). */
 export const adventureTheme: Theme = {
   id: "adventure",
   colors: {
-    background: p.mapCream,
-    surface: p.parchmentLight,
-    text: p.inkBrown,
-    textMuted: p.woodBrown,
-    border: p.creamShade,
-    navigationBar: p.woodBrown,
-    navigationActive: p.treasureGold,
-    navigationInactive: p.creamShade,
-    primaryAction: p.leafGreen,
-    onPrimaryAction: p.inkBrown,
-    secondaryAction: p.treasureBlue,
-    highlight: p.honeyGlow,
-    hot: p.adventureOrange,
+    background: p.paper,
+    surface: p.cream,
+    text: p.ink,
+    textMuted: p.slate,
+    border: p.rule,
+    navigationBar: p.cream,
+    navigationActive: p.pine,
+    navigationInactive: p.tea,
+    primaryAction: p.pine,
+    onPrimaryAction: p.cream,
+    secondaryAction: p.creamShade,
+    highlight: p.brass,
+    hot: p.woodBrown,
     dangerSurface: p.emberMist,
-    focus: p.treasureBlue,
+    focus: p.pine,
     tierBronze: p.tierBronze,
     tierSilver: p.tierSilver,
     tierGold: p.tierGold,
   },
-  fonts: { display: "Baloo Bhaijaan 2", body: "Rubik" },
+  fonts: { display: "Fraunces", body: "DM Sans" },
   text: {
-    display: { font: "display", weight: 800, size: 32, lineHeight: 44 },
+    display: { font: "display", weight: 800, size: 30, lineHeight: 41 },
     title: { font: "display", weight: 700, size: 22, lineHeight: 32 },
     body: { font: "body", weight: 400, size: 16, lineHeight: 24 },
-    label: { font: "body", weight: 600, size: 13, lineHeight: 18 },
+    label: { font: "body", weight: 600, size: 14, lineHeight: 20 },
   },
-  spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
-  radius: { sm: 8, md: 12, lg: 20, pill: 999 },
+  spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 18, xxl: 32 },
+  radius: { sm: 8, md: 14, lg: 20, pill: 999 },
 };

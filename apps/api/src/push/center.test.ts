@@ -110,6 +110,7 @@ describe("the center", () => {
       read: false,
       optOut: false,
       joinCode: null,
+      eventName: null,
     });
     expect(centerItem(row(4, { class: "promo", read: true }), "ar")).toMatchObject({
       title: "مهرجان",
@@ -125,6 +126,20 @@ describe("the center", () => {
     for (const code of ["W-26", "abc", "https://x.io", 12345, null, "A".repeat(13)]) {
       expect(invite(code), String(code)).toBeNull();
     }
+  });
+
+  it("names the event beside a text its organizer wrote, whose title is their own", () => {
+    const params = { title: { en: "Doors open" }, body: { en: "Come to gate 2" } };
+    const named = (kind: string, event: unknown, language: "ar" | "en" = "en") =>
+      centerItem(row(8, { kind, params, event }), language);
+    const fest = { ar: "مهرجان", en: "Fest" };
+    expect(named("announcement", fest)).toMatchObject({ title: "Doors open", eventName: "Fest" });
+    expect(named("announcement", fest, "ar").eventName).toBe("مهرجان");
+    expect(named("session_message", { ar: null, en: "Fest" }, "ar").eventName).toBe("Fest");
+    expect(named("group_push_promo", null).eventName).toBeNull();
+    // Every other notice has the name as its title already; a server from before sends none.
+    expect(named("reward_ready", fest).eventName).toBeNull();
+    expect(centerItem(row(9, { kind: "announcement", params }), "en").eventName).toBeNull();
   });
 
   it("carries the notice's reference ids and nothing else of its refs", () => {

@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  BLANK_REQUEST,
+  canAsk,
   countText,
   eventRefusalText,
   invitationsOpen,
-  invitationProblemText,
-  invitationsPath,
-  readCampaign,
+  invitedWords,
+  NEW_REQUEST,
   readCampaigns,
-  requestBodyOf,
+  requestBody,
+  requestProblems,
+  requestRefusalText,
   riyadhTime,
-  sessionLost,
+  waits,
   wholeNumber,
 } from "#src/lib/invitations.ts";
 import { translatorFor } from "#src/lib/language.ts";
@@ -71,24 +72,6 @@ describe("readCampaigns", () => {
   });
 });
 
-describe("readCampaign", () => {
-  it("reads the request a new request answers with", () => {
-    expect(readCampaign({ campaign })?.id).toBe(campaign.id);
-  });
-
-  it("refuses an answer without the key or with the wrong shape", () => {
-    expect(readCampaign(campaign)).toBeUndefined();
-    expect(readCampaign({ campaign: { ...campaign, size: "x" } })).toBeUndefined();
-    expect(readCampaign(undefined)).toBeUndefined();
-  });
-});
-
-describe("invitationsPath", () => {
-  it("is the event's route", () => {
-    expect(invitationsPath("o1", "e1")).toBe("/v1/organizers/o1/events/e1/invitation-campaigns");
-  });
-});
-
 describe("invitationsOpen", () => {
   it("links to the page only when the list was read and the switch is on", () => {
     expect(invitationsOpen({ ok: true, status: 200, body: { enabled: true, campaigns: [] } })).toBe(
@@ -107,17 +90,6 @@ describe("invitationsOpen", () => {
   });
 });
 
-describe("sessionLost", () => {
-  it.each(["unauthenticated", "session_expired"])("is true for %s", (code) => {
-    expect(sessionLost({ code })).toBe(true);
-  });
-
-  it("is false for other answers and for no answer", () => {
-    expect(sessionLost({ code: "owner_only" })).toBe(false);
-    expect(sessionLost(undefined)).toBe(false);
-  });
-});
-
 describe("countText", () => {
   it("says fewer than 10, the rounded floor with a plus, or that nothing is published yet", () => {
     expect(countText({ fewerThan: 10 }, "en", en)).toBe("Fewer than 10");
@@ -129,14 +101,6 @@ describe("countText", () => {
   it("uses Western digits in Arabic", () => {
     expect(countText({ fewerThan: 10 }, "ar", ar)).toBe("أقل من 10");
     expect(countText({ atLeast: 120 }, "ar", ar)).toBe("120 أو أكثر");
-  });
-});
-
-describe("a request's size and cap in words", () => {
-  it("groups thousands and keeps Western digits in both languages", () => {
-    expect(en("invCampaign.card.size", { count: 100_000 })).toBe("Invitations asked for: 100,000");
-    expect(ar("invCampaign.card.size", { count: 100_000 })).toBe("عدد الدعوات المطلوب: 100,000");
-    expect(en("invCampaign.card.approved", { count: 1200, time: "T" })).toContain("1,200 messages");
   });
 });
 
@@ -154,53 +118,117 @@ describe("wholeNumber", () => {
   });
 });
 
-describe("requestBodyOf", () => {
-  const draft = { ...BLANK_REQUEST, size: "50" };
+describe("a new request", () => {
+  const typed = { ...NEW_REQUEST, size: 50 };
 
-  it("builds the smallest request: only a size, everything else empty", () => {
-    expect(requestBodyOf(draft)).toEqual({
-      body: { cityId: null, interests: [], history: "none", size: 50, sendAfter: null },
+  it("builds the smallest request: only a size, everything else open", () => {
+    expect(requestProblems(typed)).toEqual([]);
+    expect(requestBody(typed)).toEqual({
+      cityId: null,
+      interests: [],
+      history: "none",
+      size: 50,
+      sendAfter: null,
     });
   });
 
-  it("carries the criteria and reads the earliest send as Riyadh time", () => {
-    const made = requestBodyOf({
+  it("carries whom it is for and reads the earliest send as Riyadh time", () => {
+    const whole = {
       cityId: "sa-riyadh",
       interests: ["tech", "music"],
       history: "own",
-      size: "1200",
+      size: 1200,
       sendAfter: "2026-11-02T10:30",
-    });
-    expect(made).toEqual({
-      body: {
-        cityId: "sa-riyadh",
-        interests: ["tech", "music"],
-        history: "own",
-        size: 1200,
-        sendAfter: "2026-11-02T07:30:00.000Z",
-      },
-    });
+    } as const;
+    expect(requestProblems(whole)).toEqual([]);
+    expect(requestBody(whole)).toEqual({ ...whole, sendAfter: "2026-11-02T07:30:00.000Z" });
   });
 
-  it.each(["", "49", "100001", "50.5", "five"])("refuses the size %j", (size) => {
-    expect(requestBodyOf({ ...draft, size })).toEqual({ problem: "size" });
+  it("starts without a number, and that is what is missing", () => {
+    expect(requestProblems(NEW_REQUEST)).toEqual(["size"]);
+  });
+
+  it.each([49, 100_001, Number.NaN])("refuses the size %d", (size) => {
+    expect(requestProblems({ ...typed, size })).toEqual(["size"]);
   });
 
   it("accepts both ends of the size range", () => {
-    expect(requestBodyOf({ ...draft, size: "100000" })).toHaveProperty("body.size", 100_000);
+    expect(requestProblems({ ...typed, size: 100_000 })).toEqual([]);
   });
 
-  it("refuses a send time that is not a date", () => {
-    expect(requestBodyOf({ ...draft, sendAfter: "next week" })).toEqual({ problem: "sendAfter" });
-    expect(requestBodyOf({ ...draft, sendAfter: "2026-02-30T10:00" })).toEqual({
-      problem: "sendAfter",
-    });
+  it.each(["next week", "2026-02-30T10:00"])("refuses the send time %j", (sendAfter) => {
+    expect(requestProblems({ ...typed, sendAfter })).toEqual(["sendAfter"]);
+  });
+});
+
+/** Whether the owner can ask, while these requests stand on the page. */
+function asksWith(enabled: boolean, ...states: readonly string[]): boolean | undefined {
+  const list = readCampaigns({
+    enabled,
+    campaigns: states.map((state) => ({ ...campaign, state })),
+  });
+  return list === undefined ? undefined : canAsk(list);
+}
+
+describe("what the owner can still do", () => {
+  it.each([
+    ["requested", true],
+    ["approved", true],
+    ["sending", false],
+    ["sent", false],
+    ["cancelled", false],
+    ["refused", false],
+  ] as const)("a request that is %s can be taken back: %s", (state, back) => {
+    expect(waits({ state })).toBe(back);
+  });
+
+  it("asks again once the last request is over, one at a time", () => {
+    expect(asksWith(true)).toBe(true);
+    expect(asksWith(true, "sent", "refused", "cancelled")).toBe(true);
+    expect(asksWith(true, "requested", "sent")).toBe(false);
+    expect(asksWith(true, "approved")).toBe(false);
+    expect(asksWith(true, "sending")).toBe(false);
+  });
+
+  it("asks for nothing while Questify does not offer invitations", () => {
+    expect(asksWith(false, "sent")).toBe(false);
+  });
+});
+
+describe("invitedWords", () => {
+  const known = {
+    cities: [{ id: "sa-jeddah", name: { ar: "جدة", en: "Jeddah" } }],
+    interests: [
+      { id: "tech", name: { ar: "التقنية", en: "Technology" } },
+      { id: "music", name: { ar: "الموسيقى", en: "Music" } },
+    ],
+  };
+
+  const anybody: Parameters<typeof invitedWords>[0] = {
+    cityId: null,
+    interests: [],
+    history: "none",
+  };
+
+  it("names the city and the interests in the page's language", () => {
+    const asked = { ...anybody, cityId: "sa-jeddah", interests: ["tech", "music"] };
+    expect(invitedWords(asked, known, "en", en)).toBe("Jeddah, Technology, Music");
+    expect(invitedWords(asked, known, "ar", ar)).toBe("جدة، التقنية، الموسيقى");
+  });
+
+  it("says who counts when neither is chosen, and never hides what it cannot name", () => {
+    expect(invitedWords(anybody, known, "en", en)).toBe("Anyone");
+    expect(invitedWords({ ...anybody, history: "own" }, known, "en", en)).toBe(
+      "People who joined another of your events",
+    );
+    const gone = { ...anybody, cityId: "sa-old", interests: ["gone"] };
+    expect(invitedWords(gone, known, "en", en)).toBe("sa-old, gone");
   });
 });
 
 describe("eventRefusalText", () => {
   it.each([
-    ["not_public", "Only events that everyone can find"],
+    ["not_public", "“Who can find it” to Everyone"],
     ["not_running", "scheduled or live"],
     ["ends_soon", "at least 24 hours"],
     ["link_off", "joining by link"],
@@ -235,11 +263,10 @@ describe("eventRefusalText", () => {
   });
 });
 
-describe("invitationProblemText", () => {
+describe("requestRefusalText", () => {
   it("adds what to do after a refused name", () => {
-    const text = invitationProblemText(
+    const text = requestRefusalText(
       refusal("event_name", { language: "en", reason: "control_characters" }),
-      "en",
       en,
     );
     expect(text).toBe(
@@ -247,13 +274,12 @@ describe("invitationProblemText", () => {
     );
   });
 
-  it("uses the API's own message for every other refusal, in the page's language", () => {
-    expect(invitationProblemText(refusal("owner_only", {}), "en", en)).toBe("Server message");
-    expect(invitationProblemText(refusal("owner_only", {}), "ar", ar)).toBe("رسالة الخادم");
-  });
-
-  it("says the connection failed when there is no answer", () => {
-    expect(invitationProblemText(undefined, "en", en)).toBe(en("error.network"));
+  it("explains an event the invitations cannot cover, and leaves every other answer to the API", () => {
+    expect(requestRefusalText(refusal("event_not_eligible", { reason: "link_off" }), en)).toContain(
+      "joining by link",
+    );
+    expect(requestRefusalText(refusal("owner_only", {}), en)).toBeUndefined();
+    expect(requestRefusalText(undefined, en)).toBeUndefined();
   });
 });
 

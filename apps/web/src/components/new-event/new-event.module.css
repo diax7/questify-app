@@ -1,0 +1,184 @@
+/* A new event: where it starts from, five fields, and its look. */
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.steps li + li::before {
+  content: "";
+  inline-size: 1.5rem;
+  border-block-start: 2px solid var(--divider);
+}
+
+.number {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums lining-nums;
+  border: var(--line-strong);
+  border-radius: 50%;
+}
+
+.number svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.steps li[data-state="done"] {
+  color: var(--pine);
+}
+
+.steps li[data-state="done"] .number {
+  background: var(--mist);
+  border-color: var(--pine);
+}
+
+.steps li[aria-current] {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.steps li[aria-current] .number {
+  color: var(--color-surface);
+  background: var(--pine);
+  border-color: var(--pine);
+}
+
+/* ---------------------------------------------------------------- where it starts from */
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choices > li {
+  display: grid;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  padding: 0;
+  overflow: hidden;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  color: var(--ink);
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+
+.choice:hover {
+  border-color: var(--pine);
+  box-shadow: var(--shadow-md);
+}
+
+.cover {
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--sand);
+}
+
+/* The two that start without a template have a sign in place of a picture. */
+.sign {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  color: var(--brass-ink);
+  background: var(--sand);
+}
+
+.sign svg {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-md) var(--space-lg);
+}
+
+.about strong {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+}
+
+.about span {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.waiting {
+  block-size: 100%;
+  min-block-size: 13rem;
+  background: color-mix(in srgb, var(--color-text) 7%, var(--color-surface));
+  border-radius: var(--radius-md);
+}
+
+@media (max-width: 40rem) {
+  /* On a phone all six are in sight at once: a small picture beside each name. */
+  .choices {
+    gap: var(--space-sm);
+  }
+
+  .choice {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .cover,
+  .sign {
+    flex: none;
+    inline-size: 7.5rem;
+  }
+
+  .sign svg {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+  }
+
+  .waiting {
+    min-block-size: 4.25rem;
+  }
+}
+
+/* ---------------------------------------------------------------- the five fields */
+.form {
+  max-inline-size: 40rem;
+}
+
+.languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}

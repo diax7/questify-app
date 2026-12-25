@@ -133,6 +133,18 @@ async function gateOf(pool: Pool, token: string, write: boolean): Promise<Gate> 
   return { player: row?.player_id ?? undefined, held: row?.held === true };
 }
 
+/**
+ * The player a request to a public door comes from, when it carries the access token of a live session; undefined for
+ * everyone else. Never a refusal: such a door is open without a session and only treats a signed-in caller better.
+ */
+export async function visitingPlayer(
+  request: FastifyRequest,
+  pool: Pool,
+): Promise<string | undefined> {
+  const token = BEARER.exec(request.headers.authorization ?? "")?.[1];
+  return token === undefined ? undefined : (await gateOf(pool, token, false)).player;
+}
+
 /** The request's player and whether its write is held, else 401 (no token, or no live session of an active player). */
 async function gateOfRequest(
   request: FastifyRequest,

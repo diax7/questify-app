@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import styles from "#src/ui/form.module.css";
+import { given } from "#src/ui/given.ts";
 import { nameInfo } from "#src/ui/name-info.ts";
 
 type FieldWiring = Readonly<{ id: string; describedBy: string | undefined; invalid: boolean }>;
@@ -43,8 +44,8 @@ export function Field({
 }>) {
   const ownId = useId();
   const id = fixedId ?? ownId;
-  const hasHelp = present(help);
-  const hasError = present(error);
+  const hasHelp = given(help);
+  const hasError = given(error);
   const describedBy = join(hasHelp && `${id}-help`, hasError && `${id}-error`) || undefined;
   return (
     <div className={styles.field}>
@@ -69,7 +70,7 @@ function FieldLabel({
       {label}
     </label>
   );
-  return present(info) ? (
+  return given(info) ? (
     <div className={styles.labelRow}>
       {text}
       {nameInfo(info, label)}
@@ -79,9 +80,6 @@ function FieldLabel({
   );
 }
 
-/** Whether an optional piece of content is there to show. */
-const present = (node: ReactNode): boolean => node !== undefined && node !== null && node !== false;
-
 /** A field's help or error line, when it has one. */
 function FieldNote({
   id,
@@ -89,7 +87,7 @@ function FieldNote({
   text,
   role,
 }: Readonly<{ id: string; className: string; text: ReactNode; role?: "alert" }>) {
-  return present(text) ? (
+  return given(text) ? (
     <p id={id} className={className} role={role}>
       {text}
     </p>
@@ -97,7 +95,7 @@ function FieldNote({
 }
 
 /** The id, description and invalid state a control inside a `Field` takes, unless it sets its own. */
-function useWiring(props: Readonly<{ "aria-invalid"?: unknown }>) {
+export function useFieldWiring(props: Readonly<{ "aria-invalid"?: unknown }>) {
   const field = useContext(FieldContext);
   return {
     id: field?.id,
@@ -116,7 +114,7 @@ export function Input({
 }: ComponentProps<"input"> & Readonly<{ code?: boolean }>) {
   return (
     <input
-      {...useWiring(props)}
+      {...useFieldWiring(props)}
       {...props}
       className={join(styles.control, code && styles.codeInput, className)}
     />
@@ -124,13 +122,15 @@ export function Input({
 }
 
 export function Select({ className, ...props }: ComponentProps<"select">) {
-  return <select {...useWiring(props)} {...props} className={join(styles.control, className)} />;
+  return (
+    <select {...useFieldWiring(props)} {...props} className={join(styles.control, className)} />
+  );
 }
 
 export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
   return (
     <textarea
-      {...useWiring(props)}
+      {...useFieldWiring(props)}
       {...props}
       className={join(styles.control, styles.textarea, className)}
     />
@@ -149,7 +149,7 @@ function Choice({
   ...props
 }: ChoiceProps & Readonly<{ type: "checkbox" | "radio"; look: string }>) {
   const id = useId();
-  const hasHelp = present(help);
+  const hasHelp = given(help);
   const choice = (
     <label className={join(styles.choice, look)}>
       <input type={type} {...(hasHelp ? { "aria-describedby": `${id}-help` } : {})} {...props} />
@@ -163,7 +163,7 @@ function Choice({
       </span>
     </label>
   );
-  return present(info) ? (
+  return given(info) ? (
     <div className={styles.choiceRow}>
       {choice}
       {nameInfo(info, label)}
@@ -202,7 +202,7 @@ function GroupFieldset({
   children: ReactNode;
 }>) {
   const legendId = useId();
-  const named = legend !== undefined && present(info);
+  const named = legend !== undefined && given(info);
   return (
     <fieldset
       className={styles.group}

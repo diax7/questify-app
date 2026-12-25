@@ -35,6 +35,8 @@ export type ExportBody = z.input<typeof exportBodySchema>;
 
 const text = z.strictObject({ ar: z.string().nullable(), en: z.string().nullable() });
 const moment = z.string().min(1).max(32);
+/** Null once the player deleted their account: their rows stay in the event's files, without the name. */
+const username = z.string().nullable();
 
 /** What `export_start` answers: the event's names and zone, and the join fields the players export has columns for. */
 export const exportStartSchema = z.strictObject({
@@ -47,14 +49,14 @@ export const exportStartSchema = z.strictObject({
 export type ExportStart = z.infer<typeof exportStartSchema>;
 
 export const playerRowSchema = z.strictObject({
-  username: z.string(),
+  username,
   status: z.string(),
   joinedAt: moment,
   points: z.number().int().min(0),
   answers: z.record(z.uuid(), z.string()),
 });
 export const completionRowSchema = z.strictObject({
-  username: z.string(),
+  username,
   quest: text,
   category: text,
   completedAt: moment,
@@ -75,7 +77,7 @@ const pageOf = <Row extends z.ZodType, Id extends z.ZodType>(row: Row, id: Id) =
 const serial = z.number().int();
 export const completionPageSchema = pageOf(completionRowSchema, serial);
 export const redemptionRowSchema = z.strictObject({
-  username: z.string(),
+  username,
   reward: text,
   price: z.number().int().min(0),
   status: z.string(),
@@ -83,7 +85,7 @@ export const redemptionRowSchema = z.strictObject({
   endedAt: moment.nullable(),
 });
 export const submissionRowSchema = z.strictObject({
-  username: z.string(),
+  username,
   quest: text,
   submittedAt: moment,
   status: z.string(),
@@ -117,6 +119,10 @@ export type ExportTranslate = (
 const pick = (value: Readonly<{ ar: string | null; en: string | null }>, language: Language) =>
   (language === "ar" ? (value.ar ?? value.en) : (value.en ?? value.ar)) ?? "";
 
+/** The first cell of a player's row: the username, or "Deleted player" once the account is gone. */
+const nameCell = (row: Readonly<{ username: string | null }>, t: ExportTranslate): string =>
+  row.username ?? t("player.deleted");
+
 /** Players: the username, the join answers in the card's order, the status, when they joined and their points. */
 export function playersTable(
   fields: ExportStart["fields"],
@@ -132,7 +138,7 @@ export function playersTable(
       t("exports.csv.points"),
     ],
     cells: (row) => [
-      row.username,
+      nameCell(row, t),
       ...fields.map((field) => row.answers[field.id] ?? ""),
       row.status,
       row.joinedAt,
@@ -156,7 +162,7 @@ export function completionsTable(
       t("exports.csv.removed"),
     ],
     cells: (row) => [
-      row.username,
+      nameCell(row, t),
       pick(row.quest, language),
       pick(row.category, language),
       row.completedAt,
@@ -181,7 +187,7 @@ export function redemptionsTable(
       t("exports.csv.endedAt"),
     ],
     cells: (row) => [
-      row.username,
+      nameCell(row, t),
       pick(row.reward, language),
       row.price,
       row.status,
@@ -205,7 +211,7 @@ export function submissionsTable(
       t("exports.csv.answer"),
     ],
     cells: (row) => [
-      row.username,
+      nameCell(row, t),
       pick(row.quest, language),
       row.submittedAt,
       row.status,

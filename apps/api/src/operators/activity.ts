@@ -60,8 +60,9 @@ const asTeam = <T>(
 
 /**
  * What each operator of the event did today and last, and the latest actions (T-617, FR-1844): the door's answer
- * (`operator_activity`, migration 0111) checked against the strict schema, so nothing but usernames, counts, station
- * names and the organizer's own briefings can leave. 404 for an event outside the member's organizer or event limit.
+ * (`operator_activity`, migrations 0111 and 0246) checked against the strict schema, so nothing but usernames, counts,
+ * the names of stations and prizes and the organizer's own briefings can leave. 404 for an event outside the member's
+ * organizer or event limit.
  */
 export async function readOperatorActivity(
   deps: OperatorActivityDeps,

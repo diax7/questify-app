@@ -1,17 +1,20 @@
 import {
-  AVATARS,
   CHEER_REACTIONS,
+  JOIN_CODE,
+  SPONSOR_TIERS,
   cheerReactionOf,
   isNameDisplay,
   type CheerReaction,
   type NameDisplay,
+  type SponsorTier,
 } from "@questify/shared";
+import { PHOTO_ADDRESS } from "#src/lib/photo-wall.ts";
 
 /**
- * The scenes the team picks and orders (T-504, FR-631): the live ranking, the community goal, the live poll and the
- * photo wall (T-504b).
+ * The scenes the team picks and orders (T-504, FR-631, ADR-855): the live ranking, how to join, the community goal, the
+ * live poll, the photo wall (T-504b) and the sponsors.
  */
-export const SCENES = ["ranking", "community", "poll", "photo"] as const;
+export const SCENES = ["ranking", "join", "community", "poll", "photo", "sponsors"] as const;
 export type Scene = (typeof SCENES)[number];
 /**
  * The scenes a screen runs: the picked ones, the finale a set finale adds by itself (T-307b) and the Cheers scene that a
@@ -19,15 +22,6 @@ export type Scene = (typeof SCENES)[number];
  */
 export const RUNNING_SCENES = [...SCENES, "finale", "cheers"] as const;
 export type RunningScene = (typeof RUNNING_SCENES)[number];
-
-/** How long one scene stays up before the next (fixed, ADR-365), and how often the open scene reads again. */
-export const SCENE_MS = 15_000;
-export const SCENE_POLL_MS = 3000;
-/** A rate-limited screen waits this long before its next read; an empty scene is read again after this long. */
-export const SLOWED_MS = 6000;
-export const EMPTY_RECHECK_MS = 20_000;
-/** A scene found empty is left after this long, when another scene has something to show. */
-export const EMPTY_SKIP_MS = 1000;
 
 type Bilingual = Readonly<{ ar: string | null; en: string | null }>;
 export type Measure = "points" | "completions" | "players";
@@ -38,7 +32,9 @@ export type RankingRow = Readonly<{
   username: string;
   /** Set only where the event shows full names on the screen and this player was told so (FR-1842, ADR-400). */
   fullName: string | null;
+  /** The character they wear, and the frame around it: null when they wear none (0256). */
   avatar: string;
+  frame: string | null;
   score: number | null;
 }>;
 export type Milestone = Readonly<{ threshold: number; isGoal: boolean; reached: boolean }>;
@@ -55,6 +51,7 @@ export type FinaleWinner = Readonly<{
   username: string | null;
   fullName: string | null;
   avatar: string;
+  frame: string | null;
 }>;
 /** The finale scene's phase now (T-307b): the countdown, the last push, a wait for the reveal, or the winners. */
 export type FinaleView =
@@ -87,6 +84,9 @@ export type PollView = Readonly<{
 /** One photo of the wall (T-504b): a short signed read on the photo bucket, keyed by its media id; never a name. */
 export type WallPhoto = Readonly<{ mediaId: string; url: string }>;
 
+/** One sponsor on the screen: its name, its tier and a short signed read of its logo, or null when it has none. */
+export type ScreenSponsor = Readonly<{ name: Bilingual; tier: SponsorTier; logo: string | null }>;
+
 /** One scene's answer; `shut` is why nothing shows (the event ended, the add-on is off, the ranking is off). */
 export type SceneAnswer =
   | Readonly<{
@@ -94,7 +94,12 @@ export type SceneAnswer =
       shut: string | null;
       names: NameDisplay;
       rows: readonly RankingRow[];
+      /** How many were finished in the last ten minutes, one number for the event; null when the answer has none. */
+      recent: number | null;
     }>
+  /** `code` is the event's join code while someone can join with a QR or a link (ADR-855). */
+  | Readonly<{ scene: "join"; shut: string | null; code: string | null }>
+  | Readonly<{ scene: "sponsors"; shut: string | null; sponsors: readonly ScreenSponsor[] }>
   | Readonly<{ scene: "community"; shut: string | null; goal: CommunityGoal | null }>
   | Readonly<{ scene: "poll"; shut: string | null; poll: PollView | null }>
   | Readonly<{ scene: "photo"; shut: string | null; photos: readonly WallPhoto[] }>
@@ -131,12 +136,18 @@ const namesOf = (value: unknown): NameDisplay => (isNameDisplay(value) ? value :
 const fullNameOf = (value: unknown): string | null =>
   typeof value === "string" && value.trim() !== "" ? value : null;
 
+/** What a player wears; a server from before 0256 sends one of the free avatars and no frame. */
+const wornOf = (row: Record<string, unknown>) => ({
+  avatar: typeof row["avatar"] === "string" ? row["avatar"] : "",
+  frame: typeof row["frame"] === "string" ? row["frame"] : null,
+});
+
 const rowsOf = (value: unknown): readonly RankingRow[] =>
   (Array.isArray(value) ? value : []).filter(isRecord).map((row) => ({
     place: numberOf(row["place"]),
     username: typeof row["username"] === "string" ? row["username"] : "",
     fullName: fullNameOf(row["fullName"]),
-    avatar: typeof row["avatar"] === "string" ? row["avatar"] : "",
+    ...wornOf(row),
     score: typeof row["score"] === "number" ? row["score"] : null,
   }));
 
@@ -185,7 +196,7 @@ const winnersOf = (value: unknown): readonly FinaleWinner[] =>
     place: numberOf(row["place"]),
     username: typeof row["username"] === "string" ? row["username"] : null,
     fullName: fullNameOf(row["fullName"]),
-    avatar: typeof row["avatar"] === "string" ? row["avatar"] : "",
+    ...wornOf(row),
   }));
 
 /** The finale in a scene answer, or null when none is set or the answer is not one. */
@@ -220,20 +231,41 @@ function phaseOf(value: Record<string, unknown>, startsAt: number): FinaleView |
   }
 }
 
-/** Why nothing shows, as an answer names it; null when something does. */
+/** Why nothing shows, as an answer names it (`closed` is the Join scene's own word for it); null when something does. */
 const shutOf = (body: Record<string, unknown>): string | null =>
-  typeof body["shut"] === "string" ? body["shut"] : null;
+  [body["shut"], body["closed"]].find((reason) => typeof reason === "string") ?? null;
 
-/** The wall's photos in an answer: only entries with an id and an https URL, at most 20. */
+/** A join code as an answer or a paired screen's state gives it; anything that is not shaped like one is no code. */
+export const joinCodeOf = (value: unknown): string | null =>
+  typeof value === "string" && JOIN_CODE.test(value) ? value.toUpperCase() : null;
+
+/** A picture's address in an answer, or null for one it may not be loaded from. */
+const pictureOf = (value: unknown): string | null =>
+  typeof value === "string" && PHOTO_ADDRESS.test(value) ? value : null;
+
+/** The sponsors in an answer, in the server's order: one with neither a name nor a logo is left out. */
+function sponsorsOf(value: unknown): readonly ScreenSponsor[] {
+  return (Array.isArray(value) ? value : [])
+    .filter(isRecord)
+    .map((one) => ({
+      name: textOf(one["name"]),
+      tier: SPONSOR_TIERS.find((tier) => tier === one["tier"]) ?? "partner",
+      logo: pictureOf(one["logo"]),
+    }))
+    .filter((one) => one.logo !== null || one.name.ar !== null || one.name.en !== null);
+}
+
+/** A count in an answer: a whole number from zero up, else null, so the page leaves its line out. */
+const countOf = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+
+/** The wall's photos in an answer: only entries with an id and a safe address, at most 20. */
 export function wallPhotosOf(value: unknown): readonly WallPhoto[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter(
       (one): one is WallPhoto =>
-        isRecord(one) &&
-        typeof one["mediaId"] === "string" &&
-        typeof one["url"] === "string" &&
-        one["url"].startsWith("https://"),
+        isRecord(one) && typeof one["mediaId"] === "string" && pictureOf(one["url"]) !== null,
     )
     .slice(0, 20)
     .map((one) => ({ mediaId: one.mediaId, url: one.url }));
@@ -255,13 +287,27 @@ export function keptPhotos(
   return latest.map((one) => ({ mediaId: one.mediaId, url: before.get(one.mediaId) ?? one.url }));
 }
 
-/** The community goal's, the poll's or the photo wall's answer. */
+/** The place in the list of the photo with the turn `count`; one whose link failed gives its turn to the next. -1: none. */
+export function photoAt(
+  photos: readonly WallPhoto[],
+  failed: ReadonlySet<string>,
+  count: number,
+): number {
+  const round = photos.map((_, index) => (count + index) % photos.length);
+  return round.find((index) => !failed.has(photos[index]?.url ?? "")) ?? -1;
+}
+
+/** The answer of a scene that shows what the event made: how to join, the goal, the poll, the photos or the sponsors. */
 function contentAnswer(
-  scene: "community" | "poll" | "photo",
+  scene: "join" | "community" | "poll" | "photo" | "sponsors",
   shut: string | null,
   body: Record<string, unknown>,
 ): SceneAnswer {
   switch (scene) {
+    case "join":
+      return { scene, shut, code: joinCodeOf(body["code"]) };
+    case "sponsors":
+      return { scene, shut, sponsors: sponsorsOf(body["sponsors"]) };
     case "community":
       return { scene, shut, goal: goalOf(body["goal"]) };
     case "poll":
@@ -283,7 +329,13 @@ export function sceneAnswerOf(
   const shut = shutOf(body);
   switch (scene) {
     case "ranking":
-      return { scene, shut, names: namesOf(body["names"]), rows: rowsOf(body["rows"]) };
+      return {
+        scene,
+        shut,
+        names: namesOf(body["names"]),
+        rows: rowsOf(body["rows"]),
+        recent: countOf(body["recent"]),
+      };
     case "finale":
     case "cheers":
       return timedAnswer(scene, shut, body, now);
@@ -380,57 +432,59 @@ export function runningOf(value: unknown): readonly RunningScene[] {
   );
 }
 
-/**
- * Whether a scene has nothing to show, so the rotation passes it by: shut, no community goal, no poll. The ranking is
- * never empty while it is open (it says no one has scored yet).
- */
-export function isEmpty(answer: SceneAnswer): boolean {
-  if (answer.shut !== null) {
-    return true;
+type ListScene = "ranking" | "photo" | "sponsors";
+
+/** The one thing a scene without a list shows, or null when there is none. */
+function thingOf(answer: Exclude<SceneAnswer, { scene: ListScene }>): unknown {
+  switch (answer.scene) {
+    case "join":
+      return answer.code;
+    case "community":
+      return answer.goal;
+    case "poll":
+      return answer.poll;
+    case "finale":
+      return answer.finale;
+    case "cheers":
+      return answer.cheers;
   }
+}
+
+/** What a scene shows: its rows, photos or sponsors, or its one thing. */
+function contentOf(answer: SceneAnswer): readonly unknown[] {
   switch (answer.scene) {
     case "ranking":
-      return false;
-    case "community":
-      return answer.goal === null;
-    case "poll":
-      return answer.poll === null;
+      return answer.rows;
     case "photo":
-      return answer.photos.length === 0;
-    case "finale":
-      return answer.finale === null;
-    case "cheers":
-      return answer.cheers === null;
+      return answer.photos;
+    case "sponsors":
+      return answer.sponsors;
+    default:
+      return [thingOf(answer)];
   }
 }
-
-/** What the page knows of a scene it read: whether it was empty, and when (milliseconds). */
-export type Known = Readonly<{ empty: boolean; at: number }>;
 
 /**
- * The scene to show after `current`: the next in the picked order that was not found empty in the last 20 seconds
- * (an empty scene is looked at again after that). When every other scene is empty it stays where it is.
+ * Whether a scene has nothing to show, so the rotation passes it by without a wait (ADR-855): it is shut, or there is no
+ * row, code, goal, poll, photo or sponsor in it.
  */
-export function nextScene(
-  scenes: readonly RunningScene[],
-  current: RunningScene,
-  known: Readonly<Partial<Record<RunningScene, Known>>>,
-  now: number,
-): RunningScene {
-  const start = scenes.indexOf(current);
-  for (let step = 1; step < scenes.length; step += 1) {
-    const candidate = scenes[(start + step) % scenes.length] as RunningScene;
-    const seen = known[candidate];
-    if (seen === undefined || !seen.empty || now - seen.at >= EMPTY_RECHECK_MS) {
-      return candidate;
-    }
-  }
-  return current;
-}
+export const isEmpty = (answer: SceneAnswer): boolean =>
+  answer.shut !== null || contentOf(answer).every((one) => one === null);
 
 /** Milliseconds left to `startsAt` by the server's clock: this page's `now` moved by the offset read with the answer. */
 export const remainingMs = (startsAt: number, clockOffset: number, now: number): number =>
   Math.max(0, startsAt - (now + clockOffset));
+
+/** How long until a countdown shows its next number: until a whole number of seconds is left. */
+export const nextSecondIn = (left: number): number => left % 1000 || 1000;
+
+/**
+ * The offset of the server's clock after one more reading. An answer was stamped somewhere on its way of `tripMs`, so the
+ * truth is `read` or up to that much more: what was `known` stays while it fits, so no slow answer moves a countdown,
+ * and a clock that was set moves it at once.
+ */
+export const steadyOffset = (known: number, read: number, tripMs: number): number =>
+  Math.min(Math.max(known, read), read + tripMs);
 
 const two = (value: number): string => String(value).padStart(2, "0");
 
@@ -456,60 +510,3 @@ export function shareOf(votes: number, options: readonly PollOption[]): number {
   const total = options.reduce((sum, option) => sum + option.votes, 0);
   return total <= 0 ? 0 : Math.round((votes / total) * 100);
 }
-
-/** Questify's own avatar picture for a player, or null for one this page lacks (the first letter shows instead). */
-export const avatarFile = (avatar: string): string | null =>
-  AVATARS.find((known) => known === avatar) ?? null;
-
-// ================================================================ the dashboard's Big screen page
-
-/** One line of the scene list: a scene and whether it is picked. */
-export type SceneRow = Readonly<{ scene: Scene; on: boolean }>;
-
-/** The page's reading (`GET …/big-screen`). */
-export type BigScreenPlan = Readonly<{
-  scenes: readonly Scene[];
-  offered: readonly Scene[];
-  enabled: boolean;
-}>;
-
-/** The plan in an answer, or undefined when it is not one. */
-export function planOf(body: unknown): BigScreenPlan | undefined {
-  if (!isRecord(body) || !Array.isArray(body["scenes"]) || !Array.isArray(body["offered"])) {
-    return undefined;
-  }
-  return {
-    scenes: scenesOf(body["scenes"]),
-    offered: scenesOf(body["offered"]),
-    enabled: body["enabled"] === true,
-  };
-}
-
-/** The offered scenes as lines: the picked ones first, in their order, then the others. */
-export function rowsFor(plan: BigScreenPlan): readonly SceneRow[] {
-  const picked = plan.scenes.filter((scene) => plan.offered.includes(scene));
-  const rest = plan.offered.filter((scene) => !picked.includes(scene));
-  return [
-    ...picked.map((scene) => ({ scene, on: true })),
-    ...rest.map((scene) => ({ scene, on: false })),
-  ];
-}
-
-/** The lines with the one at `index` moved by one place, or the same lines at the ends of the list. */
-export function moveRow(rows: readonly SceneRow[], index: number, by: -1 | 1): readonly SceneRow[] {
-  const target = index + by;
-  if (index < 0 || index >= rows.length || target < 0 || target >= rows.length) {
-    return rows;
-  }
-  const next = [...rows];
-  [next[index], next[target]] = [next[target] as SceneRow, next[index] as SceneRow];
-  return next;
-}
-
-/** The lines with the scene's box ticked or cleared. */
-export const toggleRow = (rows: readonly SceneRow[], scene: Scene): readonly SceneRow[] =>
-  rows.map((row) => (row.scene === scene ? { scene, on: !row.on } : row));
-
-/** The scenes to save: the ticked lines, in order. */
-export const scenesToSave = (rows: readonly SceneRow[]): readonly Scene[] =>
-  rows.filter((row) => row.on).map((row) => row.scene);

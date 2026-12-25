@@ -44,4 +44,13 @@ describe("style sheets", () => {
       }
     }
   });
+
+  it("give no language a line height of its own, so a page has the same places in both", () => {
+    // Nobody reads a wall screen or the printed report in two languages side by side: there each alphabet has its own.
+    const others = styleSheets(SRC).filter((file) => !/(?:scenes|report)\.module\.css$/.test(file));
+    const own = others.filter((file) =>
+      /:lang\([a-z]+\)[^{}]*\{[^{}]*\bline-height\s*:/.test(readFileSync(file, "utf8")),
+    );
+    expect(own, "`--leading-tight` and `--leading-body` have room for both alphabets").toEqual([]);
+  });
 });

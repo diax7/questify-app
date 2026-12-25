@@ -1,5 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { EXPEDITION as c } from "@questify/shared";
 import { Pressable } from "react-native";
+import { useTone } from "#src/components/Tone.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { useTheme } from "#src/theme/theme.tsx";
 
@@ -25,6 +27,7 @@ export function IconButton({
 }>) {
   const { theme } = useTheme();
   const { rtl } = useI18n();
+  const night = useTone() === "night";
   return (
     <Pressable
       accessibilityRole="button"
@@ -40,7 +43,7 @@ export function IconButton({
         transform: [{ scaleX: mirror && rtl ? -1 : 1 }],
       }}
     >
-      <Ionicons name={icon} size={24} color={theme.colors.text} />
+      <Ionicons name={icon} size={24} color={night ? c.cream : theme.colors.text} />
     </Pressable>
   );
 }

@@ -1,5 +1,5 @@
 import type { Client, PoolClient } from "pg";
-import { setLocalSettings } from "#src/db/connection";
+import { rollBack, setLocalSettings } from "#src/db/connection";
 
 /**
  * How sign-in finds one row before it knows who the caller is. Each kind opens exactly one row:
@@ -116,7 +116,7 @@ export async function withPreIdentityContext<T>(
     await client.query("COMMIT");
     return result;
   } catch (error) {
-    await client.query("ROLLBACK");
+    await rollBack(client, error);
     throw error;
   }
 }

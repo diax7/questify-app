@@ -9,8 +9,18 @@ import {
   type ImagePurpose,
   type Language,
 } from "@questify/shared";
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { FaultText } from "#src/components/FieldFault.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
+import { noticeEnded } from "#src/lib/session-ended.ts";
 import { describeProblem } from "#src/lib/sign-in-errors.ts";
 import { Button } from "#src/ui/Button.tsx";
 import { Muted, Notice } from "#src/ui/Feedback.tsx";
@@ -59,6 +69,7 @@ async function send(
       signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
     });
     const body: unknown = await response.json().catch(() => undefined);
+    noticeEnded(response.status, body);
     const stored = storedImageSchema.safeParse(body);
     return response.ok && stored.success ? { id: stored.data.imageId } : { error: problem(body) };
   } catch {
@@ -73,7 +84,7 @@ function fileProblem(file: File): "image.wrongType" | "image.tooLarge" | null {
 }
 
 /** The upload of one picked file: busy while it runs, the refusal's words when it fails, the new id when it worked. */
-function useUpload(
+export function useImageUpload(
   language: Language,
   purpose: ImagePurpose,
   onChange: (next: string | null) => void,
@@ -82,6 +93,11 @@ function useUpload(
   const scope = useContext(ImageScopeContext);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // The form may have been changed while the file was on its way: the picture goes into the form as it is by then.
+  const keep = useRef(onChange);
+  useEffect(() => {
+    keep.current = onChange;
+  });
   const pick = async (file: File | undefined) => {
     if (file === undefined || scope === null) return;
     const refused = fileProblem(file);
@@ -92,7 +108,7 @@ function useUpload(
       body === undefined ? t("image.failed") : describeProblem(body, language, t).text,
     );
     setBusy(false);
-    if ("id" in sent) onChange(sent.id);
+    if ("id" in sent) keep.current(sent.id);
     else setProblem(sent.error);
   };
   return { busy, problem, pick };
@@ -127,6 +143,69 @@ function ImagePreview({
   );
 }
 
+/** Choose or Replace, and Remove once there is a picture. */
+function ImageTools({
+  language,
+  label,
+  value,
+  busy,
+  off,
+  errorId,
+  choose,
+  remove,
+}: Readonly<{
+  language: Language;
+  label: string;
+  value: string | null;
+  busy: boolean;
+  off: boolean;
+  /** Where the words of a refused save stand, when they are about this picture. */
+  errorId: string | undefined;
+  choose: () => void;
+  remove: () => void;
+}>) {
+  const t = useTranslator(language);
+  const pickText = busy
+    ? t("image.uploading")
+    : t(value === null ? "image.choose" : "image.replace");
+  return (
+    <Toolbar>
+      <Button
+        size="sm"
+        disabled={off}
+        aria-busy={busy}
+        aria-label={`${pickText}: ${label}`}
+        {...(errorId === undefined ? {} : { "aria-invalid": true, "aria-describedby": errorId })}
+        onClick={choose}
+      >
+        {pickText}
+      </Button>
+      {value === null ? null : (
+        <Button
+          size="sm"
+          disabled={off}
+          aria-label={`${t("image.remove")}: ${label}`}
+          onClick={remove}
+        >
+          {t("image.remove")}
+        </Button>
+      )}
+    </Toolbar>
+  );
+}
+
+/** What can be done with a picture; `shown`, the picture as players see it, stands beside the buttons. */
+function Beside({ shown, children }: Readonly<{ shown: ReactNode; children: ReactNode }>) {
+  return shown === undefined ? (
+    children
+  ) : (
+    <Toolbar>
+      {shown}
+      {children}
+    </Toolbar>
+  );
+}
+
 /**
  * One organizer image of an event (ADR-829): a preview through the team's read door, a file picker (JPEG, PNG or WebP,
  * at most 8 MB, checked here and again by the server), Replace and Remove. It holds only the image's id; the holder's own
@@ -139,6 +218,8 @@ export function ImageField({
   value,
   onChange,
   disabled = false,
+  error,
+  shown,
 }: Readonly<{
   language: Language;
   purpose: ImagePurpose;
@@ -146,20 +227,23 @@ export function ImageField({
   value: string | null;
   onChange: (next: string | null) => void;
   disabled?: boolean;
+  /** The picture as players see it, with or without one of its own; it stands beside the buttons, in place of the preview. */
+  shown?: ReactNode;
+  /** What a refused save says of it; its button then takes the focus, as a field does (`focusFirst`). */
+  error?: string | undefined;
 }>) {
-  const t = useTranslator(language);
+  const errorId = useId();
   const input = useRef<HTMLInputElement>(null);
-  const { busy, problem, pick } = useUpload(language, purpose, onChange);
+  const { busy, problem, pick } = useImageUpload(language, purpose, onChange);
   const on = useImagesOn();
   if (!on) return null;
   const off = disabled || busy;
-  const pickText = busy
-    ? t("image.uploading")
-    : t(value === null ? "image.choose" : "image.replace");
   return (
     <Stack>
-      <span>{label}</span>
-      <ImagePreview language={language} purpose={purpose} label={label} value={value} />
+      <strong>{label}</strong>
+      {shown === undefined ? (
+        <ImagePreview language={language} purpose={purpose} label={label} value={value} />
+      ) : null}
       <input
         ref={input}
         aria-label={label}
@@ -172,28 +256,19 @@ export function ImageField({
           event.currentTarget.value = "";
         }}
       />
-      <Toolbar>
-        <Button
-          size="sm"
-          disabled={off}
-          aria-busy={busy}
-          aria-label={`${pickText}: ${label}`}
-          onClick={() => input.current?.click()}
-        >
-          {pickText}
-        </Button>
-        {value === null ? null : (
-          <Button
-            size="sm"
-            variant="quiet"
-            disabled={off}
-            aria-label={`${t("image.remove")}: ${label}`}
-            onClick={() => onChange(null)}
-          >
-            {t("image.remove")}
-          </Button>
-        )}
-      </Toolbar>
+      <Beside shown={shown}>
+        <ImageTools
+          language={language}
+          label={label}
+          value={value}
+          busy={busy}
+          off={off}
+          errorId={error === undefined ? undefined : errorId}
+          choose={() => input.current?.click()}
+          remove={() => onChange(null)}
+        />
+      </Beside>
+      {error === undefined ? null : <FaultText id={errorId}>{error}</FaultText>}
       {problem === null ? null : (
         <Notice role="alert" tone="danger">
           {problem}

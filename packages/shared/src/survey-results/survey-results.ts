@@ -19,7 +19,7 @@ export const questRatingBodySchema = z.strictObject({ thumb: z.enum(QUEST_THUMBS
 export type QuestRatingBody = z.input<typeof questRatingBodySchema>;
 
 /** `GET /v1/quests/{questId}/rating`: whether to ask, and what the player already said. */
-export const memberQuestRatingSchema = z.strictObject({
+export const memberQuestRatingSchema = z.object({
   on: z.boolean(),
   thumb: z.enum(QUEST_THUMBS).nullable(),
 });

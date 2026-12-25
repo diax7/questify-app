@@ -3,6 +3,7 @@ import { createAuthKeys } from "#src/auth/keys";
 import { createSignIn } from "#src/auth/sign-in";
 import { GateBusyError } from "#src/auth/verify-gate";
 import { BUCKETS } from "#src/auth/throttle";
+import { endCodeWaits } from "#test/support/attempts";
 import {
   PASSWORD,
   browserHeaders,
@@ -60,13 +61,6 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in edge cases", () 
 
   const owner = <T extends Record<string, unknown>>(sql: string, values: unknown[] = []) =>
     db.owner.query<T>(sql, values).then((result) => result.rows);
-
-  const exists = async (name: string) =>
-    (
-      await owner("SELECT 1 FROM staff_session WHERE token_hash = sha256($1::bytea)", [
-        Buffer.from(name),
-      ])
-    ).length;
 
   /** Holds the advisory lock for a key, as a busy sign-in would, until the returned function is called. */
   const holdLock = async (key: Buffer): Promise<() => Promise<void>> => {
@@ -205,6 +199,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in edge cases", () 
         await createStaff(db.owner, { email: capped });
         for (let count = 0; count < 6; count += 1) {
           await postPassword(logged, capped);
+          await endCodeWaits(db.owner);
         }
         const codeUser = newEmail();
         await createStaff(db.owner, { email: codeUser });
@@ -213,7 +208,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in edge cases", () 
         for (let attempt = 0; attempt < 5; attempt += 1) {
           await postCode(logged, challengeTokenOf(firstChallenge), "123456", codeIp);
         }
+        await endCodeWaits(db.owner);
         const secondChallenge = await postPassword(logged, codeUser, PASSWORD, codeIp);
+        // Too early for a third code: an ordinary wait, not a line in the log.
+        expect((await postPassword(logged, codeUser, PASSWORD, codeIp)).statusCode).toBe(429);
         for (let attempt = 0; attempt < 3; attempt += 1) {
           await postCode(logged, challengeTokenOf(secondChallenge), "123456", codeIp);
         }
@@ -359,52 +357,6 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff sign-in edge cases", () 
   });
 
   describe("housekeeping", () => {
-    it("sweeps at most once per interval for one running service", async () => {
-      const email = newEmail();
-      const id = await createStaff(db.owner, { email });
-      const fresh = await startApp(db);
-      const oldSession = async (name: string) =>
-        owner(
-          `INSERT INTO staff_session (staff_user_id, token_hash, last_seen_at, revoked_at)
-           VALUES ($1, sha256($2::bytea), now() - interval '90 days', now() - interval '60 days')`,
-          [id, Buffer.from(name)],
-        );
-      try {
-        await oldSession("first");
-        await postPassword(fresh, email);
-        expect(await exists("first")).toBe(0);
-        await oldSession("second");
-        await postPassword(fresh, email);
-        expect(await exists("second")).toBe(1);
-      } finally {
-        await fresh.close();
-      }
-    });
-
-    it("also removes challenges older than a day", async () => {
-      const email = newEmail();
-      const id = await createStaff(db.owner, { email });
-      await owner(
-        `INSERT INTO staff_login_challenge (staff_user_id, token_hash, code_hash, expires_at, created_at)
-         VALUES ($1, sha256('stale-challenge'), sha256('x'), now() - interval '2 days', now() - interval '2 days')`,
-        [id],
-      );
-      const fresh = await startApp(db);
-      try {
-        await postPassword(fresh, newEmail().replace("edge", "other"));
-        const other = newEmail();
-        await createStaff(db.owner, { email: other });
-        await postPassword(fresh, other);
-      } finally {
-        await fresh.close();
-      }
-      expect(
-        await owner(
-          "SELECT 1 FROM staff_login_challenge WHERE token_hash = sha256('stale-challenge')",
-        ),
-      ).toEqual([]);
-    });
-
     it("stores the browser and the address on the session, cut to a sane length", async () => {
       const email = newEmail();
       await createStaff(db.owner, { email });

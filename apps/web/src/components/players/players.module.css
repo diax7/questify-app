@@ -1,0 +1,90 @@
+/* The people of an event: picking one, and one person's own drawer. */
+
+/* The one who was picked, or one who can be. */
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  inline-size: 100%;
+  max-inline-size: 40rem;
+  min-block-size: 3.5rem;
+  padding: var(--space-sm) var(--space-md);
+  font: inherit;
+  text-align: start;
+  color: var(--ink);
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.person > strong {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-strong);
+}
+
+button.person {
+  cursor: pointer;
+}
+
+button.person:hover {
+  background: var(--mist);
+}
+
+button.person:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.found {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The names could not be looked up, with the way to try again. */
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  color: var(--color-text-muted);
+}
+
+.score {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* The one who is looked at, at the top of their drawer. */
+.glance {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.points {
+  display: block;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-display);
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.2;
+}
+
+/* When points were given and how many: a column for each, so both stand under each other down the list. */
+.gift {
+  display: inline-grid;
+  grid-template-columns: 9.5rem 4rem;
+  align-items: baseline;
+  text-align: start;
+}
+
+.gift > strong {
+  justify-self: end;
+}

@@ -1,0 +1,306 @@
+/* A legal document or an event's rules: the text in one column that is easy to read, and the way to its sections. */
+.document {
+  display: grid;
+  gap: var(--space-xl);
+  inline-size: 100%;
+  max-inline-size: var(--reading-max);
+  margin-inline: auto;
+}
+
+.document > * {
+  min-inline-size: 0;
+}
+
+.contents ul {
+  display: grid;
+  margin: 0;
+  list-style: none;
+}
+
+.contents a {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  padding-block: var(--space-xs);
+  color: var(--pine);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+}
+
+.contents a:hover {
+  text-decoration: underline;
+}
+
+.text,
+.text > article {
+  display: grid;
+  gap: var(--space-xl);
+  min-inline-size: 0;
+}
+
+.text section {
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 0;
+  scroll-margin-block-start: calc(var(--header-height) + var(--space-lg));
+}
+
+.text > article > section + section {
+  padding-block-start: var(--space-xl);
+  border-block-start: var(--line);
+}
+
+.text :is(h2, h3, p, ul, ol) {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.text h2 {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
+}
+
+.text h3 {
+  padding-block-start: var(--space-sm);
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+
+.text :is(ul, ol) {
+  display: grid;
+  gap: var(--space-sm);
+  padding-inline-start: 1.25rem;
+}
+
+/* Room for the number of the tenth rule. */
+.text ol {
+  padding-inline-start: 1.875rem;
+}
+
+.text li::marker {
+  color: var(--brass-ink);
+}
+
+/* An event's rules: each clause's number stands in a gutter of its own, as far from the words in both languages. */
+.text .clauses {
+  gap: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: clause;
+}
+
+.clauses > li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  column-gap: var(--space-sm);
+  padding-block: var(--space-xs);
+}
+
+.clauses > li::before {
+  counter-increment: clause;
+  content: counter(clause) ".";
+  color: var(--brass-ink);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* Who wins what is one group: how many win, and a line for each prize with its ranks in a column. */
+.clauses > :is(.winners, .place) {
+  align-items: center;
+  padding-block: 0;
+}
+
+.clauses > :is(.winners, .place) > span {
+  min-inline-size: 0;
+  padding: var(--space-sm) var(--space-md);
+  background: color-mix(in srgb, var(--gleam) 18%, var(--color-surface));
+  border: var(--line);
+  border-block-end: none;
+}
+
+.clauses > .winners {
+  margin-block-start: var(--space-xs);
+}
+
+.clauses > .winners > span {
+  font-weight: var(--weight-strong);
+  border-start-start-radius: var(--radius-md);
+  border-start-end-radius: var(--radius-md);
+}
+
+.clauses > .place > span {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  column-gap: var(--space-sm);
+}
+
+.clauses > .place > span > strong {
+  min-inline-size: 0;
+  font-weight: var(--weight-strong);
+  text-align: start;
+}
+
+.clauses > .place:has(+ li:not(.place)) {
+  margin-block-end: var(--space-xs);
+}
+
+.clauses > .place:has(+ li:not(.place)) > span,
+.clauses > .place:last-child > span {
+  border-block-end: var(--line);
+  border-end-start-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-md);
+}
+
+.table {
+  overflow-x: auto;
+  border: var(--line);
+  border-radius: var(--radius-md);
+}
+
+.table table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.table :is(th, td) {
+  padding: var(--space-md) var(--space-lg);
+  font-weight: inherit;
+  text-align: start;
+  vertical-align: top;
+}
+
+.table thead th {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+}
+
+.table tbody tr {
+  border-block-start: var(--line);
+}
+
+/* Too narrow for columns: each row is a card, and each value says which column it stands in. */
+@media (max-width: 37.49rem) {
+  .table {
+    overflow: visible;
+    border: none;
+  }
+
+  .table :is(table, tbody th, td) {
+    display: block;
+    padding: 0;
+  }
+
+  .table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .table tbody {
+    display: grid;
+    gap: var(--space-sm);
+  }
+
+  .table tbody tr {
+    display: grid;
+    gap: var(--space-sm);
+    padding: var(--space-md) var(--space-lg);
+    background: var(--color-surface);
+    border: var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .table tbody :is(th, td)::before {
+    content: attr(data-name);
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+}
+
+/* Under the rules: the event's own Join, as large as on its page; the smaller one leads on when it is over. */
+.onward {
+  display: grid;
+}
+
+.onward > a {
+  min-block-size: 3.375rem;
+  font-size: var(--text-lg);
+  border-radius: var(--radius-md);
+}
+
+.onward[data-over="true"] {
+  justify-items: center;
+}
+
+.onward[data-over="true"] > a {
+  min-block-size: 3rem;
+  padding-inline: var(--space-xl);
+  font-size: var(--text-md);
+}
+
+@media (min-width: 40rem) {
+  .onward {
+    justify-items: center;
+  }
+
+  .onward > a {
+    min-inline-size: 18rem;
+  }
+
+  .onward[data-over="true"] > a {
+    min-inline-size: 0;
+  }
+}
+
+@media (min-width: 40rem) {
+  .text {
+    padding: var(--space-xxl);
+    background: var(--color-surface);
+    border: var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+  }
+}
+
+/* Room for both: the contents stay in sight beside the text, and are always open. */
+@media (min-width: 64rem) {
+  .document:has(> .contents) {
+    grid-template-columns: 16rem minmax(0, 1fr);
+    max-inline-size: calc(var(--reading-max) + 18rem);
+    align-items: start;
+    column-gap: var(--space-xxl);
+  }
+
+  .document > header {
+    grid-column: 1 / -1;
+  }
+
+  .contents {
+    position: sticky;
+    inset-block-start: calc(var(--header-height) + var(--space-lg));
+    max-block-size: calc(100dvh - var(--header-height) - 2 * var(--space-lg));
+    overflow-y: auto;
+  }
+
+  @supports selector(::details-content) {
+    .contents summary {
+      display: none;
+    }
+
+    .contents details::details-content {
+      block-size: auto;
+      content-visibility: visible;
+    }
+
+    .contents ul {
+      padding-block: var(--space-sm);
+    }
+  }
+}

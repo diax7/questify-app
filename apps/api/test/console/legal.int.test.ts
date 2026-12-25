@@ -2,6 +2,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  DASHBOARD_ORIGIN,
   createStaff,
   freshIp,
   signInFully,
@@ -149,6 +150,53 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("legal versions and help over H
       }
       expect((await publish("passwords", "2")).statusCode).toBe(400);
       expect((await inForce())["terms_of_use"]).toBe("0.1");
+    });
+
+    it("refuses a text with a missing value, names every one of them, and stores nothing", async () => {
+      const before = (await inForce())["community_guidelines"];
+      const cases: [Json, { path: string; message: string }[], string[]][] = [
+        [
+          { ar: "نص {{REGISTERED_ADDRESS}} و{{CR_NUMBER}} و{{CR_NUMBER}}", en: "Complete" },
+          [{ path: "text.ar", message: "missing: CR_NUMBER, REGISTERED_ADDRESS" }],
+          ["CR_NUMBER", "REGISTERED_ADDRESS"],
+        ],
+        [
+          { ar: "نص {{ CR_NUMBER }}", en: "No. {{CR_NUMBER}}, {{CONTACT_EMAIL}}" },
+          [
+            { path: "text.ar", message: "missing: CR_NUMBER" },
+            { path: "text.en", message: "missing: CONTACT_EMAIL, CR_NUMBER" },
+          ],
+          ["CONTACT_EMAIL", "CR_NUMBER"],
+        ],
+        [
+          { ar: "نص كامل", en: "No. {{CR_NUMBER}" },
+          [{ path: "text.en", message: "missing: {{CR_NUMBER}" }],
+          ["{{CR_NUMBER}"],
+        ],
+      ];
+      for (const [text, issues, missing] of cases) {
+        const refused = await publish("community_guidelines", "7", { text });
+        expect(refused.statusCode).toBe(422);
+        expect(refused.json()).toMatchObject({
+          code: "invalid_catalog",
+          details: { issues, missing },
+        });
+      }
+      expect((await inForce())["community_guidelines"]).toBe(before);
+    });
+
+    it("fills the account-deletion page before it stores a text, in each text's own language", async () => {
+      const text = {
+        ar: "احذف حسابك من {{DELETION_PAGE_URL}} أو {{ DELETION_PAGE_URL }}.",
+        en: "Delete your account at {{DELETION_PAGE_URL}}.",
+      };
+      expect((await publish("privacy_policy", "0.2", { text })).statusCode).toBe(201);
+      const shown = await test.app.inject({ method: "GET", url: "/v1/legal/privacy_policy" });
+      expect(shown.json()).toMatchObject({
+        version: "0.2",
+        ar: `احذف حسابك من ${DASHBOARD_ORIGIN}/ar/delete-account أو ${DASHBOARD_ORIGIN}/ar/delete-account.`,
+        en: `Delete your account at ${DASHBOARD_ORIGIN}/en/delete-account.`,
+      });
     });
 
     it("puts a version in force, shows its text publicly, and refuses one that is not later", async () => {
@@ -367,6 +415,18 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("legal versions and help over H
       expect(shown[1]).toMatchObject({ question: { ar: "", en: "Prizes?" } });
     });
 
+    it("orders an article under a topic of the fixed list, for the console and the help page", async () => {
+      const prizes = (group: string) => article({ position: 2, group });
+      const saved = await admin("PUT", "/v1/admin/help/prizes", prizes("question"));
+      expect(saved.json()).toMatchObject({ article: { id: "prizes", group: "question" } });
+      expect((await publicHelp()).map((item) => [item["id"], item["group"]])).toEqual([
+        ["join", null],
+        ["prizes", "question"],
+      ]);
+      const unknown = await admin("PUT", "/v1/admin/help/prizes", prizes("food"));
+      expect(unknown.statusCode).toBe(422);
+    });
+
     it("refuses a language half written, English in the Arabic box and a bad id", async () => {
       const bad = [
         article({ answer: { ar: "", en: "x" } }),
@@ -380,6 +440,37 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("legal versions and help over H
       }
       expect((await admin("PUT", "/v1/admin/help/Bad-Id", article())).statusCode).toBe(400);
       expect((await publicHelp()).some((item) => item["id"] === "bad")).toBe(false);
+    });
+
+    it("refuses a save over an article that changed since it was read, and takes a save sent twice", async () => {
+      const put = (body: Json) => admin("PUT", "/v1/admin/help/seen", article(body));
+      const stored = async () =>
+        (await admin("GET", "/v1/admin/help"))
+          .json<{ articles: Json[] }>()
+          .articles.find((item) => item["id"] === "seen") ?? {};
+      expect((await put({ position: 9, updatedAt: null })).statusCode).toBe(200);
+      const { updatedAt: read } = await stored();
+      // Two admins have it open. One moves it; the other, who hides it, would take that back without knowing.
+      expect((await put({ position: 8, updatedAt: read })).statusCode).toBe(200);
+      const late = await put({ position: 9, published: false, updatedAt: read });
+      expect([late.statusCode, late.json().code]).toEqual([409, "stale"]);
+      expect(await stored()).toMatchObject({ position: 8, published: true });
+      expect((await put({ position: 8, updatedAt: read })).statusCode).toBe(200);
+      expect((await put({ position: 7, updatedAt: null })).statusCode).toBe(409);
+      // Read again, by a browser, which keeps the time to the millisecond.
+      const { updatedAt: now } = await stored();
+      const known = new Date(String(now)).toISOString();
+      const both = await Promise.all([
+        put({ position: 6, updatedAt: known }),
+        put({ position: 5, updatedAt: known }),
+      ]);
+      expect(both.map(({ statusCode }) => statusCode).toSorted()).toEqual([200, 409]);
+      // A page that does not say what it read wins, as before.
+      expect((await put({ position: 4 })).statusCode).toBe(200);
+      expect(await stored()).toMatchObject({ position: 4 });
+      const gone = await admin("PUT", "/v1/admin/help/never-made", article({ updatedAt: known }));
+      expect(gone.statusCode).toBe(409);
+      expect((await put({ updatedAt: "yesterday" })).statusCode).toBe(422);
     });
 
     it("reverts the last change, and says when there is nothing to go back to", async () => {

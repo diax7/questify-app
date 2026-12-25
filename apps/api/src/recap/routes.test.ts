@@ -148,8 +148,8 @@ describe("GET /v1/events/:eventId/recap", () => {
     expect(response.json()).toMatchObject({
       code: "not_ended",
       message: {
-        ar: "يظهر ملخّصك بعد نهاية الفعالية.",
-        en: "Your recap appears once the event ends.",
+        ar: "تُفتح قصتك بعد الفعالية.",
+        en: "Your story opens after the event.",
       },
     });
     expect(response.headers["cache-control"]).toBe(NO_STORE);

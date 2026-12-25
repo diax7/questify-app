@@ -16,11 +16,30 @@ import {
   type PlayerRecordAnswer,
   type PlayerSearchRow,
   type RevealedContacts,
+  toWesternDigits,
 } from "@questify/shared";
+import { playerIn, type PlayerQuestion } from "#src/lib/console-search.ts";
 import type { Translate } from "#src/lib/language.ts";
 
 /** The console's player tools (T-704): search, the record and points record, and the three actions. */
 export const PLAYERS_SEARCH_API = "/v1/admin/players/search";
+/** The API finds a username from this many letters on. */
+export const USERNAME_LEAST = 3;
+
+/**
+ * What the one search field holds. An email has its `@` inside, and a username is never digits alone, so a number is a
+ * mobile; anything else is the start of a username, with or without its `@`.
+ */
+export function playerQuestion(typed: string): PlayerQuestion {
+  const number = toWesternDigits(typed.trim()).replace(/[\s()-]/g, "");
+  return (
+    playerIn(typed) ??
+    (/^\+?\d{6,}$/.test(number)
+      ? { by: "phone", q: number }
+      : { by: "username", q: typed.trim().replace(/^@/, "") })
+  );
+}
+
 /** The API path of one player. The id always comes from a checked answer or a checked address, so it is a UUID. */
 export const playerPath = (playerId: string): string => `/v1/admin/players/${playerId}`;
 export const contactPath = (playerId: string): string => `${playerPath(playerId)}/contact`;

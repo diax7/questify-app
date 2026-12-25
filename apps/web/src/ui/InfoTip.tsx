@@ -16,7 +16,10 @@ import styles from "#src/ui/infotip.module.css";
 const GAP = 6;
 const EDGE = 8;
 
-/** Puts the explanation under its button, or above it when there is no room, and inside the window sideways. */
+/**
+ * Puts the explanation under its button, or above it when there is no room, and inside the window sideways. It is fixed to
+ * the window, but inside a list or a moving drawer some browsers count from that box: what it is off by is given back.
+ */
 function placeBubble(trigger: HTMLElement, tip: HTMLElement): void {
   const anchor = trigger.getBoundingClientRect();
   const center = anchor.left + anchor.width / 2 - tip.offsetWidth / 2;
@@ -25,6 +28,9 @@ function placeBubble(trigger: HTMLElement, tip: HTMLElement): void {
   const top = fitsBelow ? anchor.bottom + GAP : Math.max(EDGE, anchor.top - GAP - tip.offsetHeight);
   tip.style.left = `${left}px`;
   tip.style.top = `${top}px`;
+  const stands = tip.getBoundingClientRect();
+  tip.style.left = `${2 * left - stands.left}px`;
+  tip.style.top = `${2 * top - stands.top}px`;
 }
 
 /**

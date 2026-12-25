@@ -160,10 +160,10 @@ export const announcementPageSchema = z.strictObject({
 });
 
 /** One announcement as a member reads it (`GET /v1/events/{id}/announcements`). */
-export const memberAnnouncementSchema = z.strictObject({
+export const memberAnnouncementSchema = z.object({
   id: z.uuid(),
-  title: z.strictObject({ ar: z.string(), en: z.string() }),
-  body: z.strictObject({ ar: z.string(), en: z.string() }),
+  title: z.object({ ar: z.string(), en: z.string() }),
+  body: z.object({ ar: z.string(), en: z.string() }),
   sentAt: z.string(),
 });
 export type MemberAnnouncement = z.infer<typeof memberAnnouncementSchema>;

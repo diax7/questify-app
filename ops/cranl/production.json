@@ -17,7 +17,19 @@
         "keep": 30
       }
     },
-    "redis": { "name": "questify-cache-production", "type": "redis" }
+    "redis": { "name": "questify-cache-production", "type": "redis" },
+    "media": {
+      "name": "questify-media-db-production",
+      "type": "postgresql",
+      "backups": {
+        "enabled": true,
+        "frequency": "daily",
+        "hour": 4,
+        "minute": 0,
+        "timezone": "Asia/Riyadh",
+        "keep": 30
+      }
+    }
   },
   "buckets": [],
   "apps": {
@@ -33,21 +45,28 @@
       "env": {
         "PORT": "3000",
         "NODE_ENV": "production",
-        "MIN_APP_VERSION": "1.0.0",
+        "MIN_APP_VERSION": "1.0.1",
         "DATABASE_URL": { "database": "postgres" },
+        "DATABASE_POOL_SIZE": "20",
         "REDIS_URL": { "database": "redis" },
         "AUTH_SECRET": { "secret": "generate" },
         "QR_SECRET": { "secret": "generate" },
         "REWARD_CODE_SECRET": { "secret": "generate" },
-        "DASHBOARD_ORIGIN": { "template": "{web.url}" },
+        "DASHBOARD_ORIGIN": "https://questify.nafes.com",
+        "CONSOLE_ORIGIN": "https://console.questify.nafes.com",
+        "MEDIA_DATABASE_URL": { "secret": "operator" },
+        "MEDIA_ORIGIN": { "template": "{api.url}" },
+        "MEDIA_URL_SECRET": { "secret": "generate" },
         "TRUST_PROXY_HOPS": "1",
         "MAIL_FROM": "questify@nafes.com",
         "GMAIL_ACT_AS": "system@nafes.com",
         "GMAIL_SERVICE_ACCOUNT_KEY": { "secret": "operator" },
+        "SECURITY_ALERT_EMAIL": { "secret": "operator" },
         "MSEGAT_SENDER": "Nafes",
         "MSEGAT_USERNAME": { "secret": "operator" },
         "MSEGAT_API_KEY": { "secret": "operator" },
         "TELEMETRY_EXPORTER": "otlp",
+        "TELEMETRY_TRACE_RATIO": "0",
         "OTEL_EXPORTER_OTLP_ENDPOINT": { "template": "{monitoring.url}/api/v1/otlp" },
         "OTEL_EXPORTER_OTLP_HEADERS": { "secret": "operator" }
       }
@@ -60,12 +79,16 @@
       "dockerfile_path": "Dockerfile.web",
       "volumes": [],
       "cron": [],
-      "domains": [],
+      "domains": ["questify.nafes.com"],
       "env": {
         "PORT": "3000",
         "NODE_ENV": "production",
+        "KEEP_ALIVE_TIMEOUT": "125000",
         "API_ORIGIN": { "template": "http://{api.host}:3000" },
-        "DASHBOARD_ORIGIN": { "template": "{web.url}" }
+        "DASHBOARD_ORIGIN": "https://questify.nafes.com",
+        "CONSOLE_ORIGIN": "https://console.questify.nafes.com",
+        "MEDIA_HOST": { "secret": "operator" },
+        "PLAYER_WEB_SESSION": "off"
       }
     },
     "monitoring": {
@@ -79,6 +102,7 @@
       "domains": [],
       "env": {
         "PORT": "8080",
+        "MONITORING_ENVIRONMENT": "production",
         "METRICS_PASSWORD": { "secret": "operator" },
         "METRICS_PASSWORD_HASH": { "secret": "operator" },
         "GF_SECURITY_ADMIN_PASSWORD": { "secret": "generate" },

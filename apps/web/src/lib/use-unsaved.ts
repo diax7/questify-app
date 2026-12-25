@@ -1,9 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useEffect, useState } from "react";
 
 /** Tells a page that a form (named by `source`) holds edits it has not saved, or no longer does. */
 export type ReportUnsaved = (source: string, unsaved: boolean) => void;
+
+/**
+ * What a drawer gives the forms inside it: they report their unsaved edits to it, and it asks before it closes. Outside a
+ * drawer there is none, and the form guards the page itself.
+ */
+export const UnsavedHost = createContext<ReportUnsaved | undefined>(undefined);
 
 /** The sources that hold unsaved edits after `source` reports `unsaved`; the same set when nothing changed. */
 export function withReport(

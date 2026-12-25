@@ -1,0 +1,37 @@
+/* What one set would change, one box for each thing. */
+.changes {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change {
+  display: grid;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  overflow-wrap: anywhere;
+}
+
+/* The lines under the name begin where the name does. */
+.values {
+  overflow-wrap: anywhere;
+}
+
+/* How many are ticked, beside the button that applies them. */
+.chosen {
+  margin-inline-end: auto;
+  align-self: center;
+}

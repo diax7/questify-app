@@ -1,14 +1,21 @@
 import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
-import { CONTROL_PORT } from "#e2e/paths.ts";
+import { CONTROL_PORT, WEB_ORIGIN } from "#e2e/paths.ts";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
-const TILES = ["database", "events", "push", "sms", "email", "background"] as const;
+const PARTS = [
+  "Database",
+  "Live events",
+  "Push notifications",
+  "SMS",
+  "Email",
+  "Background work",
+] as const;
 const REASON = "Laptop lost at the airport";
 
 /**
- * The console's platform pages (T-709), desktop and phone, English and Arabic: the health view with its six equal
- * tiles, the platform numbers, and the admin accounts with the forced sign-out of another admin's session.
+ * The console's platform pages (T-709), desktop and phone, English and Arabic: the health view with its six parts, the
+ * worst first, the platform numbers, and the admin accounts with the forced sign-out of another admin's session.
  */
 
 async function asAdmin(page: Page, project: string): Promise<void> {
@@ -29,7 +36,7 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
 /** A second admin in its own browser; its email is read from the API so its card can be found. */
 async function otherAdmin(browser: Browser, info: TestInfo) {
   const context = await browser.newContext({
-    baseURL: info.project.use.baseURL ?? "http://localhost:3100",
+    baseURL: info.project.use.baseURL ?? WEB_ORIGIN,
   });
   const page = await context.newPage();
   await asAdmin(page, info.project.name);
@@ -37,45 +44,45 @@ async function otherAdmin(browser: Browser, info: TestInfo) {
   return { context, page, email: me.email };
 }
 
-test("in English the health view shows six equal tiles with a state, and View more opens the facts", async ({
+test("in English the health view lists six parts with a state, the worst first, and a part opens to its facts", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
   await page.goto("/en/console/health");
   await expect(page.getByRole("heading", { name: "Health", level: 1 })).toBeVisible();
-  for (const key of TILES) {
-    const tile = page.getByTestId(`health-${key}`);
-    await expect(tile).toBeVisible();
-    await expect(tile.getByTestId("health-state")).toHaveText(/^(OK|Warning|Down)$/);
-    await expect(tile.locator("svg").first()).toBeVisible();
+  const parts = page.getByRole("list", { name: "Health" }).locator(":scope > li");
+  await expect(parts).toHaveCount(PARTS.length);
+  for (const name of PARTS) {
+    await expect(parts.filter({ hasText: name }).first()).toContainText(
+      /(Working|Needs a look|Down)/,
+    );
   }
-  await expect(page.getByTestId("health-database")).toHaveAttribute("data-state", "ok");
-  await expect(
-    page.getByTestId("health-push").getByText("Not set up on this server."),
-  ).toBeVisible();
-
-  const boxes = await Promise.all(
-    TILES.map(async (key) => page.getByTestId(`health-${key}`).boundingBox()),
+  const states = (await parts.allInnerTexts()).map((text) =>
+    ["Down", "Needs a look", "Working"].findIndex((state) => text.includes(state)),
   );
-  const rows = new Map<number, number[]>();
-  for (const box of boxes) {
-    expect(box).not.toBeNull();
-    rows.set(Math.round(box?.y ?? 0), [
-      ...(rows.get(Math.round(box?.y ?? 0)) ?? []),
-      box?.height ?? 0,
-    ]);
-  }
-  for (const heights of rows.values()) {
-    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
-  }
+  expect(states).toEqual(states.toSorted((one, other) => one - other));
+  await expect(parts.filter({ hasText: "Database" }).first()).toContainText("Working");
+  // One line says what is wrong and by how much; the longer words are behind the sign beside the name.
+  await expect(parts.filter({ hasText: "Push notifications" }).first()).toContainText(
+    "iPhone: Not set up",
+  );
+  await expect(
+    page.getByRole("button", { name: "More information: Push notifications" }),
+  ).toHaveAccessibleDescription(/Not set up on this server\./);
 
-  const events = page.getByTestId("health-events");
-  await events.getByRole("button", { name: "View more" }).click();
-  await expect(events.getByText("Late to start or end")).toBeVisible();
-  await expect(events.getByText("Busiest live events")).toBeVisible();
-  await events.getByRole("button", { name: "View less" }).click();
-  await expect(events.getByText("Late to start or end")).toHaveCount(0);
+  const push = page.getByRole("button", { name: "Push notifications", exact: true });
+  await expect(push).toHaveAttribute("aria-expanded", "false");
+  await push.click();
+  await expect(push).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Failed in 24 hours", { exact: true })).toBeVisible();
+  await push.click();
+  await expect(page.getByText("Failed in 24 hours", { exact: true })).toHaveCount(0);
+
+  // Which events are live, and late, stands on Today.
+  await page.getByRole("link", { name: "Live events" }).click();
+  await expect(page).toHaveURL(/\/en\/console#live-now$/);
+  await expect(page.getByRole("heading", { name: /^Live now/ })).toBeFocused();
   await expectNoSidewaysScroll(page);
 });
 
@@ -87,9 +94,10 @@ test("in Arabic the health view reads right to left with the states in words", a
   await page.goto("/ar/console/health");
   await expect(page.getByRole("heading", { name: "حالة النظام", level: 1 })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(page.getByTestId("health-database").getByTestId("health-state")).toHaveText("سليم");
-  await page.getByTestId("health-push").getByRole("button", { name: "عرض المزيد" }).click();
-  await expect(page.getByTestId("health-push").getByText("آيفون")).toBeVisible();
+  const parts = page.getByRole("list", { name: "حالة النظام" }).locator(":scope > li");
+  await expect(parts.filter({ hasText: "قاعدة البيانات" }).first()).toContainText("بخير");
+  await page.getByRole("button", { name: "الإشعارات", exact: true }).click();
+  await expect(page.getByText("iPhone", { exact: true })).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
 
@@ -98,14 +106,14 @@ test("the platform numbers show counts in groups, in both languages", async ({ p
   await asAdmin(page, info.project.name);
   await page.goto("/en/console/numbers");
   await expect(page.getByRole("heading", { name: "Platform numbers", level: 1 })).toBeVisible();
-  for (const group of ["Organizers", "Events", "Players", "Activity", "Staff"]) {
+  for (const group of ["Organizers", "Events", "Players", "Activity", "Dashboard"]) {
     await expect(page.getByRole("heading", { name: group, level: 2 })).toBeVisible();
   }
   await expect(page.getByText("Points entries, last hour")).toBeVisible();
   await expectNoSidewaysScroll(page);
   await page.goto("/ar/console/numbers");
   await expect(page.getByRole("heading", { name: "أرقام المنصة", level: 1 })).toBeVisible();
-  await expect(page.getByText("لاعبون في فعاليات مباشرة")).toBeVisible();
+  await expect(page.getByText("لاعبون في فعاليات جارية")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expectNoSidewaysScroll(page);
 });
@@ -121,22 +129,26 @@ test("an admin sees their own session without an end button, and ends another ad
   await page.goto("/en/console/admins");
   await expect(page.getByRole("heading", { name: "Admins", level: 1 })).toBeVisible();
 
-  const mine = page.getByTestId("admin-account").filter({ hasText: me.email });
-  await mine.getByRole("button", { name: "Show sessions" }).click();
+  const main = page.getByRole("main");
+  const mine = page.getByRole("dialog", { name: me.email });
+  await main.getByRole("link", { name: me.email }).click();
   await expect(mine.getByText("This session")).toBeVisible();
+  await mine.getByRole("button", { name: "Close" }).click();
+  await expect(mine).toBeHidden();
 
-  const theirs = page.getByTestId("admin-account").filter({ hasText: other.email });
-  await expect(theirs).toHaveCount(1);
-  await theirs.getByRole("button", { name: "Show sessions" }).click();
-  await expect(theirs.getByTestId("admin-session")).toHaveCount(1);
-  const end = theirs.getByRole("button", { name: "End session" });
-  await expect(end).toBeDisabled();
-  await theirs.getByLabel("Reason (kept in the audit log)").fill(REASON);
-  await end.click();
-  await expect(page.getByText(`End this session now? ${other.email} is signed out`)).toBeVisible();
-  await page.getByRole("alert").getByRole("button", { name: "End session" }).click();
+  const theirs = page.getByRole("dialog", { name: other.email });
+  await main.getByRole("link", { name: other.email }).click();
+  await expect(theirs.getByRole("listitem")).toHaveCount(1);
+  await theirs.getByRole("button", { name: "End session" }).click();
+  const asked = page.getByRole("alertdialog", { name: "End the session?" });
+  await expect(asked).toContainText(other.email);
+  // The button is never grey: pressed without a reason, it says what is missing.
+  await asked.getByRole("button", { name: "End session" }).click();
+  await expect(asked.getByLabel("Reason")).toBeFocused();
+  await asked.getByLabel("Reason").fill(REASON);
+  await asked.getByRole("button", { name: "End session" }).click();
   await expect(page.getByText("Session ended.")).toBeVisible();
-  await expect(theirs.getByText("Open sessions: 0")).toBeVisible();
+  await expect(theirs.getByText("No open sessions")).toBeVisible();
 
   await other.page.goto("/en/console/health");
   await expect(other.page).toHaveURL(/\/sign-in/);
@@ -144,13 +156,14 @@ test("an admin sees their own session without an end button, and ends another ad
   await other.context.close();
 });
 
-test("in Arabic the admin cards read right to left", async ({ page }, info) => {
+test("in Arabic the admins and their sessions read right to left", async ({ page }, info) => {
   test.setTimeout(120_000);
   await asAdmin(page, info.project.name);
+  const me = (await (await page.request.get("/v1/staff/me")).json()) as { email: string };
   await page.goto("/ar/console/admins");
   await expect(page.getByRole("heading", { name: "المشرفون", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "عرض الجلسات" }).first().click();
-  await expect(page.getByTestId("admin-sessions").first()).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: me.email }).click();
+  await expect(page.getByRole("dialog", { name: me.email }).getByText("هذه الجلسة")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expectNoSidewaysScroll(page);
 });

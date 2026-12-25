@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { MESSAGES, type MemberMapPin, type MemberMaps } from "@questify/shared";
 import { describe, expect, it, vi } from "vitest";
 import type { AuthedResult } from "#src/api/session.ts";
-import { fetchMaps, isHere, mapToShow, pinGlyph, pinName, pinStatus } from "#src/event/maps.ts";
+import { fetchMaps, isHere, mapToShow, pinName, venuePlaces } from "#src/event/maps.ts";
 
 const ID = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
 const MAP_A = "1f1f1f1f-1f1f-4f1f-8f1f-1f1f1f1f1f1f";
@@ -61,28 +61,12 @@ describe("reading the maps", () => {
 });
 
 describe("what a pin shows", () => {
-  it("gives a quest pin done, open or locked, and any other pin no status", () => {
-    expect(pinStatus(questPin("done"))).toBe("done");
-    expect(pinStatus(questPin("open"))).toBe("open");
-    expect(pinStatus(questPin("locked"))).toBe("locked");
-    expect(pinStatus(questPin("closed"))).toBe("locked");
-    expect(pinStatus(pin())).toBeNull();
-  });
-
   it("names a pin by its own name in the screen's language, else its amenity", () => {
     expect(pinName(pin(), "ar", words)).toBe("كشك 12");
     expect(pinName(pin(), "en", words)).toBe("Booth 12");
     expect(pinName(pin({ kind: "amenity", amenity: "toilets", name: null }), "en", words)).toBe(
       "Toilets",
     );
-  });
-
-  it("marks done and open quests by their state, and the rest by what they are", () => {
-    expect(pinGlyph(questPin("done"))).toBe("✓");
-    expect(pinGlyph(questPin("open"))).toBe("★");
-    expect(pinGlyph(pin({ kind: "amenity", amenity: "prayer", name: null }))).toBe("🕌");
-    expect(pinGlyph(pin({ kind: "section" }))).toBe("▦");
-    expect(pinGlyph(pin())).toBe("●");
   });
 });
 
@@ -104,11 +88,56 @@ describe("which map shows", () => {
 });
 
 describe("a reference only (FR-825)", () => {
-  it("offers no route and reads no position of the phone", () => {
-    for (const file of ["maps.ts", "MapsView.tsx", "Maps.tsx"]) {
-      expect(readFileSync(`apps/app/src/event/${file}`, "utf8"), file).not.toMatch(
-        /expo-location|watchPosition|getCurrentPosition|Linking\.openURL|maps\.google|maps\.apple/,
+  it("uses a single matching venue place and suppresses ambiguous and quest names", () => {
+    const data = maps(null);
+    const venue = data.maps[0]!;
+    expect(venuePlaces(data, "ar").get("كشك 12")).toEqual({ map: MAP_A, pin: PIN_A });
+    expect(
+      venuePlaces({ ...data, maps: [venue, { ...venue, id: MAP_B }] }, "en").get("booth 12"),
+    ).toBeNull();
+    expect(
+      venuePlaces({ ...data, maps: [{ ...venue, pins: [questPin("open")] }] }, "en").size,
+    ).toBe(0);
+  });
+
+  const FOLDER = "apps/app/src/places";
+  const source = (file: string) => readFileSync(`${FOLDER}/${file}`, "utf8");
+
+  it("offers no route on the event's own map", () => {
+    // The event's page beside it does open the venue's address in the phone's maps (FR-805).
+    const map = [
+      "../event/maps.ts",
+      "MapBoard.tsx",
+      "MapPage.tsx",
+      "Paper.tsx",
+      "Pin.tsx",
+      "PlaceCards.tsx",
+      "SpotCard.tsx",
+      "SpotList.tsx",
+      "board.ts",
+      "lens.ts",
+      "spots.ts",
+      "use-event-map.ts",
+      "use-lens.ts",
+    ];
+    for (const file of map)
+      expect(source(file), file).not.toMatch(
+        /Linking\.openURL|venue-link|maps\.google|google\.com\/maps|maps\.apple|geo:/,
       );
-    }
+  });
+
+  it("is reached by its own address, which knows whether the bar has a Map tab", () => {
+    // The tab's address sends the player Home when an organizer has taken the tab out of the bar.
+    const pages = readdirSync(FOLDER).filter((name) => /\.tsx?$/.test(name));
+    for (const file of pages) expect(source(file), file).not.toMatch(/\[eventId\]\/venue/);
+    expect(source("SponsorPage.tsx")).toContain("/event/[eventId]/maps");
+  });
+
+  it("reads no position of the phone", () => {
+    const files = readdirSync(FOLDER).filter(
+      (name) => /\.tsx?$/.test(name) && !/\.test\./.test(name),
+    );
+    for (const file of ["../event/maps.ts", ...files])
+      expect(source(file), file).not.toMatch(/expo-location|watchPosition|getCurrentPosition/);
   });
 });

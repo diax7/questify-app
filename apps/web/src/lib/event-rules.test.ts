@@ -82,7 +82,11 @@ describe("event rules", () => {
 
   it("answers not found, throttled and unavailable", async () => {
     expect(await as(answering(404, {}))).toEqual({ kind: "not_found" });
-    expect(await as(answering(429, {}))).toEqual({ kind: "throttled" });
+    expect(await as(answering(429, {}))).toEqual({ kind: "throttled", wait: null });
+    expect(await as(answering(429, { details: { retryAfterSeconds: 90 } }))).toEqual({
+      kind: "throttled",
+      wait: 90,
+    });
     expect(await as(answering(500, {}))).toEqual({ kind: "unavailable" });
     expect(await as(answering(200, { nope: true }))).toEqual({ kind: "unavailable" });
     expect(await as(vi.fn(async () => Promise.reject(new Error("down"))))).toEqual({

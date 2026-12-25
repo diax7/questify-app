@@ -1,0 +1,37 @@
+/** The class names in console.module.css, so a misspelt class fails the type check. Keep in step with the file. */
+declare const styles: {
+  readonly above: string;
+  readonly ask: string;
+  readonly checks: string;
+  readonly choices: string;
+  readonly column: string;
+  readonly count: string;
+  readonly day: string;
+  readonly dayHead: string;
+  readonly days: string;
+  readonly decision: string;
+  readonly face: string;
+  readonly fields: string;
+  readonly filters: string;
+  readonly finder: string;
+  readonly grows: string;
+  readonly late: string;
+  readonly lit: string;
+  readonly moment: string;
+  readonly narrow: string;
+  readonly opened: string;
+  readonly page: string;
+  readonly part: string;
+  readonly partAction: string;
+  readonly partHead: string;
+  readonly short: string;
+  readonly soon: string;
+  readonly split: string;
+  readonly standing: string;
+  readonly tally: string;
+  readonly tools: string;
+  readonly waits: string;
+  readonly ways: string;
+  readonly weighed: string;
+};
+export default styles;

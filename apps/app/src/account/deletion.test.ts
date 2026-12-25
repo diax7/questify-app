@@ -2,6 +2,7 @@ import { MESSAGES } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import type { ApiRequest } from "#src/api/client.ts";
 import type { AuthedResult } from "#src/api/session.ts";
+import { CODE_OVER } from "#src/account/attempts-left.ts";
 import {
   confirmDeletion,
   pendingOf,
@@ -11,6 +12,7 @@ import {
   verifyFailureOf,
 } from "#src/account/deletion-api.ts";
 import {
+  RESEND_AFTER_MS,
   START,
   canDelete,
   deletionStep,
@@ -43,6 +45,7 @@ function setup(answer: AuthedResult) {
         return answer;
       },
     },
+    now: () => 1000,
   };
   return { deps, calls };
 }
@@ -55,10 +58,13 @@ const PRIZE: PendingPrize = {
 };
 const CODE: DeletionState = {
   step: "code",
+  channel: "phone",
   challengeToken: "c1",
+  resendAt: 1000 + RESEND_AFTER_MS,
   attemptsLeft: null,
   problem: null,
 };
+const SENT = { type: "code_sent", channel: "phone", challengeToken: "c1", now: 1000 } as const;
 const CONFIRM: DeletionState = {
   step: "confirm",
   deletionToken: "d1",
@@ -72,7 +78,9 @@ describe("the deletion requests", () => {
     const { deps, calls } = setup(ok({ challengeToken: "c1", expiresInSeconds: 300 }, 202));
     expect(await requestDeletionCode(deps, { channel: "phone", lang: "ar" })).toEqual({
       type: "code_sent",
+      channel: "phone",
       challengeToken: "c1",
+      now: 1000,
     });
     expect(calls).toEqual([
       { method: "POST", path: "/v1/me/deletion/code", body: { channel: "phone", lang: "ar" } },
@@ -127,7 +135,7 @@ describe("the deletion requests", () => {
         challengeToken: "c1",
         code: "1",
       }),
-    ).toEqual({ type: "start_again", problem: MESSAGE });
+    ).toEqual({ type: "start_again", problem: CODE_OVER });
   });
 
   it("deletes on 204, lists prizes that became pending, and starts again on an ended token", async () => {
@@ -168,7 +176,7 @@ describe("the deletion requests", () => {
 
 describe("the deletion steps", () => {
   it("goes from what is deleted, to the code, to the confirmation, to done", () => {
-    const code = deletionStep(START, { type: "code_sent", challengeToken: "c1" });
+    const code = deletionStep(START, SENT);
     expect(code).toEqual(CODE);
     const confirm = deletionStep(code, { type: "verified", deletionToken: "d1", pending: [] });
     expect(confirm).toMatchObject({ step: "confirm", pending: [], forfeit: false });
@@ -206,6 +214,36 @@ describe("the deletion steps", () => {
     });
   });
 
+  it("no longer speaks of a wrong code when the next try did not go through", () => {
+    const wrong = deletionStep(CODE, { type: "wrong_code", attemptsLeft: 2, problem: MESSAGE });
+    const offline = MESSAGES["signIn.offline"];
+    expect(deletionStep(wrong, { type: "refused", problem: offline })).toEqual({
+      ...CODE,
+      attemptsLeft: null,
+      problem: offline,
+    });
+  });
+
+  it("starts the minute and the tries again with a new code, which goes to the same place", () => {
+    const wrong = deletionStep(CODE, { type: "wrong_code", attemptsLeft: 2, problem: MESSAGE });
+    const again = { ...SENT, channel: "email", challengeToken: "c2", now: 90_000 } as const;
+    expect(deletionStep(wrong, again)).toEqual({
+      step: "code",
+      channel: "email",
+      challengeToken: "c2",
+      resendAt: 90_000 + RESEND_AFTER_MS,
+      attemptsLeft: null,
+      problem: null,
+    });
+  });
+
+  it("goes back from the code only: the last question is left, never stepped back from", () => {
+    expect(deletionStep(CODE, { type: "back" })).toEqual(START);
+    expect(deletionStep(START, { type: "back" })).toBe(START);
+    expect(deletionStep(CONFIRM, { type: "back" })).toBe(CONFIRM);
+    expect(deletionStep({ step: "done" }, { type: "back" })).toEqual({ step: "done" });
+  });
+
   it("ignores a late answer that does not fit the step", () => {
     expect(deletionStep(START, { type: "verified", deletionToken: "d", pending: [] })).toBe(START);
     expect(deletionStep(START, { type: "erased" })).toBe(START);
@@ -215,7 +253,7 @@ describe("the deletion steps", () => {
     expect(canDelete(START)).toBe(false);
     const done = deletionStep(CONFIRM, { type: "forfeit", forfeit: true });
     const finished = deletionStep(done, { type: "erased" });
-    expect(deletionStep(finished, { type: "code_sent", challengeToken: "x" })).toEqual({
+    expect(deletionStep(finished, SENT)).toEqual({
       step: "done",
     });
   });
@@ -250,11 +288,12 @@ describe("verifyFailureOf", () => {
       attemptsLeft: 1,
       problem: MESSAGE,
     });
-    expect(verifyFailureOf(fail(422, "invalid_code"))).toMatchObject({ attemptsLeft: 0 });
   });
 
-  it("starts again on a 410 only", () => {
-    expect(verifyFailureOf(fail(410, "x"))).toEqual({ type: "start_again", problem: MESSAGE });
+  it("starts again when the code is over, by its last try or its time, and only then", () => {
+    const over = { type: "start_again", problem: CODE_OVER };
+    expect(verifyFailureOf(fail(422, "invalid_code", { attemptsLeft: 0 }))).toEqual(over);
+    expect(verifyFailureOf(fail(410, "x"))).toEqual(over);
     expect(verifyFailureOf(fail(409, "contact_in_use"))).toBeNull();
   });
 

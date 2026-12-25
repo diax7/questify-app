@@ -17,7 +17,8 @@ import { createTestDatabase } from "#test/support/test-db";
  * probe quest per event (5,000 points, so its player leads the board), players with a phone, enrolled in one event
  * each. Sessions are issued by `issue_player_tokens`, the database function every API sign-in path ends in (migration
  * 0013), one statement for all players; the access token is base64url of a SHA-256 of a run seed, the format the API
- * reads. The plan file holds what the driver needs: tokens, signed quest codes, and the legal versions in force.
+ * reads. The plan file holds what the driver needs: join codes, tokens, signed quest codes, and the legal versions in
+ * force.
  *
  * `drop <database> <redis prefix>`: drops the database and deletes the run's Redis keys.
  *
@@ -98,8 +99,9 @@ async function seedPlayers(owner: Client, sizes: Sizes, seed: string): Promise<v
   await q("ANALYZE");
 }
 
-type QuestRow = { event_id: string; id: string; title_en: string; qr_version: number };
-type PlayerRow = { event_id: string; username: string; token: string };
+type OfEvent = { event_id: string; join_code: string };
+type QuestRow = OfEvent & { id: string; title_en: string; qr_version: number };
+type PlayerRow = OfEvent & { username: string; token: string };
 
 /** Sets the run's platform send budget; the database is fresh, so the lowered cap needs no settling window. */
 async function setBudget(owner: Client, sizes: Readonly<{ sms: number; email: number }>) {
@@ -120,35 +122,36 @@ async function setBudget(owner: Client, sizes: Readonly<{ sms: number; email: nu
 
 async function planOf(owner: Client, seed: string) {
   const quests = await owner.query<QuestRow>(
-    `SELECT q.event_id, q.id, q.title_en, q.qr_version FROM quest q JOIN event e ON e.id = q.event_id
+    `SELECT q.event_id, e.join_code, q.id, q.title_en, q.qr_version FROM quest q JOIN event e ON e.id = q.event_id
      WHERE e.join_code LIKE 'LOAD%' ORDER BY e.join_code, q.title_en`,
   );
   const players = await owner.query<PlayerRow>(
-    `SELECT n.event_id, p.username,
+    `SELECT n.event_id, e.join_code, p.username,
             rtrim(translate(encode(sha256(convert_to($1 || p.id::text, 'UTF8')), 'base64'), '+/', '-_'), '=') AS token
-     FROM player p JOIN enrollment n ON n.player_id = p.id WHERE p.username ~ '^(ld|probe)[0-9]' ORDER BY p.username`,
+     FROM player p JOIN enrollment n ON n.player_id = p.id JOIN event e ON e.id = n.event_id
+     WHERE p.username ~ '^(ld|probe)[0-9]' ORDER BY p.username`,
     [seed],
   );
   const key = createQuestCodeKey(qrSecret());
   const events = new Map<
     string,
-    { id: string; quests: object[]; probe: object; tokens: string[] }
+    { id: string; joinCode: string; quests: object[]; probe: object; tokens: string[] }
   >();
-  const eventOf = (id: string) => {
-    const found = events.get(id) ?? { id, quests: [], probe: {}, tokens: [] };
+  const eventOf = ({ event_id: id, join_code: joinCode }: OfEvent) => {
+    const found = events.get(id) ?? { id, joinCode, quests: [], probe: {}, tokens: [] };
     events.set(id, found);
     return found;
   };
   for (const row of quests.rows) {
     const quest = { id: row.id, code: questCode(key, row.id, row.qr_version) };
     if (row.title_en === "Load probe") {
-      eventOf(row.event_id).probe = { ...eventOf(row.event_id).probe, quest };
+      eventOf(row).probe = { ...eventOf(row).probe, quest };
     } else {
-      eventOf(row.event_id).quests.push(quest);
+      eventOf(row).quests.push(quest);
     }
   }
   for (const row of players.rows) {
-    const event = eventOf(row.event_id);
+    const event = eventOf(row);
     if (row.username.startsWith("probe")) {
       event.probe = { ...event.probe, username: row.username, token: row.token };
     } else {

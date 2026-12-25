@@ -69,7 +69,7 @@ const settingsBody = z.strictObject({
   rules: text(10_000).optional(),
 });
 const confirmBody = z.strictObject({ expected: z.array(z.uuid()).max(100) });
-const revealBody = z.strictObject({ claimUntil: z.iso.datetime({ offset: true }) });
+const revealBody = z.strictObject({ claimUntil: z.iso.datetime({ offset: true }).optional() });
 
 const refuseResults = refusalThrower<ResultsRefusal>({
   not_found: () => notFound(),
@@ -183,7 +183,7 @@ export function registerResultsTeamRoutes(scope: FastifyInstance, deps: ResultsD
     return valueOf(
       await revealResults(deps, organizerContextOf(request), {
         eventId,
-        claimUntil: new Date(claimUntil),
+        claimUntil: claimUntil === undefined ? null : new Date(claimUntil),
         requestId: request.id,
       }),
     );

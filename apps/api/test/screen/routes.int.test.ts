@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   DASHBOARD_ORIGIN,
   createStaff,
@@ -71,6 +71,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen over HTTP", () => {
       [organizer, editor],
     );
     editorCookie = await signInFully(test, "editor@screen.test");
+  });
+  // One staff member pairs at most ten devices a minute; every test here pairs its own.
+  beforeEach(async () => {
+    await db.owner.query("DELETE FROM auth_throttle WHERE bucket = 'device_claim'");
   });
   afterAll(async () => {
     await test.close();
@@ -191,7 +195,35 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen over HTTP", () => {
         state: "paired",
         kind: "screen",
         shut: null,
-        scenes: ["ranking", "community", "poll"],
+        scenes: ["ranking", "join", "community", "poll"],
+      });
+    });
+
+    it("answers how to join, the sponsors by name, and the code to print in the state (ADR-855)", async () => {
+      const event = await newEvent();
+      const screen = await paired(event);
+      const [row] = await owner<{ join_code: string }>(
+        "SELECT join_code FROM event WHERE id = $1",
+        [event],
+      );
+      expect((await scene(screen.cookie, "join")).json()).toEqual({
+        shut: null,
+        code: row?.join_code,
+      });
+      expect((await device("GET", "/v1/device", screen.cookie)).json()).toMatchObject({
+        join: row?.join_code,
+      });
+      await owner(
+        `INSERT INTO sponsor (organizer_id, event_id, name_ar, tier, created_by)
+         SELECT $1, $2, 'بنك نجد', 'gold', staff_user_id FROM organizer_member WHERE organizer_id = $1 LIMIT 1`,
+        [organizer, event],
+      );
+      expect((await scene(screen.cookie, "sponsors")).json()).toEqual({
+        shut: null,
+        sponsors: [{ name: { ar: "بنك نجد", en: "بنك نجد" }, tier: "gold", logo: null }],
+      });
+      expect((await device("GET", "/v1/device", screen.cookie)).json()).toMatchObject({
+        scenes: ["ranking", "join", "community", "poll", "sponsors"],
       });
     });
 
@@ -277,8 +309,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen over HTTP", () => {
       const event = await newEvent();
       const first = await dashboard("GET", `/events/${event}/big-screen`);
       expect(first.json()).toEqual({
-        scenes: ["ranking", "community", "poll"],
-        offered: ["ranking", "community", "poll"],
+        scenes: ["ranking", "join", "community", "poll"],
+        offered: ["ranking", "join", "community", "poll"],
         enabled: true,
       });
       const saved = await dashboard("PUT", `/events/${event}/big-screen`, {
@@ -301,6 +333,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen over HTTP", () => {
         ["photos"],
         ["poll", "poll"],
         ["ranking", "community", "poll", "poll"],
+        ["ranking", "join", "community", "poll", "photo", "sponsors", "ranking"],
       ]) {
         const refused = await dashboard("PUT", `/events/${event}/big-screen`, { scenes });
         expect(refused.statusCode).toBe(422);
@@ -326,8 +359,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen over HTTP", () => {
         [event],
       );
       expect((await dashboard("GET", `/events/${event}/big-screen`)).json()).toMatchObject({
-        scenes: ["community", "poll"],
-        offered: ["community", "poll"],
+        scenes: ["join", "community", "poll"],
+        offered: ["join", "community", "poll"],
       });
       const refused = await dashboard("PUT", `/events/${event}/big-screen`, {
         scenes: ["ranking"],
@@ -336,6 +369,20 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen over HTTP", () => {
         code: "invalid_big_screen",
         details: { field: "ranking_off" },
       });
+    });
+
+    it("says which scene is not offered: no sponsor yet, or neither a QR nor a link to join by", async () => {
+      const event = await newEvent();
+      await owner("UPDATE event SET join_methods = '{code}' WHERE id = $1", [event]);
+      for (const [name, field] of [
+        ["sponsors", "no_sponsors"],
+        ["join", "join_off"],
+      ]) {
+        const refused = await dashboard("PUT", `/events/${event}/big-screen`, {
+          scenes: ["poll", name],
+        });
+        expect(refused.json()).toMatchObject({ code: "invalid_big_screen", details: { field } });
+      }
     });
 
     it("refuses a save without the add-on, and says on the page that it is off", async () => {
@@ -416,7 +463,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen over HTTP", () => {
       });
       expect((await finale(event, "GET")).json()).toMatchObject({ finale: { goalId: null } });
       expect((await device("GET", "/v1/device", screen.cookie)).json()).toMatchObject({
-        scenes: ["ranking", "community", "poll", "finale"],
+        scenes: ["ranking", "join", "community", "poll", "finale"],
       });
       const counting = (await scene(screen.cookie, "finale")).json<{
         shut: string | null;
@@ -429,7 +476,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen over HTTP", () => {
       expect(cleared.statusCode, cleared.body).toBe(200);
       expect(cleared.json()).toMatchObject({ finale: null });
       expect((await device("GET", "/v1/device", screen.cookie)).json()).toMatchObject({
-        scenes: ["ranking", "community", "poll"],
+        scenes: ["ranking", "join", "community", "poll"],
       });
     });
 
@@ -539,7 +586,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("big screen over HTTP", () => {
       expect(live.cheers.recent).toEqual([]);
       expect((await cheers(event, "stop")).statusCode).toBe(200);
       expect((await device("GET", "/v1/device", screen.cookie)).json()).toMatchObject({
-        scenes: ["ranking", "community", "poll"],
+        scenes: ["ranking", "join", "community", "poll"],
       });
     });
 

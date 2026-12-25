@@ -1,19 +1,33 @@
+// First: it gives the organizer's live phone the storage this file reads as soon as it loads.
+import { preview } from "#src/preview/start.ts";
+import { DIRECTION_KEY, LANGUAGE_KEY } from "#src/i18n/preference.ts";
 import { getLocales } from "expo-localization";
 import type { Language } from "@questify/shared";
 import type { DeviceLocale } from "#src/i18n/language.ts";
-import { isRtl } from "#src/i18n/language.ts";
+import { isRtl, isLanguage } from "#src/i18n/language.ts";
 import { browser } from "#src/platform/browser.ts";
+
+function joinLanguage() {
+  const location = browser().location;
+  const entry = new URLSearchParams(location?.search).get("lang");
+  return location?.pathname?.startsWith("/play/join/") && isLanguage(entry) ? entry : null;
+}
 
 /**
  * Layout direction in the browser (T-803). react-native-web does not honour `I18nManager`, so the direction lives on
- * `<html dir lang>`, which a page load forgets: the last chosen language is kept under this key (a language code, no
- * personal data) and put back on `<html>` as soon as this file loads, before the first screen draws.
+ * `<html dir lang>`, which a page load forgets: the last chosen language is kept (a language code, no personal data) and
+ * put back on `<html>` as soon as this file loads, before the first screen draws.
  */
-export const DIRECTION_KEY = "questify.web.language";
-
 const readStored = (): Language => {
   try {
-    return browser().localStorage?.getItem(DIRECTION_KEY) === "ar" ? "ar" : "en";
+    const { localStorage } = browser();
+    const entry = joinLanguage();
+    if (entry && localStorage && !localStorage.getItem(LANGUAGE_KEY)) {
+      localStorage.setItem(LANGUAGE_KEY, entry);
+      localStorage.setItem(DIRECTION_KEY, entry);
+      return entry;
+    }
+    return localStorage?.getItem(DIRECTION_KEY) === "ar" ? "ar" : "en";
   } catch {
     return "en";
   }
@@ -49,9 +63,13 @@ export function applyDirectionForNextLaunch(language: Language): void {
   setDocumentDirection(language);
 }
 
-/** A page reload is the browser's restart (ADR-101): the whole page then draws in the new direction. */
+/**
+ * A page reload is the browser's restart (ADR-101): the whole page then draws in the new direction. The live phone forgets
+ * with its page, so there the dashboard is told, and starts it again in the language just chosen.
+ */
 export function restartApp(): Promise<void> {
-  browser().location?.reload();
+  if (preview === undefined) browser().location?.reload();
+  else preview.say({ type: "language", language: readStored() });
   // The page is going away; never settle, so nothing runs after the reload has begun.
   return new Promise<void>(() => undefined);
 }

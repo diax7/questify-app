@@ -44,18 +44,30 @@ describe("stampAnswer (T-304b)", () => {
   });
 
   it("reads the payment of the stamp that finished it, with its quest", () => {
-    const completed = { points: 30, score: 40, replayed: false, levelUp: null, bonus: null };
-    expect(
-      stampAnswer(ok({ questId: "p", stamped: true, done: 5, needed: 5, completed, rank: 2 })),
-    ).toEqual({
+    const completed = {
+      points: 30,
+      score: 40,
+      balance: 340,
+      replayed: false,
+      levelUp: null,
+      bonus: null,
+    };
+    const last = { questId: "p", stamped: true, done: 5, needed: 5, completed, rank: 2 };
+    const paid = {
       kind: "completed",
       questId: "p",
       ...completed,
+      eventId: "e",
+      balance: 340,
+      rank: 2,
       item: null,
       boost: null,
       firstBonus: null,
       streakBonus: null,
-    });
+    };
+    expect(stampAnswer(ok({ ...last, eventId: "e" }))).toEqual(paid);
+    // An older server does not say which event paid.
+    expect(stampAnswer(ok(last))).toEqual({ ...paid, eventId: null });
   });
 
   it("answers a refusal as a completion's, and a broken answer as failed", () => {

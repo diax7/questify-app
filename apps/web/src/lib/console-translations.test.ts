@@ -1,25 +1,28 @@
-import { MESSAGES, matrixRow, type MatrixRow } from "@questify/shared";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { APP_MESSAGES, MESSAGES, matrixRow, type MatrixRow } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
-  FIRST_VIEW,
-  PAGE_SIZE,
+  PAGES_ONLY,
+  TEXT_LIMIT,
+  barOf,
   bodyOf,
-  canSave,
-  chipsOf,
+  changedPath,
   draftOf,
-  insertPlaceholder,
+  editedIn,
+  inUse,
   isChanged,
-  notOnPhone,
   isDirty,
-  isInvalid,
+  isSameBody,
   keyPath,
-  matrixPath,
-  pagesOf,
-  rangeOf,
+  notOnPhone,
+  reachOf,
   readMatrix,
+  readNow,
   readSavedRow,
   revertBody,
-  withRow,
+  undoBody,
+  wrongIn,
 } from "#src/lib/console-translations.ts";
 
 const plain = (stored?: { ar: string | null; en: string | null }): MatrixRow =>
@@ -35,31 +38,15 @@ const counted = (stored?: { ar: string | null; en: string | null }): MatrixRow =
     stored === undefined ? undefined : { key: "quests.pointsShort", ...stored },
   );
 
-describe("the matrix address", () => {
-  it("asks for the first page of everything", () => {
-    expect(matrixPath(FIRST_VIEW)).toBe(
-      `/v1/admin/translations?show=all&offset=0&limit=${PAGE_SIZE}`,
-    );
-  });
-
-  it("carries the search, the area, the filter and the page, and leaves out what is blank", () => {
-    const path = matrixPath({ q: "  Redeem ", area: "rewards", show: "changed", page: 2 });
-    expect(new URL(path, "https://x.test").searchParams.toString()).toBe(
-      `q=Redeem&area=rewards&show=changed&offset=${2 * PAGE_SIZE}&limit=${PAGE_SIZE}`,
-    );
-    expect(matrixPath({ ...FIRST_VIEW, q: "   " })).not.toContain("q=");
+describe("the addresses", () => {
+  it("asks for what an admin changed, as many as one answer holds", () => {
+    expect(changedPath(0)).toBe("/v1/admin/translations?show=changed&offset=0&limit=100");
+    expect(changedPath(200)).toBe("/v1/admin/translations?show=changed&offset=200&limit=100");
   });
 
   it("escapes a key", () => {
     expect(keyPath("nav.home")).toBe("/v1/admin/translations/nav.home");
     expect(keyPath("a/b")).toBe("/v1/admin/translations/a%2Fb");
-  });
-
-  it("counts the pages and the range shown", () => {
-    expect(pagesOf(0)).toBe(1);
-    expect(pagesOf(PAGE_SIZE)).toBe(1);
-    expect(pagesOf(PAGE_SIZE + 1)).toBe(2);
-    expect(rangeOf(1, 7)).toEqual({ from: PAGE_SIZE + 1, to: PAGE_SIZE + 7 });
   });
 });
 
@@ -109,60 +96,170 @@ describe("editing a row", () => {
     expect(bodyOf(row, { ...draftOf(row), ar: "الصفحة ٣" })).toEqual({ ar: "الصفحة 3" });
   });
 
-  it("lists the placeholders of the shipped text and which the draft lost or added", () => {
-    const row = counted();
-    expect(chipsOf(row, "en", "You have {points} {currency}")).toEqual({
-      chips: [
-        { name: "currency", state: "present" },
-        { name: "points", state: "present" },
-      ],
-      extra: [],
-    });
-    expect(chipsOf(row, "en", "You have {points} and {coins}")).toEqual({
-      chips: [
-        { name: "currency", state: "missing" },
-        { name: "points", state: "present" },
-      ],
-      extra: ["coins"],
-    });
-    expect(chipsOf(plain(), "en", "Start").chips).toEqual([]);
-  });
-
-  it("cannot be saved while a placeholder is missing or added, but a blank can", () => {
+  it("is wrong in a language that lost a placeholder or has one too many, but not in a blank one", () => {
     const row = counted();
     const draft = draftOf(row);
-    expect(canSave(row, { ...draft, en: "You have {points}" })).toBe(false);
-    expect(isInvalid(row, { ...draft, en: "You have {points}" }, "en")).toBe(true);
-    expect(canSave(row, { ...draft, en: "{points} {currency} {coins}" })).toBe(false);
-    expect(canSave(row, { ...draft, en: "{points} of {currency}" })).toBe(true);
-    expect(canSave(row, draft)).toBe(false);
-    expect(canSave(plain({ ar: null, en: "Start" }), { ar: MESSAGES["nav.home"].ar, en: "" })).toBe(
-      true,
-    );
+    expect(wrongIn(row, { ...draft, en: "You have {points}" })).toEqual(["en"]);
+    expect(wrongIn(row, { ...draft, en: "{points} {currency} {coins}" })).toEqual(["en"]);
+    expect(wrongIn(row, { ar: "نقاط", en: "Points" })).toEqual(["en", "ar"]);
+    expect(wrongIn(row, { ...draft, en: "{points} of {currency}" })).toEqual([]);
+    expect(wrongIn(row, { ...draft, en: "  " })).toEqual([]);
+    expect(wrongIn(row, draft)).toEqual([]);
   });
 
   it("does not hold an untouched language against a save that fixes the other one", () => {
     const stale = counted({ ar: "لديك نقاط", en: null });
-    const draft = draftOf(stale);
-    expect(canSave(stale, { ...draft, en: "{points} {currency}!" })).toBe(true);
+    expect(wrongIn(stale, { ...draftOf(stale), en: "{points} {currency}!" })).toEqual([]);
   });
 
-  it("refuses a text over the length", () => {
+  it("is wrong over the length the server takes", () => {
     const row = plain();
-    expect(canSave(row, { ...draftOf(row), en: "a".repeat(1001) })).toBe(false);
-    expect(canSave(row, { ...draftOf(row), en: "a".repeat(1000) })).toBe(true);
+    const long = (length: number) => ({ ...draftOf(row), en: "a".repeat(length) });
+    expect(wrongIn(row, long(TEXT_LIMIT + 1))).toEqual(["en"]);
+    expect(wrongIn(row, long(TEXT_LIMIT))).toEqual([]);
   });
 });
 
-describe("a key the phone never shows", () => {
-  it("is a console text, whatever else the key contains", () => {
-    expect(notOnPhone("console.translations.title")).toBe(true);
-    expect(notOnPhone("home.console.title")).toBe(false);
-    expect(notOnPhone("consolex.title")).toBe(false);
+describe("using the original", () => {
+  it("lets a text go that is in use, and one that nobody reads any more", () => {
+    const used = plain({ ar: null, en: "Start" });
+    expect(bodyOf(used, { ...draftOf(used), en: null })).toEqual({ en: "" });
+    const stale = counted({ ar: null, en: "You have gems" });
+    expect(isDirty(stale, draftOf(stale))).toBe(false);
+    expect(bodyOf(stale, { ...draftOf(stale), en: null })).toEqual({ en: "" });
+    expect(bodyOf(stale, { ...draftOf(stale), en: "" })).toEqual({ en: "" });
+    expect(wrongIn(stale, { ...draftOf(stale), en: null })).toEqual([]);
+  });
+
+  it("changes nothing where nothing is stored", () => {
+    const row = plain();
+    expect(isDirty(row, { ar: null, en: null })).toBe(false);
+    expect(isDirty(row, { ...draftOf(row), en: "" })).toBe(false);
+  });
+
+  it("keeps a text nobody reads while only the other language changes", () => {
+    const stale = counted({ ar: null, en: "You have gems" });
+    const draft = { ...draftOf(stale), ar: "لديك {currency}: {points}" };
+    expect(editedIn(stale, draft)).toEqual(["ar"]);
+    expect(bodyOf(stale, draft)).toEqual({ ar: "لديك {currency}: {points}" });
   });
 });
 
-describe("reverting", () => {
+describe("when people read a change", () => {
+  it("is on phones at once, and in the guided setup once its page is opened", () => {
+    const row = plain();
+    expect(reachOf(row, { ...draftOf(row), en: "Start" })).toBe("phones");
+    const setup = matrixRow(MESSAGES, "wizard.quests.title");
+    expect(reachOf(setup, { ...draftOf(setup), en: "Which {questMany}?" })).toBe("page");
+    const used = plain({ ar: null, en: "Start" });
+    expect(reachOf(used, { ...draftOf(used), en: null })).toBe("phones");
+  });
+
+  it("is never when only a text goes that nobody reads", () => {
+    const stale = counted({ ar: null, en: "You have gems" });
+    expect(reachOf(stale, { ...draftOf(stale), en: null })).toBe("nobody");
+    expect(reachOf(stale, { en: null, ar: "{points} {currency}" })).toBe("phones");
+  });
+});
+
+describe("a text whose change would do nothing", () => {
+  it("is one the app is built without, whatever its first word", () => {
+    expect(["console.title", "studio.save.save", "hq.log"].map(notOnPhone)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(["nav.home", "operator.claimTitle", "common.retry"].map(notOnPhone)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("is told key by key where the app and the pages share a first word", () => {
+    const quests = Object.keys(MESSAGES).filter((key) => key.startsWith("quests."));
+    expect(new Set(quests.map(notOnPhone))).toEqual(new Set([true, false]));
+  });
+
+  it("is one of the app's own list that none of its screens draws", () => {
+    const app = join(import.meta.dirname, "../../../app");
+    const sources = ["app", "src"]
+      .flatMap((folder) =>
+        readdirSync(join(app, folder), { recursive: true, encoding: "utf8" })
+          .filter((file) => /\.tsx?$/.test(file) && !/\.test\./.test(file))
+          .map((file) => readFileSync(join(app, folder, file), "utf8")),
+      )
+      .join("\n");
+    expect(sources).toContain('"nav.home"');
+    for (const start of PAGES_ONLY) {
+      const keys = Object.keys(APP_MESSAGES).filter((key) => key.startsWith(start));
+      expect(keys.length, start).toBeGreaterThan(0);
+      expect(keys.every(notOnPhone), start).toBe(true);
+      const named = new RegExp(`["'\`]${start.replaceAll(".", "\\.")}`);
+      expect(named.test(sources), start).toBe(false);
+    }
+    // The shared lists that carry these keys to whoever draws them.
+    const carriers =
+      /\b(?:ACCENTS|CHEER_MINUTES_KEYS|LAYOUT_PRESETS|(?:QUESTIFY_)?HOME_BLOCKS|INFO_SECTIONS)\b/;
+    expect(carriers.test(sources)).toBe(false);
+    // These come to the app through a shared helper, so a change to them is seen.
+    expect(["maps.amenity.prayer", "sponsors.tier.gold"].map(notOnPhone)).toEqual([false, false]);
+  });
+
+  it("is not one of the guided setup's: it reads what an admin changed, and no other page does", () => {
+    expect(["wizard.join.title", "setup.title"].map(notOnPhone)).toEqual([false, false]);
+    const source = join(import.meta.dirname, "..");
+    const readers = readdirSync(source, { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\./.test(file))
+      .filter((file) => readFileSync(join(source, file), "utf8").includes('"/v1/translations"'));
+    // The other one lays them over the phone beside a page, which shows the app's texts.
+    expect(readers.toSorted()).toEqual(["lib/phone-team.ts", "lib/use-setup-wizard.ts"]);
+  });
+});
+
+describe("a text that stays as it was shipped", () => {
+  it("is a legal one, and one that reaches a phone written out already", () => {
+    const kept = [
+      "signIn.consentBody",
+      "push.rewardReady.body",
+      "joinField.company",
+      "joinCard.title",
+    ];
+    expect(kept.filter((key) => !Object.hasOwn(MESSAGES, key))).toEqual([]);
+    expect(kept.map(barOf)).toEqual(kept.map(() => "locked"));
+  });
+
+  it("is no text the app names itself, also where others of its area are written out", () => {
+    const own = ["push.channel.offers", "rules.title", "joinCard.request", "nav.home"];
+    expect(own.filter((key) => !Object.hasOwn(MESSAGES, key))).toEqual([]);
+    expect(own.map(barOf)).toEqual(own.map(() => null));
+    expect(barOf("studio.save.save")).toBe("notOnPhone");
+  });
+
+  it("is read as it was shipped, whatever is stored for it", () => {
+    const row = matrixRow(MESSAGES, "studio.save.save", {
+      key: "studio.save.save",
+      ar: null,
+      en: "Keep",
+    });
+    expect(inUse(row, "en")).toBe(false);
+    expect(readNow(row, "en")).toBe(MESSAGES["studio.save.save"].en);
+  });
+});
+
+describe("the text people read", () => {
+  it("is the changed one while the app can use it, in each language by itself", () => {
+    const row = plain({ ar: null, en: "Start" });
+    expect([inUse(row, "ar"), inUse(row, "en")]).toEqual([false, true]);
+    expect(readNow(row, "en")).toBe("Start");
+    expect(readNow(row, "ar")).toBe(MESSAGES["nav.home"].ar);
+    const stale = counted({ ar: null, en: "You have gems" });
+    expect(inUse(stale, "en")).toBe(false);
+    expect(readNow(stale, "en")).toBe(MESSAGES["quests.pointsShort"].en);
+  });
+});
+
+describe("going back", () => {
   it("is offered only for a key with a change, and returns each changed language", () => {
     expect(isChanged(plain())).toBe(false);
     expect(isChanged(plain({ ar: null, en: "Start" }))).toBe(true);
@@ -173,29 +270,25 @@ describe("reverting", () => {
   it("is offered for a stored text the app ignores", () => {
     expect(isChanged(counted({ ar: null, en: "You have gems" }))).toBe(true);
   });
-});
 
-describe("placeholder chips", () => {
-  it("puts the placeholder at the caret and moves the caret after it", () => {
-    expect(insertPlaceholder("You have  gems", { start: 9, end: 9 }, "points")).toEqual({
-      text: "You have {points} gems",
-      caret: 17,
-    });
+  it("puts back what was sent over, and leaves the other language alone", () => {
+    const row = plain({ ar: null, en: "Start" });
+    expect(undoBody(row, { en: "Go" })).toEqual({ en: "Start" });
+    expect(undoBody(row, { ar: "ابدأ" })).toEqual({ ar: "" });
+    expect(undoBody(row, revertBody(row))).toEqual({ en: "Start" });
   });
 
-  it("replaces a selection, whichever way it was dragged", () => {
-    expect(insertPlaceholder("abcdef", { start: 4, end: 1 }, "x")).toEqual({
-      text: "a{x}ef",
-      caret: 4,
-    });
+  it("does not send back a text the server would refuse", () => {
+    const stale = counted({ ar: null, en: "You have gems" });
+    expect(undoBody(stale, revertBody(stale))).toEqual({ en: "" });
   });
-});
 
-describe("the list", () => {
-  it("replaces one row by key", () => {
-    const [a, b] = [plain(), counted()];
-    const changed = plain({ ar: null, en: "Start" });
-    expect(withRow([a, b], changed)).toEqual([changed, b]);
-    expect(withRow([b], changed)).toEqual([b]);
+  it("is no way back when it would send the same again", () => {
+    const stale = counted({ ar: null, en: "You have gems" });
+    expect(isSameBody(undoBody(stale, { en: "" }), { en: "" })).toBe(true);
+    const replaced = { en: "{points} {currency}" };
+    expect(isSameBody(undoBody(stale, replaced), replaced)).toBe(false);
+    const used = plain({ ar: null, en: "Start" });
+    expect(isSameBody(undoBody(used, { en: "" }), { en: "" })).toBe(false);
   });
 });

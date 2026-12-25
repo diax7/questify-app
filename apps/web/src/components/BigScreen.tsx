@@ -1,323 +1,235 @@
 "use client";
 
+import type { Language } from "@questify/shared";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { DevicePairing, type PairedDevice } from "#src/components/DevicePairing.tsx";
+import { ShutStage } from "#src/components/DeviceStage.tsx";
+import { useReveal } from "#src/components/FinaleScene.tsx";
 import {
-  formatNumber,
-  termFor,
-  type EventTerms,
-  type Language,
-  type MessageKey,
-  type NameDisplay,
-} from "@questify/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Avatar, CommunityScene, ScreenName } from "#src/components/BigScreenParts.tsx";
-import { CheersScene } from "#src/components/CheersScene.tsx";
-import { DevicePairing } from "#src/components/DevicePairing.tsx";
-import { FinaleScene } from "#src/components/FinaleScene.tsx";
-import { PhotoScene } from "#src/components/PhotoScene.tsx";
-import { useWakeLock } from "#src/components/StationScreen.tsx";
+  SceneBody,
+  footOf,
+  titleKeyOf,
+  type SceneMemory,
+  type SceneProps,
+} from "#src/components/SceneBody.tsx";
+import type { TownLook } from "#src/components/TownBackdrop.tsx";
 import {
-  EMPTY_SKIP_MS,
-  SCENE_MS,
-  SCENE_POLL_MS,
-  SLOWED_MS,
-  isEmpty,
-  nextScene,
-  runningOf,
-  sceneAnswerOf,
-  shareOf,
-  type Known,
-  type PollView,
-  type RankingRow,
-  type RunningScene,
-  type SceneAnswer,
-} from "#src/lib/big-screen.ts";
-import type { PairedView } from "#src/lib/device.ts";
-import { translatorFor } from "#src/lib/language.ts";
+  CodePlate,
+  PausedLine,
+  Ready,
+  Reconnecting,
+  Saying,
+  StageHead,
+  VenueStage,
+  scriptOf,
+  sized,
+} from "#src/components/VenueStage.tsx";
+import { useFreshness, useWakeLock } from "#src/components/venue-hooks.ts";
+import { runningOf, type RunningScene, type SceneAnswer } from "#src/lib/big-screen.ts";
+import { DEVICE_TIMEOUT_MS } from "#src/lib/device.ts";
+import { translatorFor, type Translate } from "#src/lib/language.ts";
 import { requestJson } from "#src/lib/post-json.ts";
 import { textFor } from "#src/lib/quests.ts";
-import { errorCodeOf } from "#src/lib/sign-in-errors.ts";
-import styles from "#src/components/device.module.css";
+import type { Board } from "#src/lib/screen-board.ts";
+import { driftOf, type Freshness } from "#src/lib/screen-life.ts";
+import { FIRST_SHOW, ShowRunner, type Show } from "#src/lib/screen-show.ts";
+import { WORN_PICTURES } from "#src/lib/venue-art.ts";
+import scenes from "#src/components/scenes.module.css";
+import styles from "#src/components/venue.module.css";
 
-type Translate = ReturnType<typeof translatorFor>;
-type Answers = Readonly<Partial<Record<RunningScene, SceneAnswer>>>;
+const readScene = (scene: RunningScene) =>
+  requestJson("GET", `/v1/device/screen/${scene}`, undefined, {}, { timeoutMs: DEVICE_TIMEOUT_MS });
 
-const SCENE_TITLES: Readonly<Record<RunningScene, MessageKey>> = {
-  ranking: "screen.ranking.title",
-  community: "screen.community.title",
-  poll: "screen.poll.title",
-  photo: "screen.photo.title",
-  finale: "screen.finale.title",
-  cheers: "screen.cheers.title",
-};
-
-/**
- * Reads the open scene every 3 seconds (6 after a 429) and keeps the last answer of each scene, so a scene comes back
- * showing what it showed while its fresh read is on the way. A 401 hands back to pairing.
- */
-function useSceneAnswers(open: RunningScene | undefined, restart: () => void): Answers {
-  const [answers, setAnswers] = useState<Answers>({});
+/** Runs these scenes (`ShowRunner`): what to show now, moved on by every answer and every turn. */
+function useShow(list: readonly RunningScene[], restart: () => void): Show {
+  const [show, setShow] = useState<Show>(FIRST_SHOW);
+  const runner = useRef<ShowRunner | null>(null);
   useEffect(() => {
-    if (open === undefined) {
-      return undefined;
-    }
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const load = async () => {
-      const read = await requestJson("GET", `/v1/device/screen/${open}`);
-      if (stopped) {
-        return;
-      }
-      const code = errorCodeOf(read.body);
-      if (code === "device_unpaired") {
-        restart();
-        return;
-      }
-      const answer = read.ok ? sceneAnswerOf(open, read.body) : undefined;
-      if (answer !== undefined) {
-        setAnswers((before) => ({ ...before, [open]: answer }));
-      }
-      timer = setTimeout(
-        () => void load(),
-        code === "too_many_attempts" ? SLOWED_MS : SCENE_POLL_MS,
-      );
-    };
-    void load();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [open, restart]);
-  return answers;
+    const made = new ShowRunner({
+      read: readScene,
+      now: () => Date.now(),
+      later: (act, ms) => {
+        const timer = setTimeout(act, ms);
+        return () => clearTimeout(timer);
+      },
+      onShow: setShow,
+      onUnpaired: restart,
+      reload: () => window.location.reload(),
+    });
+    runner.current = made;
+    return () => made.stop();
+  }, [restart]);
+  useEffect(() => runner.current?.run(list), [list, restart]);
+  return show;
 }
 
-/**
- * The scene that is up and its latest answer. The first picked scene opens; every 15 seconds the next one in the picked
- * order takes over, passing by one found empty in the last 20 seconds (no community goal running, no poll sent). A scene
- * found empty while it is up is left after a second when another has something to show.
- */
-function useBigScreen(scenes: readonly RunningScene[], restart: () => void) {
-  const [current, setCurrent] = useState<RunningScene | undefined>(scenes[0]);
-  const open = current !== undefined && scenes.includes(current) ? current : scenes[0];
-  const answers = useSceneAnswers(open, restart);
-  const known = useRef<Partial<Record<RunningScene, Known>>>({});
-  const answer = open === undefined ? undefined : answers[open];
-  const emptyHere = answer !== undefined && isEmpty(answer);
-  useEffect(() => {
-    if (open !== undefined && answer !== undefined) {
-      known.current[open] = { empty: isEmpty(answer), at: Date.now() };
-    }
-  }, [open, answer]);
-  useEffect(() => {
-    if (open === undefined || scenes.length < 2) {
-      return undefined;
-    }
-    const wait = emptyHere ? EMPTY_SKIP_MS : SCENE_MS;
-    const timer = setTimeout(
-      () => setCurrent(nextScene(scenes, open, known.current, Date.now())),
-      wait,
-    );
-    return () => clearTimeout(timer);
-  }, [scenes, open, emptyHere]);
-  return { open, answer };
-}
-
-function RankingScene({
-  rows,
-  names,
-  terms,
-  language,
-  t,
-}: Readonly<{
-  rows: readonly RankingRow[];
-  names: NameDisplay;
-  terms: EventTerms;
-  language: Language;
-  t: Translate;
-}>) {
-  if (rows.length === 0) {
-    return <p className={styles.message}>{t("screen.ranking.empty")}</p>;
-  }
+/** The event's name over the town: before the first answer, and whenever no scene has anything to show. */
+function Town({ event, code, t }: Readonly<{ event: string; code: string | null; t: Translate }>) {
   return (
-    <ol className={styles.board}>
-      {rows.map((row) => (
-        <li
-          key={row.place}
-          className={`${styles.boardRow} ${row.place === 1 ? styles.boardLeader : ""}`}
-        >
-          <span className={styles.boardPlace}>{formatNumber(row.place, language)}</span>
-          <Avatar row={row} />
-          <span className={styles.boardName} dir="auto">
-            <ScreenName username={row.username} fullName={row.fullName} names={names} />
-          </span>
-          {row.score === null ? null : (
-            <span className={styles.boardScore}>
-              {t("screen.score", {
-                score: formatNumber(row.score, language),
-                currency: termFor(terms.currency, language, row.score),
-              })}
-            </span>
-          )}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function PollScene({
-  poll,
-  language,
-  t,
-}: Readonly<{ poll: PollView; language: Language; t: Translate }>) {
-  const options = poll.options;
-  return (
-    <>
-      <p className={styles.goalTitle} dir="auto">
-        {textFor(poll.title, language)}
-      </p>
-      {options === null ? (
-        <p className={styles.message}>
-          {t(poll.closed ? "screen.poll.closed" : "screen.poll.open")}
-        </p>
-      ) : (
-        options.map((option, index) => {
-          const share = shareOf(option.votes, options);
-          return (
-            <div key={index} className={styles.pollOption}>
-              <p className={styles.pollLine}>
-                <span dir="auto">{textFor(option.text, language)}</span>
-                <span>
-                  {formatNumber(option.votes, language)} · {formatNumber(share, language)}%
-                </span>
-              </p>
-              <div className={styles.pollTrack}>
-                <div className={styles.pollFill} style={{ inlineSize: `${share}%` }} />
-              </div>
-            </div>
-          );
-        })
+    <div className={styles.arrival}>
+      <h1 className={`${styles.bigTitle} ${scriptOf(event)}`} style={sized(event)} dir="auto">
+        {event}
+      </h1>
+      {code === null ? null : (
+        <>
+          <p className={styles.invite}>{t("venue.join")}</p>
+          <CodePlate code={code} />
+        </>
       )}
-      {options !== null && poll.closed ? (
-        <p className={styles.muted}>{t("screen.poll.final")}</p>
-      ) : null}
-      <p className={styles.points}>
-        {t("screen.poll.voters", { count: formatNumber(poll.voters, language) })}
-      </p>
-    </>
+    </div>
   );
 }
 
-function SceneBody({
-  answer,
-  terms,
-  language,
-  t,
-}: Readonly<{ answer: SceneAnswer; terms: EventTerms; language: Language; t: Translate }>) {
-  switch (answer.scene) {
-    case "ranking":
-      return (
-        <RankingScene
-          rows={answer.rows}
-          names={answer.names}
-          terms={terms}
-          language={language}
-          t={t}
-        />
-      );
-    case "finale":
-    case "cheers":
-      return <TimedSceneBody answer={answer} language={language} t={t} />;
-    default:
-      return <ContentSceneBody answer={answer} language={language} t={t} />;
-  }
-}
+const LIVE: ReadonlySet<SceneAnswer["scene"]> = new Set(["ranking", "community", "poll", "cheers"]);
 
-/** The scenes that show what the event made: the community goal, the live poll and the photo wall (T-504b). */
-function ContentSceneBody({
-  answer,
-  language,
-  t,
-}: Readonly<{
-  answer: Extract<SceneAnswer, { scene: "community" | "poll" | "photo" }>;
-  language: Language;
-  t: Translate;
-}>) {
-  switch (answer.scene) {
-    case "community":
-      return answer.goal === null ? null : (
-        <CommunityScene goal={answer.goal} language={language} t={t} />
-      );
-    case "poll":
-      return answer.poll === null ? null : (
-        <PollScene poll={answer.poll} language={language} t={t} />
-      );
-    case "photo":
-      return <PhotoScene photos={answer.photos} t={t} />;
-  }
-}
+/** What changes by the minute, the finale's last push among it: once its answer is old it must not look live. */
+const changes = (answer: SceneAnswer): boolean =>
+  LIVE.has(answer.scene) || (answer.scene === "finale" && answer.finale?.phase === "push");
 
-/** The scenes that run on the server's clock: the finale (T-307b) and Cheers (T-509). */
-function TimedSceneBody({
+/**
+ * Every picture a scene draws, loaded with the page: no winner stands beside an empty place while a picture is on its
+ * way, and what the screen shows without a network is there by then.
+ */
+const LATER = [
+  "guide-offline",
+  "guide-photo",
+  "guide-point",
+  "guide-wait",
+  "guide-crown",
+  "lantern-lit",
+  "lantern-unlit",
+  "quest-vote",
+  "medal-gold",
+  "medal-silver",
+  "medal-bronze",
+  ...WORN_PICTURES,
+] as const;
+
+type StageProps = Omit<Parameters<typeof VenueStage>[0], "children">;
+
+/** That the screen is catching up, while it is. */
+const markOf = (freshness: Freshness, t: Translate) =>
+  freshness === "live" ? undefined : <Reconnecting t={t} />;
+
+/** How many winners are on the screen or on their way to it; 0 in every other scene and phase. */
+const winnersIn = (answer: SceneAnswer): number =>
+  answer.scene === "finale" && answer.finale?.phase === "reveal" ? answer.finale.winners.length : 0;
+
+/** The town's light comes up with the winners: a little while they arrive, and all of it once the first is there. */
+const lookOf = (winners: number, shown: number): TownLook =>
+  winners === 0 ? "dim" : shown < winners ? "rising" : "lit";
+
+/** The top of a scene. The event's code is not beside the winners, nor where the scene itself shows it large. */
+function SceneHead({
+  event,
   answer,
-  language,
+  typed,
+  mark,
   t,
-}: Readonly<{
-  answer: Extract<SceneAnswer, { clockOffset: number }>;
-  language: Language;
-  t: Translate;
-}>) {
-  if (answer.scene === "finale") {
-    return answer.finale === null ? null : (
-      <FinaleScene
-        finale={answer.finale}
-        clockOffset={answer.clockOffset}
-        language={language}
-        t={t}
-      />
-    );
-  }
-  return answer.cheers === null ? null : (
-    <CheersScene
-      cheers={answer.cheers}
-      clockOffset={answer.clockOffset}
-      language={language}
-      t={t}
+}: Pick<SceneProps, "answer" | "typed" | "t"> & Readonly<{ event: string; mark: ReactNode }>) {
+  const titleKey = titleKeyOf(answer);
+  const bare = answer.scene === "join" || winnersIn(answer) > 0;
+  return (
+    <StageHead
+      event={event}
+      title={titleKey === undefined ? undefined : t(titleKey)}
+      code={bare ? null : typed}
+      mark={mark}
     />
   );
 }
 
-/** A paired big screen that is open: the event's name on top, the open scene below, its label in a corner. */
-function Scenes({
-  view,
-  language,
-  restart,
-}: Readonly<{ view: PairedView; language: Language; restart: () => void }>) {
+/**
+ * One scene on the stage: its title and the event's code at the top, its line at the foot. Once numbers that change by
+ * the minute are old, the foot says that they have stopped; what does not change, a photo or how to join, stays as it is
+ * and the top says that the screen is catching up.
+ */
+function OpenScene({
+  event,
+  freshness,
+  stage,
+  ...props
+}: Omit<SceneProps, "reveal"> &
+  Readonly<{ event: string; freshness: Freshness; stage: StageProps }>) {
+  const { answer, show, typed, t } = props;
+  const winners = winnersIn(answer);
+  const reveal = useReveal(winners, show.revealedAt);
+  const old = freshness !== "live" && changes(answer);
+  const mark = old ? undefined : markOf(freshness, t);
+  const drawn: SceneProps = { ...props, reveal };
+  return (
+    <VenueStage
+      {...stage}
+      look={lookOf(winners, reveal.shown)}
+      head={<SceneHead event={event} answer={answer} typed={typed} mark={mark} t={t} />}
+      foot={old ? <PausedLine t={t} /> : footOf(drawn)}
+    >
+      <div key={answer.scene} className={`${scenes.scene} ${old ? scenes.old : ""}`}>
+        <SceneBody {...drawn} />
+      </div>
+    </VenueStage>
+  );
+}
+
+/** The answer of the scene that is up, or undefined while there is none. */
+const openOf = (show: Show): SceneAnswer | undefined =>
+  show.open === undefined ? undefined : show.kept[show.open]?.answer;
+
+/** A paired big screen that is open: the scenes one after another on the night stage. */
+function Scenes({ device, language }: Readonly<{ device: PairedDevice; language: Language }>) {
+  const { view, restart } = device;
   const t = translatorFor(language, view.terms);
   useWakeLock();
   const list = (view.scenes ?? []).join(",");
-  const scenes = useMemo(() => runningOf(list === "" ? [] : list.split(",")), [list]);
-  const { open, answer } = useBigScreen(scenes, restart);
-  const showing = answer !== undefined && !isEmpty(answer);
+  const running = useMemo(() => runningOf(list === "" ? [] : list.split(",")), [list]);
+  const show = useShow(running, restart);
+  const answer = openOf(show);
+  // A list of winners is final: it cannot grow old, so it stays up as it is however long the connection is gone.
+  const final = answer !== undefined && winnersIn(answer) > 0;
+  const freshness = useFreshness(final ? null : (show.freshAt ?? device.heardAt));
+  const memory: SceneMemory = {
+    photo: useRef(0),
+    sponsors: useRef(0),
+    board: useRef<Board | null>(null),
+  };
+  const event = textFor(view.event.name, language);
+  const stage: StageProps = {
+    language,
+    label: view.label,
+    whole: true,
+    drift: driftOf(show.turn),
+  };
+  if (freshness === "lost") {
+    return (
+      <VenueStage {...stage} head={<StageHead event={event} />}>
+        <Saying picture="guide-offline" role="status">
+          {t("state.offline")}
+        </Saying>
+      </VenueStage>
+    );
+  }
   return (
-    <main className={styles.stage}>
-      <div className={styles.stageHead}>
-        <h1 className={styles.event} dir="auto">
-          {textFor(view.event.name, language)}
-        </h1>
-        {open === undefined || !showing ? null : (
-          <h2 className={styles.sceneTitle}>{t(SCENE_TITLES[open])}</h2>
-        )}
-      </div>
-      <div className={styles.scene} key={open}>
-        {open === undefined ? null : showing ? (
-          <SceneBody answer={answer} terms={view.terms} language={language} t={t} />
-        ) : (
-          <p className={styles.message}>{t("screen.waiting")}</p>
-        )}
-      </div>
-      <p className={styles.corner} dir="auto">
-        {view.label}
-      </p>
-    </main>
+    <>
+      {answer === undefined ? (
+        <VenueStage {...stage} look="open" mark={markOf(freshness, t)}>
+          <Town event={event} code={view.join} t={t} />
+        </VenueStage>
+      ) : (
+        <OpenScene
+          event={event}
+          freshness={freshness}
+          stage={stage}
+          answer={answer}
+          show={show}
+          typed={view.join}
+          memory={memory}
+          terms={view.terms}
+          language={language}
+          t={t}
+        />
+      )}
+      <Ready names={LATER} />
+    </>
   );
 }
 
@@ -326,26 +238,18 @@ function Scenes({
  * picked, in their order. A shut screen shows the Questify mark (the event ended) or a sentence (the add-on is off).
  */
 export function BigScreen({ language }: Readonly<{ language: Language }>) {
-  const t = translatorFor(language);
   return (
     <DevicePairing kind="screen" language={language}>
-      {(view, restart) =>
-        view.shut === "event_ended" ? (
-          <main className={styles.screen}>
-            <h1 className={styles.mark}>Questify</h1>
-          </main>
-        ) : view.shut === "feature_off" ? (
-          <main className={styles.screen}>
-            <h1 className={styles.event} dir="auto">
-              {textFor(view.event.name, language)}
-            </h1>
-            <p className={styles.message}>{t("screen.off")}</p>
-            <p className={styles.corner} dir="auto">
-              {view.label}
-            </p>
-          </main>
+      {(device) =>
+        device.view.shut === "event_ended" || device.view.shut === "feature_off" ? (
+          <ShutStage
+            view={device.view}
+            shut={device.view.shut}
+            why="screen.off"
+            language={language}
+          />
         ) : (
-          <Scenes view={view} language={language} restart={restart} />
+          <Scenes device={device} language={language} />
         )
       }
     </DevicePairing>

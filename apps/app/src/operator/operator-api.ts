@@ -1,6 +1,13 @@
-import type { LocalizedText } from "@questify/shared";
 import type { AuthedResult, Session } from "#src/api/session.ts";
+import { clockOffset } from "#src/event/games.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
+import {
+  common,
+  removedOr,
+  type Common,
+  type Refused,
+  type Removed,
+} from "#src/operator/answers.ts";
 import {
   awardFormOf,
   foundPlayerOf,
@@ -16,14 +23,15 @@ import {
   type Lookup,
   type SaleList,
 } from "#src/operator/desk.ts";
-import { stationResult, type StationResult } from "#src/operator/station.ts";
+import { SCAN_LIMIT_MS } from "#src/operator/station-flow.ts";
+import { stationResult, type Hours, type StationResult } from "#src/operator/station.ts";
 
 type Requester = Pick<Session, "request">;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
-const isText = (value: unknown): value is Bilingual =>
+export const isText = (value: unknown): value is Bilingual =>
   isRecord(value) &&
   (value["ar"] === null || typeof value["ar"] === "string") &&
   (value["en"] === null || typeof value["en"] === "string");
@@ -31,16 +39,9 @@ const isText = (value: unknown): value is Bilingual =>
 const strings = (value: unknown): readonly string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
-/** A refusal in the API's own words, for the screens to show as they are. */
-export type Refused = Readonly<{ kind: "refused"; code: string; message: LocalizedText | null }>;
-type Common = Refused | Readonly<{ kind: "network" }> | Readonly<{ kind: "signed_out" }>;
-
-function common(answer: AuthedResult): Common {
-  if (answer.kind === "error") {
-    return { kind: "refused", code: answer.code, message: answer.message };
-  }
-  return { kind: answer.kind === "signed_out" ? "signed_out" : "network" };
-}
+/** The rows of a list. An answer that holds none was cut off on its way: it does not say that the list is empty. */
+const rowsOf = (body: unknown, name: string): readonly unknown[] | undefined =>
+  isRecord(body) && Array.isArray(body[name]) ? body[name] : undefined;
 
 export type InvitePreview = Readonly<{
   event: Readonly<{ id: string; name: Bilingual }>;
@@ -101,8 +102,27 @@ export type OperatorEvent = Readonly<{
   timezone: string;
   abilities: readonly string[];
   canPlay: boolean;
+  /** The quests the owner keeps this operator to; empty for all of them, and only then for the sessions' doors too. */
+  questIds: readonly string[];
   enrollmentStatus: string | null;
 }>;
+
+/** One of them, or nothing for a row this app cannot read. */
+export function operatorEventOf(row: unknown): OperatorEvent | undefined {
+  if (!isRecord(row) || typeof row["eventId"] !== "string" || !isText(row["name"])) {
+    return undefined;
+  }
+  return {
+    eventId: row["eventId"],
+    name: row["name"],
+    statusNow: String(row["statusNow"]),
+    timezone: typeof row["timezone"] === "string" ? row["timezone"] : "Asia/Riyadh",
+    abilities: strings(row["abilities"]),
+    canPlay: row["canPlay"] === true,
+    questIds: strings(row["questIds"]),
+    enrollmentStatus: typeof row["enrollmentStatus"] === "string" ? row["enrollmentStatus"] : null,
+  };
+}
 
 export async function fetchOperatorEvents(
   session: Requester,
@@ -111,42 +131,37 @@ export async function fetchOperatorEvents(
   if (answer.kind !== "ok") {
     return common(answer);
   }
-  const rows =
-    isRecord(answer.body) && Array.isArray(answer.body["events"]) ? answer.body["events"] : [];
-  const events = rows.flatMap((row: unknown): OperatorEvent[] =>
-    isRecord(row) && typeof row["eventId"] === "string" && isText(row["name"])
-      ? [
-          {
-            eventId: row["eventId"],
-            name: row["name"],
-            statusNow: String(row["statusNow"]),
-            timezone: typeof row["timezone"] === "string" ? row["timezone"] : "Asia/Riyadh",
-            abilities: strings(row["abilities"]),
-            canPlay: row["canPlay"] === true,
-            enrollmentStatus:
-              typeof row["enrollmentStatus"] === "string" ? row["enrollmentStatus"] : null,
-          },
-        ]
-      : [],
-  );
-  return { kind: "events", events };
+  const rows = rowsOf(answer.body, "events");
+  if (rows === undefined) return { kind: "network" };
+  return { kind: "events", events: rows.flatMap((row) => operatorEventOf(row) ?? []) };
 }
 
-/** A station the operator may pick (FR-921) and their counts at it. */
-export type Station = Readonly<{
-  questId: string;
-  title: Bilingual;
-  points: number;
-  doneToday: number;
-  doneTotal: number;
-  /** A challenge is a task the operator confirms (ADR-197); a scan quest is the other kind. */
-  challenge: boolean;
-}>;
+/** A station the operator may pick (FR-921), between which moments it counts, and their counts at it. */
+export type Station = Hours &
+  Readonly<{
+    questId: string;
+    title: Bilingual;
+    points: number;
+    doneToday: number;
+    doneTotal: number;
+    /** A challenge is a task the operator confirms (ADR-197); a scan quest is the other kind. */
+    challenge: boolean;
+  }>;
+
+/**
+ * What an operator may stand at, and how far the server's clock is ahead of this phone's: a scan is judged by the server's,
+ * so a phone that is set wrong does not call a shut station open.
+ */
+export type StationList = Readonly<{ stations: readonly Station[]; aheadMs: number }>;
+
+/** A moment the server names; one this app cannot read is none. */
+const momentOf = (value: unknown): string | null =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
 
 export async function fetchStations(
   session: Requester,
   eventId: string,
-): Promise<Readonly<{ kind: "stations"; stations: readonly Station[] }> | Common> {
+): Promise<(Readonly<{ kind: "stations" }> & StationList) | Common> {
   const answer = await session.request({
     method: "GET",
     path: `/v1/operator/events/${encodeURIComponent(eventId)}/stations`,
@@ -154,9 +169,11 @@ export async function fetchStations(
   if (answer.kind !== "ok") {
     return common(answer);
   }
-  const rows =
-    isRecord(answer.body) && Array.isArray(answer.body["stations"]) ? answer.body["stations"] : [];
-  const stations = rows.flatMap((row: unknown): Station[] =>
+  const rows = rowsOf(answer.body, "stations");
+  if (rows === undefined) return { kind: "network" };
+  // Where the organizer has hidden or deleted the quest nobody can stand: the server turns away every scan there.
+  const open = rows.filter((row) => !isRecord(row) || row["visible"] !== false);
+  const stations = open.flatMap((row): Station[] =>
     isRecord(row) && typeof row["questId"] === "string" && isText(row["title"])
       ? [
           {
@@ -166,11 +183,15 @@ export async function fetchStations(
             doneToday: Number(row["doneToday"]),
             doneTotal: Number(row["doneTotal"]),
             challenge: row["type"] === "challenge",
+            opensAt: momentOf(row["opensAt"]),
+            closesAt: momentOf(row["closesAt"]),
           },
         ]
       : [],
   );
-  return { kind: "stations", stations };
+  const serverNow = isRecord(answer.body) ? momentOf(answer.body["serverNow"]) : null;
+  const aheadMs = serverNow === null ? 0 : clockOffset(serverNow, Date.now());
+  return { kind: "stations", stations, aheadMs };
 }
 
 export type ScanRequest = Readonly<{ questId: string; code: string; idempotencyKey: string }>;
@@ -194,13 +215,11 @@ async function postScan(
     method: "POST",
     path,
     body: { questId: request.questId, code: request.code },
+    timeoutMs: SCAN_LIMIT_MS,
     ...(headers === undefined ? {} : { headers }),
   });
-  if (answer.kind === "error" && answer.code === "not_operator") {
-    return { kind: "removed" };
-  }
   if (answer.kind !== "ok") {
-    return common(answer);
+    return removedOr(answer);
   }
   const result = stationResult(answer.body);
   const practice = isRecord(answer.body) && answer.body["practice"] === true;
@@ -240,11 +259,8 @@ export async function fetchStationToday(
     method: "GET",
     path: `/v1/operator/events/${encodeURIComponent(eventId)}/stations/${encodeURIComponent(questId)}/today`,
   });
-  if (answer.kind === "error" && answer.code === "not_operator") {
-    return { kind: "removed" };
-  }
   if (answer.kind !== "ok") {
-    return common(answer);
+    return removedOr(answer);
   }
   const body = isRecord(answer.body) ? answer.body : {};
   const today = body["today"];
@@ -298,12 +314,6 @@ export async function resetMyQr(
   return typeof token === "string" ? { kind: "code", token } : { kind: "network" };
 }
 
-type Removed = Readonly<{ kind: "removed" }>;
-
-/** FR-905: a removed operator's desk call answers `removed`, and the screen leaves operator mode. */
-const removedOr = (answer: AuthedResult): Removed | Common =>
-  answer.kind === "error" && answer.code === "not_operator" ? { kind: "removed" } : common(answer);
-
 /** The desk's header before any scan (FR-1716). */
 export async function fetchDesk(
   session: Requester,
@@ -330,6 +340,7 @@ export async function lookUpAtDesk(
     method: "POST",
     path: "/v1/operator/desk/lookup",
     body: { eventId, code },
+    timeoutMs: SCAN_LIMIT_MS,
   });
   if (answer.kind !== "ok") {
     return removedOr(answer);
@@ -351,6 +362,7 @@ export async function findAtDesk(
     method: "POST",
     path: `/v1/operator/events/${encodeURIComponent(eventId)}/desk/find`,
     body: { query },
+    timeoutMs: SCAN_LIMIT_MS,
   });
   if (answer.kind !== "ok") {
     return awardRefusedOr(answer);
@@ -429,7 +441,7 @@ export async function cancelAtDesk(
   return answer.kind === "ok" ? { kind: "cancelled" } : removedOr(answer);
 }
 
-/** "Sell from the shop" (FR-1834): the scanned player's offerable rewards, from the same My QR the lookup read. */
+/** "Redeem from the shop" (FR-1834): the scanned player's offerable rewards, from the same My QR the lookup read. */
 export async function fetchSaleRewards(
   session: Requester,
   eventId: string,
@@ -496,26 +508,29 @@ export async function pollSale(
   };
 }
 
-/** The desk takes its offer back; taking back an ended one changes nothing. */
+/** The desk takes its offer back. One that had `ended` stays as it ended: the player may have paid just before. */
 export async function withdrawSaleAtDesk(
   session: Requester,
   saleId: string,
-): Promise<Readonly<{ kind: "withdrawn" }> | Removed | Common> {
+): Promise<Readonly<{ kind: "withdrawn" | "ended" }> | Removed | Common> {
   const answer = await session.request({
     method: "POST",
     path: `/v1/operator/desk/sales/${encodeURIComponent(saleId)}/withdraw`,
   });
-  return answer.kind === "ok" ? { kind: "withdrawn" } : removedOr(answer);
+  if (answer.kind !== "ok") return removedOr(answer);
+  const withdrawn = isRecord(answer.body) ? answer.body["withdrawn"] : undefined;
+  if (typeof withdrawn !== "boolean") return { kind: "network" };
+  return { kind: withdrawn ? "withdrawn" : "ended" };
 }
 
 /** A refused award or find keeps the API's details: an over-cap refusal names the cap and what is left (FR-310). */
 export type AwardRefused = Refused & Readonly<{ details: Readonly<Record<string, unknown>> }>;
 
 const awardRefusedOr = (answer: AuthedResult): AwardRefused | Removed | Common => {
-  if (answer.kind === "error" && answer.code !== "not_operator") {
-    return { kind: "refused", code: answer.code, message: answer.message, details: answer.details };
-  }
-  return removedOr(answer);
+  const other = removedOr(answer);
+  return other.kind === "refused" && answer.kind === "error"
+    ? { ...other, details: answer.details }
+    : other;
 };
 
 /** The award form (FR-310): the caps, what is left today, the quests this operator may award. */
@@ -546,6 +561,7 @@ export async function findPlayerToAward(
     method: "POST",
     path: `/v1/operator/events/${encodeURIComponent(eventId)}/find-player`,
     body: { query },
+    timeoutMs: SCAN_LIMIT_MS,
   });
   if (answer.kind !== "ok") {
     return awardRefusedOr(answer);

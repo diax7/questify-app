@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AuthedResult } from "#src/api/session.ts";
-import { confirmedOf, tapAnswerOf, tapTag, writePageOf } from "#src/nfc/nfc-api.ts";
+import {
+  confirmedOf,
+  confirmWrite,
+  prepareWrite,
+  tapAnswerOf,
+  tapTag,
+  writePageOf,
+} from "#src/nfc/nfc-api.ts";
 
 const headers = new Headers();
 const ok = (body: unknown): AuthedResult => ({ kind: "ok", status: 200, body, headers });
@@ -101,5 +108,54 @@ describe("the write page and the confirm", () => {
       kind: "confirmed",
       replaced: { label: "Old", quest: { ar: "ب", en: "B" } },
     });
+  });
+});
+
+/** A session that gives every request the same answer and keeps what was asked. */
+function answering(answer: AuthedResult) {
+  const asked: unknown[] = [];
+  const request = async (sent: unknown) => {
+    asked.push(sent);
+    return answer;
+  };
+  return { asked, request };
+}
+
+describe("an operator's written tag (FR-312)", () => {
+  const written = {
+    eventId: "e1",
+    questId: "q1",
+    url: "https://questify.nafes.com/t/abc",
+    ticket: "t1",
+    uid: "04:aa",
+    label: "Door",
+    locked: true,
+  };
+  it("is registered with the tag's code and the sticker it is on, under the caller's key", async () => {
+    const session = answering(ok({ replaced: null }));
+    expect(await confirmWrite(session, written, "k1")).toEqual({
+      kind: "confirmed",
+      replaced: null,
+    });
+    expect(session.asked).toEqual([
+      {
+        method: "POST",
+        path: "/v1/operator/events/e1/quests/q1/nfc-tags",
+        body: { code: "abc", ticket: "t1", uid: "04:aa", label: "Door", locked: true },
+        headers: { "idempotency-key": "k1" },
+      },
+    ]);
+  });
+
+  it("is asked about again when the server could not say, and not when it said no", async () => {
+    const unsure = await confirmWrite(answering(error(503, "unavailable")), written, "k1");
+    expect(unsure).toEqual({ kind: "network" });
+    const refused = await confirmWrite(answering(error(409, "ticket_expired")), written, "k1");
+    expect(refused).toMatchObject({ kind: "refused", code: "ticket_expired" });
+  });
+
+  it("knows an operator who was removed", async () => {
+    const removed = await prepareWrite(answering(error(403, "not_operator")), "e1", "q1");
+    expect(removed).toEqual({ kind: "removed" });
   });
 });

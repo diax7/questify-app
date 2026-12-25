@@ -105,11 +105,3 @@ export function ribbonLines(
           }),
   };
 }
-
-/** The success card's line: "First 50 bonus! +25", or "The first-50 bonus is all taken". */
-export function firstBonusLine(t: Translate, language: Language, paid: FirstBonusPaid): string {
-  const slots = formatNumber(paid.slots, language);
-  return paid.place === null
-    ? t("play.firstBonus.missed", { slots })
-    : t("play.firstBonus.won", { slots, points: formatNumber(paid.points, language) });
-}

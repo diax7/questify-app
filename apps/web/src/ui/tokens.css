@@ -5,35 +5,54 @@
  */
 :root {
   /* Type: body 16px, nothing under 14px. */
+  --font-body: var(--dm), var(--arabic);
+  --font-display: var(--fraunces), var(--naskh);
   --text-sm: 0.875rem;
   --text-md: 1rem;
   --text-lg: 1.125rem;
   --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
-  --leading-tight: 1.3;
-  --leading-body: 1.55;
+  --text-2xl: clamp(1.82rem, 1.42rem + 1vw, 2.35rem);
+  /* A line is as high in English as in Arabic, so a page has the same places in both: Arabic letters reach higher and
+     deeper, and every line has their room. Only a page's large title, when it takes two lines, sets English closer; what
+     that saves stands over and under it. */
+  --leading-tight: 1.45;
+  --leading-body: 1.625;
+  --leading-title: 1.3;
+  --room-title: 0.1em;
   --weight-regular: 400;
   --weight-medium: 500;
-  --weight-strong: 600;
-  --weight-display: 700;
+  --weight-strong: 650;
+  --weight-display: 610;
 
   /* Sizes. */
   --control-height: 44px;
   --content-max: 70rem;
   --reading-max: 44rem;
   --sidebar-width: 16.5rem;
-  --header-height: 60px;
+  --header-height: calc(4.25rem + env(safe-area-inset-top));
+  --gutter: max(var(--space-lg), env(safe-area-inset-left), env(safe-area-inset-right));
 
   /* Lines and depth, drawn from the theme's text colour so a new theme keeps them in tone. */
   --line: 1px solid var(--color-border);
   --line-strong: 1px solid color-mix(in srgb, var(--color-text) 28%, var(--color-border));
-  --shadow-sm: 0 1px 2px color-mix(in srgb, var(--color-text) 10%, transparent);
-  --shadow-md: 0 8px 24px color-mix(in srgb, var(--color-text) 16%, transparent);
+  --shadow-sm: 0 2px 6px color-mix(in srgb, var(--ink) 4%, transparent);
+  --shadow-md:
+    0 1px 3px color-mix(in srgb, var(--ink) 6%, transparent),
+    0 16px 42px -10px color-mix(in srgb, var(--ink) 16%, transparent);
+  --divider: color-mix(in srgb, var(--brass) 20%, var(--color-border));
+  --sand: color-mix(in srgb, var(--brass) 11%, var(--color-surface));
+  --mist: color-mix(in srgb, var(--pine) 8%, var(--color-surface));
+  --field-edge: 1px solid color-mix(in srgb, var(--ink) 48%, var(--color-border));
   --scrim: color-mix(in srgb, var(--color-text) 45%, transparent);
 
-  /* Charts (T-607): one data colour drawn from the theme's green and ink (about 4.7 to 1 on the parchment surface, above
-     the 3 to 1 a mark needs), a quiet track and a hairline grid. Text beside a chart wears the text colours, never this. */
+  /* Chart marks are distinct from the tracks. Text uses the regular content colours. */
   --chart-mark: color-mix(in srgb, var(--color-primary-action) 55%, var(--color-text));
   --chart-track: color-mix(in srgb, var(--color-text) 10%, var(--color-surface));
   --chart-grid: color-mix(in srgb, var(--color-text) 16%, var(--color-surface));
+}
+
+:root:lang(ar) {
+  --leading-title: 1.5;
+  --room-title: 0em;
+  --weight-display: 700;
 }

@@ -96,6 +96,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the activity history (database
       score_delta: "10",
       balance_delta: "10",
       quest_id: quest,
+      reward_id: null,
     });
   });
 

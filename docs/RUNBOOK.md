@@ -21,7 +21,8 @@
   mutation check is not run here (ADR-174): it runs only on GitHub, see below.
 - Integration tests need a throw-away PostgreSQL: `docker compose up -d`, then set
   `TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres`. Without it they are skipped, and
-  a skipped database test proves nothing: check the count of passed tests.
+  a skipped database test proves nothing: check the count of passed tests. Each test file gets a copy of a migrated database
+  (`questify_template_…`, built once for each state of the migrations, `apps/api/test/support/template-db.ts`).
 - A full local run at the default parallelism (16 threads) can crash the test PostgreSQL (2026-11-03, T-018): its shared memory is
   Docker's default 64 MB, so a heavy query fails with "could not resize shared memory segment", the container goes into crash
   recovery ("the database system is in recovery mode", several minutes) and every file after it fails with "Hook timed out" or
@@ -79,8 +80,9 @@
 ## Staff sign-in
 
 Settings: `DATABASE_URL`, `AUTH_SECRET` (32+ characters) with optional `AUTH_KEY_ID` (1 to 255, default 1, the id its opt-out links carry) and, only during a rotation, `AUTH_PREVIOUS_SECRET` + `AUTH_PREVIOUS_KEY_ID` (w2-crypto 4), `QR_SECRET` (32+ characters, its own value), `REWARD_CODE_SECRET` (32+ characters, its own value; T-203) with optional `REWARD_CODE_KEY_ID` (1 to 255, default 1) and, only during a rotation, `REWARD_CODE_PREVIOUS_SECRET` + `REWARD_CODE_PREVIOUS_KEY_ID` (T-810f), `DASHBOARD_ORIGIN`, `GMAIL_SERVICE_ACCOUNT_KEY`, `MAIL_FROM`,
-optional `GMAIL_ACT_AS` (the mailbox to act for when `MAIL_FROM` is an alias), optional `RESEND_API_KEY` + `RESEND_FROM`, `SECURITY_ALERT_EMAIL`, `TRUST_PROXY_HOPS`. All come from the host's
-secret store, never from chat or the repository. The app refuses to start without the required ones.
+optional `GMAIL_ACT_AS` (the mailbox to act for when `MAIL_FROM` is an alias), optional `RESEND_API_KEY` + `RESEND_FROM`, `SECURITY_ALERT_EMAIL` (the second mailbox that hears of every admin sign-in; required in
+production), `TRUST_PROXY_HOPS`. All come from the host's secret store, never from chat or the repository. The app refuses to start
+without the required ones, and in production also with a public address that is not `https://` or with two equal secrets.
 
 **Create an account** (inside the app container, with the owner connection and the app's mail settings). `create` takes no
 password and never reads standard input: the account gets a random secret nobody sees, and the address gets a link to choose
@@ -102,8 +104,26 @@ request, that they set a password and signed in, then:
 
     node staff.cjs clear-throttle someone@example.com    # needs AUTH_SECRET in the environment
 
-If an attacker keeps a known admin email throttled, this is also the way back in; the address limit may need the
-same attention if the attacker rotates addresses (look for the `staff.throttled` log lines).
+If an attacker keeps a known admin email throttled, this is also the way back in.
+
+**Nobody at one site can sign in to the dashboard** (`staff.throttled` with `step: password` for many people): 300 wrong
+passwords came from that network in 15 minutes (ADR-850), by mistake or on purpose. Whoever is signed in stays signed in,
+and an emailed code or a reset link still works there. Use a phone's own network, wait up to 15 minutes, or free the
+network: the log line's `addr` is the start of its key. As the owner:
+`DELETE FROM auth_throttle WHERE bucket = 'fail_address' AND encode(key, 'hex') LIKE '<addr>%';`
+
+**A staff member asks for their data, or to be deleted** (a team member, an operator of the dashboard, one of us; players have
+their own way in the app). Confirm who asks as in "Lost mailbox or lost number: proving who is asking" below, then as the owner:
+
+    node staff.cjs export someone@example.com                                       # JSON; send it to the confirmed address
+    node staff.cjs erase someone@example.com --reason "Asked on 24 December, case 14" [--by <name>]
+
+Write no personal detail in the reason: it stays in the audit log. `erase` is for good. It ends the person's sessions and
+memberships and deletes their address, links and invites. What they did stays in the histories under a made-up address
+(`deleted-…@deleted.invalid`), and points and prizes do not change. It refuses the owner of an organizer (they first transfer
+the ownership: dashboard, Team) and the last platform admin (`grant-admin` to someone else first). An erasure is lost when a
+backup from before it is restored: run it again then (the accounts: `SELECT target_id, at FROM audit_log WHERE action =
+'staff.erase'` in the database that was replaced).
 
 **"Too many sign-in codes" (5 an hour)** can be caused by someone who knows the password. `clear-throttle` frees it
 too; then change the password (dashboard, My account) or reset it.
@@ -122,13 +142,104 @@ sign-ups from one address range); the budget refills over 24 hours, or raise `ou
 `apps/api/src/auth/limits.ts` if the traffic is real.
 
 **Invite links answer 429 for many people at one site** (launch day behind one office network): looking at and
-accepting invite links share 20 an hour per client address (`inviteChecksPerAddress` in
+accepting invite links share 300 an hour per client address (`inviteChecksPerAddress` in
 `apps/api/src/auth/limits.ts`). Raise it for the day, or ask people to open their link from a phone's own network.
 
 **`event.lifecycle_failed` in the log** (with `reason` and the SQLSTATE `code`): the 30-second tick could not move events
 through their lifecycle. Once is harmless: the next tick catches up, and every status shown is read at the moment, so
 no one waits on the tick. Repeated for more than five minutes: check the database (`55P03` is a lock timeout, `08…` a
 lost connection); to move due events by hand, run `SELECT advance_event_lifecycle();` with the API's role.
+
+**`quiz.sweep_failed` or `game.sweep_failed` in the log** (ADR-849; with `reason` and the SQLSTATE `code`, each code once
+a run): a quiz or a mini-game round that was left open could not be settled. It stays open, the others go on, and the
+next run tries again 30 seconds later, so once is harmless and nothing is lost. The same code for more than five
+minutes: fix its cause (`55P03` is a lock held too long, `42…` a function or column missing after a deployment, `08…` a
+lost connection). What is waiting, with the API's role: `SELECT due_quizzes(100);` and `SELECT due_rounds(100);`. A
+suspended event's quizzes and rounds are not listed: they wait for the lift.
+
+**`reward.expiry_failed`, `event.rehearsal_wipe_failed` or `community.pay_failed` in the log** (ADR-849, migration 0208):
+the same rule for a reservation past its pickup time, for the rehearsal data of an event that went live, and for an
+event's community rewards (the line names it as `eventId`). It stays as it was, the others go on, and the next run tries
+again, so once is harmless. The same code for more than five minutes: fix its cause as above; `23…` means that the rows
+of that one contradict each other. What is still listed after a run is what failed, with the API's role:
+`SELECT due_reservations(100);`, `SELECT due_rehearsal_wipes();`, `SELECT community_due_events(100);`.
+
+**A player finished a quiz and got no points** (audit entry `event.quiz_voided`)**, or completed a category with a last
+round and got no bonus** (`event.game_round_closed`): the error in the entry was about that quiz or bonus itself (class
+22, 23 or P0), so it was closed without pay. What a lock or a suspension had cost before migration 0204 was opened again
+by the migration and paid by the next run. It left one kind alone: where the team had given that player points as an
+amount since, because nothing says whether they were meant for this. What is still unpaid, one row for each loss, as the
+owner:
+
+```sql
+WITH entry AS (
+  SELECT 'quiz' AS what, a.id, a.event_id, a.enrollment_id, a.right_count * a.points_each AS points,
+         c.completion_bonus AS bonus, c.item_id, q.deleted_at, l.at, l.after ->> 'error' AS error
+  FROM audit_log l JOIN quiz_attempt a ON a.id::text = l.target_id
+  JOIN quest q ON q.id = a.quest_id JOIN category c ON c.id = q.category_id
+  WHERE l.action = 'event.quiz_voided' AND a.status = 'void' AND NOT EXISTS (
+    SELECT 1 FROM quest_completion d WHERE d.enrollment_id = a.enrollment_id AND d.quest_id = a.quest_id)
+  UNION ALL
+  SELECT 'bonus', max(r.id) OVER (PARTITION BY r.enrollment_id, c.id), r.event_id, r.enrollment_id, 0,
+         c.completion_bonus, c.item_id, NULL, l.at, l.after ->> 'error'
+  FROM audit_log l JOIN game_round r ON r.id::text = l.target_id
+  JOIN quest q ON q.id = r.quest_id JOIN category c ON c.id = q.category_id
+  WHERE l.action = 'event.game_round_closed' AND category_done(r.enrollment_id, c.id) AND NOT EXISTS (
+    SELECT 1 FROM category_bonus b WHERE b.enrollment_id = r.enrollment_id AND b.category_id = c.id)
+), lost AS (
+  SELECT what, id, event_id, enrollment_id, points, bonus, item_id, deleted_at, min(at) AS since,
+         string_agg(DISTINCT error, ' ') AS errors
+  FROM entry WHERE points > 0 OR bonus > 0 OR item_id IS NOT NULL GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
+)
+SELECT what, lost.id, lost.event_id, enrollment_id, points, bonus, coalesce(i.name_en, i.name_ar) AS item, since,
+       errors, (SELECT sum(g.score_delta) FROM ledger_entry g
+                WHERE g.enrollment_id = n.id AND g.kind = 'award' AND g.created_at >= since) AS given_since,
+       lost.deleted_at IS NOT NULL OR NOT game_payable(n) AS final
+FROM lost JOIN enrollment n ON n.id = enrollment_id LEFT JOIN quest_item i ON i.id = item_id ORDER BY since;
+```
+
+`points` is what the quiz itself pays. `bonus` and `item` belong to its category, and come with it when that was the
+category's last open quest.
+
+1. `final` is true: nothing can be added any more, because the results are confirmed, the quest was deleted, or the
+   player left or was removed. Tell the organizer.
+2. `given_since` holds a number: read the reasons of those awards first, because the player may have the points already.
+3. Otherwise put right what the error names, then open that quiz or that round (`what` is `bonus`) again, with the
+   reason for the audit log. The next run pays it within half a minute, once, and also after the event's end, when the
+   team can no longer give points by hand. `INSERT 0 0`: it was paid or awarded meanwhile, and nothing has changed.
+
+```sql
+WITH opened AS (
+  UPDATE quiz_attempt a SET status = 'open', swept = false, finished_at = NULL, due_at = (
+    SELECT s.served_at + make_interval(secs => a.timer_seconds) + quiz_grace() FROM quiz_answer s
+    WHERE s.attempt_id = a.id AND s.position = a.question_count)
+  WHERE a.id = <id> AND a.status = 'void' AND NOT EXISTS (
+    SELECT 1 FROM quest_completion d WHERE d.enrollment_id = a.enrollment_id AND d.quest_id = a.quest_id)
+  RETURNING a.*)
+INSERT INTO audit_log (actor_type, organizer_id, event_id, action, target_type, target_id, after)
+SELECT 'system', organizer_id, event_id, 'event.quiz_opened_again', 'quiz_attempt', id, '{"reason": "<why>"}'
+FROM opened;
+
+WITH opened AS (
+  UPDATE game_round SET status = 'open', finished_at = NULL WHERE id = <id> AND status = 'expired' RETURNING *)
+INSERT INTO audit_log (actor_type, organizer_id, event_id, action, target_type, target_id, after)
+SELECT 'system', organizer_id, event_id, 'event.game_round_opened_again', 'game_round', id, '{"reason": "<why>"}'
+FROM opened;
+```
+
+**`cheers.count_failed` in the log** (migration 0207): the running total of a cheers moment did not move on. The big screen
+still shows the right numbers, because it counts the rest itself, and the next run tries again 30 seconds later. Repeated
+during a long moment with many thousands of cheers: that scene gets slower, so check the database as above.
+
+**`staff.sweep_failed` or `limits.sweep_failed` in the log** (ADR-850): every ten minutes the tick removes what staff
+sign-in left behind (sessions 30 days after their end, codes, reset links and unfinished sign-ups after a day, the emails
+of expired operator invites) and the counted attempts older than a day. What failed is tried again 30 seconds later, and
+no sign-in waits on it, so once is harmless. Repeated: check the database as above. `staff.swept` and `limits.swept`
+(info) count what went; the attempts of a very busy day may take a few runs.
+
+**`guests.purge_failed` in the log** (ADR-859): the same tidying run empties the guest list of every event that ended 30
+days ago or more (the number is on the console's Switches page), 10,000 entries a run. Once is harmless. Repeated: the
+lists stay longer than the privacy text says, so check the database as above. `guests.purged` (info) counts the entries.
 
 **`event.archive_failed` in the log** (T-411): the tick's last step could not archive ended events. Nothing waits on
 it: every player read works in both states, and an event left Ended only stays editable by its team a while longer.
@@ -276,6 +387,9 @@ T-810f. Never run `reseal` before the release is confirmed. Migration 0157 is sa
   the app offers email.
 - **Before the first real SMS from a server:** Msegat may reject calls from an unregistered address (`M0037`). Register
   the API's outbound address in the Msegat account or switch the static-IP check off there.
+- **Before launch, one real text of each kind** to a phone of each Saudi operator (STC, Mobily, Zain): a sign-in code, and a
+  service text that carries a link (since 2026-12-24 some do). An operator can hold back texts with links from a sender name
+  that did not register them; ask Msegat to register `questify.nafes.com` for the service sender first. Costs a few texts.
 - **Log events** (never a phone, email, code or token): `player.code_sent {channel, outcome}` (`unknown_timeout` and
   the like mean the text may still arrive), `player.sms_refused {gateway, reason}` with Msegat's code,
   `player.budget_spent {channel}`, `player.budget_busy {channel}` (the budget stayed busy through three quick retries:
@@ -302,10 +416,11 @@ T-810f. Never run `reseal` before the release is confirmed. Migration 0157 is sa
   seconds. A rollback still sees the old rows, but not the units written to the stripes since the deploy: old code
   counts only the old key, so a rollback can send up to one more full cap in that window.
 - **Freeing a contact or an address** (a player locked out by someone else's wrong guesses, SECURITY.md): the counts
-  are rows in `auth_throttle` (buckets `player_code_contact`, `player_code_device`, `player_code_address`,
-  `player_fail_contact`, `player_fail_address`), keyed by `contactThrottleKey` of the stored phone (`+9665…`) or
+  are rows in `auth_throttle` (buckets `player_code_contact`, `player_code_device`, `player_code_address` (SMS codes),
+  `player_email_code_address`, `player_fail_contact`, `player_fail_address`), keyed by `contactThrottleKey` of the stored phone (`+9665…`) or
   lower-case email under `AUTH_SECRET`. Compute the key in a one-off script and call `clearKey(db, bucket, key)` (owner
-  connection), as for staff.
+  connection), as for staff. An address needs no script: `addr` in the `player.throttled` log line is the start of its key,
+  as for staff ("Nobody at one site can sign in" above).
 
 ## FOLLOWUPS batch 10 (migration 0167)
 
@@ -375,8 +490,34 @@ and there is no command that changes a staff email. By role:
   (`actor_type 'system'`, `action 'staff.disable'`, `target_type 'staff_user'`, `target_id` the old account's id, the reason in `after`). The old account stays
   out because it is disabled; the new one has the same power and none of the old history.
 
-**A player lost their number.** A code to the phone or the email is the only factor (Q-662), and no admin door changes
-or adds a contact, sends a code, moves points or merges accounts (ADR-421, ADR-423, Q-387). So:
+**The handover was not mine** (somebody says that their organizer went to a new owner without them; ADR-859). The email
+"Your organizer has a new owner" told them when, and from which browser. No console page gives an organizer back, so the
+operator does it, with the owner connection:
+
+1. Prove the person as for an organizer owner above: a call back on the number on file, the identity document or the
+   signatory of the agreement. An email from their mailbox alone proves nothing.
+2. While you look, suspend the organizer (console, Organizers): its team changes nothing until you lift it.
+3. Read what happened, and who owned it when:
+   `SELECT a.at, a.action, u.email AS by, a.before, a.after FROM audit_log a LEFT JOIN staff_user u ON u.id = a.actor_id
+   WHERE a.organizer_id = '<organizer id>' AND a.action LIKE 'organizer.%' ORDER BY a.at;`
+4. The person sets a new password ("Forgot your password?"), which signs their account out everywhere.
+5. Give it back, with the address they sign in with and the one that leaves the team:
+
+       BEGIN;
+       INSERT INTO organizer_member (organizer_id, staff_user_id, role)
+         SELECT '<organizer id>', id, 'editor' FROM staff_user WHERE email = '<their address>' ON CONFLICT DO NOTHING;
+       SELECT swap_owner('<organizer id>', id, NULL) FROM staff_user WHERE email = '<their address>';
+       DELETE FROM organizer_member WHERE organizer_id = '<organizer id>'
+         AND staff_user_id = (SELECT id FROM staff_user WHERE email = '<the other address>');
+       DELETE FROM organizer_invite WHERE organizer_id = '<organizer id>';
+       COMMIT;
+
+   The history shows it as one more handover (`organizer.owner.transfer`). No email goes out: tell both people yourself.
+6. Lift the suspension, and go through the team, the operators and the history with the owner.
+
+**A player lost their number, or says that somebody changed it.** A code to the phone or the email is the only factor (Q-662),
+and no admin door changes a contact, sends a code, moves points or merges accounts (ADR-421, ADR-423, Q-387). One opens the way
+back to a contact the account had before, and the person walks through it (ADR-859). So:
 
 1. Ask first whether they still have any way in: the app signed in on a phone, or the other contact on the account (an
    email next to a lost number). Then they need no support: Settings, contact, add or change the phone (the code goes to
@@ -388,11 +529,28 @@ or adds a contact, sends a code, moves points or merges accounts (ADR-421, ADR-4
    an identity document proves nothing here, because nothing ties it to a player.
 3. If they pass and the number may be in someone else's hands (a stolen phone, a recycled number): "Reset sign-in" with the
    reason `lost_access` or `compromised` and a note. It ends every signed-in device, open code and push device, so a
-   thief's phone is out. It grants nothing: whoever holds the number can still ask for a code and sign in. Say so.
+   thief's phone is out. It grants nothing: whoever holds the number can still ask for a code and sign in. Say so. It also
+   closes a way back that is open, so reset first and open the way after it.
 4. "Show full contacts" (reason and a note of 10 to 300 characters, audited, 20 an hour per admin) is for a verified
    support or legal request. Never read a full number back to the caller: let them say it and compare it yourself.
-5. When no contact on the account is theirs any more, the answer is a new account with the new number; the points stay
-   with the old one, and nothing moves them. Do not promise otherwise. The old account is erased only on a data request
+5. **The account had their number or email, and it was changed without them:** "Give back an earlier contact" on the player's
+   page. First compare: the page lists the last ten changes of the contacts with their dates, and they must fit what the person
+   tells (when they were signed out, when the message about the change came). Then type the contact as they say it, choose the
+   reason, write what they proved, and choose the language of the message.
+   - Nothing changes yet. That contact gets a link, good for 24 hours and one use. The person opens it and presses "Get my
+     account back": only then the contact goes back, every device is signed out, and the contacts that were taken off get a
+     notice. You never see the link; never ask for it, or for a code.
+   - The account's other contact goes too when it was added or changed in the same 90 days; an older one stays. Tell the person
+     to look at Settings, contact, once they are in, and to change at once what they do not know.
+   - Give back one contact, even when both were changed: the person adds the other one in Settings once they are in. A contact
+     that came back counts as changed too, so giving back the second would take the first off again.
+   - "On the account now": they can sign in with it, there is nothing to give back. "Never on this account": let them say it
+     again. "More than 90 days": too late for this door, go to step 6. "On another account": most often they signed up again
+     with it. They delete that new account themselves on `/{lang}/delete-account` and open the same link again, or you send a new
+     one. "Could not send": the number or the gateway; that try does not count. A player has five tries in 24 hours.
+   - If somebody else writes that the account is theirs, ask them the same questions, and act for the one whose answers fit.
+6. When no contact on the account is theirs any more and none can go back, the answer is a new account with the new number; the
+   points stay with the old one, and nothing moves them. Do not promise otherwise. The old account is erased only on a data request
    with a case reference (`POST /v1/admin/players/{id}/erase`, T-708: the reference and the username typed exactly), never
    because a caller says the account is theirs.
 
@@ -462,7 +620,8 @@ or adds a contact, sends a code, moves points or merges accounts (ADR-421, ADR-4
   30 at most). The reviewer account is erased and made again (held prizes forfeited) and a new six-digit code is shown
   **once**: paste it into App Store Connect and Play Console at once with the reviewer number and the event's join
   code. Then sign in as the reviewer with that code and play to level 3, so the reviewer sees two level items (T-806). No SMS is ever sent
-  while the window is open.
+  while the window is open. Also needed: a film of one minute, `questRatings` on for the demo event, and the note that the reviewer pairs a
+  computer (`docs/store/app-store-review-notes.md` sections 3 to 5).
 - **After review:** **Close window**. The fixed code stops and the reviewer is signed out; the window also closes by
   itself at its end (the lifecycle tick, within 30 seconds). With the window closed the reviewer number is an ordinary
   one: a real SMS goes to the SIM.
@@ -487,10 +646,11 @@ Confirmed by the T-409 build (migration 0073, `apps/api/src/invitation-campaigns
 - **Deploy order for migration 0073:** `set_marketing` gains a fourth argument with a default (`lang text DEFAULT
   NULL`, NULL read as Arabic), so the running API's 3-argument calls keep working: run the migration, then deploy the
   API. Consents saved in between simply have no language and get Arabic messages.
-- **Turning `invitationCampaigns` on** (console switch, off when absent), only when all three hold: the T-409b pages (the dashboard,
+- **Turning `invitationCampaigns` on** (console switch, off when absent), only when all four hold: the T-409b pages (the dashboard,
   console and landing pages) are deployed; the privacy policy carries the T-807 line on invitation counts (ADR-332); the
   Q-034 promotional sender is registered with the operators and `MSEGAT_PROMO_SENDER` is set (and Msegat's static-IP
-  check, `M0037`, passes for the API's address).
+  check, `M0037`, passes for the API's address); both stores' answer about ads is "Yes" (Q-794), with what
+  `docs/store/play-content-rating.md` section 3 then adds to Apple's privacy form and to `apps/app/app.json`.
 - **Kill switch:** turning `invitationCampaigns` off refuses new requests and stops the tick from starting or claiming
   anything at once; messages already handed to Msegat finish, and the settle step (joined counts, publishing, purging)
   keeps running. Turning it on again resumes `sending` campaigns where they stopped. To stop one campaign, cancel it in
@@ -775,6 +935,14 @@ Already in place on `nafes.com` (checked 2026-10-20): Google Workspace mail, SPF
 Later, by the domain owner: after two to four weeks of clean DMARC reports, change `p=none` to `p=quarantine`, then
 `p=reject` (this covers all of nafes.com's mail).
 
+**If Resend is ever turned on** (`RESEND_API_KEY`): leave **click tracking and open tracking off** for the domain (Resend,
+Domains, the domain, Configuration; both are off by default). Our emails are HTML with a text copy, and their buttons
+hold one-use links: tracking would send every reader and their link through Resend's own address first, and add a picture
+that reports who opened the mail. Any other provider added later needs the same.
+
+**To look at the emails** without sending one: `everyEmail` in `apps/api/test/support/every-email.ts` builds every one; the
+frame is `apps/api/src/auth/email/shell.ts`.
+
 **Dashboard address:** `questify.nafes.com` gets a DNS record pointing at the CranL web app when it is deployed. In
 Cloudflare it must be **DNS only (grey cloud)**: Cloudflare's proxy would add a hop in front of CranL's edge and break
 the client-address count (ADR-113).
@@ -845,13 +1013,22 @@ fix the exporter setting.
 
 The API answers "busy, retry" more than once every two seconds. **Check:** the `database.busy {code}` lines: `55P03` a lock timeout, `57014`
 the statement limit (5 s), `53300` too many connections, `40P01` a deadlock (rare; a repeating one is a bug in a lock order,
-ARCHITECTURE "Consistency"), `CA503` a door's own lock budget. Long transactions as in `QuestifyCompletionSlow`. **Do:** end a blocking
-session; for `53300` lower the pool or raise the database's limit; record a repeating deadlock in `docs/FOLLOWUPS.md` with its code.
+ARCHITECTURE "Consistency"), `CA503` a door's own lock budget. Since ADR-846 also trouble with the connection itself: `pool_full` no
+connection came free within 3 s (every one is in use: see `QuestifyDatabasePoolWaiting`), `read_timeout` no answer within 6 s,
+`connection_lost`, `ECONNRESET`, `57P01` or `57P02` the database ended the session (a restart, a failover, an administrator), `57P03` it is
+starting or stopping, `ECONNREFUSED` or `connect_timeout` it cannot be reached, `25P03` a transaction left open for 10 s. Long
+transactions as in `QuestifyCompletionSlow`. **Do:** end a blocking session; for `53300` lower the pool or raise the database's limit;
+for `57P..` and `ECONN..` look at the database, not at the API (below); record a repeating deadlock in `docs/FOLLOWUPS.md` with its code.
+
+**When the database restarts:** the API needs no restart. Each connection it loses is logged once
+(`database.connection_lost {pool, code}`) and never used again; requests in hand answer 503 `busy` and the next one opens a new
+connection. The lines stop by themselves once the database is back. An API that stopped, or that keeps answering `busy` while `/readyz`
+is 200, is a fault to report.
 
 ### QuestifyDatabasePoolWaiting
 
 A client has waited for a database connection for five minutes (`questify_pool` says which pool). **Check:** the `api` pool's size
-(`DATABASE_POOL_SIZE`, 10 by default) against the connections in use (`questify_db_pool_connections` by state) and slow queries; the
+(`DATABASE_POOL_SIZE`: 20 in `ops/cranl`, 10 where it is not set) against the connections in use (`questify_db_pool_connections` by state) and slow queries; the
 `push` pool has 3 connections for the fan-out, so a waiting push pool means a slow database or an oversized fan-out. **Do:** find the
 slow statement before raising the pool (a bigger pool on a slow database makes it slower); then raise `DATABASE_POOL_SIZE` within the
 database's connection limit.
@@ -894,9 +1071,10 @@ once after a repair.
 ### QuestifyCommunityPayoutsBehind
 
 `community.settle_behind`, `community.payout_stuck` or `community.settle_blind` is logged: a goal's settle point is over 2 minutes behind,
-due rewards are older than 2 minutes, or an API or owner session could not be read in `pg_stat_activity`. **Check and do:** "Community
-tick alerts" under "Database and deploy" has each line's cause and fix (the named backend holding the oldest transaction; CranL's own
-console sessions count; `community.pay_failed {code}`; the owner losing its privileges). Results wait meanwhile; nothing is lost.
+due rewards are older than 2 minutes, or an API or owner session could not be read in `pg_stat_activity`. A suspended event's goals and
+rewards do not count: they wait for the lift. **Check and do:** "Community tick alerts" under "Database and deploy" has each line's cause
+and fix (the named backend holding the oldest transaction; CranL's own console sessions count; `community.pay_failed {eventId, code}`; the
+owner losing its privileges). Results wait meanwhile; nothing is lost.
 
 ### QuestifyMediaReconcileBlocked
 
@@ -1203,16 +1381,17 @@ Measures NFR-002 (95% of completions confirmed within 1 s), NFR-003 (20,000 comp
 **Run it on this PC** (Docker's PostgreSQL and Redis up, `pnpm install` done, at least 8 GB free on the disk):
 
 ```
-node ops/load/run.mjs                                   # the target: 10 events x 20,000 a minute, 60 s, then the rush
-node ops/load/run.mjs --rate-per-event 480 --rush ""    # one lower rate, completions only (480 a minute = 8 a second)
-node ops/load/run.mjs --skip-completions --events 1 --players 10 --quests 1 --rush 50:10,100:10   # the rush only
+node ops/load/run.mjs                                   # the target: 10 events x 20,000 a minute, 60 s, then the joins, then the rush
+node ops/load/run.mjs --rate-per-event 480 --join "" --rush ""    # one lower rate, completions only (480 a minute = 8 a second)
+node ops/load/run.mjs --skip-completions --events 2 --rush ""     # the joins only: a hall that opens one event at once
+node ops/load/run.mjs --skip-completions --events 1 --players 10 --quests 1 --join "" --rush 50:10,100:10   # the rush only
 ```
 
 What it does: bundles `apps/api/test/load/server.ts` and `prepare.ts` with esbuild; `prepare create` makes a database on
 the local PostgreSQL named like the tests' ones (`questify_test_<time>_<hex>`), runs every migration and seeds with
 set-based SQL (one organizer and live event per `--events`, `--quests` scan quests plus a 5,000-point probe quest per
 event, `--players` players per event with a phone and an enrollment); sessions are issued by `issue_player_tokens`, the
-function every API sign-in ends in, in one statement. It starts the API (production's pool of 10, Redis options, ticks
+function every API sign-in ends in, in one statement. It starts the API (production's pool size, read from `ops/cranl`, Redis options, ticks
 and request logs; SMS, email and push stubbed), runs `--drivers` driver processes (`ops/load/driver.mjs`), prints the
 report and writes it to `ops/load/out/<time>/report.json` (git ignores `ops/load/out/`), then drops the database and
 the run's Redis keys, also on Ctrl+C, a plain `kill` (SIGTERM) and a closed terminal (SIGHUP); those also stop the driver
@@ -1235,12 +1414,21 @@ Main options: `--events` (10), `--players` per event (2,500), `--big-event-playe
 players, a skewed seed for plan checks), `--quests` per event (20), `--rate-per-event` a minute
 (20,000), `--duration` (60 s), `--warmup` (10 s), `--drivers` (5), `--sockets` per driver and API (64; the server sees
 at most drivers x sockets requests at once), `--max-in-flight` per event stream of a driver (4,000), `--api-instances` (1, ports 4810
-on; drivers spread over them), `--pool-size` (10), `--rush` (steps `rate:seconds`, default `25:10,50:10,100:10,200:10`,
+on; drivers spread over them), `--pool-size` (production's, 20), `--join` and `--join-typos` (below), `--rush` (steps `rate:seconds`, default `25:10,50:10,100:10,200:10`,
 below the 5,000 SMS an hour budget), `--rush-per-address` (50 codes from each client address, `X-Forwarded-For`
 10.x.y.z), `--rush-first` (the first phone, +96659 and 7 digits), `--admin-url`, `--redis-url`, `--pg-container`
 (for the CPU samples, `questifyapp-postgres-1`).
 A local run (and `profile.mjs`) refuses an `--admin-url` or `--redis-url` that is not on this PC (127.0.0.1, localhost or [::1]), since it creates and drops data there;
 its idle wait and lock samples look only at its own database.
+
+**The joins** (ADR-847, ADR-851): one hall, one network address. Each guest is a signed-in player of another event (so at least two
+events are needed, and as many players as guests). They open event 1's card by its code and join it with the version the card gave, as the
+app does. `--join` holds the steps, `rate:seconds`; the default is a hundred people at the same moment, then a hundred a second for five
+seconds, then two hundred. `--join-typos` (0.05) is the share who type a wrong code first. The report's `join` gives for each step the
+answers and times of the card, the join and the wrong codes, and `turnedAway`: guests with the right code who did not get in. `pass` is
+true only when that is 0 in every step. A 429 there means people are kept out by what others typed; a 503 means the server had no
+database connection for 3 seconds. On a PC that is busy with other work the API waits for the processor, not for the database: watch
+`uptime`, and compare two runs only when it was equally quiet.
 
 **Sign-in rush options** (T-804b): the rush is spread over every API instance. `--sms-cap` and `--email-cap` set the
 run's `platform_send_budget` (default 1,000,000 each, so a throughput run is never stopped by it); `--rush-channel email`
@@ -1255,7 +1443,7 @@ lock waits (`waits`) and PostgreSQL's CPU. The three runs of the T-804b gate and
 
 **Profiling the completion path** (T-804a, ADR-674): on a throw-away container, never the shared test one:
 `docker run -d --name questify-profile --shm-size=1g -p 127.0.0.1:55441:5432 -e POSTGRES_PASSWORD=postgres
-postgres:17-alpine -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all -c
+postgres:17.12-alpine -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all -c
 pg_stat_statements.track_planning=on -c track_functions=all -c max_connections=300`, `CREATE EXTENSION
 pg_stat_statements` in its `postgres` database, then the load test with `--admin-url
 postgres://postgres:postgres@127.0.0.1:55441/postgres --pg-container questify-profile` after
@@ -1311,7 +1499,7 @@ the first step of that rerun.
   and `Permissions-Policy` (`camera=(self)`, `geolocation=(self)`), and `index.html` is `no-store`; the hashed files under
   `/play/_expo` and `/play/assets` are `immutable`. A release is a new web image: players get it on the next page load.
   Check after a deploy: `curl -sI https://<web>/play` shows the `content-security-policy` and `no-store`, and
-  `/zxing/zxing_reader-3.1.6.wasm` answers 200. The web build is not in the stores (STORE_COMPLIANCE PD-33).
+  `/zxing/zxing_reader-3.1.9.wasm` answers 200. The web build is not in the stores (STORE_COMPLIANCE PD-33).
 - **`PLAYER_WEB_SESSION` per environment.** `ops/cranl/staging.json` sets `PLAYER_WEB_SESSION=on` for the web app now that
   the `/play` CSP is in; `ops/cranl/production.json` does not set it (off). Turning it on in production is Dhia's call
   (SECURITY.md ship gate): add the setting in CranL, redeploy the web app, then run the check above. The JSON is applied
@@ -1326,6 +1514,8 @@ the first step of that rerun.
 - Optional settings `APP_STORE_URL` (https on `apps.apple.com`) and `PLAY_STORE_URL` (https on `play.google.com`): the
   store pages for the event web page `/{lang}/e/{CODE}` (T-112). Unset, the page shows no store buttons and says the
   app is coming soon; any other value stops the app at start. The Play link gets the install referrer `join=CODE`.
+  **Set both on the API too:** its 426 answer names them, so an app older than `MIN_APP_VERSION` can open its own store
+  page. Unset there, the answer names none and the phone opens the store itself.
 - The event page's link preview names `https://questify.nafes.com` (the join link's host, ADR-838) for its canonical and
   share image, on staging too. Join links printed before ADR-838 name `questify.sa`; the app and `parseJoinLink` still
   read them, but the web page for that host is not served by this deployment.
@@ -1390,10 +1580,14 @@ commit once known; it is not a secret.
 
 - The one public web origin is `https://questify.nafes.com` (`EXPO_PUBLIC_QUEST_CODE_ORIGIN`, the join link and the printed
   QR codes). Old `questify.sa` links are still read by the app.
-- **Not ready to submit:** `EXPO_PUBLIC_API_URL` in `production` is the **staging** API, because no production API exists
-  yet (Q-784; `eas.json` allows no comments, so the warning lives here). `ascAppId` is the placeholder
-  `SET_ASC_APP_ID_DIGITS` until Dhia sends it; the Android Firebase file and notification icon are still unset (Q-772).
-  Change the API URL and `ascAppId` in a normal commit before the first `eas build --profile production`.
+- **The server's address is our own:** `EXPO_PUBLIC_API_URL` in `production` is `https://api.questify.nafes.com` (ADR-838, Q-784). It must answer before the
+  first `production` build.
+- **Still missing** (where each value comes from: `docs/store/README.md` section 3): `ascAppId`, the website settings `APPLE_TEAM_ID` and
+  `ANDROID_CERT_SHA256`, and Android's Firebase file (Q-772).
+- **A change to the native half** fails `apps/app/plugins/native-record.test.ts`. Raise `version` in `app.json`, run
+  `node apps/app/plugins/native-record.mjs`, commit both (ADR-862). While nobody has made a build of this version, the number may stay: add
+  `--not-built` to the command.
+- **Location** is not in version 1. Bringing it back: `docs/store/README.md` section 7.
 
 ### Secrets and environment (never echoed, never committed)
 
@@ -1468,7 +1662,8 @@ shows an install QR. Send Dhia the page link: on the phone, open it, download, a
 ### Over-the-air updates (EAS Update, channel `demo`)
 
 The app carries `expo-updates`; `updates.url` is `https://u.expo.dev/<project id>` and `runtimeVersion` uses the
-`appVersion` policy, so a build of app `version` 1.0.0 takes only updates published for runtime `1.0.0`. It checks on
+`appVersion` policy, so a build of app `version` 1.0.0 takes only updates published for runtime `1.0.0`. The version is 1.0.1
+since 2026-12-24, so demo phones with 1.0.0 get no more updates and need a new build. The app checks on
 launch and applies the update on the next launch. Both demo builds listen on channel `demo`. Publish after a
 JavaScript-only change (from `apps/app`, committed tree):
 
@@ -1478,6 +1673,9 @@ EXPO_PUBLIC_API_URL=https://questify-api-staging-3ez01s.cranl.net \
 EXPO_PUBLIC_QUEST_CODE_ORIGIN=https://questify.nafes.com \
   $EAS update --channel demo --environment preview --platform all --message "<what changed>" --non-interactive
 ```
+
+For the store app it is the same command with `--channel production` and `EXPO_PUBLIC_API_URL=https://api.questify.nafes.com`. Without
+that value the update stops at start (`src/api/client.ts`).
 
 The `EXPO_PUBLIC_*` values must be given here: `eas update` bundles on this machine and does **not** read a build
 profile's `env` from `eas.json`. Check with `$EAS update:list --branch demo --non-interactive`. To undo, republish the
@@ -1503,9 +1701,18 @@ updates (bug fixes and modest changes, no new features or quest types, STORE_COM
 Billing); prefer an update for JavaScript-only changes, build only with a native change, and build iOS only when a
 TestFlight build is really needed. Updates on the free plan are counted by monthly active users, far above a demo.
 
+## Stopping the API (ADR-846)
+
+On SIGTERM the API stops listening, lets the requests in hand finish (up to 5 s; what is left is a caller who stopped sending, cut
+off with `server.requests_cut`), stops the background loops, sends the emails still waiting (up to 5 s), closes its database and Redis
+connections and ends with code 0. The whole takes at most 9 s, one less than the 10 s after which Docker kills a container. Code 1
+means the time ran out, and `server.stop_deadline {step}` names what it was waiting for, or a step failed (`server.stop_failed {step}`);
+nothing is lost, since PostgreSQL rolls back what was not committed and every loop is safe to restart. A host that gives less than 10 s
+between SIGTERM and the kill needs its own setting raised.
+
 ## Database and deploy
 
-Staging deploy steps: `docs/agents/COORDINATOR_HANDOFF.md`, using `scripts/cranl/deploy-staging.py`.
+Deploy, release gate and going back: `docs/RELEASE.md`, using `scripts/cranl/deploy-staging.py`.
 
 **Check a CranL deploy before migrating.** The deploy call can answer `succeeded` while the build failed (2026-11-06: the
 log said only "Error occurred"; a retry built fine), and the old container keeps serving. Read
@@ -1569,8 +1776,8 @@ container is old. `DATABASE_ADMIN_URL` set after a deploy reaches the app only a
     they stay in a transaction: close the console's transaction, or let the dump finish. An API backend idle in a
     transaction is ended after 10 s (`idle_in_transaction_session_timeout` on the pool). Results wait meanwhile
     (`community_paying`); the owner's Settle and pay now answers `community_settling` until it clears.
-  - `community.payout_stuck {steps, rows}`: due rewards older than 2 minutes. Look for `community.pay_failed {code}`
-    (a deadlock or lock timeout retries on the next tick); the owner's Settle and pay now pays the event's at once.
+  - `community.payout_stuck {steps, rows}`: due rewards older than 2 minutes. Look for `community.pay_failed {eventId,
+    code}` (a deadlock or lock timeout retries on the next tick); the owner's Settle and pay now pays the event's at once.
   - `community.settle_blind {goal}` (`CV500`): an API or owner session could not be read in `pg_stat_activity`;
     settling stops until it can. The owner lost its superuser or its `questify_app` privileges: restore them.
 - Community timing, by hand (not in CI): `COMMUNITY_TIMING=out.txt pnpm vitest run
@@ -1720,13 +1927,19 @@ react-native-web dependency, which T-502 does not add. No EAS build or real vend
 - **Deleting one photo on request** (until T-504b adds the hold): as the owner, `UPDATE submission SET photo = NULL
   WHERE id = <id>` (or `UPDATE ticket SET photo = NULL WHERE id = <id>`); the trigger deletes the object row and queues
   the key, and the next worker run deletes it. Note it in the audit trail of the request.
+- **The public picture door** (0211: `/v1/public/events/<code>/images/<kind>`, the event page's pictures) counts in
+  `questify.media.reads` with the signed photos. `busy` or `unavailable` rising there means its gate of 3 is full or the media
+  database does not answer; the signed photos have a gate of their own. Its limits live in each server's memory and empty with
+  a restart. A picture that must go at once: clear it from the event (or suspend the event); a page may still show it for five
+  minutes, and a server for 30 seconds more.
 - **The media loop** reports as `media` in `QuestifyLoopStalled`; its failure events are `media.run_failed` and
   `storage.failed` (operation, purpose and status only).
 - **Organizer images (migration 0194, ADR-829).** Before deploying, check that CranL's PostgreSQL is 15 or later
   (`SHOW server_version`; Q-767): the map and sponsor image keys use `ON DELETE SET NULL (column)`. 0194 takes
   `media_object` ACCESS EXCLUSIVE and adds a CHECK to `quest` (a full scan of `quest`): run it in a quiet minute. The
   worker's run also calls `media_sweep_images` (its count joins `swept`): an organizer slot never stored after 30
-  minutes, and a stored image no setting, quest, pending change set, map or sponsor of its event has named for 24 hours.
+  minutes, and a stored image no setting, quest, pending change set, map, sponsor or reward (0210) of its event has named for
+  24 hours.
   To see what waits: `SELECT purpose, count(*) FROM media_object WHERE purpose NOT IN ('submission', 'ticket') AND
   coalesce(used_at, stored_at) < now() - interval '24 hours' GROUP BY 1` as the owner. To delete one organizer image
   on request, clear it from its holder (a save without it, or `UPDATE event_map SET image = NULL …`); the sweep takes it
@@ -1792,6 +2005,78 @@ react-native-web dependency, which T-502 does not add. No EAS build or real vend
   (`apps/api/test/perf/sign-in-sweep-timing.int.test.ts`). The sweep runs beside the request (after the code is sent, and
   beside the verify answer), so neither waits for it.
 
+### One step from 0203 to the newest (migrations 0204 to 0259; deploy steps)
+
+Everything since the old `main`, whose newest migration is 0203, goes out in one deployment.
+
+- **Order: migrate, then the API and the web app together.** The API of before runs on the migrated database, but for the
+  calls named below; the new API does not run without the migrations. The web app does not come later than they do: a web app
+  of before shows a letter in place of an earned character (0256). A page that is open takes the new one when it is loaded
+  again; a big screen does that by itself within six hours.
+- **When: at a quiet hour, never during an event.** An empty database is through in seconds. With many players these files
+  close something:
+
+  | File | What waits meanwhile | Time |
+  | --- | --- | --- |
+  | **0213** | Every profile, every list of items and every finish that pays XP: `item` is closed, and nothing is written to `player_xp`, `level_reached`, `player_item` and `level_item` | **169 s**, and 300 MB of write-ahead log |
+  | 0204 | Quizzes: `quiz_attempt` is closed, and nothing is written to `quiz_answer` | 7.7 s |
+  | 0220 | Everything that writes an audit entry (`audit_log`) | 0.8 s |
+  | 0243 | The same, and sign-ups (`audit_log`, `player`, `player_admin_action`) | 0.4 s |
+  | 0247 | Answers that players send (`submission` is closed) | 0.2 s |
+  | 0207, 0210, 0216, 0240, 0242, 0248, 0250 | Cheers · prizes and pictures · quests · the team's tables (0240, 0242) · help articles · results | under 0.2 s each |
+  | All others | Nothing. They change functions: a request in the instant one is replaced may fail, and is repeated | |
+
+  Measured on 25 December 2026 with 100,000 players who have 1,100,000 levels between them, 1,000,000 finishes, as many
+  audit entries and 200,000 answers, on a busy machine: upper bounds for that size, and more for more players. Each file gives
+  up after 10 seconds when it cannot get its lock (`lock_timeout`): run the migrations again. Nothing of that file was applied,
+  and the files before it stay.
+- **What the API of before cannot do on the new database.** It answers 500 and saves nothing; the same press works with the
+  new API:
+  - inviting the next owner, removing a member, and accepting an invite with an account (0242). A new account made from an
+    owner invite does not own the organizer yet: its holder opens the link again;
+  - in the console, a player's page (0243), the help articles (the list, saving and going back to an earlier text) and the
+    count of open reports in the menu (`GET /v1/admin/reports/counts`, 0248);
+  - the Operators page's latest actions, as soon as there is one (`GET …/operators/activity`, 0246).
+
+  Everything else works, every call of the app and the public help page included. Two lists look different and harm nobody: the
+  big screen's scenes have one more (`join`, 0221; the screen page of before leaves it out, and a dashboard page of before that
+  saves the list saves it without), and the team's list of players starts with the newest (0250). On the new API a console page
+  that was opened before shows its error state in the same places and in the search for a player, until it is loaded again.
+- **Before:**
+  - *Devices (0240).* The file ends every device at once that was paired by a member who is limited to other events now. Such a
+    station or screen shows a new code, and somebody who has the event pairs it again. Which ones: `SELECT o.name, e.name_en,
+    d.kind, d.label FROM paired_device d JOIN organizer_member m ON m.organizer_id = d.organizer_id AND m.staff_user_id =
+    d.paired_by_staff JOIN event e ON e.id = d.event_id JOIN organizer o ON o.id = d.organizer_id WHERE d.status = 'active' AND
+    NOT (d.event_id = ANY (m.event_scope));`
+  - *Guest lists (0241)* go for good from the first minute of the new API (10,000 entries every ten minutes), for every event
+    that ended 30 days ago or more. Another number of days (1 to 180) has to be there before; the old API does not mind it:
+    `UPDATE platform_setting SET value = value || '{"guestListDays": 90}' WHERE key = 'tuning';` Later it is on the console's
+    Switches page.
+  - *Before launch (0243):* the link back to an earlier contact goes out as a text message too, so the real message with a link
+    of the launch list covers it.
+- **After:**
+  - *Owner invites that were open are closed (0242)*, each with an entry in the history. Their owners send a new one; who:
+    `SELECT o.name, a.at FROM audit_log a JOIN organizer o ON o.id = a.organizer_id WHERE a.action =
+    'organizer.member.invite_cancel' AND a.after ->> 'reason' = 'fresh_sign_in';`
+  - *Events duplicated before 0215* have rows whose ids the API refuses (about seven of eight copied quests cannot be opened).
+    Count them as the owner: `SELECT count(*) FROM quest WHERE id::text !~ '^.{14}[1-8].{4}[89ab]'`. Zero: nothing to do. Else
+    duplicate the event again.
+  - *The app 1.0.0 cannot read two answers of the new API* ("Level rewards" and "Help" say "couldn't load"). Once the new web app
+    is live, `MIN_APP_VERSION=1.0.1` on the API asks those phones to update; not before, because the web app of before is 1.0.0
+    itself and every player in a browser would be refused.
+- **Rollback: the API and the web app, nothing in the main database.** `MIN_APP_VERSION` goes back to `1.0.0` with them, for the
+  same reason. The calls above fail until the new API is back.
+  - What teams saved meanwhile (a prize's picture, a quest's place, minutes, difficulty and tip) stays stored, is not shown, and
+    is back with the new API; a planned change saved meanwhile reads as out of date until then. Guest lists that went stay gone.
+    A link back to an earlier contact opens nothing meanwhile, and works again after it, within its 24 hours. An app or a page of
+    before shows a letter in place of a character it has no picture for.
+  - The old API does not know the small copies of pictures and of players' photos (400 px wide, beside the large one in the media
+    database): it would delete a photo without its copy, and its daily reconcile would take the copies for files that belong to
+    nothing. So once it runs, delete them, on the media database as its owner:
+    `DELETE FROM media_blob WHERE key ~ '/(banner|picture|map|submission)small/';`
+    The pictures and photos themselves stay and every page shows them, only heavier; once the new API is back, each new upload
+    has its copy again.
+
 ### T-404c levels only (migration 0164; deploy steps)
 
 - **When:** migrate 0164 in a quiet minute. It locks every table it changes up front (`lock_timeout` 10 s), and a daily
@@ -1820,460 +2105,7 @@ react-native-web dependency, which T-502 does not add. No EAS build or real vend
 - **Use:** as a new forward migration (never edit 0148, it is deployed). Same as 0148 it takes no table lock and does not wait for running calls.
   The tests that pin the plpgsql state (`test/db/hot-path-plpgsql.int.test.ts` and `sql-settings-allowlist.json`) fail until they are changed with it.
 
-```sql
-SET LOCAL lock_timeout = '10s';
-
-CREATE OR REPLACE FUNCTION public.boost_in_force(target_category uuid, enrolled enrollment, at timestamp with time zone)
- RETURNS boost
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT b.* FROM boost b JOIN event e ON e.id = b.event_id
-  WHERE b.category_id = target_category AND b.starts_at <= at AND b.ends_at > at
-    AND b.rehearsal = (enrolled.joined_via IS NOT DISTINCT FROM 'rehearsal') AND boosts_on(e)
-  ORDER BY b.starts_at DESC
-  LIMIT 1
-$function$;
-
-CREATE OR REPLACE FUNCTION public.category_community_lock(target uuid)
- RETURNS uuid
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT s.id FROM community_step s
-  WHERE s.unlock_category_id = target AND NOT EXISTS (SELECT 1 FROM community_reach r WHERE r.step_id = s.id)
-$function$;
-
-CREATE OR REPLACE FUNCTION public.category_lock(quest_row quest, member uuid)
- RETURNS text
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT CASE WHEN quest_community_lock(quest_row) IS NOT NULL THEN 'community_locked'
-              ELSE category_rule_lock(quest_row, member) END
-$function$;
-
-CREATE OR REPLACE FUNCTION public.category_period_start(cat category, ev event)
- RETURNS timestamp with time zone
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT CASE cat.refresh
-           WHEN 'daily' THEN event_day_start(ev, d.today)
-           WHEN 'weekly' THEN event_day_start(ev, d.first + 7 * floor((d.today - d.first) / 7.0)::integer)
-           ELSE '-infinity'::timestamptz
-         END
-  FROM (SELECT event_day(now(), ev) AS today, event_day(coalesce(ev.starts_at, ev.created_at), ev) AS first) d
-$function$;
-
-CREATE OR REPLACE FUNCTION public.completion_boost(completion bigint)
- RETURNS integer
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT b.multiplier
-  FROM ledger_entry l
-  JOIN enrollment n ON n.id = l.enrollment_id AND n.player_id = app_player_id()
-  JOIN boost b ON b.id = l.boost_id
-  WHERE l.completion_id = completion AND l.kind = 'quest'
-$function$;
-
-CREATE OR REPLACE FUNCTION public.daily_streak_on()
- RETURNS boolean
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT coalesce((SELECT s.value -> 'dailyStreak' -> 'enabled' <> 'false'::jsonb
-                   FROM platform_setting s WHERE s.key = 'features'), true)
-$function$;
-
-CREATE OR REPLACE FUNCTION public.event_suspended(target uuid)
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT EXISTS (SELECT 1 FROM event e JOIN organizer o ON o.id = e.organizer_id
-                 WHERE e.id = target AND (e.suspended_at IS NOT NULL OR o.status = 'paused'))
-$function$;
-
-CREATE OR REPLACE FUNCTION public.excluded_from_event(target_event uuid, target_player uuid)
- RETURNS boolean
- LANGUAGE sql
- STABLE
-AS $function$
-  SELECT EXISTS (
-    SELECT 1 FROM player_contact pc JOIN event_exclusion x ON x.event_id = target_event
-    WHERE pc.player_id = target_player
-      AND ((x.kind = 'phone' AND x.value = pc.phone_e164)
-           OR (x.kind = 'email_domain' AND x.value = split_part(pc.email, '@', 2))))
-$function$;
-
-CREATE OR REPLACE FUNCTION public.flag_tuning(OUT burst_count integer, OUT burst_window interval)
- RETURNS record
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT platform_tuning_int('flagBurstCount', 10, 3, 100),
-         platform_tuning_int('flagBurstMinutes', 5, 1, 60) * interval '1 minute'
-$function$;
-
-CREATE OR REPLACE FUNCTION public.is_review_demo_player(target uuid)
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT EXISTS (SELECT 1 FROM review_demo_player r WHERE r.player_id = target)
-$function$;
-
-CREATE OR REPLACE FUNCTION public.legal_in_force_rows()
- RETURNS TABLE(id bigint, document text, version text, published_at timestamp with time zone)
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT DISTINCT ON (v.document) v.id, v.document, v.version, v.published_at
-  FROM legal_version v ORDER BY v.document, legal_version_key(v.version) DESC
-$function$;
-
-CREATE OR REPLACE FUNCTION public.legal_version_key(version text)
- RETURNS integer[]
- LANGUAGE sql
- IMMUTABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT parts || array_fill(0, ARRAY[3 - cardinality(parts)])
-  FROM (SELECT string_to_array(version, '.')::integer[] AS parts) p
-$function$;
-
-CREATE OR REPLACE FUNCTION public.level_title_of(target smallint)
- RETURNS TABLE(name_ar text, name_en text)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT t.name_ar, t.name_en FROM level_title t WHERE t.level_from <= target ORDER BY t.level_from DESC LIMIT 1
-$function$;
-
-CREATE OR REPLACE FUNCTION public.levels_reach(who uuid, made bigint, total bigint)
- RETURNS smallint[]
- LANGUAGE sql
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  WITH due AS MATERIALIZED (
-    SELECT l.level FROM xp_level l
-    WHERE l.level > 1 AND l.xp_from <= total
-      AND NOT EXISTS (SELECT 1 FROM level_reached r WHERE r.player_id = who AND r.level = l.level)
-    ORDER BY l.level
-    FOR KEY SHARE OF l
-  ), written AS (
-    INSERT INTO level_reached (player_id, level, xp_entry_id)
-    SELECT who, d.level, made FROM due d ORDER BY d.level
-    ON CONFLICT DO NOTHING
-    RETURNING level
-  )
-  SELECT coalesce(array_agg(w.level ORDER BY w.level), '{}'::smallint[]) FROM written w
-$function$;
-
-CREATE OR REPLACE FUNCTION public.organizer_team_players(org uuid)
- RETURNS SETOF uuid
- LANGUAGE sql
- STABLE
-AS $function$
-  SELECT pc.player_id FROM organizer_member m
-  JOIN staff_user s ON s.id = m.staff_user_id
-  JOIN player_contact pc ON pc.email = s.email
-  WHERE m.organizer_id = org
-$function$;
-
-CREATE OR REPLACE FUNCTION public.own_bonus(completion bigint)
- RETURNS TABLE(category_id uuid, points bigint, name_ar text, name_en text, item_ar text, item_en text, item_outcome text, item_until timestamp with time zone, item_time_zone text)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT b.category_id, coalesce(l.score_delta, 0), c.name_ar, c.name_en, i.name_ar, i.name_en,
-         CASE WHEN d.id IS NOT NULL THEN 'pending' ELSE m.reason END, d.reserved_until,
-         (SELECT x.timezone FROM event x WHERE x.id = b.event_id)
-  FROM category_bonus b
-  JOIN enrollment n ON n.id = b.enrollment_id AND n.player_id = app_player_id()
-  LEFT JOIN ledger_entry l ON l.id = b.entry_id
-  JOIN category c ON c.id = b.category_id
-  LEFT JOIN redemption d ON d.enrollment_id = b.enrollment_id AND d.source_category_id = b.category_id
-    AND d.source_period = b.period_start AND d.quest_item_id IS NOT NULL
-  LEFT JOIN quest_item_miss m ON m.enrollment_id = b.enrollment_id AND m.source_category_id = b.category_id
-    AND m.source_period = b.period_start
-  LEFT JOIN quest_item i ON i.id = coalesce(d.quest_item_id, m.quest_item_id)
-  WHERE b.completion_id = completion
-$function$;
-
-CREATE OR REPLACE FUNCTION public.own_first_bonus(completion bigint)
- RETURNS TABLE(points integer, place integer, slots integer)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT coalesce(l.score_delta::integer, b.points),
-         CASE WHEN s.quest_id IS NOT NULL THEN first_bonus_place(s) END,
-         b.slots
-  FROM quest_completion c
-  JOIN enrollment n ON n.id = c.enrollment_id AND n.player_id = app_player_id()
-  JOIN quest_first_bonus b ON b.quest_id = c.quest_id
-  LEFT JOIN quest_bonus_slot s ON s.completion_id = c.id
-  LEFT JOIN ledger_entry l ON l.id = s.entry_id
-  WHERE c.id = completion AND (s.quest_id IS NOT NULL OR (c.occurrence = 1 AND c.method <> 'manual'))
-$function$;
-
-CREATE OR REPLACE FUNCTION public.own_level(completion bigint)
- RETURNS TABLE(xp bigint, level smallint, level_from bigint, next_level_at bigint, title_ar text, title_en text, level_up smallint, up_title_ar text, up_title_en text)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT x.xp, cur.level, cur.xp_from, nxt.xp_from, t.name_ar, t.name_en, up.level, ut.name_ar, ut.name_en
-  FROM player_xp x
-  JOIN player p ON p.id = x.player_id AND p.status = 'active'
-  JOIN xp_level cur ON cur.level = xp_level_of(x.xp)
-  LEFT JOIN xp_level nxt ON nxt.level = cur.level + 1
-  LEFT JOIN LATERAL level_title_of(cur.level) t ON true
-  LEFT JOIN LATERAL (SELECT max(r.level) AS level FROM level_reached r
-                     JOIN xp_entry e ON e.id = r.xp_entry_id
-                     JOIN ledger_entry l ON l.id = e.ledger_entry_id
-                     WHERE r.player_id = x.player_id AND l.completion_id = completion AND l.kind = 'quest'
-                       AND r.reached_at = e.created_at) up ON true
-  LEFT JOIN LATERAL level_title_of(up.level) ut ON true
-  WHERE x.player_id = app_player_id()
-$function$;
-
-CREATE OR REPLACE FUNCTION public.own_quest_item(completion bigint)
- RETURNS TABLE(name_ar text, name_en text, outcome text, until timestamp with time zone, time_zone text)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT i.name_ar, i.name_en, CASE WHEN d.id IS NOT NULL THEN 'pending' ELSE m.reason END, d.reserved_until,
-         e.timezone
-  FROM quest_completion c
-  JOIN enrollment n ON n.id = c.enrollment_id AND n.player_id = app_player_id()
-  JOIN event e ON e.id = c.event_id
-  LEFT JOIN redemption d ON d.source_completion_id = c.id AND d.quest_item_id IS NOT NULL
-  LEFT JOIN quest_item_miss m ON m.source_completion_id = c.id
-  JOIN quest_item i ON i.id = coalesce(d.quest_item_id, m.quest_item_id)
-  WHERE c.id = completion
-$function$;
-
-CREATE OR REPLACE FUNCTION public.own_streak_bonus(completion bigint)
- RETURNS TABLE(points integer, days integer)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT l.score_delta::integer, d.days
-  FROM event_streak_day d
-  JOIN enrollment n ON n.id = d.enrollment_id AND n.player_id = app_player_id()
-  JOIN ledger_entry l ON l.id = d.entry_id
-  WHERE d.completion_id = completion
-$function$;
-
-CREATE OR REPLACE FUNCTION public.period_count(member uuid, quest_row quest)
- RETURNS integer
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT count(*)::integer FROM quest_completion c
-  WHERE c.enrollment_id = member AND c.quest_id = quest_row.id
-    AND c.created_at >= (SELECT category_period_start(g, e) FROM category g JOIN event e ON e.id = g.event_id
-                         WHERE g.id = quest_row.category_id)
-$function$;
-
-CREATE OR REPLACE FUNCTION public.platform_tuning_int(key_name text, fallback integer, low integer, high integer)
- RETURNS integer
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT coalesce((
-    SELECT CASE WHEN jsonb_typeof(s.value -> key_name) = 'number' AND (s.value ->> key_name) ~ '^[0-9]{1,9}$'
-                THEN CASE WHEN (s.value ->> key_name)::integer BETWEEN low AND high
-                          THEN (s.value ->> key_name)::integer END
-           END
-    FROM platform_setting s WHERE s.key = 'tuning'), fallback)
-$function$;
-
-CREATE OR REPLACE FUNCTION public.play_phase(ev event, enrolled enrollment)
- RETURNS text
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT CASE
-    WHEN enrolled.joined_via = 'rehearsal' THEN
-      CASE WHEN event_status_now(ev.status, ev.starts_at, ev.ends_at) IN ('draft', 'scheduled') THEN 'rehearsal' END
-    WHEN event_status_now(ev.status, ev.starts_at, ev.ends_at) = 'live' THEN 'live'
-  END
-$function$;
-
-CREATE OR REPLACE FUNCTION public.player_legal_held(p uuid)
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT EXISTS (
-    SELECT 1 FROM legal_in_force_rows() f
-    WHERE f.document IN ('terms_of_use', 'privacy_policy')
-      AND EXISTS (SELECT 1 FROM player_acceptance a WHERE a.player_id = p AND a.document = f.document)
-      AND NOT EXISTS (SELECT 1 FROM player_acceptance a
-                      WHERE a.player_id = p AND a.document = f.document AND a.version = f.version))
-$function$;
-
-CREATE OR REPLACE FUNCTION public.player_session_owner(hash bytea)
- RETURNS uuid
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT s.player_id FROM player_session s JOIN player p ON p.id = s.player_id
-  WHERE s.token_hash = hash AND s.revoked_at IS NULL AND s.expires_at > now() AND p.status = 'active'
-    AND s.created_at > coalesce(p.tokens_valid_after, '-infinity'::timestamptz)
-$function$;
-
-CREATE OR REPLACE FUNCTION public.quest_boost(quest_row quest, enrolled enrollment, at timestamp with time zone)
- RETURNS boost
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT boost_in_force(quest_row.category_id, enrolled, at)
-$function$;
-
-CREATE OR REPLACE FUNCTION public.quest_community_lock(quest_row quest)
- RETURNS uuid
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT coalesce(
-    (SELECT s.id FROM community_step s
-     WHERE s.unlock_quest_id = quest_row.id AND NOT EXISTS (SELECT 1 FROM community_reach r WHERE r.step_id = s.id)),
-    category_community_lock(quest_row.category_id))
-$function$;
-
-CREATE OR REPLACE FUNCTION public.quest_xp()
- RETURNS integer
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT coalesce((SELECT CASE WHEN s.value ->> 'questXp' ~ '^[1-9][0-9]{0,4}$'
-                               THEN (s.value ->> 'questXp')::integer END
-                   FROM platform_setting s WHERE s.key = 'xp'), 100)
-$function$;
-
-CREATE OR REPLACE FUNCTION public.ranking_day_entry_of(completion bigint)
- RETURNS TABLE(event_id uuid, day date, enrollment_id uuid, score bigint, score_version bigint, ranked boolean)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  WITH mine AS (
-    SELECT e, ev, event_day(c.created_at, ev) AS day
-    FROM quest_completion c
-    JOIN enrollment e ON e.id = c.enrollment_id
-    JOIN event ev ON ev.id = e.event_id
-    WHERE c.id = completion AND e.player_id = app_player_id() AND event_multi_day(ev)
-  )
-  SELECT (m.e).event_id, m.day, (m.e).id, t.score, t.version, ranking_eligible(m.e) AND t.score > 0
-  FROM mine m,
-  LATERAL (SELECT coalesce(sum(l.score_delta), 0)::bigint AS score, max(l.id) AS version
-           FROM ledger_entry l
-           WHERE l.enrollment_id = (m.e).id AND l.score_delta <> 0
-             AND l.created_at >= event_day_start(m.ev, m.day)
-             AND l.created_at < event_day_start(m.ev, m.day + 1)) t
-  WHERE t.version IS NOT NULL
-$function$;
-
-CREATE OR REPLACE FUNCTION public.ranking_eligible(target enrollment)
- RETURNS boolean
- LANGUAGE sql
- STABLE
-AS $function$
-  SELECT target.status = 'active' AND target.score > 0 AND target.score_version IS NOT NULL
-    AND EXISTS (SELECT 1 FROM player p WHERE p.id = target.player_id AND p.status = 'active')
-    AND target.player_id NOT IN (SELECT organizer_team_players(target.organizer_id))
-    AND NOT excluded_from_event(target.event_id, target.player_id)
-    AND NOT EXISTS (SELECT 1 FROM staff_assignment sa
-                    WHERE sa.event_id = target.event_id AND sa.player_id = target.player_id)
-$function$;
-
-CREATE OR REPLACE FUNCTION public.ranking_entry_of(completion bigint)
- RETURNS TABLE(event_id uuid, enrollment_id uuid, score bigint, score_version bigint, ranked boolean)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT e.event_id, e.id, e.score, e.score_version, ranking_eligible(e)
-  FROM quest_completion c JOIN enrollment e ON e.id = c.enrollment_id
-  WHERE c.id = completion AND e.player_id = app_player_id()
-$function$;
-
-CREATE OR REPLACE FUNCTION public.reviewer_paid(method text, completion_key text)
- RETURNS boolean
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT method = 'submission' AND completion_key ~ '^sub:[0-9]{1,18}$' AND EXISTS (
-    SELECT 1 FROM submission s WHERE s.id = substr(completion_key, 5)::bigint AND NOT s.auto)
-$function$;
-
-CREATE OR REPLACE FUNCTION public.system_paid(method text, completion_key text)
- RETURNS boolean
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT reviewer_paid(method, completion_key) OR (
-    method = 'quiz' AND completion_key ~ '^quiz:[0-9]{1,18}$' AND EXISTS (
-      SELECT 1 FROM quiz_attempt a WHERE a.id = substr(completion_key, 6)::bigint AND a.swept))
-$function$;
-
-CREATE OR REPLACE FUNCTION public.xp_level_of(total bigint)
- RETURNS smallint
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT coalesce(max(l.level), 1)::smallint FROM xp_level l WHERE l.xp_from <= total
-$function$;
-
-CREATE OR REPLACE FUNCTION public.xp_month_of(entry bigint)
- RETURNS text
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-  SELECT questify_month(coalesce(c.created_at, e.created_at))
-  FROM xp_entry e LEFT JOIN xp_entry c ON c.id = e.reverses
-  WHERE e.id = entry
-$function$;
-
-ALTER FUNCTION public.event_day(timestamp with time zone, event) SET search_path = public, pg_temp;
-ALTER FUNCTION public.event_day_start(event, date) SET search_path = public, pg_temp;
-ALTER FUNCTION public.event_multi_day(event) SET search_path = public, pg_temp;
-ALTER FUNCTION public.questify_day(timestamp with time zone) SET search_path = public, pg_temp;
-ALTER FUNCTION public.questify_month(timestamp with time zone) SET search_path = public, pg_temp;
-ALTER FUNCTION public.streak_day_closed(event_streak, date) SET search_path = public, pg_temp;
-```
+The SQL: `ops/rollback/0148_hot_path_plpgsql.sql`.
 
 ## Platform admins and support access (T-701, ADR-405, ADR-407)
 
@@ -2292,6 +2124,10 @@ ALTER FUNCTION public.streak_day_closed(event_streak, date) SET search_path = pu
   then record it in the audit log as a system entry (`support.closed`).
 - **Suspensions** are made and lifted from the console (Organizers, or an event's page); the API walls of other
   instances follow within 10 seconds, the database walls at once.
+- **An organizer who closes the account** (until the terms answer Q-088): Questify support does it on request. First the
+  owner or an editor downloads the event's exports, because a suspended team and support access cannot; then suspend
+  the organizer; then erase after the notice period. **The erase has no command yet**, and the database refuses to
+  delete an organizer that has an event, so ask a developer before promising a date.
 
 ## Re-apply erasures after a restore (T-708, ADR-484)
 
@@ -2301,7 +2137,7 @@ traffic:
 1. Gather the ids erased since the backup's time: the API's `player.deleted` log lines (JSON, `player` field) for that
    period, and, when the pre-restore database is still readable, `SELECT target_id FROM audit_log WHERE action =
    'player.delete' AND at > '<backup time>'`. Put them in one file (log lines and plain ids may be mixed).
-2. Run `node staff-cli.cjs reapply-erasures <file>` with `DATABASE_ADMIN_URL` (the owner). It calls the owner-only
+2. Run `node staff.cjs reapply-erasures <file>` with `DATABASE_ADMIN_URL` (the owner). It calls the owner-only
    `reapply_erasure` for each id: an active account is erased again (pending prizes forfeited, audited `player.delete`
    with `source: reapply`), a tombstone or an unknown id is skipped. It prints the counts.
 3. Only then let the API take traffic.

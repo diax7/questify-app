@@ -1,4 +1,10 @@
-import { itemSchema, type Language, type MessageKey, type ProfileItem } from "@questify/shared";
+import {
+  itemSchema,
+  joinList,
+  type Language,
+  type MessageKey,
+  type ProfileItem,
+} from "@questify/shared";
 import type { LocalizedText } from "@questify/shared";
 
 /** The lifetime Questify level from `GET /v1/me` (T-401, FR-416, FR-706). */
@@ -78,12 +84,18 @@ export function levelUpOf(value: unknown): LevelUp | null {
     : null;
 }
 
-/** How full the bar is, from 0 to 1: the share of the way from this level's start to the next. */
-export function levelProgress(level: QuestifyLevel): number {
-  if (level.nextLevelAt === null) {
+/**
+ * How full the bar is, from 0 to 1: the share of the way from this level's start to the next, or to a post further up
+ * that begins at `goal`. Wherever the same way is shown it is measured here, so no page says more than another.
+ */
+export function levelProgress(
+  level: Pick<QuestifyLevel, "xp" | "levelFrom" | "nextLevelAt">,
+  goal: number | null = level.nextLevelAt,
+): number {
+  if (goal === null) {
     return 1;
   }
-  const span = level.nextLevelAt - level.levelFrom;
+  const span = goal - level.levelFrom;
   if (span <= 0) {
     return 1;
   }
@@ -100,5 +112,5 @@ export function levelUpMessage(
   const names = value.items?.map((item) => item.name[language]) ?? [];
   return names.length === 0
     ? line
-    : `${line}. ${t("locker.rewardLine", { items: names.join(language === "ar" ? "، " : ", ") })}`;
+    : `${line}. ${t("locker.rewardLine", { items: joinList(names, language) })}`;
 }

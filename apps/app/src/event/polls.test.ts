@@ -1,17 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  calmScreen,
+  cardsMayCome,
   clockText,
+  countsDown,
   fetchLive,
   fetchPoll,
   livePollSecondsOf,
   liveStateOf,
-  nextPoll,
-  nextResults,
+  pollSpan,
   pollViewOf,
-  rememberShown,
   sharesOf,
-  shownOf,
   toggleChoice,
 } from "#src/event/polls.ts";
 
@@ -97,6 +95,8 @@ describe("the poll read (T-306)", () => {
     expect(toggleChoice(["a"], "b", "one")).toEqual(["b"]);
     expect(toggleChoice(["a"], "b", "several")).toEqual(["a", "b"]);
     expect(toggleChoice(["a", "b"], "a", "several")).toEqual(["b"]);
+    // Whichever was ticked first: sent again, the same choices are the same vote.
+    expect(toggleChoice(["b"], "a", "several")).toEqual(["a", "b"]);
   });
 
   it("shares each option out of the voters, past 100% in all with several choices", () => {
@@ -126,6 +126,22 @@ describe("the poll read (T-306)", () => {
     expect(clockText(3600)).toBe("1:00:00");
     expect(clockText(3725)).toBe("1:02:05");
     expect(clockText(-5)).toBe("0:00");
+  });
+
+  it("counts by the second only in the last ten minutes, and says before that how long it is", () => {
+    expect([600, 599.9, 0].map(countsDown)).toEqual([false, true, true]);
+    const hour = 3600;
+    expect([21 * hour, 2 * hour, 600].map((seconds) => pollSpan(seconds, "en"))).toEqual([
+      "21 hours",
+      "2 hours",
+      "10 minutes",
+    ]);
+    expect(pollSpan(2 * hour, "ar")).toBe("ساعتين");
+    expect([pollSpan(581, "en"), pollSpan(581, "ar"), pollSpan(0, "en")]).toEqual([
+      "9:41",
+      "9:41",
+      "0:00",
+    ]);
   });
 });
 
@@ -186,34 +202,13 @@ describe("what is live (T-306, ADR-221)", () => {
     });
   });
 
-  it("shows the next poll not put off, then the next results not yet shown", () => {
-    expect(nextPoll(state, new Set())?.questId).toBe("p1");
-    expect(nextPoll(state, new Set(["p1"]))?.questId).toBe("p2");
-    expect(nextPoll(state, new Set(["p1", "p2"]))).toBeUndefined();
-    expect(nextResults(state, ["c1"])).toBe("c2");
-    expect(nextResults(state, ["c1", "c2"])).toBeUndefined();
-  });
-
-  it("remembers at most the latest 50 results cards, and reads a damaged list as none", () => {
-    const many = Array.from({ length: 50 }, (_, i) => `q${i}`);
-    const kept = rememberShown(many, "new");
-    expect(kept).toHaveLength(50);
-    expect(kept[49]).toBe("new");
-    expect(kept).not.toContain("q0");
-    expect(rememberShown(["a", "b"], "a")).toEqual(["b", "a"]);
-    expect(shownOf(JSON.stringify(["a"]))).toEqual(["a"]);
-    expect(shownOf(null)).toEqual([]);
-    expect(shownOf("{not json")).toEqual([]);
-    expect(shownOf("[1]")).toEqual([]);
-  });
-
-  it("waits for a calm screen: a tab other than Scan, no sheet open", () => {
-    expect(calmScreen(tab("quests"), 0)).toBe(true);
-    expect(calmScreen(tab("index"), 0)).toBe(true);
-    expect(calmScreen(tab("quests"), 1)).toBe(false);
-    expect(calmScreen(tab("scan"), 0)).toBe(false);
-    expect(calmScreen(["event", "[eventId]", "game"], 0)).toBe(false);
-    expect(calmScreen(["event", "[eventId]", "scan-quest"], 0)).toBe(false);
+  it("lets a card come on the event's tabs, never over the scanner, a game or another page", () => {
+    expect(cardsMayCome(tab("quests"))).toBe(true);
+    expect(cardsMayCome(tab("index"))).toBe(true);
+    expect(cardsMayCome(tab("scan"))).toBe(false);
+    expect(cardsMayCome(["event", "[eventId]", "game"])).toBe(false);
+    expect(cardsMayCome(["event", "[eventId]", "scan-quest"])).toBe(false);
+    expect(cardsMayCome([])).toBe(false);
   });
 
   it("polls every 10 seconds by default, inside the tuning's range", () => {

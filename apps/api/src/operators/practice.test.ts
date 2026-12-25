@@ -86,12 +86,15 @@ describe("practiceScan (FR-929, ADR-249)", () => {
     ]);
   });
 
-  it.each(["40P01", "40001", "QK422", "XX000"])(
-    "throws an unexpected SQLSTATE %s (a 500), never a red result",
+  it.each(["55P03", "40P01", "40001", "QK422", "XX000"])(
+    "throws an unexpected SQLSTATE %s with its code, so a busy database answers 503, and never a red result",
     async (refusal) => {
       const { pool } = database({ refusal });
       const { caller } = recordingCaller();
-      await expect(practiceScan({ pool, myKey: KEY }, request(), caller)).rejects.toThrow(refusal);
+      await expect(practiceScan({ pool, myKey: KEY }, request(), caller)).rejects.toMatchObject({
+        code: refusal,
+        message: expect.stringContaining(refusal),
+      });
     },
   );
 

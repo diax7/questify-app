@@ -1,19 +1,14 @@
 import {
-  firstBonusProblem,
   isLivePoll,
-  PASSPORT_STEPS_MAX,
   PLACED_QUEST_TYPES,
-  PLACE_RADIUS,
-  parseQuestConfig,
-  parseVerification,
+  questFactsSchema,
   toLocalInput,
   type Language,
-  type MessageKey,
+  type QuestDifficulty,
   type QuestType,
   type QuestVerification,
 } from "@questify/shared";
-import { isRadius, pinIsValid, pinTyped } from "#src/lib/coordinates.ts";
-import { flashWindowValid } from "#src/lib/flash.ts";
+import { pinTyped } from "#src/lib/coordinates.ts";
 import { itemChoice } from "#src/lib/quest-items.ts";
 
 export type Bilingual = Readonly<{ ar: string | null; en: string | null }>;
@@ -51,6 +46,11 @@ export type QuestView = Readonly<{
   skipped?: boolean;
   /** Its first-N bonus (T-313), or null; absent from an older API. */
   firstBonus?: SavedFirstBonus | null;
+  /** Its four optional facts (ruling R29); absent from an older API. `placeName` is the place in words, `place` the pin. */
+  placeName?: Bilingual | null;
+  minutes?: number | null;
+  difficulty?: QuestDifficulty | null;
+  tip?: Bilingual | null;
 }>;
 
 /** A first-N bonus as the builder reads it: `locked` once a real player got it (its points stay, ADR-262). */
@@ -62,8 +62,8 @@ export type SavedFirstBonus = Readonly<{
   locked: boolean;
 }>;
 
-/** A passport step as the form holds it (`PassportFields`): `saved` marks one the API already has. */
-type FormStep = Readonly<{
+/** A passport step as the form holds it: `saved` marks one the API already has. */
+export type FormStep = Readonly<{
   id: string;
   text: Readonly<{ ar?: string; en?: string }>;
   saved?: boolean;
@@ -89,7 +89,7 @@ type ApiParts = Readonly<{
  * What the API takes of a draft's config: a passport's steps live in its form config, but the API takes them beside it
  * (`steps`: a saved step by its id, a new one without).
  */
-function apiParts(draft: QuestDraft): ApiParts {
+export function apiParts(draft: QuestDraft): ApiParts {
   if (draft.type !== "passport") {
     return { config: draft.config };
   }
@@ -121,23 +121,7 @@ export type CategoryView = Readonly<{
   quests: readonly QuestView[];
 }>;
 
-/** What the category form sends: the names and the rules, each field read from the form (T-304, T-304c). */
-export function categoryBody(form: FormData): Record<string, unknown> {
-  const text = (key: string) => String(form.get(key) ?? "");
-  const blankToNull = (key: string) => (text(key) === "" ? null : text(key));
-  return {
-    name: { ar: text("ar"), en: text("en") },
-    orderMode: text("orderMode") === "in_order" ? "in_order" : "any",
-    opensAt: blankToNull("opensAt"),
-    unlockAfter: blankToNull("unlockAfter"),
-    completionBonus: Number(text("completionBonus") || "0"),
-    refresh: text("refresh") === "daily" || text("refresh") === "weekly" ? text("refresh") : "none",
-    hidden: form.get("hidden") === "on",
-    itemId: blankToNull("itemId"),
-  };
-}
-
-/** A category's rules as short notes for the builder's card, in the order the card shows them. */
+/** A stage's rules as short notes, in the order its row shows them. */
 export type CategoryRuleNote =
   | Readonly<{ kind: "inOrder" }>
   | Readonly<{ kind: "opens"; at: string }>
@@ -179,17 +163,6 @@ export function textFor(text: Bilingual, language: Language): string {
   return text[language] ?? other ?? "";
 }
 
-/** The ids in a new order: the one at `index` swapped with its neighbour `by` places away (-1 up, +1 down). */
-export function moved(ids: readonly string[], index: number, by: -1 | 1): string[] | undefined {
-  const target = index + by;
-  if (index < 0 || index >= ids.length || target < 0 || target >= ids.length) {
-    return undefined;
-  }
-  const next = [...ids];
-  [next[index], next[target]] = [next[target] as string, next[index] as string];
-  return next;
-}
-
 /** What the quest form holds: times as the wall clock in the event's zone, empty when not set. */
 export type QuestDraft = Readonly<{
   type: QuestType;
@@ -226,6 +199,13 @@ export type QuestDraft = Readonly<{
   firstBonusSaved: SavedFirstBonus | null;
   /** Set by Stop the bonus: the save sends `{stop: true}` (N becomes the number given, counted by the server). */
   firstBonusStop: boolean;
+  /** The four facts a player reads before starting (ruling R29); an empty one is not shown. */
+  placeNameAr: string;
+  placeNameEn: string;
+  minutes: string;
+  difficulty: QuestDifficulty | "";
+  tipAr: string;
+  tipEn: string;
 }>;
 
 /** The radius a new place starts with, in metres: a doorway-sized circle. */
@@ -261,6 +241,12 @@ export function blankQuest(categoryId: string): QuestDraft {
     firstBonusSlots: 10,
     firstBonusSaved: null,
     firstBonusStop: false,
+    placeNameAr: "",
+    placeNameEn: "",
+    minutes: "",
+    difficulty: "",
+    tipAr: "",
+    tipEn: "",
   };
 }
 
@@ -289,11 +275,31 @@ function firstBonusFieldsOf(
   "firstBonusOn" | "firstBonusPoints" | "firstBonusSlots" | "firstBonusSaved" | "firstBonusStop"
 > {
   return {
-    firstBonusOn: (quest.firstBonus ?? null) !== null,
+    // One that was stopped, or has all been given, gives nothing any more.
+    firstBonusOn: (quest.firstBonus?.left ?? 0) > 0,
     firstBonusPoints: quest.firstBonus?.points ?? 10,
     firstBonusSlots: quest.firstBonus?.slots ?? 10,
     firstBonusSaved: quest.firstBonus ?? null,
     firstBonusStop: false,
+  };
+}
+
+/** Both languages of a text as the form holds them, a missing one empty. */
+const typedWords = (words: Bilingual | null) => ({ ar: words?.ar ?? "", en: words?.en ?? "" });
+
+/** The four facts as the form holds them; one this version does not know reads as not given. */
+function factFieldsOf(
+  quest: QuestView,
+): Pick<QuestDraft, "placeNameAr" | "placeNameEn" | "minutes" | "difficulty" | "tipAr" | "tipEn"> {
+  const facts = questFactsSchema.parse(quest);
+  const [place, tip] = [typedWords(facts.placeName), typedWords(facts.tip)];
+  return {
+    placeNameAr: place.ar,
+    placeNameEn: place.en,
+    minutes: facts.minutes === null ? "" : String(facts.minutes),
+    difficulty: facts.difficulty ?? "",
+    tipAr: tip.ar,
+    tipEn: tip.en,
   };
 }
 
@@ -319,6 +325,7 @@ export function questDraftOf(quest: QuestView, timeZone: string): QuestDraft {
     flash: quest.flash === true,
     flashRunning: flashIsRunning(quest),
     ...firstBonusFieldsOf(quest),
+    ...factFieldsOf(quest),
   };
 }
 
@@ -333,6 +340,24 @@ function firstBonusField(draft: QuestDraft): Record<string, unknown> {
   return draft.firstBonusSaved === null ? {} : { firstBonus: null };
 }
 
+/** A text the quest may lack: null while neither language is written. */
+export const wordsOrNull = (ar: string, en: string): Readonly<{ ar: string; en: string }> | null =>
+  ar.trim() === "" && en.trim() === "" ? null : { ar, en };
+
+const factsOf = (draft: QuestDraft): Record<string, unknown> => ({
+  placeName: wordsOrNull(draft.placeNameAr, draft.placeNameEn),
+  minutes: draft.minutes.trim() === "" ? null : Number(draft.minutes),
+  difficulty: draft.difficulty === "" ? null : draft.difficulty,
+  tip: wordsOrNull(draft.tipAr, draft.tipEn),
+});
+
+/**
+ * Whether the window is not the form's: a live poll's is Send's and Close's (T-306), a running flash quest's Launch's and
+ * End now's (T-307). The API keeps it, so the form neither asks for one nor sends it.
+ */
+export const keepsItsWindow = ({ type, config, flashRunning }: QuestDraft): boolean =>
+  isLivePoll(type, config) || flashRunning;
+
 const fieldsOf = (draft: QuestDraft): Record<string, unknown> => ({
   categoryId: draft.categoryId,
   title: { ar: draft.titleAr, en: draft.titleEn },
@@ -340,9 +365,7 @@ const fieldsOf = (draft: QuestDraft): Record<string, unknown> => ({
   points: draft.points,
   repeatCap: draft.repeatCap,
   flash: draft.flash,
-  // A live poll's window is Send's and Close's (T-306), a running flash quest's Launch's and End now's (T-307): the API
-  // keeps it, so the form never sends one.
-  ...(isLivePoll(draft.type, draft.config) || draft.flashRunning
+  ...(keepsItsWindow(draft)
     ? {}
     : {
         opensAt: draft.opensAt === "" ? null : draft.opensAt,
@@ -354,10 +377,11 @@ const fieldsOf = (draft: QuestDraft): Record<string, unknown> => ({
   itemId: itemChoice(draft.itemId),
   ...(hasPlace(draft.type) ? { place: placeOf(draft) } : {}),
   ...firstBonusField(draft),
+  ...factsOf(draft),
 });
 
 /** The place the draft holds: null when no pin is typed (a place is a pin and a radius together). */
-function placeOf(draft: QuestDraft): QuestView["place"] {
+export function placeOf(draft: QuestDraft): QuestView["place"] {
   return pinTyped(draft.placeLat, draft.placeLng)
     ? {
         lat: Number(draft.placeLat),
@@ -365,25 +389,6 @@ function placeOf(draft: QuestDraft): QuestView["place"] {
         radiusM: Number(draft.placeRadius),
       }
     : null;
-}
-
-/** Whether the place is what the API takes: a whole pin in range and 20 to 2000 m, or none (not for a location). */
-function placeIsValid(draft: QuestDraft): boolean {
-  if (!hasPlace(draft.type)) {
-    return true;
-  }
-  if (!pinTyped(draft.placeLat, draft.placeLng)) {
-    return draft.type !== "location";
-  }
-  return (
-    pinIsValid(draft.placeLat, draft.placeLng) &&
-    isRadius(draft.placeRadius, PLACE_RADIUS.min, PLACE_RADIUS.max)
-  );
-}
-
-/** The words for a builder field the API or this form refused: the place has its own, the rest are `quests.invalid.*`. */
-export function invalidQuestKey(field: string): MessageKey {
-  return field === "place" ? "quests.place.invalid" : (`quests.invalid.${field}` as MessageKey);
 }
 
 /** The body to create a quest: everything, with its type. */
@@ -399,107 +404,5 @@ export function editQuestBody(draft: QuestDraft, before: QuestDraft): Record<str
     Object.entries(now).filter(
       ([key, value]) => JSON.stringify(value) !== JSON.stringify(then[key]),
     ),
-  );
-}
-
-/** A field of the quest form the API would refuse (`questProblem`). */
-export type QuestProblem =
-  | "title"
-  | "points"
-  | "closesAt"
-  | "config"
-  | "verification"
-  | "steps"
-  | "needed"
-  | "place"
-  | "dailyCap"
-  | "flash"
-  | "flashWindow"
-  | "firstBonus";
-
-const pointsValid = (points: number): boolean =>
-  Number.isInteger(points) && points >= 0 && points <= 100_000;
-
-/** Whether the quest closes after it opens (either time may be unset). */
-const windowOrdered = (draft: QuestDraft): boolean =>
-  draft.opensAt === "" || draft.closesAt === "" || draft.closesAt > draft.opensAt;
-
-/** The title, points and opening window: the plain fields every type has. */
-function basicsProblem(draft: QuestDraft): QuestProblem | undefined {
-  if (draft.titleAr.trim() === "" && draft.titleEn.trim() === "") {
-    return "title";
-  }
-  if (!pointsValid(draft.points)) {
-    return "points";
-  }
-  return windowOrdered(draft) ? undefined : "closesAt";
-}
-
-/** The flash flag and its window: a live poll is never flash, and a shown draft needs a window the API takes. */
-function flashProblem(draft: QuestDraft): QuestProblem | undefined {
-  if (!draft.flash) {
-    return undefined;
-  }
-  if (isLivePoll(draft.type, draft.config)) {
-    return "flash";
-  }
-  return !draft.flashRunning && !flashWindowValid(draft) ? "flashWindow" : undefined;
-}
-
-/** The first-N bonus, once on: its points and slots in range, and slots not under those already given. */
-function firstBonusBad(draft: QuestDraft): boolean {
-  return (
-    draft.firstBonusOn &&
-    (firstBonusProblem({ points: draft.firstBonusPoints, slots: draft.firstBonusSlots }) !== null ||
-      draft.firstBonusSlots < (draft.firstBonusSaved?.given ?? 0))
-  );
-}
-
-/** The place, the flash flag and window, and the first-N bonus. */
-function extrasProblem(draft: QuestDraft): QuestProblem | undefined {
-  if (!placeIsValid(draft)) {
-    return "place";
-  }
-  return flashProblem(draft) ?? (firstBonusBad(draft) ? "firstBonus" : undefined);
-}
-
-/** A passport's steps: named, between one and the most, and enough of them for the number needed. */
-function stepsProblem(parts: ApiParts): QuestProblem | undefined {
-  const steps = parts.steps;
-  if (steps === undefined) {
-    return undefined;
-  }
-  const named = steps.every((step) => step.name.ar.trim() !== "" || step.name.en.trim() !== "");
-  if (steps.length === 0 || steps.length > PASSPORT_STEPS_MAX || !named) {
-    return "steps";
-  }
-  return Number(parts.config["needed"]) > steps.length ? "needed" : undefined;
-}
-
-/** The type's own config and the way it is verified. */
-function configProblem(draft: QuestDraft, parts: ApiParts): QuestProblem | undefined {
-  if (parseQuestConfig(draft.type, parts.config) === undefined) {
-    return draft.type === "meet" ? "dailyCap" : "config";
-  }
-  // A meet quest's day can never pay more meetings than its whole life (ADR-210).
-  if (draft.type === "meet" && Number(parts.config["dailyCap"]) > draft.repeatCap) {
-    return "dailyCap";
-  }
-  return parseVerification(draft.type, draft.verification) === undefined
-    ? "verification"
-    : undefined;
-}
-
-/**
- * The first field the API would refuse, checked here first with the same shared rules, so a live event's confirmation
- * is never asked for a change that would fail anyway. Undefined when the draft is fine.
- */
-export function questProblem(draft: QuestDraft): QuestProblem | undefined {
-  const parts = apiParts(draft);
-  return (
-    basicsProblem(draft) ??
-    extrasProblem(draft) ??
-    stepsProblem(parts) ??
-    configProblem(draft, parts)
   );
 }

@@ -1,3 +1,6 @@
+import { linkTrouble } from "#src/lib/link-trouble.ts";
+import { waitIn, withoutWait } from "#src/lib/retry-after.ts";
+
 const TOKEN_IN_FRAGMENT = /(?:^#|&)token=([A-Za-z0-9_-]{43})(?:&|$)/;
 
 export type Invite = Readonly<{
@@ -8,10 +11,16 @@ export type Invite = Readonly<{
 }>;
 
 export type InviteState =
-  | Readonly<{ kind: "reading" }>
-  | Readonly<{ kind: "no_link"; message: string | null }>
+  | Readonly<{ kind: "reading" | "failed" }>
+  /** No good any more; `why` is null when the address held no whole link. */
+  | Readonly<{ kind: "lost"; why: string | null }>
+  | Readonly<{ kind: "throttled"; why: string; wait: number | null }>
   | Readonly<{ kind: "ready"; token: string; invite: Invite }>
-  | Readonly<{ kind: "code"; token: string; invite: Invite; challengeToken: string }>;
+  | Readonly<{ kind: "code"; token: string; invite: Invite; challengeToken: string }>
+  /** Taken with a new password, but the code step ended: the account signs in as any other. `why` may be empty. */
+  | Readonly<{ kind: "joined"; why: string }>;
+
+export type ReadyInvite = Extract<InviteState, { kind: "ready" }>;
 
 /** The invite token in a URL fragment (`#token=…`, 43 URL-safe characters), or nothing. */
 export const tokenFromHash = (hash: string): string | undefined =>
@@ -23,15 +32,22 @@ export const isInvite = (value: unknown): value is Invite =>
   typeof (value as Record<string, unknown>)["organizerName"] === "string" &&
   typeof (value as Record<string, unknown>)["email"] === "string";
 
-/** What the page shows once the link has been inspected: the invite, or why the link does not work. */
+/** What the page shows once the link has been inspected: the invite, or what stands in its way. */
 export function inspectedState(
-  result: Readonly<{ ok: boolean; body: unknown }>,
+  result: Readonly<{ ok: boolean; status?: number; body: unknown }>,
   token: string,
   problemText: (body: unknown) => string,
 ): InviteState {
-  return result.ok && isInvite(result.body)
-    ? { kind: "ready", token, invite: result.body }
-    : { kind: "no_link", message: problemText(result.body) };
+  if (result.ok && isInvite(result.body)) return { kind: "ready", token, invite: result.body };
+  const kind = linkTrouble(result.status);
+  switch (kind) {
+    case "throttled":
+      return { kind, why: problemText(withoutWait(result.body)), wait: waitIn(result.body) };
+    case "lost":
+      return { kind, why: problemText(result.body) };
+    case "failed":
+      return { kind };
+  }
 }
 
 /** The sign-in code challenge the API opened for a new member, or nothing when it did not. */

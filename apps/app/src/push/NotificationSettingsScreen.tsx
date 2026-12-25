@@ -1,46 +1,54 @@
-import { PUSH_TOPICS, type OwnPushTopics, type PushTopic } from "@questify/shared";
+import { PUSH_TOPICS, type MessageKey, type OwnPushTopics, type PushTopic } from "@questify/shared";
 import { useEffect, useState } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { Linking } from "react-native";
 import { api } from "#src/api/app-session.ts";
-import { AppText } from "#src/components/AppText.tsx";
-import { BackButton } from "#src/components/BackButton.tsx";
-import { Button } from "#src/components/Controls.tsx";
+import { usePlayer } from "#src/auth/player.tsx";
+import { Section } from "#src/components/Card.tsx";
+import { Alarm, Button } from "#src/components/Controls.tsx";
+import { Loaded } from "#src/components/Loaded.tsx";
+import { Row, Rows } from "#src/components/Row.tsx";
 import { Screen } from "#src/components/Screen.tsx";
-import { InfoTip } from "#src/components/InfoTip.tsx";
-import { SwitchRow } from "#src/components/SwitchRow.tsx";
+import { RowSwitch } from "#src/components/SwitchRow.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { OffersSection } from "#src/marketing/OffersSection.tsx";
 import { fetchTopics, saveTopics } from "#src/push/push-api.ts";
 import { TOPIC_TEXT, withTopic } from "#src/push/topics.ts";
-import { usePhonePush } from "#src/push/use-permission.ts";
+import { usePhonePush, type PhonePush } from "#src/push/use-permission.ts";
+import { ProfileGate } from "#src/questify/ProfileGate.tsx";
 import { useRead } from "#src/questify/use-read.ts";
 
+const STATUS: Readonly<Record<Exclude<PhonePush, "loading">, MessageKey>> = {
+  granted: "pushSettings.on",
+  undetermined: "pushSettings.off",
+  denied: "pushSettings.off",
+  unavailable: "pushSettings.unavailable",
+};
+
 /**
- * Whether this phone shows pushes (FR-1105). A refused permission blocks nothing: the line says so, the center still
- * holds every message, and the topics below stay usable (they apply when push is on). No nagging: the only ways to
- * change it are the buttons here.
+ * Whether this phone shows pushes (FR-1105), in a part of its own: what is chosen below belongs to the account and holds
+ * on every device. A refused permission blocks nothing: the center still holds every message, and the topics below stay
+ * usable (they apply when push is on). No nagging: the only way to change it is the button here.
  */
 function PhoneStatus() {
   const { t } = useI18n();
   const { state, ask } = usePhonePush();
   if (state === "loading") return null;
+  const on = state === "granted";
   return (
-    <>
-      <AppText variant="title">{t("pushSettings.title")}</AppText>
-      {state === "unavailable" ? <AppText muted>{t("pushSettings.unavailable")}</AppText> : null}
-      {state === "granted" ? <AppText>{t("pushSettings.on")}</AppText> : null}
-      {state === "denied" || state === "undetermined" ? (
-        <>
-          <AppText>{t("pushSettings.off")}</AppText>
-          <AppText muted>{t("pushSettings.offAbout")}</AppText>
-          <Button
-            kind="quiet"
-            label={t(state === "denied" ? "pushSettings.openPhone" : "pushSettings.ask")}
-            onPress={state === "denied" ? () => void Linking.openSettings() : ask}
-          />
-        </>
-      ) : null}
-    </>
+    <Section title={t("me.onThisDevice")}>
+      <Rows>
+        <Row
+          icon={on ? "notifications-outline" : "notifications-off-outline"}
+          title={t(STATUS[state])}
+        />
+      </Rows>
+      {on || state === "unavailable" ? null : (
+        <Button
+          label={t(state === "denied" ? "pushSettings.openPhone" : "pushSettings.ask")}
+          onPress={state === "denied" ? () => void Linking.openSettings() : ask}
+        />
+      )}
+    </Section>
   );
 }
 
@@ -71,39 +79,33 @@ function TopicSwitches() {
   const read = useRead(() => fetchTopics(api.session), []);
   const { current, busy, failed, change } = useTopicSave(read.data);
   return (
-    <>
-      <InfoTip info={t("pushTopics.intro")} subject={t("pushTopics.title")}>
-        <AppText variant="title">{t("pushTopics.title")}</AppText>
-      </InfoTip>
-      {read.failed && current === null ? (
-        <>
-          <AppText accessibilityRole="alert">{t("pushTopics.loadFailed")}</AppText>
-          <Button kind="quiet" label={t("common.retry")} onPress={read.retry} />
-        </>
-      ) : null}
-      {current === null
-        ? null
-        : PUSH_TOPICS.map((topic) => (
-            <View key={topic} style={{ gap: 4 }}>
-              <SwitchRow
-                title={TOPIC_TEXT[topic].title}
-                about={TOPIC_TEXT[topic].about}
-                on={current[topic]}
-                disabled={busy}
-                onChange={(on) => void change(topic, on)}
+    <Section
+      title={t("pushTopics.title")}
+      info={`${t("pushTopics.intro")}\n${t("pushTopics.always")}`}
+    >
+      <Loaded read={{ ...read, data: current }} rows={PUSH_TOPICS.length} size="section">
+        {(topics) => (
+          <Rows>
+            {PUSH_TOPICS.map((topic) => (
+              <Row
+                key={topic}
+                title={t(TOPIC_TEXT[topic].title)}
+                info={t(TOPIC_TEXT[topic].about)}
+                end={
+                  <RowSwitch
+                    label={t(TOPIC_TEXT[topic].title)}
+                    on={topics[topic]}
+                    disabled={busy}
+                    onChange={(on) => void change(topic, on)}
+                  />
+                }
               />
-              {current.eventOff.includes(topic) ? (
-                <AppText muted>{t("pushTopics.eventOff")}</AppText>
-              ) : null}
-            </View>
-          ))}
-      <AppText muted>{t("pushTopics.always")}</AppText>
-      {failed ? (
-        <AppText accessibilityRole="alert" accessibilityLiveRegion="polite">
-          {t("marketing.failed")}
-        </AppText>
-      ) : null}
-    </>
+            ))}
+          </Rows>
+        )}
+      </Loaded>
+      {failed ? <Alarm text={t("marketing.failed")} /> : null}
+    </Section>
   );
 }
 
@@ -113,13 +115,18 @@ function TopicSwitches() {
  */
 export function NotificationSettingsScreen() {
   const { t } = useI18n();
+  const { state } = usePlayer();
   return (
-    <Screen title={t("marketing.settingsTitle")} header={<BackButton />}>
-      <ScrollView contentContainerStyle={{ gap: 16 }}>
-        <PhoneStatus />
-        <TopicSwitches />
-        <OffersSection />
-      </ScrollView>
+    <Screen title={t("marketing.settingsTitle")} back="/settings/account" scroll>
+      {state.status === "signed_in" ? (
+        <>
+          <PhoneStatus />
+          <TopicSwitches />
+          <OffersSection />
+        </>
+      ) : (
+        <ProfileGate />
+      )}
     </Screen>
   );
 }

@@ -1,17 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   blankQuest,
-  categoryBody,
   categoryRuleNotes,
   createQuestBody,
   editQuestBody,
   hasPlace,
-  invalidQuestKey,
-  moved,
-  questProblem,
   questDraftOf,
   textFor,
   type CategoryView,
+  type QuestDraft,
   type QuestView,
 } from "#src/lib/quests.ts";
 
@@ -43,19 +40,6 @@ describe("textFor", () => {
   });
 });
 
-describe("moved", () => {
-  it("swaps a row with its neighbour", () => {
-    expect(moved(["a", "b", "c"], 1, -1)).toEqual(["b", "a", "c"]);
-    expect(moved(["a", "b", "c"], 1, 1)).toEqual(["a", "c", "b"]);
-  });
-
-  it("refuses to move past either end", () => {
-    expect(moved(["a", "b"], 0, -1)).toBeUndefined();
-    expect(moved(["a", "b"], 1, 1)).toBeUndefined();
-    expect(moved(["a"], 3, -1)).toBeUndefined();
-  });
-});
-
 describe("quest bodies", () => {
   const before = questDraftOf(QUEST, "Asia/Riyadh");
 
@@ -79,31 +63,40 @@ describe("quest bodies", () => {
       verification: ["quest_qr"],
       itemId: null,
       place: null,
+      placeName: null,
+      minutes: null,
+      difficulty: null,
+      tip: null,
     });
   });
 
-  it("sends a flash quest's flag and window, never a running one's window, and checks it first (T-307)", () => {
+  it("sends the four facts a player reads before starting, and takes one away when it is emptied", () => {
+    const told: QuestDraft = {
+      ...before,
+      placeNameAr: "البوابة",
+      minutes: "10",
+      difficulty: "easy",
+      tipEn: "Look up",
+    };
+    const sent = {
+      placeName: { ar: "البوابة", en: "" },
+      minutes: 10,
+      difficulty: "easy",
+      tip: { ar: "", en: "Look up" },
+    };
+    expect(createQuestBody(told)).toMatchObject(sent);
+    expect(editQuestBody(told, before)).toEqual(sent);
+    expect(editQuestBody({ ...told, placeNameAr: " ", minutes: "" }, told)).toEqual({
+      placeName: null,
+      minutes: null,
+    });
+  });
+
+  it("sends a flash quest's flag and window, never a running one's window (T-307)", () => {
     const draft = { ...blankQuest("c1"), titleEn: "Drop", flash: true, visible: false };
     expect(createQuestBody(draft)).toMatchObject({ flash: true, visible: false, opensAt: null });
-    expect(questProblem(draft)).toBeUndefined();
-    expect(questProblem({ ...draft, visible: true })).toBe("flashWindow");
-    expect(
-      questProblem({
-        ...draft,
-        visible: true,
-        opensAt: "2030-11-01T10:00",
-        closesAt: "2030-11-01T10:30",
-      }),
-    ).toBeUndefined();
     const running = { ...draft, visible: true, flashRunning: true };
-    expect(questProblem(running)).toBeUndefined();
     expect(createQuestBody(running)).not.toHaveProperty("closesAt");
-    const poll = {
-      ...draft,
-      type: "vote" as const,
-      config: { options: [], live: { choices: "one", results: "never", minutes: 5 } },
-    };
-    expect(questProblem(poll)).toBe("flash");
   });
 
   it("never sends a live poll's window: Send and Close set it (T-306)", () => {
@@ -141,111 +134,7 @@ describe("quest bodies", () => {
   });
 });
 
-describe("questProblem", () => {
-  const fine = { ...blankQuest("c1"), titleEn: "Find" };
-
-  it("passes a sound draft", () => {
-    expect(questProblem(fine)).toBeUndefined();
-    expect(
-      questProblem({
-        ...fine,
-        type: "meet",
-        config: { dailyCap: 5 },
-        repeatCap: 5,
-        verification: [],
-      }),
-    ).toBeUndefined();
-    expect(
-      questProblem({
-        ...fine,
-        type: "game",
-        config: { game: "slide_puzzle", level: "hard", attempts: null, cooldownMinutes: 30 },
-        verification: [],
-      }),
-    ).toBeUndefined();
-    expect(
-      questProblem({
-        ...fine,
-        type: "enter_code",
-        config: { code: "NAJD2030" },
-        verification: [],
-      }),
-    ).toBeUndefined();
-  });
-
-  it.each([
-    ["title", { titleEn: "  " }],
-    ["points", { points: -1 }],
-    ["points", { points: 100_001 }],
-    ["points", { points: 1.5 }],
-    ["closesAt", { opensAt: "2030-11-01T10:00", closesAt: "2030-11-01T10:00" }],
-    ["config", { type: "enter_code", config: { code: "AB" }, verification: [] }],
-    ["verification", { verification: [] }],
-    ["verification", { type: "enter_code", config: { code: "NAJD2030" } }],
-    ["dailyCap", { type: "meet", config: { dailyCap: 5 }, repeatCap: 4, verification: [] }],
-    [
-      "config",
-      {
-        type: "game",
-        config: { game: "memory_match", level: "easy", attempts: "" },
-        verification: [],
-      },
-    ],
-    ["dailyCap", { type: "meet", config: { dailyCap: 0 }, repeatCap: 4, verification: [] }],
-    ["dailyCap", { type: "meet", config: { dailyCap: "" }, repeatCap: 4, verification: [] }],
-  ] as const)("names %s", (field, change) => {
-    expect(questProblem({ ...fine, ...change })).toBe(field);
-  });
-});
-
-const form = (entries: Record<string, string>) => {
-  const data = new FormData();
-  for (const [key, value] of Object.entries(entries)) {
-    data.set(key, value);
-  }
-  return data;
-};
-
-describe("category rules (T-304)", () => {
-  it("sends the names and rules, an empty time or unlock as none", () => {
-    expect(
-      categoryBody(
-        form({
-          ar: "الأولى",
-          en: "",
-          orderMode: "in_order",
-          opensAt: "2030-11-01T16:00",
-          unlockAfter: "c0",
-          completionBonus: "250",
-          refresh: "weekly",
-          hidden: "on",
-          itemId: "i1",
-        }),
-      ),
-    ).toEqual({
-      name: { ar: "الأولى", en: "" },
-      orderMode: "in_order",
-      opensAt: "2030-11-01T16:00",
-      unlockAfter: "c0",
-      completionBonus: 250,
-      refresh: "weekly",
-      hidden: true,
-      itemId: "i1",
-    });
-    expect(categoryBody(form({ orderMode: "other" }))).toEqual({
-      name: { ar: "", en: "" },
-      orderMode: "any",
-      opensAt: null,
-      unlockAfter: null,
-      completionBonus: 0,
-      refresh: "none",
-      hidden: false,
-      itemId: null,
-    });
-    expect(categoryBody(form({ refresh: "hourly" }))).toMatchObject({ refresh: "none" });
-    expect(categoryBody(form({ refresh: "daily" }))).toMatchObject({ refresh: "daily" });
-  });
-
+describe("a stage's rules (T-304)", () => {
   it("notes a category's order, opening, unlock and bonus, and nothing for none", () => {
     const base: CategoryView = {
       id: "c1",
@@ -316,21 +205,6 @@ describe("passport quests (T-304b)", () => {
     });
     expect(createQuestBody(draft)).toMatchObject({ type: "passport", config: { needed: 2 } });
     expect(createQuestBody(draft)["config"]).not.toHaveProperty("steps");
-    expect(questProblem(draft)).toBeUndefined();
-  });
-
-  it("finds a passport's problems before the API does", () => {
-    const draft = questDraftOf(PASSPORT, "Asia/Riyadh");
-    const withSteps = (steps: unknown[], needed = 1) => ({ ...draft, config: { needed, steps } });
-    expect(questProblem(withSteps([]))).toBe("steps");
-    expect(questProblem(withSteps([{ id: "x", text: { en: " " } }]))).toBe("steps");
-    expect(questProblem(withSteps([{ id: "x", text: { en: "A" } }], 2))).toBe("needed");
-    expect(questProblem(withSteps([{ id: "x", text: { en: "A" } }], 0))).toBe("config");
-    expect(
-      questProblem(
-        withSteps(Array.from({ length: 31 }, (_, i) => ({ id: `${i}`, text: { en: "A" } }))),
-      ),
-    ).toBe("steps");
   });
 });
 
@@ -342,7 +216,6 @@ describe("quest places (T-303b)", () => {
     verification: ["quest_qr"],
     place: { lat: 24.7136, lng: 46.6753, radiusM: 150 },
   };
-  const LOCATION = { ...blankQuest("c1"), titleEn: "Check in", type: "location" as const };
 
   it("holds a saved place as typed text and shows the default radius without one", () => {
     expect(questDraftOf(SPOT, "Asia/Riyadh")).toMatchObject({
@@ -379,28 +252,5 @@ describe("quest places (T-303b)", () => {
     expect(editQuestBody({ ...before, placeLat: "", placeLng: "" }, before)).toEqual({
       place: null,
     });
-  });
-
-  it("lets a scan or challenge quest go without a place, but not a location quest", () => {
-    expect(questProblem({ ...blankQuest("c1"), titleEn: "Find" })).toBeUndefined();
-    expect(questProblem(LOCATION)).toBe("place");
-    expect(questProblem({ ...LOCATION, placeLat: "24.7", placeLng: "46.6" })).toBeUndefined();
-  });
-
-  it.each([
-    ["half a pin", { placeLat: "24.7" }],
-    ["a latitude out of range", { placeLat: "91", placeLng: "46.6" }],
-    ["a longitude out of range", { placeLat: "24.7", placeLng: "181" }],
-    ["a radius under 20", { placeLat: "24.7", placeLng: "46.6", placeRadius: "19" }],
-    ["a radius over 2000", { placeLat: "24.7", placeLng: "46.6", placeRadius: "2001" }],
-    ["a fractional radius", { placeLat: "24.7", placeLng: "46.6", placeRadius: "50.5" }],
-    ["an empty radius", { placeLat: "24.7", placeLng: "46.6", placeRadius: "" }],
-  ])("refuses %s", (_name, change) => {
-    expect(questProblem({ ...blankQuest("c1"), titleEn: "Find", ...change })).toBe("place");
-  });
-
-  it("names the place's own message, and the usual one for other fields", () => {
-    expect(invalidQuestKey("place")).toBe("quests.place.invalid");
-    expect(invalidQuestKey("title")).toBe("quests.invalid.title");
   });
 });

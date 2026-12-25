@@ -1,0 +1,7 @@
+# Closed while a restored database takes over: everybody gets "busy, try again" (a page in both languages, or the API's answer).
+(live_api) {
+	error 503
+}
+(live_web) {
+	error 503
+}

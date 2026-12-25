@@ -1,14 +1,17 @@
-import { SURVEY_TEXT_MAX, formatNumber, type LocalizedText, type Theme } from "@questify/shared";
-import { useCallback, useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
+import { EXPEDITION as c, SURVEY_TEXT_MAX, formatNumber } from "@questify/shared";
+import { useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 import { api } from "#src/api/app-session.ts";
-import { randomUuid } from "#src/api/uuid.ts";
 import { AppText } from "#src/components/AppText.tsx";
-import { Button, Field, Problem } from "#src/components/Controls.tsx";
-import { surveySaid } from "#src/event/play-words.ts";
+import { Alarm } from "#src/components/Controls.tsx";
+import { InfoTip } from "#src/components/InfoTip.tsx";
+import { Loaded } from "#src/components/Loaded.tsx";
+import { Tag } from "#src/components/Tag.tsx";
 import { ChoiceList } from "#src/event/ChoiceList.tsx";
-import { useTerms } from "#src/event/EventContext.tsx";
-import type { Quest } from "#src/event/quests-api.ts";
+import type { EntryProps } from "#src/event/entry.ts";
+import { LongField } from "#src/event/LongField.tsx";
+import { SendButton } from "#src/event/SendButton.tsx";
+import { useSending } from "#src/event/sending.ts";
 import {
   RATINGS,
   answersOf,
@@ -19,238 +22,189 @@ import {
   type SurveyQuestion,
   type SurveyView,
 } from "#src/event/survey-share.ts";
+import { useRefusal } from "#src/event/use-refusal.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
-import { useThemedStyles } from "#src/theme/theme.tsx";
+import { sounds } from "#src/platform/sound.ts";
+import { useRead } from "#src/questify/use-read.ts";
 
-/** One to five, as buttons read as a radio group; each says its number to a screen reader. */
-function RatingRow({
-  value,
-  disabled,
-  onChoose,
-}: Readonly<{ value: number | undefined; disabled: boolean; onChoose: (rating: number) => void }>) {
+type Answer = string | number;
+
+type InputProps = Readonly<{
+  /** The question itself, as the name of what answers it. */
+  label: string;
+  value: Answer | undefined;
+  disabled: boolean;
+  onChange: (value: Answer) => void;
+}>;
+
+/** One to five, lit up to the one that was taken; each says its number to a screen reader. */
+function Rating({ label, value, disabled, onChange }: InputProps) {
   const { t, language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
+  const taken = typeof value === "number" ? value : 0;
   return (
-    <View accessibilityRole="radiogroup" style={styles.ratings}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={s.ratings}>
       {RATINGS.map((rating) => (
         <Pressable
           key={rating}
           accessibilityRole="radio"
-          accessibilityLabel={t("play.survey.ratingLabel", { rating, max: 5 })}
-          accessibilityState={{ checked: value === rating, disabled }}
+          accessibilityLabel={t("play.survey.ratingLabel", { rating, max: RATINGS.length })}
+          accessibilityState={{ checked: taken === rating, disabled }}
           disabled={disabled}
-          onPress={() => onChoose(rating)}
-          style={[styles.rating, value !== undefined && rating <= value && styles.lit]}
+          onPress={() => {
+            sounds.cue("tap");
+            onChange(rating);
+          }}
+          style={({ pressed }) => [s.rating, rating <= taken && s.lit, pressed && s.pressed]}
         >
-          <AppText variant="label">{formatNumber(rating, language)}</AppText>
+          <AppText variant="label" style={s.number}>
+            {formatNumber(rating, language)}
+          </AppText>
         </Pressable>
       ))}
     </View>
   );
 }
 
-/** The typed answer of a text question, with its counter. */
-function TextAnswer({
-  label,
-  value,
-  disabled,
-  onChange,
-}: Readonly<{
-  label: string;
-  value: string | number | undefined;
-  disabled: boolean;
-  onChange: (value: string | number) => void;
-}>) {
-  const { t, language } = useI18n();
-  const typed = typeof value === "string" ? value : "";
-  return (
-    <>
-      <Field
-        label={label}
-        value={typed}
-        editable={!disabled}
-        multiline
-        maxLength={SURVEY_TEXT_MAX}
-        onChangeText={onChange}
-      />
-      <AppText muted>
-        {t("submission.counter", {
-          count: formatNumber(typed.trim().length, language),
-          max: formatNumber(SURVEY_TEXT_MAX, language),
-        })}
-      </AppText>
-    </>
-  );
-}
-
-/** The control a question is answered with: its choices, one to five, or typed text. */
-function AnswerInput({
-  question,
-  label,
-  value,
-  disabled,
-  onChange,
-}: Readonly<{
-  question: SurveyQuestion;
-  label: string;
-  value: string | number | undefined;
-  disabled: boolean;
-  onChange: (value: string | number) => void;
-}>) {
-  return (
-    <>
-      {question.kind === "choice" ? (
+/** The one of its choices, one to five, or a text of the player's own. */
+function AnswerInput({ question, ...input }: InputProps & Readonly<{ question: SurveyQuestion }>) {
+  const { label, value, disabled, onChange } = input;
+  switch (question.kind) {
+    case "choice":
+      return (
         <ChoiceList
+          label={label}
           choices={question.choices ?? []}
-          chosen={typeof value === "string" ? value : null}
+          chosen={typeof value === "string" ? [value] : []}
           disabled={disabled}
           onChoose={onChange}
         />
-      ) : null}
-      {question.kind === "rating" ? (
-        <RatingRow
-          value={typeof value === "number" ? value : undefined}
+      );
+    case "rating":
+      return <Rating {...input} />;
+    case "text":
+      return (
+        <LongField
+          label={label}
+          value={typeof value === "string" ? value : ""}
+          max={SURVEY_TEXT_MAX}
           disabled={disabled}
-          onChoose={onChange}
+          onChange={onChange}
         />
-      ) : null}
-      {question.kind === "text" ? (
-        <TextAnswer label={label} value={value} disabled={disabled} onChange={onChange} />
-      ) : null}
-    </>
-  );
+      );
+  }
 }
 
-function QuestionField({
+function Question({
   question,
-  value,
-  disabled,
   marked,
-  onChange,
-}: Readonly<{
-  question: SurveyQuestion;
-  value: string | number | undefined;
-  disabled: boolean;
-  marked: boolean;
-  onChange: (value: string | number) => void;
-}>) {
+  ...input
+}: Omit<InputProps, "label"> & Readonly<{ question: SurveyQuestion; marked: boolean }>) {
   const { t, language } = useI18n();
   const label = `${textIn(question.text, language)}${question.required ? " *" : ""}`;
   return (
-    <View>
+    <View style={s.question}>
       {question.kind === "text" ? null : <AppText variant="label">{label}</AppText>}
-      <AnswerInput
-        question={question}
-        label={label}
-        value={value}
-        disabled={disabled}
-        onChange={onChange}
-      />
-      {marked ? <AppText accessibilityRole="alert">{t("play.survey.checkThis")}</AppText> : null}
+      <AnswerInput question={question} label={label} {...input} />
+      {marked ? <Alarm text={t("play.survey.checkThis")} /> : null}
     </View>
   );
 }
 
-/**
- * A survey quest in the quest sheet (FR-214): one form, required questions marked, one response. A retry after a dropped
- * connection keeps the same key while the answers are unchanged, so the response is never counted twice.
- */
-export function SurveyEntry({ quest, onPaid }: Readonly<{ quest: Quest; onPaid: () => void }>) {
-  const { t, language } = useI18n();
-  const terms = useTerms();
-  const [view, setView] = useState<SurveyView | undefined | "failed">(undefined);
+/** What was answered so far, and which questions still want an answer or were not taken as they are. */
+function useDraft() {
   const [draft, setDraft] = useState<SurveyDraft>({});
   const [marked, setMarked] = useState<readonly string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
-  const [problem, setProblem] = useState<LocalizedText | null>(null);
-  const [last, setLast] = useState<{ key: string; sent: string } | undefined>(undefined);
+  const change = (id: string, value: Answer) => {
+    setDraft((current) => ({ ...current, [id]: value }));
+    setMarked((current) => current.filter((other) => other !== id));
+  };
+  return { draft, marked, mark: setMarked, change };
+}
 
-  const load = useCallback(async () => {
-    setView((await fetchSurvey(api.session, quest.id)) ?? "failed");
-  }, [quest.id]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (view === undefined) {
-    return null;
-  }
-  if (view === "failed") {
-    return (
-      <>
-        <AppText accessibilityRole="alert">{t("play.loadFailed")}</AppText>
-        <Button kind="quiet" label={t("common.retry")} onPress={() => void load()} />
-      </>
+function Form({ quest, onPaid, onRefused, view }: EntryProps & Readonly<{ view: SurveyView }>) {
+  const { t, language } = useI18n();
+  const { busy, send } = useSending();
+  const { draft, marked, mark, change } = useDraft();
+  const [missing, setMissing] = useState(false);
+  const { refuse, ...refusal } = useRefusal();
+  const { questions } = view;
+  const count = t("play.quiz.questions", { count: formatNumber(questions.length, language) });
+  const sendAll = async () => {
+    const open = missingAnswers(questions, draft);
+    mark(open);
+    setMissing(open.length > 0);
+    refuse(null);
+    if (open.length > 0) return;
+    const answers = answersOf(questions, draft);
+    const answer = await send(JSON.stringify(answers), (key) =>
+      sendSurvey(api.session, quest.id, answers, key),
     );
-  }
-  if (view.answered) {
-    return <AppText variant="label">{said ?? t("play.survey.answered")}</AppText>;
-  }
-  if (quest.state !== "open") {
-    return null;
-  }
-  const send = async () => {
-    const missing = missingAnswers(view.questions, draft);
-    setMarked(missing);
-    if (missing.length > 0) {
-      setProblem(null);
-      setSaid(t("play.survey.missing"));
-      return;
-    }
-    const answers = answersOf(view.questions, draft);
-    const sent = JSON.stringify(answers);
-    const key = last?.sent === sent ? last.key : randomUuid();
-    setLast({ key, sent });
-    setBusy(true);
-    setProblem(null);
-    setSaid(null);
-    const answer = await sendSurvey(api.session, quest.id, answers, key);
-    setBusy(false);
+    if (answer === null) return;
     if (answer.kind === "voted") {
-      setSaid(surveySaid(t, terms, language, answer));
-      onPaid();
-      await load();
+      onPaid(answer);
       return;
     }
-    if (answer.kind === "refused") {
-      setMarked(answer.question === undefined ? [] : [answer.question]);
-      setProblem(answer.message);
-    } else if (answer.kind === "network") {
-      setSaid(t("join.network"));
-    }
+    mark("question" in answer && answer.question !== undefined ? [answer.question] : []);
+    refuse(answer);
+    onRefused(answer);
   };
   return (
     <>
-      {said === null ? null : <AppText accessibilityRole="alert">{said}</AppText>}
-      <AppText muted>{t("play.survey.private")}</AppText>
-      {view.questions.map((question) => (
-        <QuestionField
-          key={question.id}
-          question={question}
-          value={draft[question.id]}
-          disabled={busy}
-          marked={marked.includes(question.id)}
-          onChange={(value) => setDraft({ ...draft, [question.id]: value })}
-        />
-      ))}
-      <Problem problem={problem} />
-      <Button label={t("play.survey.send")} disabled={busy} onPress={() => void send()} />
+      <InfoTip info={t("play.survey.private")} subject={count}>
+        <Tag icon="help-circle-outline" label={count} />
+      </InfoTip>
+      <View style={s.questions}>
+        {questions.map((question) => (
+          <Question
+            key={question.id}
+            question={question}
+            value={draft[question.id]}
+            disabled={busy}
+            marked={marked.includes(question.id)}
+            onChange={(value) => change(question.id, value)}
+          />
+        ))}
+      </View>
+      {missing && marked.length > 0 ? <Alarm text={t("play.survey.missing")} /> : null}
+      <SendButton
+        refusal={refusal}
+        label={t("play.survey.send")}
+        busy={busy}
+        onPress={() => void sendAll()}
+      />
     </>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  ratings: { flexDirection: "row" as const, gap: theme.spacing.sm },
+/** A survey (FR-214): one form, answered once; only the event's organizer sees the answers. */
+export function SurveyEntry(entry: EntryProps) {
+  const { quest } = entry;
+  const read = useRead(async () => (await fetchSurvey(api.session, quest.id)) ?? null, [quest.id]);
+  if (quest.state !== "open") return null;
+  return (
+    <Loaded read={read} size="section">
+      {(view) => (view.answered ? null : <Form {...entry} view={view} />)}
+    </Loaded>
+  );
+}
+
+const s = StyleSheet.create({
+  questions: { gap: 24 },
+  question: { gap: 10 },
+  ratings: { flexDirection: "row", gap: 8 },
   rating: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    borderRadius: theme.radius.md,
+    flex: 1,
+    minHeight: 56,
+    maxWidth: 84,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 18,
     borderWidth: 2,
-    borderColor: theme.colors.border,
+    borderColor: c.rule,
+    backgroundColor: c.ivory,
   },
-  lit: { borderColor: theme.colors.primaryAction, backgroundColor: theme.colors.surface },
+  lit: { borderColor: c.brassInk, backgroundColor: c.gleam },
+  pressed: { transform: [{ scale: 0.94 }] },
+  number: { fontSize: 20, lineHeight: 28 },
 });

@@ -1,0 +1,747 @@
+/* An event's maps: the picture on its paper with the pins on it, and beside it what has no pin yet. */
+
+/* ---------------------------------------------------------------- the map and the list beside it */
+.view {
+  /* The paper's own edge around the picture. */
+  --edge: 10px;
+  /* What stands over the picture. */
+  --band: 3.25rem;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xl);
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+
+/* As wide as leaves the whole map in sight under the page's head. */
+.table {
+  flex: 0 1 max(24rem, calc((100dvh - 18rem) * var(--ratio) + 2 * var(--edge)));
+  min-inline-size: 0;
+  border: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  min-block-size: var(--band);
+  padding-block: 3px;
+  padding-inline: var(--space-lg) var(--space-xs);
+  background: color-mix(in srgb, var(--sand) 62%, var(--color-surface));
+  border-block-end: var(--line);
+  border-start-start-radius: var(--radius-md);
+  border-start-end-radius: var(--radius-md);
+}
+
+.band h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* A tab says it already: it is still there as the heading of what follows. */
+.band h2[data-named] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* How many pins it has, and the way to their names. */
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-block-size: 44px;
+  padding-inline: var(--space-sm);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+/* With the name in the tab above, its words begin where the band's do. */
+.band h2[data-named] + .count {
+  margin-inline-start: calc(var(--space-sm) * -1);
+}
+
+span.count {
+  color: var(--color-text-muted);
+}
+
+button.count {
+  cursor: pointer;
+}
+
+button.count:hover,
+button.count[aria-expanded="true"] {
+  background: var(--mist);
+}
+
+/* It points down to what comes out, and up once that is there. */
+.count svg,
+.more svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  rotate: 90deg;
+}
+
+.count[aria-expanded="true"] svg {
+  rotate: -90deg;
+}
+
+.number {
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--color-text-muted);
+}
+
+.adding {
+  display: inline-flex;
+}
+
+.end {
+  margin-inline-start: auto;
+}
+
+.problem {
+  flex: 1 0 100%;
+}
+
+/* ---------------------------------------------------------------- the paper */
+.frame {
+  padding: var(--edge, 6px);
+  background: color-mix(in srgb, var(--brass) 26%, var(--cream));
+  border-end-start-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-md);
+}
+
+.sheet {
+  position: relative;
+  inline-size: 100%;
+  aspect-ratio: var(--ratio);
+  container-type: inline-size;
+}
+
+.picture,
+.plain,
+.ground {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.picture {
+  object-fit: fill;
+}
+
+.plain {
+  object-fit: cover;
+}
+
+.ground {
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: crosshair;
+}
+
+/* ---------------------------------------------------------------- the pins */
+.pins {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+/* A point of the map without a size of its own; what stands there lies around it. Every sign lies over every press area,
+   so where two pins are near each other the one that is seen is the one that is pressed. */
+.place {
+  --above: 2;
+  position: absolute;
+  inset-block-start: calc(var(--y) * 1%);
+  inset-inline-start: calc(var(--x) * 1%);
+  inline-size: 0;
+  block-size: 0;
+}
+
+.place[data-kind="amenity"] {
+  --above: 1;
+}
+
+.place[data-kind="quest"] {
+  --above: 3;
+}
+
+.place[data-current] {
+  --above: 5;
+}
+
+.place:hover,
+.place:focus-within {
+  --above: 4;
+}
+
+.place[data-held] {
+  --above: 6;
+}
+
+/* The press area; the sign in it is smaller. */
+.pin {
+  position: absolute;
+  inset-block-start: -22px;
+  inset-inline-start: -22px;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+}
+
+/* A quest's pin stands on its point. */
+.pin[data-quest] {
+  inset-block-start: -46px;
+  block-size: 48px;
+}
+
+button.pin {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+button.pin:active {
+  cursor: grabbing;
+}
+
+.sign {
+  position: relative;
+  z-index: var(--above, auto);
+  flex: none;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 36px;
+  block-size: 36px;
+  overflow: clip;
+  color: var(--ink);
+  background: var(--color-surface);
+  border: 2px solid color-mix(in srgb, var(--brass) 55%, var(--color-surface));
+  border-radius: 50%;
+  box-shadow: var(--shadow-sm);
+}
+
+.sign svg {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+}
+
+/* A square turned on its corner, three of them round: the fourth points to the place. */
+.sign[data-quest] {
+  inline-size: 34px;
+  block-size: 34px;
+  margin-block-end: 6px;
+  border-color: var(--brass);
+  border-radius: 50% 50% 0;
+  rotate: 45deg;
+}
+
+.sign[data-quest] > * {
+  rotate: -45deg;
+}
+
+.pin:hover .sign {
+  border-color: var(--pine);
+}
+
+.pin:focus-visible {
+  outline: none;
+}
+
+.pin:focus-visible .sign {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* Chosen, here or in the list: lifted, and larger. */
+.place[data-current] .sign {
+  background: var(--mist);
+  border-color: var(--pine);
+  box-shadow: var(--shadow-md);
+  scale: 1.2;
+}
+
+/* It still stands on its point. */
+.place[data-current] .sign[data-quest] {
+  translate: 0 -5px;
+}
+
+/* In somebody's hand: lifted off the paper. */
+.place[data-held] .sign {
+  border-color: var(--pine);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--pine) 30%, transparent),
+    var(--shadow-md);
+}
+
+.place[data-faint] {
+  --above: 0;
+  opacity: 0.5;
+}
+
+/* What was taken from the list and waits for its place. */
+.pins[data-free] .place[data-held] .sign {
+  border-style: dashed;
+}
+
+/* ---------------------------------------------------------------- the names */
+.name {
+  position: absolute;
+  z-index: var(--above);
+  inset-block-start: 21px;
+  inset-inline-start: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  inline-size: max-content;
+  max-inline-size: 9rem;
+  padding: 1px var(--space-xs) 0.15em;
+  overflow: hidden;
+  /* In the middle of its pin, and near an edge as far from it as keeps the name on the map. */
+  translate: clamp(var(--x) * -1cqi, -50%, (100 - var(--x)) * 1cqi - 100%) 0;
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  border-radius: var(--radius-sm);
+  /* Without room it is only there for as long as somebody points at the pin. */
+  visibility: hidden;
+}
+
+.pin[data-quest] + .name {
+  inset-block-start: 4px;
+}
+
+.name[data-side="over"] {
+  inset-block: auto 21px;
+}
+
+.pin[data-quest] + .name[data-side="over"] {
+  inset-block: auto 47px;
+}
+
+.name[data-side],
+.pin:hover + .name,
+.pin:focus-visible + .name,
+.place:is([data-held], [data-current]) .name {
+  visibility: visible;
+}
+
+.pin:hover + .name,
+.pin:focus-visible + .name,
+.place:is([data-held], [data-current]) .name {
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+/* The chosen pin says its whole name, however long. */
+.place[data-current] .name {
+  display: block;
+  max-inline-size: min(13rem, 80cqi);
+  font-weight: var(--weight-strong);
+}
+
+.place[data-current] .pin:not([data-quest]) + .name {
+  inset-block-start: 25px;
+}
+
+.place[data-current] .pin:not([data-quest]) + .name[data-side="over"] {
+  inset-block: auto 25px;
+}
+
+.place[data-current] .pin[data-quest] + .name[data-side="over"] {
+  inset-block: auto 55px;
+}
+
+/* ---------------------------------------------------------------- beside the map */
+/* As high as the map beside it, however much there is: only a list in it scrolls. */
+.beside,
+.placed {
+  flex: 0 0 18rem;
+  align-self: stretch;
+  contain: size;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 34rem;
+}
+
+.beside {
+  gap: var(--space-lg);
+}
+
+.beside h3,
+.placed h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
+  color: var(--ink);
+}
+
+.services {
+  flex: none;
+}
+
+.services h3 {
+  margin-block-end: var(--space-xs);
+}
+
+.things {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+/* The two lists that take turns there have their headings on one line. */
+.things h3,
+.placed .head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-block-size: 44px;
+}
+
+.placed .head {
+  justify-content: space-between;
+}
+
+.placed .head + div {
+  margin-block-end: var(--space-sm);
+}
+
+.rows,
+.tiles {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows {
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+/* It ends on a whole row; those after it are there to be measured. */
+.rows[data-cut] {
+  flex: none;
+  max-block-size: var(--height);
+  overflow: clip;
+}
+
+.rows > li[inert] {
+  visibility: hidden;
+}
+
+.rows > li + li {
+  border-block-start: var(--line);
+}
+
+.thing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  inline-size: 100%;
+  min-block-size: 3.25rem;
+  padding: var(--space-xs);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  text-align: start;
+  color: var(--ink);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.thing > svg {
+  flex: none;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  margin-inline-start: auto;
+  color: var(--pine);
+}
+
+.thing:hover {
+  background: color-mix(in srgb, var(--mist) 60%, var(--color-surface));
+}
+
+.thing[aria-pressed="true"] {
+  background: var(--mist);
+}
+
+.thingName {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
+.thingName small {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+/* A pin by its name, and what opens it once it is chosen. */
+.placed .rows > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-inline-end: var(--space-xs);
+}
+
+.placed .rows > li > .thing {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.placed .rows > li[data-current] {
+  background: var(--mist);
+  border-radius: var(--radius-sm);
+}
+
+.placed .rows > li[data-current] > .thing:hover {
+  background: none;
+}
+
+/* In a list the pin of a quest needs no room for its point under it. */
+.thing .sign[data-quest],
+.listed .sign[data-quest] {
+  margin-block-end: 0;
+  scale: 0.9;
+}
+
+/* The signs before the lines of a menu, all as wide as the widest. */
+.listed {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+}
+
+/* The rows that had no room. */
+.more {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-block-size: 44px;
+  padding-inline: var(--space-sm);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  color: var(--pine);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.more:hover {
+  background: var(--mist);
+}
+
+/* Three beside each other and the others under them, their signs on one line; a name breaks between its words. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+
+.tiles .thing {
+  flex-direction: column;
+  justify-content: flex-start;
+  block-size: 100%;
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------- the place in a pin's form */
+.small {
+  max-inline-size: 26rem;
+  border: var(--line);
+  border-radius: var(--radius-md);
+}
+
+.small .frame {
+  border-radius: var(--radius-md);
+}
+
+.steps {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+}
+
+.steps [data-turn] svg {
+  rotate: -90deg;
+}
+
+.steps [data-turn="right"] svg {
+  rotate: 90deg;
+}
+
+/* ---------------------------------------------------------------- narrow pages */
+@media (max-width: 75rem) {
+  .view {
+    flex-direction: column;
+  }
+
+  .table {
+    flex-basis: auto;
+    inline-size: min(100%, max(24rem, calc((100dvh - 18rem) * var(--ratio) + 2 * var(--edge))));
+  }
+
+  .beside,
+  .placed {
+    flex-basis: auto;
+    contain: none;
+    inline-size: 100%;
+    min-block-size: 0;
+  }
+
+  /* As high as it likes: this many rows, whole in one, two or three columns, are enough to begin with. */
+  .beside {
+    --few: 6;
+  }
+
+  .beside .rows {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    column-gap: var(--space-lg);
+  }
+
+  .beside .rows[data-cut] {
+    max-block-size: none;
+  }
+
+  .rows > li[inert] {
+    display: none;
+  }
+
+  .beside .rows > li {
+    border-block-end: var(--line);
+  }
+
+  .beside .rows > li + li {
+    border-block-start: none;
+  }
+
+  /* The map stays in sight over the names of its pins: they have what the window leaves under it. */
+  .placed .rows {
+    --over: calc(var(--header-height) + var(--strip, 0px) + var(--band) + 100cqi / var(--ratio));
+    max-block-size: max(15rem, calc(100dvh - var(--over) - var(--live-bar, 0px) - 11rem));
+  }
+
+  .tiles {
+    grid-template-columns: repeat(5, minmax(0, 8rem));
+  }
+}
+
+@media (max-width: 45rem) {
+  .view {
+    --edge: 6px;
+  }
+
+  .table {
+    inline-size: 100%;
+  }
+
+  .band {
+    padding-inline-start: var(--space-md);
+  }
+
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* The search stands on the line of the heading and takes its place. */
+  .placed {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-xs) var(--space-sm);
+  }
+
+  .placed .head {
+    display: contents;
+  }
+
+  .placed .head > button {
+    grid-area: 1 / 2;
+  }
+
+  .placed > :has(> search) {
+    grid-area: 1 / 1;
+    margin: 0;
+  }
+
+  .placed:has(search) h3 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .placed > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  /* On a small map the signs are smaller, and what is pressed keeps its size. */
+  .pins .sign {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+
+  .pins .sign > img {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
+  .pins .sign[data-quest] {
+    inline-size: 26px;
+    block-size: 26px;
+    margin-block-end: 0;
+    translate: 0 5px;
+  }
+
+  .pins .place[data-current] .sign[data-quest] {
+    translate: 0 1px;
+  }
+
+  .pins .sign[data-quest] > img {
+    inline-size: 15px;
+    block-size: 15px;
+  }
+}

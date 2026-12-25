@@ -10,6 +10,7 @@ import { fakePool, pgError } from "#test/support/fake-pool";
 
 const NOW = 1_800_000_000_000;
 const key = (n: number) => `k${String(n).padStart(5, "0")}`;
+const at = (kind: string, name: string) => `o/a/e/b/${kind}/${name}.jpg`;
 
 /** A media store holding `keys` (all older than an hour): pages them in key order and records every delete. */
 function mediaOf(keys: readonly string[]) {
@@ -49,6 +50,29 @@ describe("the media reconcile", () => {
     expect(media.deleted).toEqual([[key(3), key(700)]]);
     expect(media.pages.map((page) => page.after)).toEqual([null, key(499), key(999)]);
     expect(media.pages[0]?.olderThan.getTime()).toBe(NOW - RECONCILE_AGE_MS);
+  });
+
+  it("asks for a small copy by its picture: it stays with it, and goes when the picture is not known", async () => {
+    const keys = [
+      at("picture", "kept"),
+      at("picturesmall", "gone"),
+      at("picturesmall", "kept"),
+      at("submission", "photo"),
+    ];
+    const media = mediaOf(keys);
+    const asked: unknown[] = [];
+    const { pool } = fakePool((_sql, values) => {
+      asked.push(values[0]);
+      return {
+        rows: (values[0] as string[]).map((one) => ({ key: one, known: !one.includes("gone") })),
+      };
+    });
+    const result = await reconcileMedia({ pool, store: media.store, now: () => NOW });
+    expect(result).toEqual({ outcome: "done", scanned: 4, unknown: 1, deleted: 1 });
+    expect(media.deleted).toEqual([[at("picturesmall", "gone")]]);
+    expect(asked).toEqual([
+      [at("picture", "kept"), at("picture", "gone"), at("submission", "photo")],
+    ]);
   });
 
   it("deletes nothing when the main database fails, answers short, names a key not asked, or one twice", async () => {

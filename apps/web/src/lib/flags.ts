@@ -5,7 +5,9 @@ import {
   type Language,
   type MessageKey,
 } from "@questify/shared";
+import { isRecord } from "#src/lib/is-record.ts";
 import type { Translate } from "#src/lib/language.ts";
+import type { Page } from "#src/lib/use-pages.ts";
 
 /** One case as the list answers it (`GET …/flags`, FR-335). */
 export type FlagLine = Readonly<{
@@ -21,7 +23,13 @@ export type FlagLine = Readonly<{
   status: "open" | "cleared" | "confirmed";
   resolution: "cleared" | "points_removed" | "banned" | null;
   raisedAt: string | null;
-  player: Readonly<{ enrollmentId: string; username: string }>;
+  /** `avatar` is the character they wear, `frame` the frame around it: null when none is worn (0256). */
+  player: Readonly<{
+    enrollmentId: string;
+    username: string;
+    avatar?: string;
+    frame?: string | null;
+  }>;
   accounts: number | null;
   scans: number | null;
   waiting: number;
@@ -96,8 +104,6 @@ export type FlagDetail = FlagLine &
     removals: readonly Removal[];
   }>;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 const num = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -127,6 +133,15 @@ export function flagSummary(line: FlagLine): Readonly<{ key: MessageKey; count: 
   return line.kind === "shared_device"
     ? { key: "flags.kind.sharedDevice", count: line.accounts ?? 2 }
     : { key: SCAN_KINDS[line.kind], count: line.scans ?? 0 };
+}
+
+/** Why the case is there, and how many prizes the desk keeps meanwhile. */
+export function caseReasons(line: FlagLine, language: Language, t: Translate): readonly string[] {
+  const { key, count } = flagSummary(line);
+  const reason = t(key, { count: formatNumber(count, language) });
+  return line.waiting === 0
+    ? [reason]
+    : [reason, t("flags.waiting", { count: formatNumber(line.waiting, language) })];
 }
 
 /** The words for each reason code of a failed check, grouped by what the team can tell from it. */
@@ -280,20 +295,52 @@ function evidenceOf(
   };
 }
 
-/** Reads one case's answer; undefined when it is not one. */
+/** One answer of the list of cases, and whether the desk holds the prizes of an open one; undefined for another shape. */
+export function readFlags(body: unknown): Page<FlagLine, Readonly<{ hold: boolean }>> | undefined {
+  if (!isRecord(body) || !Array.isArray(body["flags"])) {
+    return undefined;
+  }
+  const page = body as { hold: boolean; flags: FlagLine[]; nextCursor: string | null };
+  return { rows: page.flags, next: page.nextCursor, extra: { hold: page.hold } };
+}
+
+/** Whether the desk holds the prizes of flagged players, and how many players that is now. */
+export type Hold = Readonly<{
+  on: boolean;
+  players: number;
+  /** More cases are open than one answer holds, so there may be more players. */
+  more: boolean;
+}>;
+
+/** The hold as the list of open cases tells it: somebody with two open cases is one player. */
+export function holdOf(body: unknown): Hold | undefined {
+  const page = readFlags(body);
+  return page === undefined
+    ? undefined
+    : {
+        on: page.extra.hold,
+        players: new Set(page.rows.map(({ player }) => player.enrollmentId)).size,
+        more: page.next !== null,
+      };
+}
+
+/** Reads one case's answer; undefined when it is not one. Its counts, which only the list says, are its evidence's own. */
 export function flagDetailOf(body: unknown, language: Language): FlagDetail | undefined {
   const flag = isRecord(body) ? body["flag"] : undefined;
   if (!isRecord(flag) || typeof flag["id"] !== "string" || !isRecord(flag["player"])) {
     return undefined;
   }
+  const evidence = evidenceOf(flag, language);
   return {
     ...(flag as unknown as FlagLine),
+    accounts: evidence.phoneAccounts.length,
+    scans: evidence.gameRounds.length + evidence.burstScans.length,
     note: text(flag["note"]),
     resolvedBy: text(flag["resolvedBy"]),
     resolvedAt: text(flag["resolvedAt"]),
     enrollmentStatus: String(flag["enrollmentStatus"]),
     paused: flag["paused"] === true,
-    ...evidenceOf(flag, language),
+    ...evidence,
     waitingItems: waitingItemsOf(flag["waitingItems"], language),
     removals: removalsOf(flag["removals"]),
   };
@@ -343,14 +390,10 @@ export function unlikelyCount(result: unknown): Readonly<{ key: MessageKey; n: n
 }
 
 /**
- * A flagged round in words (T-305): "10:42: Treasure hunt (Memory match, Hard)" and why, when this dashboard knows the
- * reason; a game, level or reason from a newer server shows as sent.
+ * A flagged round in words (T-305): the game and its level, and why, when this dashboard knows the reason; a game, level
+ * or reason from a newer server shows as sent.
  */
-export function gameRoundText(
-  round: GameRoundLine,
-  date: string,
-  t: Translate,
-): Readonly<{ line: string; reason: string | null }> {
+export function gameRoundFacts(round: GameRoundLine, t: Translate): readonly string[] {
   const game = Object.hasOwn(GAME_NAME_KEYS, round.game)
     ? t(GAME_NAME_KEYS[round.game as keyof typeof GAME_NAME_KEYS])
     : round.game;
@@ -362,8 +405,5 @@ export function gameRoundText(
     round.count === undefined || round.count === null
       ? ""
       : ` (${t(round.count.key, { n: formatNumber(round.count.n, "en") })})`;
-  return {
-    line: t("flags.game.line", { date, quest: round.quest, game, level }),
-    reason: reason === undefined ? null : `${t(reason)}${count}`,
-  };
+  return [game, level, ...(reason === undefined ? [] : [`${t(reason)}${count}`])];
 }

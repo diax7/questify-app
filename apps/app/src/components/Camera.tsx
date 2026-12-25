@@ -1,59 +1,138 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { AppState, Linking, View } from "react-native";
-import { AppText } from "#src/components/AppText.tsx";
-import { Button } from "#src/components/Controls.tsx";
+import { EXPEDITION as c, type MessageKey } from "@questify/shared";
+import { CameraView } from "expo-camera";
+import { useKeepAwake } from "expo-keep-awake";
+import type { ReactNode } from "react";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import type { Pose } from "#src/art/Guide.tsx";
+import type { CameraState } from "#src/components/camera-state.ts";
+import { RoundButton } from "#src/components/RoundButton.tsx";
+import { StateView } from "#src/components/StateView.tsx";
+import { useCamera, type Camera } from "#src/components/use-camera.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
+import { platform } from "#src/platform/current.ts";
 
-/** True while this screen is in front and the app is in the foreground: the camera runs only then. */
-export function useCameraActive(): boolean {
-  const [focused, setFocused] = useState(false);
-  const [foreground, setForeground] = useState(AppState.currentState === "active");
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true);
-      return () => setFocused(false);
-    }, []),
-  );
-  useEffect(() => {
-    const watcher = AppState.addEventListener("change", (state) =>
-      setForeground(state === "active"),
-    );
-    return () => watcher.remove();
-  }, []);
-  return focused && foreground;
-}
+const QR = { barcodeTypes: ["qr"] } satisfies { barcodeTypes: ["qr"] };
+/** In a browser without a wake lock there is nothing to let go of. */
+const QUIET = { suppressDeactivateWarnings: true };
 
-/** Coming back from Settings re-reads the permission, so allowing it there works without a restart. */
-export function useRecheckOnReturn(recheck: () => unknown): void {
-  useEffect(() => {
-    const watcher = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        void recheck();
-      }
-    });
-    return () => watcher.remove();
-  }, [recheck]);
-}
+type Reads = Readonly<{
+  /** Every code the camera sees, many times a second while it is held up: the screen decides what counts as a new one. */
+  onRead: (code: string) => void;
+}>;
 
-/** Asked when the scanner opens, never at launch; denied once on Android may be asked again (STORE_COMPLIANCE §2.7). */
-export function PermissionCard({
-  canAskAgain,
-  onAllow,
-}: Readonly<{ canAskAgain: boolean; onAllow: () => void }>) {
-  const { t } = useI18n();
+/** The live picture. The phone stays awake as long as it is there. */
+export function CameraPicture({
+  camera,
+  onRead,
+  style,
+}: Reads & Readonly<{ camera: Camera; style: StyleProp<ViewStyle> }>) {
+  useKeepAwake(undefined, QUIET);
   return (
-    <View style={{ gap: 12 }}>
-      <AppText variant="title">{t("scanner.permissionTitle")}</AppText>
-      <AppText>{canAskAgain ? t("scanner.permissionBody") : t("scanner.denied")}</AppText>
-      {canAskAgain ? (
-        <Button label={t("scanner.allow")} onPress={onAllow} />
-      ) : (
-        <Button
-          label={t("scanner.openSettings")}
-          onPress={() => void Linking.openSettings().catch(() => undefined)}
-        />
-      )}
+    <CameraView
+      style={style}
+      facing="back"
+      enableTorch={camera.light === true}
+      barcodeScannerSettings={QR}
+      onBarcodeScanned={({ data }) => onRead(data)}
+      onMountError={camera.didNotStart}
+    />
+  );
+}
+
+/** The light, for a code in the dark. There is none in a browser, or while the camera is off. */
+export function LightButton({ camera }: Readonly<{ camera: Camera }>) {
+  const { t } = useI18n();
+  const { light, turnLight } = camera;
+  if (light === undefined) return null;
+  return (
+    <RoundButton
+      large
+      icon={light ? "flashlight" : "flashlight-outline"}
+      label={t(light ? "me.lightOff" : "me.lightOn")}
+      selected={light}
+      onPress={turnLight}
+    />
+  );
+}
+
+type Card = Readonly<{ pose: Pose; title: MessageKey; fact?: MessageKey; way: MessageKey }>;
+
+/** Only what needs a person: a phone that was never asked shows its own question, with no card of ours before it. */
+const CARDS: Readonly<Partial<Record<CameraState, Card>>> = {
+  refused: {
+    pose: "photo",
+    title: "scanner.permissionTitle",
+    // A browser may refuse without asking again, and no button of a page can open its settings.
+    ...(platform === "web" ? { fact: "me.cameraBrowser" } : {}),
+    way: "location.continue",
+  },
+  blocked: { pose: "photo", title: "scanner.permissionTitle", way: "scanner.openSettings" },
+  broken: { pose: "repair", title: "me.cameraFailed", way: "common.retry" },
+};
+
+export const needsPerson = ({ state }: Camera): boolean => CARDS[state] !== undefined;
+
+/** The camera is refused, blocked or did not start: one picture, one title, and the one way on. */
+export function CameraCard({
+  camera,
+  size,
+}: Readonly<{ camera: Camera; size: "page" | "section" }>) {
+  const { t } = useI18n();
+  const card = CARDS[camera.state];
+  if (card === undefined) return null;
+  return (
+    <StateView
+      size={size}
+      pose={card.pose}
+      title={t(card.title)}
+      fact={card.fact === undefined ? undefined : t(card.fact)}
+      action={{ label: t(card.way), onPress: camera.act, busy: camera.asking }}
+    />
+  );
+}
+
+/**
+ * The camera as a part of a page: a frame that keeps its size while the camera wakes up, with the light in its corner. It
+ * asks for the camera by itself. `children` lie over the picture. A page that is a scanner first is a `CameraPage`.
+ */
+export function CameraBox({
+  on = true,
+  onRead,
+  height,
+  children,
+}: Reads &
+  Readonly<{
+    /** False while the page has nothing to read: the camera is off and its place is free. */
+    on?: boolean;
+    /** For a page that scrolls; without it the frame takes the room there is. */
+    height?: number;
+    children?: ReactNode;
+  }>) {
+  const camera = useCamera(on);
+  if (!on) return null;
+  if (needsPerson(camera)) return <CameraCard camera={camera} size="section" />;
+  return (
+    <View style={[s.box, height === undefined ? s.grows : { height }]}>
+      {camera.state === "live" ? (
+        <CameraPicture camera={camera} onRead={onRead} style={s.picture} />
+      ) : null}
+      {children}
+      <View style={s.corner}>
+        <LightButton camera={camera} />
+      </View>
     </View>
   );
 }
+
+const s = StyleSheet.create({
+  box: {
+    overflow: "hidden",
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: c.edge,
+    backgroundColor: c.night,
+  },
+  grows: { flex: 1, maxHeight: 420 },
+  picture: { flex: 1 },
+  corner: { position: "absolute", top: 10, end: 10 },
+});

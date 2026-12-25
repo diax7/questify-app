@@ -1,18 +1,13 @@
-import { OperatorsPanel } from "#src/components/OperatorsPanel.tsx";
+import { OperatorsPage } from "#src/components/onsite/OperatorsPage.tsx";
 import { organizerPage } from "#src/lib/organizer-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string; organizerId: string; eventId: string }> }>;
 
-/** An event's operators and their invites (T-204). An event out of reach shows the API's answer. */
-export default async function OperatorsPage({ params }: Props) {
+/** The people at an event's stations, with the codes and invites that bring them there (T-204). */
+export default async function EventOperatorsPage({ params }: Props) {
   const { lang, organizerId, eventId } = await params;
   const page = await organizerPage(lang, organizerId);
   return page.kind === "member" ? (
-    <OperatorsPanel
-      language={page.language}
-      organizerId={organizerId}
-      eventId={eventId}
-      myRole={page.membership.role}
-    />
+    <OperatorsPage language={page.language} organizerId={organizerId} eventId={eventId} />
   ) : null;
 }

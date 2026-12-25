@@ -5,8 +5,10 @@ import {
   mediaSource,
   isKioskPath,
   isPlayPath,
+  isPlayPreview,
   pageHeaders,
   playContentSecurityPolicy,
+  playPreviewPolicy,
 } from "#src/lib/security-headers.ts";
 
 describe("contentSecurityPolicy", () => {
@@ -147,6 +149,22 @@ describe("the player web build at /play (T-803 P3, FR-1816)", () => {
     }
   });
 
+  it("permits only configured media images on the player, with a closed default", () => {
+    const rules = playContentSecurityPolicy("Media.Example.test:9345").split("; ");
+    expect(rules.filter((rule) => rule.includes("media.example.test"))).toEqual([
+      "img-src 'self' data: blob: https://media.example.test:9345/v1/media/",
+    ]);
+    for (const host of [
+      "*.example.test",
+      "example.test; script-src *",
+      "https://example.test",
+      "example.test/path",
+      "",
+    ]) {
+      expect(playContentSecurityPolicy(host)).toEqual(playContentSecurityPolicy());
+    }
+  });
+
   it("allows the camera and location for this origin on /play only, microphone never", () => {
     const play = Object.fromEntries(pageHeaders("/play"))["Permissions-Policy"];
     expect(play).toBe("camera=(self), microphone=(), geolocation=(self), payment=(), usb=()");
@@ -165,5 +183,94 @@ describe("the player web build at /play (T-803 P3, FR-1816)", () => {
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
     });
+  });
+});
+
+const EVENT = "/play/event/7c57b3fb-db03-4ecd-9d13-0e18c56ed62c";
+const asked = (address: string): boolean =>
+  isPlayPreview(new URL(address, "https://questify.example.test"));
+
+/** A policy's rules by name. */
+const rulesOf = (policy: string): ReadonlyMap<string, string> =>
+  new Map(
+    policy.split("; ").map((rule) => {
+      const [name = "", ...values] = rule.split(" ");
+      return [name, values.join(" ")];
+    }),
+  );
+
+describe("the dashboard's phone, a player page that may be framed", () => {
+  it("is one event's first screen asked for with exactly one preview=1", () => {
+    expect(asked(`${EVENT}?preview=1`)).toBe(true);
+    expect(asked(`${EVENT}?preview=1&lang=ar`)).toBe(true);
+    for (const address of [
+      EVENT,
+      `${EVENT}?preview=0`,
+      `${EVENT}?preview=`,
+      `${EVENT}?preview=true`,
+      `${EVENT}?preview=1&preview=1`,
+      `${EVENT}?preview=1&preview=0`,
+      `${EVENT}?Preview=1`,
+      `${EVENT}/?preview=1`,
+      `${EVENT}/quests?preview=1`,
+      "/play?preview=1",
+      "/play/event/9?preview=1",
+      "/play/sign-in?preview=1",
+      "/en/sign-in?preview=1",
+      `/en${EVENT}?preview=1`,
+    ]) {
+      expect(asked(address), address).toBe(false);
+    }
+  });
+
+  it("changes only what lets it be framed and what it could reach", () => {
+    const play = rulesOf(playContentSecurityPolicy("media.example.test"));
+    const phone = rulesOf(playPreviewPolicy("media.example.test"));
+    const changed = [...phone].filter(([name, value]) => play.get(name) !== value);
+    expect(Object.fromEntries(changed)).toEqual({
+      "connect-src": "'none'",
+      "form-action": "'none'",
+      "worker-src": "'none'",
+      "frame-ancestors": "'self'",
+      sandbox: "allow-scripts",
+    });
+    expect([...play.keys()].filter((name) => !phone.has(name))).toEqual([]);
+  });
+
+  it("gives it no camera, no microphone and no location", () => {
+    expect(pageHeaders(EVENT, true)).toBe(PAGE_HEADERS);
+    expect(Object.fromEntries(pageHeaders(EVENT, true))["Permissions-Policy"]).toBe(
+      "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    );
+  });
+
+  it("no page may be framed unless it can reach nothing and has no origin, storage or cookie", () => {
+    const media = "https://media.example.test";
+    const policies = {
+      dashboard: contentSecurityPolicy("n", false, false, media),
+      development: contentSecurityPolicy("n", true, false, media),
+      kiosk: contentSecurityPolicy("n", false, true, media),
+      play: playContentSecurityPolicy("media.example.test"),
+      phone: playPreviewPolicy("media.example.test"),
+      phoneWithoutMedia: playPreviewPolicy(),
+    };
+    const framed = Object.entries(policies).filter(
+      ([, policy]) => rulesOf(policy).get("frame-ancestors") !== "'none'",
+    );
+    expect(framed.map(([name]) => name)).toEqual(["phone", "phoneWithoutMedia"]);
+    for (const [name, policy] of framed) {
+      const rules = rulesOf(policy);
+      expect(rules.get("frame-ancestors"), name).toBe("'self'");
+      expect(rules.get("connect-src"), name).toBe("'none'");
+      expect(rules.get("form-action"), name).toBe("'none'");
+      expect(rules.get("sandbox"), name).toBe("allow-scripts");
+    }
+  });
+
+  it("the dashboard frames its own origin only, so what it tells the phone cannot reach another site", () => {
+    const rules = rulesOf(contentSecurityPolicy("n", false));
+    expect(rules.get("default-src")).toBe("'self'");
+    expect(rules.has("frame-src")).toBe(false);
+    expect(rules.has("child-src")).toBe(false);
   });
 });

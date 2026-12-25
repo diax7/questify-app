@@ -3,9 +3,10 @@ import type { Goal } from "#src/lib/community.ts";
 import {
   finaleBodyOf,
   finaleDraftOf,
+  finaleInTime,
   finaleReadingOf,
-  invalidKeyOf,
   pushGoalsOf,
+  refusedFinale,
   resultsKeyOf,
   type FinaleReading,
 } from "#src/lib/finale.ts";
@@ -18,6 +19,8 @@ const reading = (body: object): FinaleReading => {
   return read;
 };
 const goal = (id: string, finalAt: string | null): Goal => ({ id, finalAt }) as Goal;
+
+const refused = (field?: string) => refusedFinale({ code: "invalid_finale", details: { field } });
 
 describe("reading the finale", () => {
   it("reads the finale with its goal title, and no finale", () => {
@@ -92,12 +95,18 @@ describe("the form", () => {
     expect(pushGoalsOf(goals, "b").map((item) => item.id)).toEqual(["a", "b", "c"]);
   });
 
-  it("words each refusal and falls back to the time line", () => {
-    expect(invalidKeyOf("goal_window")).toBe("finale.invalid.goalWindow");
-    expect(invalidKeyOf("goal_done")).toBe("finale.invalid.goalDone");
-    expect(invalidKeyOf("goal")).toBe("finale.invalid.goal");
-    expect(invalidKeyOf("elsewhere")).toBe("finale.invalid.startsAt");
-    expect(invalidKeyOf(undefined)).toBe("finale.invalid.startsAt");
+  it("says what the server refused under the field it is about, the time for one it does not know", () => {
+    expect(refused("goal")).toEqual({ field: "goalId", key: "finale.invalid.goal" });
+    expect(refused("goal_done")).toEqual({ field: "goalId", key: "finale.invalid.goalDone" });
+    expect(refused("goal_window")).toEqual({ field: "goalId", key: "finale.invalid.goalWindow" });
+    for (const field of ["startsAt", "elsewhere", undefined]) {
+      expect(refused(field)).toEqual({ field: "startsAt", key: "finale.invalid.startsAt" });
+    }
+  });
+
+  it("leaves every other refusal to be said for the whole form", () => {
+    expect(refusedFinale({ code: "finale_started" })).toBeNull();
+    expect(refusedFinale(null)).toBeNull();
   });
 
   it("says what to do next about the winners in each state", () => {
@@ -105,5 +114,18 @@ describe("the form", () => {
     expect(resultsKeyOf("open")).toBe("finale.results.open");
     expect(resultsKeyOf("confirmed")).toBe("finale.results.confirmed");
     expect(resultsKeyOf("revealed")).toBe("finale.results.revealed");
+  });
+});
+
+describe("setting a finale after the event", () => {
+  const endsAt = "2026-10-30T21:00:00.000Z";
+  it("is offered as long as the server would still take a time, 23 hours after the end", () => {
+    expect(finaleInTime({ endsAt }, Date.parse("2026-10-30T20:00:00Z"))).toBe(true);
+    expect(finaleInTime({ endsAt }, Date.parse("2026-10-31T19:59:00Z"))).toBe(true);
+    expect(finaleInTime({ endsAt }, Date.parse("2026-10-31T20:00:00Z"))).toBe(false);
+  });
+
+  it("is always offered while the event has no end", () => {
+    expect(finaleInTime({ endsAt: null }, Date.now())).toBe(true);
   });
 });

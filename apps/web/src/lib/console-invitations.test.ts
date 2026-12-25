@@ -4,7 +4,6 @@ import {
   approvalBodyOf,
   approvalDraftOf,
   approvalRefusalText,
-  detailFailure,
   invitationPath,
   isCampaignId,
   isOpen,
@@ -12,7 +11,6 @@ import {
   readApproved,
   readDetail,
   readQueue,
-  waitingCount,
 } from "#src/lib/console-invitations.ts";
 import { translatorFor } from "#src/lib/language.ts";
 
@@ -106,20 +104,6 @@ describe("the readers", () => {
   });
 });
 
-describe("detailFailure", () => {
-  it("says the page could not load after a dropped connection, a server fault or an unreadable answer", () => {
-    expect(detailFailure({ ok: false, status: 0, body: undefined })).toBe("failed");
-    expect(detailFailure({ ok: false, status: 502, body: undefined })).toBe("failed");
-    expect(detailFailure({ ok: false, status: 503, body: { code: "unavailable" } })).toBe("failed");
-    expect(detailFailure({ ok: true, status: 200, body: { campaign: 1 } })).toBe("failed");
-  });
-
-  it("says there is no such request when the API answered that", () => {
-    expect(detailFailure({ ok: false, status: 404, body: { code: "not_found" } })).toBe("missing");
-    expect(detailFailure({ ok: false, status: 400, body: undefined })).toBe("missing");
-  });
-});
-
 describe("isCampaignId and the path", () => {
   it("only lets a UUID reach an API path", () => {
     expect(isCampaignId(ID)).toBe(true);
@@ -131,14 +115,6 @@ describe("isCampaignId and the path", () => {
 });
 
 describe("the queue's groups", () => {
-  it("counts the requests waiting for a decision", () => {
-    const rows = ["requested", "requested", "approved", "sent"].flatMap(
-      (state) => queued(state) ?? [],
-    );
-    expect(waitingCount(rows)).toBe(2);
-    expect(waitingCount([])).toBe(0);
-  });
-
   it.each([
     ["requested", true],
     ["approved", true],

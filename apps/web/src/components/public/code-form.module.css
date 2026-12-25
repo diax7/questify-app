@@ -1,0 +1,102 @@
+/* The code of an event: one large field with its button inside (console-public (c)). */
+.form {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  inline-size: 100%;
+  max-inline-size: 34rem;
+  padding: var(--space-sm);
+  background: var(--cream);
+  border: 1px solid color-mix(in srgb, var(--brass-ink) 45%, var(--cream));
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  text-align: start;
+}
+
+.form:focus-within {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.label {
+  grid-area: 1 / 1;
+  padding-inline: var(--space-md);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+}
+
+.code {
+  grid-area: 2 / 1;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2rem;
+  padding: 0 var(--space-md);
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  outline: none;
+  font: inherit;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-strong);
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The code is written from left to right in both languages, and stands where the label starts. */
+:global([dir="rtl"]) .code {
+  text-align: right;
+}
+
+/* Empties the field; there is nothing to empty while nothing stands in it, and no way to without scripts. */
+.form > .clear {
+  grid-area: 1 / 2 / span 2;
+  inline-size: var(--control-height);
+  min-block-size: var(--control-height);
+  margin-inline-end: var(--space-xs);
+  color: var(--color-text-muted);
+}
+
+.code:placeholder-shown ~ .clear {
+  display: none;
+}
+
+@media (scripting: none) {
+  .form > .clear {
+    display: none;
+  }
+}
+
+.form > .go {
+  grid-area: 1 / 3 / span 2;
+  min-block-size: 3.5rem;
+  padding-inline: var(--space-xl);
+  font-size: var(--text-lg);
+  border-radius: var(--radius-md);
+}
+
+/* Under the field: the events a guest without a code can join. In the colour of the ground it stands on. */
+.browse {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-block-size: var(--control-height);
+  color: inherit;
+  font-weight: var(--weight-strong);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.35em;
+}
+
+.browse:hover {
+  text-decoration-thickness: 2px;
+}
+
+.browse > svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}

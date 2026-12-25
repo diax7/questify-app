@@ -125,6 +125,7 @@ describe("validateLayoutRequest looks", () => {
     ranking: { layout: "podium", scores: "rank_only" },
     quests: "grid",
     shop: "grid",
+    celebration: "festive",
   };
 
   it("stores the looks it was sent, checked", () => {

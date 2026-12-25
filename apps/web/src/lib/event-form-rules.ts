@@ -1,35 +1,25 @@
-import type { Language } from "@questify/shared";
-import type { EventDraft, EventView } from "#src/lib/events.ts";
-import { timesChanged } from "#src/lib/events.ts";
-import type { Translate } from "#src/lib/language.ts";
-import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
+import type { MessageKey } from "@questify/shared";
+import { timesChanged, type EventDraft, type EventView } from "#src/lib/events.ts";
 
-const SESSION_LOST = new Set(["unauthenticated", "session_expired"]);
-const FIELDS = new Set([
+const REFUSABLE = [
   "name",
-  "timezone",
   "startsAt",
   "endsAt",
-  "joinMethods",
+  "timezone",
   "cityId",
   "interests",
-  "template",
-]);
+  "joinMethods",
+] as const;
+export type Refusable = (typeof REFUSABLE)[number];
 
-/** Whether the API's refusal says the sign-in has ended, so the page goes to the sign-in screen. */
-export function sessionEnded(body: unknown): boolean {
-  const code = errorCodeOf(body);
-  return code !== undefined && SESSION_LOST.has(code);
-}
-
-/** The words for a refusal: the field to fix for `invalid_event`, the API's own message otherwise. */
-export function problemText(body: unknown, language: Language, t: Translate): string {
-  const details = (body as { details?: { field?: unknown } } | undefined)?.details;
-  const field = details?.field;
-  if (errorCodeOf(body) === "invalid_event" && typeof field === "string" && FIELDS.has(field)) {
-    return t(`events.invalid.${field}` as "events.invalid.name");
-  }
-  return describeProblem(body, language, t).text;
+/** The API's own refusal of a field, for under that field; undefined when the form has no field for it. */
+export function refusedField(
+  body: unknown,
+  has: readonly Refusable[] = REFUSABLE,
+): Readonly<Partial<Record<Refusable, MessageKey>>> | undefined {
+  const field = (body as { details?: { field?: unknown } } | undefined)?.details?.field;
+  const known = has.find((name) => name === field);
+  return known === undefined ? undefined : { [known]: `events.invalid.${known}` };
 }
 
 export type SaveQuestion = "access" | "dates";

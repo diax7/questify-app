@@ -7,5 +7,12 @@
     "allowImportingTsExtensions": true,
     "allowArbitraryExtensions": true
   },
-  "include": ["src", "e2e", "next.config.ts", "playwright.config.ts"]
+  "include": [
+    "src",
+    "e2e",
+    "e2e-preview",
+    "next.config.ts",
+    "playwright.config.ts",
+    "playwright.preview.config.ts"
+  ]
 }

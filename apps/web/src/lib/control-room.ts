@@ -15,7 +15,10 @@ export type FeedItem = Readonly<{
   title: Bilingual;
   method: string;
   username: string;
+  /** The character they wear. */
   avatar: string;
+  /** The frame around it, null when none is worn; an API from before 0256 leaves it out. */
+  frame?: string | null;
 }>;
 
 /** The counters of FR-1028. */
@@ -30,12 +33,22 @@ export type ControlCounts = Readonly<{
 /** One answer of `GET …/events/{id}/control`. */
 export type ControlView = Readonly<{
   counts: ControlCounts;
+  /** The most players the event takes; null without a limit, or from an API that does not say. */
+  limit: number | null;
   feed: readonly FeedItem[];
   /** Players who completed each quest at least once, by quest id; a quest nobody completed has no key. */
   done: Readonly<Record<string, number>>;
   /** Players past each skipped step who have not done it (T-603b); empty from an older API. */
   behind: Readonly<Record<string, number>>;
 }>;
+
+/** How many quests were finished in all, each player's first time counted once. */
+export const questsDone = ({ done }: Pick<ControlView, "done">): number =>
+  Object.values(done).reduce((sum, players) => sum + players, 0);
+
+/** The largest number that stands in the quests' rows: everybody who plays, or more when some have left since. */
+export const mostDone = ({ counts, done }: Pick<ControlView, "counts" | "done">): number =>
+  Math.max(counts.players, ...Object.values(done));
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -83,6 +96,7 @@ export function controlViewOf(body: unknown): ControlView | undefined {
     return undefined;
   }
   const counts = countsOf(body["counts"]);
+  const limit = body["limit"];
   const feed = body["feed"];
   const done = countsByQuest(body["done"]);
   if (
@@ -93,7 +107,13 @@ export function controlViewOf(body: unknown): ControlView | undefined {
   ) {
     return undefined;
   }
-  return { counts, feed, done, behind: countsByQuest(body["behind"]) ?? {} };
+  return {
+    counts,
+    limit: typeof limit === "number" ? limit : null,
+    feed,
+    done,
+    behind: countsByQuest(body["behind"]) ?? {},
+  };
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   type Preferences,
 } from "@questify/shared";
 import type { ConsentOutcome, PreferencesOutcome } from "#src/marketing/marketing-api.ts";
+import { runGoesOn } from "#src/platform/run.ts";
 
 /** The three choices on the sign-up step, all off (FR-735): what the screen starts from. */
 export type Ticks = Readonly<Record<MarketingChannel, boolean>>;
@@ -64,16 +65,20 @@ export function consentNotice(outcome: ConsentOutcome): MessageKey | null {
   }
 }
 
-const answeredHere = new Set<string>();
+const notThisRun = new Set<string>();
 
-/** Remembers, for this run of the app, that the player answered the step, whatever the next profile read says. */
-export const rememberAnswer = (playerId: string): void => {
-  answeredHere.add(playerId);
+/**
+ * Leaves the player alone about offers until the app starts again: once they answered, whatever the next profile read
+ * says, and from the moment their account was made, because a person who has just arrived came for the event.
+ */
+export const askNoMoreThisRun = (playerId: string): void => {
+  notThisRun.add(playerId);
 };
 
 /**
  * Whether the one-time step is due: never answered (here or on the server), and old enough to be asked (ADR-316,
- * ADR-317). An answer saved just now counts at once, so a profile read that fails afterwards cannot show it again.
+ * ADR-317). An answer saved just now counts at once, so a profile read that fails afterwards cannot show it again. The
+ * run of the app that made the account never asks, nor does the one that goes on from it in another language.
  */
 export const consentStepDue = (
   me: Readonly<{ id: string; marketing?: MarketingSummary | undefined }> | undefined,
@@ -81,7 +86,8 @@ export const consentStepDue = (
   me?.marketing !== undefined &&
   !me.marketing.asked &&
   me.marketing.canOptIn &&
-  !answeredHere.has(me.id);
+  !notThisRun.has(me.id) &&
+  !runGoesOn();
 
 /**
  * The routes the step may interrupt: the two places the app lands (the launch screen and the Home tab), never a join,

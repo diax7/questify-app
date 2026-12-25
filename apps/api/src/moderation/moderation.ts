@@ -12,7 +12,10 @@ export type EventPlayer = Readonly<{
   enrollmentId: string;
   /** Null for a deleted account (T-217): the row stays, with its points and status. */
   username: string | null;
+  /** What the player wears: the key of an earned character, or one of the free pictures. */
   avatar: string;
+  /** The frame around it, null when none is worn. */
+  frame: string | null;
   status: "pending" | "active" | "left" | "removed" | "banned" | "declined";
   score: number;
   joinedAt: Date;
@@ -86,18 +89,24 @@ export function maskExclusion(kind: ExclusionKind, value: string): string {
   return kind === "phone" ? `•••• ${value.slice(-4)}` : value;
 }
 
+/** What the list may be asked for: who plays, who waits for the team's yes, who is banned, and who has an open case. */
+export const PLAYER_STANDINGS = ["active", "pending", "banned", "flagged"] as const;
+
 /**
- * The event's players for its team, in join order (T-208); null when the event is not the caller's to see. The
- * database checks the caller and their event limit again.
+ * The event's players for its team, who joined last first (T-208), all or by standing, or only the one with
+ * `enrollmentId`; a `prefix` that is somebody's whole username puts them first. Null when the event is not the caller's to
+ * see. The database checks the caller and their event limit again.
  */
 export async function listPlayers(
   deps: ModerationDeps,
   context: OrganizerContext,
   request: Readonly<{
     eventId: string;
-    afterId: string | null;
-    limit: number;
-    prefix: string | null;
+    afterId?: string | null;
+    limit?: number;
+    prefix?: string | null;
+    standing?: (typeof PLAYER_STANDINGS)[number] | undefined;
+    enrollmentId?: string;
   }>,
 ): Promise<EventPlayer[] | null> {
   return asOrganizer(deps, context, async (client) => {
@@ -114,11 +123,14 @@ export async function listPlayers(
       open_flag: string | null;
       redeem_paused: boolean;
       rehearsal: boolean;
-    }>("SELECT * FROM event_players($1, $2, $3, $4)", [
+      frame: string | null;
+    }>("SELECT * FROM event_players($1, $2, $3, $4, $5, $6)", [
       request.eventId,
-      request.afterId,
-      request.limit,
-      request.prefix,
+      request.afterId ?? null,
+      request.limit ?? 1,
+      request.prefix ?? null,
+      request.standing ?? null,
+      request.enrollmentId ?? null,
     ]);
     const answers = await readAnswers(
       client,
@@ -129,6 +141,7 @@ export async function listPlayers(
       enrollmentId: row.enrollment_id,
       username: row.username,
       avatar: row.avatar,
+      frame: row.frame,
       status: row.status,
       score: Number(row.score),
       joinedAt: row.joined_at,

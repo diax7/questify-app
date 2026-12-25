@@ -31,11 +31,13 @@ import {
   fillFromTemplate,
   readTemplates,
   templateExists,
-  type TemplateLog,
+  type EventLog,
 } from "#src/events/templates";
+import { copyPictures } from "#src/events/copy-pictures";
 import type { OrganizerContext, OrganizerPrincipal } from "#src/organizers/store";
 import { teamSeat } from "#src/organizers/store";
 import { keptOr } from "#src/quests/kept";
+import type { ObjectStore } from "#src/storage/client";
 
 /** What the dashboard sends: times as the event's wall clock (`YYYY-MM-DDTHH:mm`), read in its zone. */
 export type EventInput = Readonly<{
@@ -128,7 +130,13 @@ export type Events = Readonly<{
   ) => Promise<StartResult>;
 }>;
 
-export type EventsDeps = Readonly<{ pool: Pool; joinCodes?: () => string; log: TemplateLog }>;
+export type EventsDeps = Readonly<{
+  pool: Pool;
+  joinCodes?: () => string;
+  log: EventLog;
+  /** Where the pictures of a duplicated event come from and go to; without it the copy has none. */
+  storage?: ObjectStore | undefined;
+}>;
 
 const DEFAULTS = {
   kind: "physical",
@@ -476,7 +484,8 @@ const SERIALIZATION_FAILURE = "40001";
 /**
  * A new draft that starts as a copy of another event of the same organizer (FR-1016): its settings, switches and words,
  * and everything `event_copy_setup` copies (migration 0092), never a player, a play row or a secret. The new name and
- * times come with the request; the rest of the event's fields are the source's, checked as one whole.
+ * times come with the request; the rest of the event's fields are the source's, checked as one whole. Its logo, banner and
+ * prize pictures follow once the copy is committed (`copyPictures`).
  */
 async function duplicate(
   deps: EventsDeps,
@@ -490,10 +499,13 @@ async function duplicate(
     return { kind: "scope_limited" };
   }
   try {
-    return await copyOnce(deps, actor, sourceId, input, caller).catch((error: unknown) => {
+    const copy = await copyOnce(deps, actor, sourceId, input, caller).catch((error: unknown) => {
       if ((error as { code?: unknown } | undefined)?.code !== SERIALIZATION_FAILURE) throw error;
       return copyOnce(deps, actor, sourceId, input, caller);
     });
+    return copy.kind === "created"
+      ? { kind: "created", event: await copyPictures(deps, actor, sourceId, copy.event) }
+      : copy;
   } catch (error) {
     if (unknownCity(error)) {
       return { kind: "invalid", field: "cityId" };

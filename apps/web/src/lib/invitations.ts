@@ -5,9 +5,11 @@ import {
   INVITATION_MIN_SIZE,
   formatEventTime,
   formatNumber,
-  invitationCampaignSchema,
   invitationCampaignsSchema,
+  joinList,
   toInstant,
+  type City,
+  type Interest,
   type InvitationCampaign,
   type InvitationCampaigns,
   type InvitationCount,
@@ -17,14 +19,15 @@ import {
   type Language,
   type MessageKey,
 } from "@questify/shared";
+import { cityName } from "#src/lib/cities.ts";
 import { SAUDI_ZONE } from "#src/lib/console-questify.ts";
+import { interestName } from "#src/lib/interests.ts";
 import type { Translate } from "#src/lib/language.ts";
 import type { PostResult } from "#src/lib/post-json.ts";
-import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
+import { errorCodeOf } from "#src/lib/sign-in-errors.ts";
 
-/** The API path of one event's invitation requests (T-409). */
-export const invitationsPath = (organizerId: string, eventId: string): string =>
-  `/v1/organizers/${organizerId}/events/${eventId}/invitation-campaigns`;
+/** Where an event's requests are asked for, read and taken back, after the event's own address (T-409). */
+export const CAMPAIGNS = "/invitation-campaigns";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -35,21 +38,9 @@ export function readCampaigns(body: unknown): InvitationCampaigns | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** The request the API answers a new request with (`{campaign}`); undefined when not the expected shape. */
-export function readCampaign(body: unknown): InvitationCampaign | undefined {
-  const parsed = invitationCampaignSchema.safeParse(isRecord(body) ? body["campaign"] : undefined);
-  return parsed.success ? parsed.data : undefined;
-}
-
 /** Whether the event page should link to Invitations: only when the list was read and the platform switch is on. */
 export function invitationsOpen(result: PostResult): boolean {
   return result.ok && readCampaigns(result.body)?.enabled === true;
-}
-
-/** Whether a failed answer says the staff session is over (the page then goes to the sign-in page). */
-export function sessionLost(body: unknown): boolean {
-  const code = errorCodeOf(body);
-  return code === "unauthenticated" || code === "session_expired";
 }
 
 /** A moment for people in Riyadh time, with the zone named (the quiet hours and the send times are Riyadh hours). */
@@ -67,56 +58,79 @@ export function countText(count: InvitationCount, language: Language, t: Transla
   return t("invCampaign.count.atLeast", { count: formatNumber(count.atLeast, language) });
 }
 
-export type RequestDraft = Readonly<{
-  cityId: string;
-  interests: readonly string[];
-  history: InvitationHistory;
-  size: string;
-  /** Riyadh time, `YYYY-MM-DDTHH:mm`, or empty. */
-  sendAfter: string;
-}>;
-
-export const BLANK_REQUEST: RequestDraft = {
-  cityId: "",
-  interests: [],
-  history: "none",
-  size: "",
-  sendAfter: "",
-};
-
-export type DraftProblem = "size" | "sendAfter";
-
 /** Whole numbers only, read from what was typed: anything else is not a count. */
 export function wholeNumber(text: string): number {
   const typed = text.trim();
   return /^\d{1,7}$/.test(typed) ? Number(typed) : Number.NaN;
 }
 
-/** The request body for a draft, or the field that is wrong; the API checks the same bounds. */
-export function requestBodyOf(
-  draft: RequestDraft,
-): Readonly<{ body: InvitationRequestBody }> | Readonly<{ problem: DraftProblem }> {
-  const size = wholeNumber(draft.size);
-  if (!(size >= INVITATION_MIN_SIZE && size <= INVITATION_MAX_SIZE)) {
-    return { problem: "size" };
+/** Whom the owner wants invited, as it is typed. */
+export type RequestTyped = Readonly<{
+  cityId: string;
+  interests: readonly string[];
+  history: InvitationHistory;
+  /** `NaN` until there is a number. */
+  size: number;
+  /** Riyadh time, `YYYY-MM-DDTHH:mm`, or empty. */
+  sendAfter: string;
+}>;
+
+export const NEW_REQUEST: RequestTyped = {
+  cityId: "",
+  interests: [],
+  history: "none",
+  size: Number.NaN,
+  sendAfter: "",
+};
+
+/** The earliest send as the API takes it: null for none, undefined for what is no time. */
+function sendAfterOf(typed: string): string | null | undefined {
+  try {
+    return typed === "" ? null : toInstant(typed, SAUDI_ZONE).toISOString();
+  } catch {
+    return undefined;
   }
-  let sendAfter: string | null = null;
-  if (draft.sendAfter !== "") {
-    try {
-      sendAfter = toInstant(draft.sendAfter, SAUDI_ZONE).toISOString();
-    } catch {
-      return { problem: "sendAfter" };
-    }
-  }
-  return {
-    body: {
-      cityId: draft.cityId === "" ? null : draft.cityId,
-      interests: [...draft.interests],
-      history: draft.history,
-      size,
-      sendAfter,
-    },
-  };
+}
+
+export type RequestField = "size" | "sendAfter";
+
+/** The fields the API would refuse; it checks the same bounds. */
+export const requestProblems = ({ size, sendAfter }: RequestTyped): readonly RequestField[] => [
+  ...(size >= INVITATION_MIN_SIZE && size <= INVITATION_MAX_SIZE ? [] : (["size"] as const)),
+  ...(sendAfterOf(sendAfter) === undefined ? (["sendAfter"] as const) : []),
+];
+
+export const requestBody = (typed: RequestTyped): InvitationRequestBody => ({
+  cityId: typed.cityId === "" ? null : typed.cityId,
+  interests: [...typed.interests],
+  history: typed.history,
+  size: typed.size,
+  sendAfter: sendAfterOf(typed.sendAfter) ?? null,
+});
+
+/** Whether the owner can still take it back: nothing has gone out. */
+export const waits = ({ state }: Pick<InvitationCampaign, "state">): boolean =>
+  state === "requested" || state === "approved";
+
+/** Whether another one can be asked for: an event has one request on its way at a time. */
+export const canAsk = ({ enabled, campaigns }: InvitationCampaigns): boolean =>
+  enabled && !campaigns.some((one) => waits(one) || one.state === "sending");
+
+/** Whom it asks for, in a few words: the city and the interests; without them, which past events count, or anyone. */
+export function invitedWords(
+  { cityId, interests, history }: Pick<InvitationCampaign, "cityId" | "interests" | "history">,
+  known: Readonly<{ cities: readonly City[]; interests: readonly Interest[] }>,
+  language: Language,
+  t: Translate,
+): string {
+  const city = known.cities.find(({ id }) => id === cityId);
+  const liked = interests.map((id) => {
+    const interest = known.interests.find((one) => one.id === id);
+    return interest === undefined ? id : interestName(interest, language);
+  });
+  const words = [city === undefined ? cityId : cityName(city, language), ...liked];
+  const named = words.filter((word) => word !== null);
+  return named.length === 0 ? t(`invCampaign.history.${history}`) : joinList(named, language);
 }
 
 /** The words for how a request ended. */
@@ -183,11 +197,10 @@ export function eventRefusalText(body: unknown, t: Translate): string | undefine
   return reason === undefined ? undefined : t(NOT_ELIGIBLE_KEYS[reason]);
 }
 
-/** What to tell the owner after a failed call: the event refusals in this page's words, else the API's message. */
-export function invitationProblemText(body: unknown, language: Language, t: Translate): string {
+/** The page's own words for a refused request: what to put right in the event; undefined for every other answer. */
+export function requestRefusalText(body: unknown, t: Translate): string | undefined {
   const refusal = eventRefusalText(body, t);
-  if (refusal === undefined) {
-    return describeProblem(body, language, t).text;
-  }
-  return errorCodeOf(body) === "event_name" ? `${refusal} ${t("invCampaign.nameFix")}` : refusal;
+  return refusal !== undefined && errorCodeOf(body) === "event_name"
+    ? `${refusal} ${t("invCampaign.nameFix")}`
+    : refusal;
 }

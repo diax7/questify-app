@@ -22,11 +22,6 @@ export function PanelGrid({
   return <div className={kind === "tiles" ? styles.tiles : styles.panels}>{children}</div>;
 }
 
-/** A card that takes the whole row of a `panels` grid. */
-export function WideCard({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className={`${styles.wide} ${styles.panels}`}>{children}</div>;
-}
-
 /**
  * One figure under its name: the name is the tile's heading, `info` an `InfoTip` beside it (ADR-370). The tile is a
  * region named by its heading; where two tiles (or a tile and a part of the page) share a title, `name` gives the region
@@ -82,10 +77,17 @@ export type BarRow = Readonly<{
   meta?: ReactNode;
 }>;
 
-/** Horizontal bars from the start edge, 10px thick with a 4px rounded end, each with its value in words and digits. */
-export function BarRows({ rows }: Readonly<{ rows: readonly BarRow[] }>) {
+/**
+ * Horizontal bars from the start edge, 10px thick with a 4px rounded end, each with its value in words and digits.
+ * `ordered` is for steps that follow each other.
+ */
+export function BarRows({
+  rows,
+  ordered = false,
+}: Readonly<{ rows: readonly BarRow[]; ordered?: boolean }>) {
+  const Tag = ordered ? "ol" : "ul";
   return (
-    <ul className={styles.bars}>
+    <Tag className={styles.bars}>
       {rows.map((row) => {
         const share = Math.max(0, Math.min(1, row.share));
         return (
@@ -111,7 +113,7 @@ export function BarRows({ rows }: Readonly<{ rows: readonly BarRow[] }>) {
           </li>
         );
       })}
-    </ul>
+    </Tag>
   );
 }
 
@@ -125,15 +127,31 @@ export type ChartPoint = Readonly<{
   short: string;
 }>;
 
-const geometryOf = (points: readonly ChartPoint[], top: number) => {
+/** What a line over time says beside itself, while nothing on it is read out. */
+export type TimeMarks = Readonly<{
+  /** The names under it, each under its own place (`x` as the points have it). */
+  names: readonly Readonly<{ x: number; text: string }>[];
+  /** Where a new day begins. */
+  cuts: readonly number[];
+  /** The words over its highest point: its time and its value. */
+  peak: string | null;
+  /** The last point can still grow, so it is a ring and no dot. */
+  open: boolean;
+}>;
+
+/** Room at both ends of a line with names, in percent, so the first and the last name stand under their own points. */
+const ENDS = 5;
+
+const geometryOf = (points: readonly ChartPoint[], top: number, ends: number) => {
   const first = points[0]?.x ?? 0;
   const span = (points.at(-1)?.x ?? 0) - first;
-  const xs = points.map((point) => (span === 0 ? 50 : ((point.x - first) / span) * 100));
+  const across = (x: number) => (span === 0 ? 50 : ends + ((x - first) / span) * (100 - 2 * ends));
+  const xs = points.map((point) => across(point.x));
   const ys = points.map((point) => 100 - (point.value / top) * 100);
   const line = points
     .map((_, index) => `${index === 0 ? "M" : "L"}${xs[index]} ${ys[index]}`)
     .join(" ");
-  return { xs, ys, line, wash: `${line} L${xs.at(-1) ?? 0} 100 L${xs[0] ?? 0} 100 Z` };
+  return { across, xs, ys, line, wash: `${line} L${xs.at(-1) ?? 0} 100 L${xs[0] ?? 0} 100 Z` };
 };
 
 /**
@@ -200,7 +218,7 @@ function Readout({
         className={styles.tip}
         style={{
           insetInlineStart: `${x}%`,
-          transform: x > 60 ? "translateX(calc(-100% - 8px))" : "translateX(8px)",
+          transform: x > 50 ? "translateX(calc(-100% - 8px))" : "translateX(8px)",
         }}
       >
         <span className={styles.tipValue}>{format(point.value)}</span>
@@ -219,9 +237,16 @@ function Readout({
 function Plot({
   ticks,
   top,
+  cuts,
   line,
   wash,
-}: Readonly<{ ticks: readonly number[]; top: number; line: string; wash: string }>) {
+}: Readonly<{
+  ticks: readonly number[];
+  top: number;
+  cuts: readonly number[];
+  line: string;
+  wash: string;
+}>) {
   return (
     <svg
       className={styles.plot}
@@ -239,19 +264,97 @@ function Plot({
           y2={100 - (tick / top) * 100}
         />
       ))}
+      {cuts.map((x) => (
+        <line key={x} className={styles.cut} x1={x} x2={x} y1="0" y2="100" />
+      ))}
       <path className={styles.wash} d={wash} />
       <path className={styles.line} d={line} />
     </svg>
   );
 }
 
-/** The first and the last time of the line, under its ends. */
-function TimeAxis({ points }: Readonly<{ points: readonly ChartPoint[] }>) {
-  return (
+/** The names of the line under their own places; without names its first and its last time, under its ends. */
+function TimeAxis({
+  points,
+  names,
+}: Readonly<{ points: readonly ChartPoint[]; names: TimeMarks["names"] | undefined }>) {
+  return names === undefined ? (
     <div className={styles.xAxis}>
       <span dir="auto">{points[0]?.short}</span>
       {points.length > 1 ? <span dir="auto">{points.at(-1)?.short}</span> : null}
     </div>
+  ) : (
+    <div className={styles.names} aria-hidden="true">
+      {names.map(({ x, text }) => (
+        // An Arabic name turns only itself: its place is counted from the left, as the line runs.
+        <span key={x} style={{ insetInlineStart: `${x}%` }}>
+          <bdi>{text}</bdi>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Where a dot or its words stand on the plot, in percent. */
+type Spot = Readonly<{ x: number; y: number }>;
+
+const spotStyle = ({ x, y }: Spot) => ({ insetInlineStart: `${x}%`, insetBlockStart: `${y}%` });
+
+/** Near an end of the line the words over a point stand to the side that has room. */
+const sideOf = (x: number): "start" | "end" | undefined =>
+  x < 25 ? "start" : x > 75 ? "end" : undefined;
+
+/** The highest point and the words over it. */
+function Peak({ spot, text }: Readonly<{ spot: Spot; text: string }>) {
+  return (
+    <>
+      <span className={styles.dot} style={spotStyle(spot)} />
+      <span className={styles.peak} data-side={sideOf(spot.x)} style={spotStyle(spot)}>
+        <bdi>{text}</bdi>
+      </span>
+    </>
+  );
+}
+
+const NO_MARKS = { names: undefined, cuts: [], peak: null, open: false } as const;
+
+/** What stands on the line: its highest point while nothing is read out, and the point read out, else its end. */
+function Points({
+  points,
+  xs,
+  ys,
+  active,
+  shown,
+  peak,
+  open,
+  format,
+}: Readonly<{
+  points: readonly ChartPoint[];
+  xs: readonly number[];
+  ys: readonly number[];
+  active: number | null;
+  shown: number;
+  peak: string | null;
+  open: boolean;
+  format: (value: number) => string;
+}>) {
+  const spotOf = (index: number): Spot => ({ x: xs[index] ?? 0, y: ys[index] ?? 0 });
+  const point = points[shown];
+  const rings = open && shown === points.length - 1;
+  return (
+    <>
+      {active === null && peak !== null ? (
+        <Peak spot={spotOf(ys.indexOf(Math.min(...ys)))} text={peak} />
+      ) : null}
+      <span
+        className={styles.dot}
+        data-open={rings ? "" : undefined}
+        style={spotStyle(spotOf(shown))}
+      />
+      {active === null || point === undefined ? null : (
+        <Readout point={point} x={spotOf(shown).x} format={format} />
+      )}
+    </>
   );
 }
 
@@ -259,13 +362,16 @@ function TimeAxis({ points }: Readonly<{ points: readonly ChartPoint[] }>) {
  * A line with a 10% wash under it (a running count), 2px thick, with a dot on the point read out (the end of the line
  * until a pointer or the keyboard moves it). Hovering, pressing or tapping the plot, or focusing it and pressing the
  * arrow keys, Home or End, moves a crosshair to the nearest point and reads it out, value first. A text summary is
- * always on the page for a screen reader. The time runs from left to right in both languages.
+ * always on the page for a screen reader. The time runs from left to right in both languages. With `marks` the names of
+ * the hours or days stand under their places, its highest point says when that was, and an end that can still grow is a
+ * ring.
  */
 export function LineChart({
   points,
   ticks,
   name,
   summary,
+  marks,
   format,
 }: Readonly<{
   points: readonly ChartPoint[];
@@ -275,19 +381,19 @@ export function LineChart({
   name: string;
   /** The chart in words (how many points, the first and the last), read by a screen reader without focusing the plot. */
   summary: string;
+  marks?: TimeMarks;
   format: (value: number) => string;
 }>) {
   const summaryId = useId();
   const top = ticks.at(-1) ?? 1;
-  const { xs, ys, line, wash } = geometryOf(points, top);
+  const { names, cuts, peak, open } = marks ?? NO_MARKS;
+  const { across, xs, ys, line, wash } = geometryOf(points, top, names === undefined ? 0 : ENDS);
   const { active, shown, handlers } = useReadout(xs);
-  const point = points[shown];
-  if (point === undefined) {
+  if (points.length === 0) {
     return null;
   }
-  const x = xs[shown] ?? 0;
   return (
-    <div className={styles.chart} dir="ltr">
+    <div className={styles.chart} dir="ltr" data-peak={peak === null ? undefined : ""}>
       <div className={styles.yAxis} aria-hidden="true">
         {ticks.map((tick) => (
           <span key={tick} className={styles.yTick}>
@@ -304,14 +410,10 @@ export function LineChart({
         {...handlers}
       >
         <ScreenReaderOnly id={summaryId}>{summary}</ScreenReaderOnly>
-        <Plot ticks={ticks} top={top} line={line} wash={wash} />
-        <span
-          className={styles.dot}
-          style={{ insetInlineStart: `${x}%`, insetBlockStart: `${ys[shown] ?? 0}%` }}
-        />
-        {active === null ? null : <Readout point={point} x={x} format={format} />}
+        <Plot ticks={ticks} top={top} cuts={cuts.map(across)} line={line} wash={wash} />
+        <Points {...{ points, xs, ys, active, shown, peak, open, format }} />
       </div>
-      <TimeAxis points={points} />
+      <TimeAxis points={points} names={names?.map((one) => ({ ...one, x: across(one.x) }))} />
     </div>
   );
 }

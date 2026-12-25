@@ -2,7 +2,10 @@ import { createHash, randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loggerOptions } from "#src/app";
+import { createAuthKeys } from "#src/auth/keys";
 import { AUTH_LIMITS } from "#src/auth/limits";
+import { BUCKETS } from "#src/auth/throttle";
+import { addAttempts, addressWindow, endCodeWaits } from "#test/support/attempts";
 import {
   BREACHED_PASSWORD,
   DASHBOARD_ORIGIN,
@@ -70,11 +73,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("organizer sign-up (T-101)", ()
       },
     });
 
-  const enterCode = (challengeToken: string, code: string, app: TestApp = test) =>
+  const enterCode = (
+    challengeToken: string,
+    code: string,
+    app: TestApp = test,
+    headers: Record<string, string> = {},
+  ) =>
     app.app.inject({
       method: "POST",
       url: "/v1/staff/auth/sign-up/code",
-      headers: browserHeaders(),
+      headers: browserHeaders(headers),
       payload: { challengeToken, code },
     });
 
@@ -85,6 +93,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("organizer sign-up (T-101)", ()
       headers: browserHeaders(headers),
       payload: { challengeToken },
     });
+
+  /** A minute after the last code of this email's sign-ups: it may have the next one. */
+  const minuteLater = async (email: string): Promise<void> => {
+    await owner(
+      "UPDATE staff_signup SET last_sent_at = now() - interval '61 seconds' WHERE email = $1",
+      [email],
+    );
+    await endCodeWaits(db.owner);
+  };
 
   const pendingOf = async (email: string): Promise<number> =>
     (
@@ -170,6 +187,18 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("organizer sign-up (T-101)", ()
       expect((await enterCode(token, code)).statusCode).toBe(410);
     });
 
+    it("takes the right code from an address full of other people's wrong passwords (ADR-850)", async () => {
+      const email = newEmail();
+      const token = tokenOf(await signUp(email));
+      const ip = freshIp();
+      const keys = createAuthKeys(testConfig().auth.secret);
+      await addAttempts(db.owner, addressWindow(keys, BUCKETS.failAddress, ip), 300);
+      const done = await enterCode(token, test.mail.lastCode(email), test, {
+        "x-forwarded-for": ip,
+      });
+      expect(done.statusCode).toBe(200);
+    });
+
     it("gives an Arabic name a random slug and keeps the name itself", async () => {
       const email = newEmail();
       const started = await signUp(email, { organizerName: "  فعاليات   الرياض " });
@@ -225,10 +254,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("organizer sign-up (T-101)", ()
       await createStaff(db.owner, { email });
       const token = tokenOf(await signUp(email));
       expect((await resend(token)).statusCode).toBe(429);
-      await owner(
-        "UPDATE staff_signup SET last_sent_at = now() - interval '61 seconds' WHERE email = $1",
-        [email],
-      );
+      await minuteLater(email);
       expect((await resend(token)).statusCode).toBe(200);
       expect(test.mail.to(email).map((mail) => mail.subject.includes("already"))).toEqual([
         true,
@@ -311,13 +337,57 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("organizer sign-up (T-101)", ()
       const email = newEmail();
       for (let count = 0; count < 3; count += 1) {
         expect((await signUp(email)).statusCode).toBe(200);
+        await minuteLater(email);
       }
-      expect((await signUp(email)).statusCode).toBe(429);
+      const fourth = await signUp(email);
+      expect(fourth.statusCode).toBe(429);
+      expect(fourth.json()).toMatchObject({ code: "too_many_attempts" });
       const ip = freshIp();
       for (let count = 0; count < 10; count += 1) {
         expect((await signUp(newEmail(), {}, { "x-forwarded-for": ip })).statusCode).toBe(200);
       }
       expect((await signUp(newEmail(), {}, { "x-forwarded-for": ip })).statusCode).toBe(429);
+    });
+
+    it("emails one code a minute, for a new email and for one with an account alike", async () => {
+      const known = newEmail();
+      await createStaff(db.owner, { email: known });
+      const answers: unknown[] = [];
+      for (const email of [newEmail(), known]) {
+        const token = tokenOf(await signUp(email));
+        for (const early of [await signUp(email), await resend(token)]) {
+          expect(early.statusCode).toBe(429);
+          const wait = Number(early.headers["retry-after"]);
+          expect(wait).toBeGreaterThan(30);
+          expect(wait).toBeLessThanOrEqual(60);
+          expect(early.json()).toMatchObject({ details: { retryAfterSeconds: wait } });
+          answers.push({ ...early.json<object>(), details: undefined });
+        }
+        expect(test.mail.to(email)).toHaveLength(1);
+        await minuteLater(email);
+        expect((await signUp(email)).statusCode).toBe(200);
+        // The first sign-up is still open: its resend waits for the second one's code too.
+        expect((await resend(token)).json()).toMatchObject({ code: "resend_too_soon" });
+      }
+      expect(answers[0]).toMatchObject({
+        code: "resend_too_soon",
+        message: { en: "Wait a moment before asking for a new code." },
+      });
+      for (const answer of answers) {
+        expect(answer).toEqual(answers[0]);
+      }
+    });
+
+    it("needs no wait after a password from the breach list or an email that failed: nothing went out", async () => {
+      const email = newEmail();
+      expect((await signUp(email, { password: BREACHED_PASSWORD })).statusCode).toBe(422);
+      test.mail.failing = true;
+      try {
+        expect((await signUp(email)).statusCode).toBe(503);
+      } finally {
+        test.mail.failing = false;
+      }
+      expect((await signUp(email)).statusCode).toBe(200);
     });
 
     it("answers 503 and stores nothing once the day's mail budget is spent, so sign-in codes keep their room", async () => {
@@ -365,10 +435,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("organizer sign-up (T-101)", ()
       const email = newEmail();
       const token = tokenOf(await signUp(email));
       const first = test.mail.lastCode(email);
-      await owner(
-        "UPDATE staff_signup SET last_sent_at = now() - interval '61 seconds' WHERE email = $1",
-        [email],
-      );
+      await minuteLater(email);
       expect((await resend(token)).statusCode).toBe(200);
       const second = test.mail.lastCode(email);
       if (first !== second) {
@@ -429,10 +496,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("organizer sign-up (T-101)", ()
         const early = await resend(token);
         expect(early.statusCode).toBe(429);
         expect(early.json()).toMatchObject({ code: "resend_too_soon" });
-        await owner(
-          "UPDATE staff_signup SET last_sent_at = now() - interval '61 seconds' WHERE email = $1",
-          [email],
-        );
+        await minuteLater(email);
         const refused = await resend(token);
         expect(refused.statusCode).toBe(503);
         expect(refused.json()).toMatchObject({ code: "email_unavailable" });

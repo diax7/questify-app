@@ -3,6 +3,7 @@ import { blocksAnswerSchema } from "@questify/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loggerOptions } from "#src/app";
 import { startApp, testConfig, type TestApp } from "#test/support/auth-app";
+import { exactly } from "#test/support/exact";
 import { TEST_DATABASE_URL, createTestDatabase, type TestDatabase } from "#test/support/test-db";
 
 /**
@@ -61,16 +62,12 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("blocking a player over HTTP", 
     expect(blocked.statusCode).toBe(204);
     const list = await call(me.token, "GET", "/v1/me/blocks");
     expect(list.headers["cache-control"]).toBe("private, no-store");
-    expect(blocksAnswerSchema.parse(list.json()).blocks).toEqual([
+    expect(exactly(blocksAnswerSchema, list.json()).blocks).toEqual([
       expect.objectContaining({ username: other.username }),
     ]);
     expect((await call(me.token, "GET", `/v1/players/${other.username}`)).statusCode).toBe(404);
     expect((await call(other.token, "GET", `/v1/players/${me.username}`)).statusCode).toBe(200);
-    expect(
-      blocksAnswerSchema.parse((await call(other.token, "GET", "/v1/me/blocks")).json()),
-    ).toEqual({
-      blocks: [],
-    });
+    expect((await call(other.token, "GET", "/v1/me/blocks")).json()).toEqual({ blocks: [] });
     const removed = await call(me.token, "DELETE", `/v1/me/blocks/${other.username}`);
     expect(removed.statusCode).toBe(204);
     expect((await call(me.token, "GET", `/v1/players/${other.username}`)).statusCode).toBe(200);

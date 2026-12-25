@@ -1,16 +1,25 @@
-import { Pool } from "pg";
+import { Pool, type PoolConfig } from "pg";
 import { buildApp, type AppOptions } from "#src/app";
 import { createBreachCheck } from "#src/auth/breached";
 import { createEmailSender } from "#src/auth/email/from-config";
 import { dummyVerify } from "#src/auth/password";
 import { loadConfig, type AppConfig } from "#src/config";
+import { guardPool } from "#src/db/connection";
 import { mediaPoolOptions, poolOptions } from "#src/db/pool-options";
 import { MemoryIdempotencyStore } from "#src/idempotency-store";
 import { createMsegatSender } from "#src/players/sms";
 import { createPushProviders } from "#src/push/providers";
 import { createRankingRedis, createRankingStore, type RankingRedis } from "#src/ranking/store";
+import {
+  closeServer,
+  createShutdown,
+  REQUEST_PATIENCE_MS,
+  SHUTDOWN_DEADLINE_MS,
+  type ShutdownStep,
+} from "#src/shutdown";
 import type { ObjectStore } from "#src/storage/client";
 import { createMediaStore } from "#src/storage/media-store";
+import type { PoolName } from "#src/telemetry/attributes";
 import { loadTelemetryConfig } from "#src/telemetry/config";
 import { countLogEvent } from "#src/telemetry/logs";
 import { instrumentEmail, instrumentPush, instrumentSms } from "#src/telemetry/outbound";
@@ -67,10 +76,6 @@ async function checkEviction(client: RankingRedis, log: (fields: Record<string, 
   }
 }
 
-function createPool(config: AppConfig): Pool {
-  return new Pool(poolOptions(config));
-}
-
 /** The push worker's own pool (ADR-345 (1)): a large fan-out never takes the API's connections. */
 const PUSH_POOL_SIZE = 3;
 
@@ -92,13 +97,28 @@ function createSmsSenders(config: AppConfig): Pick<AppOptions, "smsSender" | "pr
   };
 }
 
-/** A line on standard error for Redis problems, which happen before and outside any request. */
+/** A line on standard error for Redis and connection problems, which happen before and outside any request. */
 const warn = (fields: Record<string, string>) => {
   countLogEvent(fields["event"], "warn");
   process.stderr.write(`${JSON.stringify(fields)}\n`);
 };
 
-type Media = Readonly<{ store: ObjectStore; pool: Pool; unwatch: () => void }>;
+type OpenPool = Readonly<{ pool: Pool; stop: ShutdownStep }>;
+
+/** A pool that outlives lost connections (`guardPool`), reports its size, and knows how to stop. */
+function openPool(name: PoolName, options: PoolConfig): OpenPool {
+  const pool = guardPool(new Pool(options), (code) =>
+    warn({ event: "database.connection_lost", pool: name, code }),
+  );
+  const unwatch = watchPool(name, pool);
+  const run = async () => {
+    unwatch();
+    await pool.end();
+  };
+  return { pool, stop: { name: `${name}_pool`, run } };
+}
+
+type Media = OpenPool & Readonly<{ store: ObjectStore }>;
 
 /**
  * The media database's pool and store (T-814, ADR-839), when the three MEDIA_* settings exist. The pool connects
@@ -110,34 +130,25 @@ function createMedia(
 ): Media | undefined {
   if (config.s3Ignored) warn({ event: "storage.s3_ignored" });
   if (config.storage === undefined) return undefined;
-  const pool = new Pool(mediaPoolOptions(config.storage.databaseUrl));
-  pool.on("error", (error) => {
-    process.stderr.write(`Media pool error: ${error.name}\n`);
-  });
-  const store = createMediaStore(pool, {
+  const opened = openPool("media", mediaPoolOptions(config.storage.databaseUrl));
+  const store = createMediaStore(opened.pool, {
     origin: config.storage.origin,
     secret: config.storage.urlSecret,
     log,
   });
-  return { store, pool, unwatch: watchPool("media", pool) };
+  return { ...opened, store };
 }
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
   // First: the context storage and the providers must exist before anything records or logs (T-018).
-  const telemetry = startTelemetry(
-    loadTelemetryConfig(process.env, { nodeEnv: config.nodeEnv, release: config.releaseSha }),
-  );
-  const pool = createPool(config);
-  const unwatchPool = watchPool("api", pool);
-  pool.on("error", (error) => {
-    process.stderr.write(`Database pool error: ${error.name}\n`);
+  const telemetryConfig = loadTelemetryConfig(process.env, {
+    nodeEnv: config.nodeEnv,
+    release: config.releaseSha,
   });
-  const pushPool = new Pool({ ...poolOptions(config), max: PUSH_POOL_SIZE });
-  const unwatchPushPool = watchPool("push", pushPool);
-  pushPool.on("error", (error) => {
-    process.stderr.write(`Push pool error: ${error.name}\n`);
-  });
+  const telemetry = startTelemetry(telemetryConfig);
+  const api = openPool("api", poolOptions(config));
+  const push = openPool("push", { ...poolOptions(config), max: PUSH_POOL_SIZE });
   const media = createMedia(config, (fields) => app.log.warn(fields));
   const redis = config.redisUrl === undefined ? undefined : createRedis(config.redisUrl, warn);
   if (redis !== undefined) {
@@ -152,7 +163,7 @@ async function main(): Promise<void> {
   const app = buildApp({
     config,
     idempotencyStore: new MemoryIdempotencyStore(),
-    pool,
+    pool: api.pool,
     emailSender: createEmailSender(config.auth, {
       wrap: instrumentEmail,
       onFailover: (from, to) => {
@@ -168,12 +179,18 @@ async function main(): Promise<void> {
     souvenirIntervalMs: 5000,
     invitationIntervalMs: INVITATION_INTERVAL_MS,
     rankPushIntervalMs: RANK_PUSH_INTERVAL_MS,
-    ...(media === undefined ? {} : { storage: media.store, mediaIntervalMs: MEDIA_INTERVAL_MS }),
+    ...(media === undefined
+      ? {}
+      : {
+          storage: media.store,
+          mediaIntervalMs: MEDIA_INTERVAL_MS,
+          mediaPool: telemetryConfig.exporter === "off" ? undefined : media.pool,
+        }),
     organizerAlerts: { intervalMs: ORGANIZER_ALERT_INTERVAL_MS },
     teamAlertIntervalMs: TEAM_ALERT_INTERVAL_MS,
     // Built here so a key that cannot sign stops the start; their log lines run later, once `app` exists.
     push: {
-      pool: pushPool,
+      pool: push.pool,
       providers: createPushProviders(config.push, (level, fields) => app.log[level](fields)).map(
         instrumentPush,
       ),
@@ -182,21 +199,20 @@ async function main(): Promise<void> {
   // Make the dummy password hash now, so the first sign-in with an unknown email is not slower than later ones.
   await dummyVerify("warm-up");
 
-  const stop = async (signal: string): Promise<void> => {
-    app.log.info({ signal }, "shutting down");
-    await app.close();
-    unwatchPool();
-    unwatchPushPool();
-    media?.unwatch();
-    await pool.end();
-    await pushPool.end();
-    await media?.pool.end();
-    if (redis?.isOpen === true) {
-      await redis.close();
-    }
-    await telemetry.shutdown();
-    process.exit(0);
-  };
+  const cut = () => app.log.warn({ event: "server.requests_cut" });
+  const stop = createShutdown({
+    steps: [
+      { name: "server", run: () => closeServer(app, REQUEST_PATIENCE_MS, cut) },
+      api.stop,
+      push.stop,
+      ...(media === undefined ? [] : [media.stop]),
+      { name: "redis", run: async () => (redis?.isOpen === true ? redis.close() : undefined) },
+      { name: "telemetry", run: () => telemetry.shutdown() },
+    ],
+    deadlineMs: SHUTDOWN_DEADLINE_MS,
+    log: (level, fields) => app.log[level](fields),
+    exit: (code) => process.exit(code),
+  });
   process.once("SIGTERM", () => void stop("SIGTERM"));
   process.once("SIGINT", () => void stop("SIGINT"));
 

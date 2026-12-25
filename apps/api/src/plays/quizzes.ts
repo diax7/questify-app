@@ -1,5 +1,5 @@
 import type { StreakBonus } from "@questify/shared";
-import type { PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 import {
   itemGiven,
   boostApplied,
@@ -11,6 +11,7 @@ import {
   type LevelUp,
 } from "#src/completions/complete";
 import { run, textOf, type Bilingual, type Done, type PlayDeps } from "#src/plays/run";
+import { sweep, type SweepRun } from "#src/db/sweep";
 import { firstBonusPaid, type OwnFirstBonus } from "#src/quests/first-bonus";
 import { streakBonusPaid } from "#src/streaks/streaks";
 
@@ -58,6 +59,9 @@ export type QuizPlay = Readonly<{
   firstBonus: OwnFirstBonus | null;
   /** The event streak bonus a paid finish paid with its streak day (T-405), or null; the same on a replay. */
   streakBonus: StreakBonus | null;
+  /** The player's points in the event and what they can spend, after the step (as on every other finished quest). */
+  score: number;
+  balance: number;
 }>;
 
 /** A step's answer and whether this very step paid (a replay, or a read after the payment, did not). */
@@ -130,10 +134,24 @@ async function quizOf(client: PoolClient, questId: string): Promise<QuizView | u
   };
 }
 
+/** The caller's own seat in the quiz's event: their points and what they can spend. */
+async function standingAfter(
+  client: PoolClient,
+  questId: string,
+): Promise<Pick<QuizPlay, "score" | "balance">> {
+  const { rows } = await client.query<{ score: string; balance: string }>(
+    `SELECT n.score, n.balance FROM enrollment n
+     WHERE n.event_id = play_event_id('quest', $1) AND n.player_id = app_player_id()`,
+    [questId],
+  );
+  return { score: Number(rows[0]?.score ?? 0), balance: Number(rows[0]?.balance ?? 0) };
+}
+
 /** The quiz after a step, with the level its payment reached. Every step passed play_enter, so the read has a row. */
 async function playOf(client: PoolClient, questId: string): Promise<QuizPlay> {
   const quiz = (await quizOf(client, questId)) as QuizView;
   return {
+    ...(await standingAfter(client, questId)),
     quiz,
     levelUp: quiz.completionId === null ? null : await levelReached(client, quiz.completionId),
     bonus: quiz.status === "finished" ? await quizBonus(client, questId) : null,
@@ -220,26 +238,13 @@ export function answerQuestion(
   });
 }
 
-/** Attempts finished per tick at most; the next tick takes the rest. */
-const SWEEP_BATCH = 50;
-
 /**
- * Finishes the quizzes left open past their quest's close, their event's end or their last question's time (ADR-193),
- * one per transaction, as the system. Answers how many it finished.
+ * Finishes the quizzes left open past their quest's close, their event's end or their last question's time (ADR-193), as
+ * the system. Answers how many it finished.
  */
-export async function finishDueQuizzes(deps: PlayDeps): Promise<number> {
-  let finished = 0;
-  for (let i = 0; i < SWEEP_BATCH; i += 1) {
-    const outcome = await run(deps, {}, async (client) => {
-      const { rows } = await client.query<{ outcome: string | null }>(
-        "SELECT finish_one_due_quiz() AS outcome",
-      );
-      return rows[0]?.outcome ?? null;
-    });
-    if (outcome.kind !== "done" || outcome.value === null) {
-      break;
-    }
-    finished += 1;
-  }
-  return finished;
-}
+export const finishDueQuizzes = (pool: Pool, thisRun: SweepRun): Promise<number> =>
+  sweep(
+    pool,
+    { due: "SELECT due_quizzes($1) AS id", settle: "SELECT finish_due_quiz($1) AS outcome" },
+    thisRun,
+  );

@@ -1,4 +1,4 @@
-import { ConsoleWordLists } from "#src/components/ConsoleWordLists.tsx";
+import { BlockedWordsPage } from "#src/components/console/WordsPage.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
@@ -7,5 +7,5 @@ type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 export default async function ConsoleWordListsPage({ params }: Props) {
   const { lang } = await params;
   const page = await consolePage(lang);
-  return <ConsoleWordLists language={page.language} />;
+  return <BlockedWordsPage language={page.language} />;
 }

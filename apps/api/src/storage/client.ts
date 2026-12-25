@@ -17,7 +17,7 @@ export type StoredBlob = Readonly<{
 export type ObjectStore = Readonly<{
   /** Stores the key's bytes; the key's extension decides the type. A retried put of the same bytes is done. */
   put: (key: string, body: Buffer) => Promise<void>;
-  /** Deletes the keys (a key already gone is fine) and answers how many rows went. */
+  /** Deletes the keys, each picture with its small copy (a key already gone is fine), and answers how many rows went. */
   deleteMany: (keys: readonly string[]) => Promise<number>;
   /** The key's bytes, or undefined when nothing is stored at it. */
   get: (key: string) => Promise<StoredBlob | undefined>;

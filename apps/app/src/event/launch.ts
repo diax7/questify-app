@@ -1,4 +1,5 @@
 import { configKeyOf } from "#src/config/remote.ts";
+import { dropHome } from "#src/event/kept-homes.ts";
 
 /** The phone's plain key-value storage (AsyncStorage in the app, a map in tests). */
 export type KeyValueStore = Readonly<{
@@ -22,6 +23,8 @@ export type MyEvent = Readonly<{
   endsAt?: string | null;
   /** physical, virtual or workplace; a scan never reads location in a virtual event (T-303b, FR-1744). */
   kind?: string;
+  /** A pending one that stands on the waiting list of a full event (FR-1821). */
+  waitlisted?: boolean;
 }>;
 
 /** When each event was last opened on this phone (FR-1610): one map, cleared at every sign-out. */
@@ -70,6 +73,7 @@ export async function forget(store: KeyValueStore, eventId: string): Promise<voi
   const { [eventId]: _gone, ...rest } = await readRecent(store);
   await store.setItem(RECENT_KEY, JSON.stringify(rest)).catch(() => undefined);
   await store.removeItem(configKeyOf(eventId)).catch(() => undefined);
+  await dropHome(store, eventId);
 }
 
 /**

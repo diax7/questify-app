@@ -1,6 +1,12 @@
 import type { TeamSponsor } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { souvenirChoices, sponsorOf, taggedLabels, type TagChoices } from "#src/lib/sponsors.ts";
+import {
+  presentedBy,
+  souvenirChoices,
+  sponsorOf,
+  taggedLabels,
+  type TagChoices,
+} from "#src/lib/sponsors.ts";
 
 const SPONSOR_ID = "11111111-1111-4111-8111-111111111111";
 const RULE_ID = "22222222-2222-4222-8222-222222222222";
@@ -59,5 +65,12 @@ describe("tags of a sponsor", () => {
   it("lists the labels in the order quests, categories, rewards, souvenirs, and leaves out a missing item", () => {
     expect(taggedLabels(sponsor, choices)).toEqual(["Stage", "Journey frame"]);
     expect(taggedLabels(sponsor, { ...choices, souvenir: [] })).toEqual(["Stage"]);
+  });
+
+  it("says of each what it is, so its own page can be opened", () => {
+    expect(presentedBy(sponsor, choices)).toEqual([
+      { kind: "quest", id: QUEST_ID, label: "Stage" },
+      { kind: "souvenir", id: RULE_ID, label: "Journey frame" },
+    ]);
   });
 });

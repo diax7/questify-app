@@ -1,0 +1,123 @@
+# The one public door of our own server (docs/SERVER.md): certificates, HTTP/1.1, 2 and 3, and the way to the pair of
+# containers that is live. The questify command fills the places marked with @ signs, writes the result to /var/lib/questify/edge and
+# reloads Caddy, which finishes the requests in hand and loses none. Edit this file in a release, never that copy.
+#
+# The apps send their own security headers (HSTS, content policy, nosniff); they pass through here untouched. Caddy writes
+# X-Forwarded-For itself and drops what a visitor sent, so the API's TRUST_PROXY_HOPS is 1.
+
+# What neither log of this door keeps: who came, and which code or name they opened (docs/SECURITY.md, V16). Of an address the
+# network stays, enough to look into abuse; of a path the first part, or two when the first is only a language or an app. Of anything that is
+# not a path nothing stays; a program may also send the whole address, name and all.
+(private) {
+	format filter {
+		request>remote_ip ip_mask 24 48
+		request>client_ip ip_mask 24 48
+		request>remote_port delete
+		request>uri regexp "^(?:https?://[^/?]*)?(/(?:ar|en|v1|play)/[^/?]*|/[^/?]*)?.*$" "${1}"
+		request>headers delete
+		request>tls delete
+		resp_headers delete
+		# Whoever hangs up in the middle of an answer: "write tcp <this door>-><their address>: broken pipe".
+		error regexp "->\S+" ""
+	}
+}
+
+{
+	@CERTIFICATE_EMAIL@
+	http_port @HTTP_PORT@
+	https_port @HTTPS_PORT@
+	persist_config off
+	# How long a request may still take after a reload: as long as its body may (below). A reload itself does not wait for that. With less,
+	# a photo on its way over HTTP/3 would be cut off at every switch.
+	grace_period 130s
+	# Its own words (`docker logs`), without the health check's question every 15 seconds.
+	log {
+		exclude admin.api
+		import private
+	}
+	servers {
+		timeouts {
+			read_header 10s
+			# A photo over a slow phone connection may take a minute and a half.
+			read_body 130s
+			idle 2m
+		}
+	}
+}
+
+# Which pair is live: (live_web) and (live_api). Written by `questify`, on its own, at every switch.
+import live.caddy
+
+(site) {
+	@CERTIFICATE_FILES@
+	# Bigger than anything the API takes; it only stops a flood from being read.
+	request_body {
+		max_size 32MB
+	}
+	# What was asked, when, from which network, and how it went. Kept for 7 days.
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 100MiB
+			roll_interval 24h
+			roll_keep 40
+			roll_keep_for 168h
+		}
+		import private
+	}
+	# Nobody needs to know what this door is made of.
+	header {
+		-Server
+		-Via
+	}
+	# The pair did not answer: the API's own "busy, try again" for the apps, a small page in both languages for people.
+	handle_errors 502 503 504 {
+		@api path /v1/* /healthz /readyz
+		handle @api {
+			header Content-Type "application/json; charset=utf-8"
+			header Cache-Control no-store
+			header Retry-After 2
+			respond `{"code":"busy","message":{"ar":"الخدمة مشغولة. حاول بعد لحظات.","en":"The service is busy. Try again in a moment."},"details":{}}` 503
+		}
+		handle {
+			root * /etc/caddy/pages
+			rewrite * /busy.html
+			header Cache-Control no-store
+			header Retry-After 5
+			header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			file_server {
+				status 503
+			}
+		}
+	}
+}
+
+# The player and organizer site, and the staff console on its own name: the same web app tells them apart by name.
+@WEB_HOST@, @CONSOLE_HOST@ {
+	import site
+	import live_web
+}
+
+# The phone apps' server, and the photos.
+@API_HOST@ {
+	import site
+	import live_api
+}
+#@MONITORING
+
+# The dashboard of the alerts, which asks for its own sign-in. Nothing else of the monitoring is public.
+@MONITORING_HOST@ {
+	import site
+	handle /grafana* {
+		reverse_proxy monitoring:8080
+	}
+	handle {
+		respond 404
+	}
+}
+
+# The API reports its numbers here. This port is not published: only the containers reach it, and it asks for a password.
+https://@MONITORING_HOST@:@REPORT_PORT@ {
+	@CERTIFICATE_FILES@
+	reverse_proxy monitoring:8080
+}
+#MONITORING@

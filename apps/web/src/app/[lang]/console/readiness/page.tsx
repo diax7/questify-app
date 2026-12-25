@@ -1,4 +1,4 @@
-import { ConsoleReadiness } from "#src/components/ConsoleReadiness.tsx";
+import { ReadinessPage } from "#src/components/console/ReadinessPage.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string }> }>;
@@ -7,5 +7,5 @@ type Props = Readonly<{ params: Promise<{ lang: string }> }>;
 export default async function ConsoleReadinessPage({ params }: Props) {
   const { lang } = await params;
   const page = await consolePage(lang);
-  return <ConsoleReadiness language={page.language} />;
+  return <ReadinessPage language={page.language} />;
 }

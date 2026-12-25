@@ -1,3 +1,4 @@
+import { decodedPath } from "#src/lib/decoded-path.ts";
 import {
   forwardedRequestHeaders,
   forwardedResponseHeaders,
@@ -43,34 +44,18 @@ export type ForwardOptions = Readonly<{
 const CONSOLE_API = "/v1/admin/";
 
 /**
- * Whether the path reaches the console's API. The API's router decodes `%XX` before matching (`/v1/%61dmin/x` is
- * `/v1/admin/x` there), so the decoded path is checked too; a path that does not decode is refused.
- */
-function isConsoleApi(pathname: string): boolean {
-  if (pathname.startsWith(CONSOLE_API)) {
-    return true;
-  }
-  try {
-    return decodeURIComponent(pathname).startsWith(CONSOLE_API);
-  } catch {
-    return true;
-  }
-}
-
-/**
  * The API address for this request, or undefined when the path is not a plain `/v1/...` path, or is a console path the
- * public host does not pass on.
+ * public host does not pass on. The rules read `path`, the decoded one; the API gets the path as it was typed.
  */
-function targetOf(request: Request, apiOrigin: string, refuseConsoleApi: boolean): URL | undefined {
-  const incoming = new URL(request.url);
-  if (!incoming.pathname.startsWith("/v1/") || ENCODED_PATH_TRICK.test(incoming.pathname)) {
+function targetOf(incoming: URL, path: string, options: ForwardOptions): URL | undefined {
+  if (!path.startsWith("/v1/") || ENCODED_PATH_TRICK.test(incoming.pathname)) {
     return undefined;
   }
-  if (refuseConsoleApi && isConsoleApi(incoming.pathname)) {
+  if (options.refuseConsoleApi && path.startsWith(CONSOLE_API)) {
     return undefined;
   }
-  const target = new URL(incoming.pathname + incoming.search, apiOrigin);
-  return target.origin === new URL(apiOrigin).origin && target.pathname.startsWith("/v1/")
+  const target = new URL(incoming.pathname + incoming.search, options.apiOrigin);
+  return target.origin === new URL(options.apiOrigin).origin && target.pathname.startsWith("/v1/")
     ? target
     : undefined;
 }
@@ -126,6 +111,7 @@ function answerOf(
 async function passThrough(
   request: Request,
   target: URL,
+  path: string,
   cookie: PlayerCookie,
   options: ForwardOptions,
 ): Promise<Response> {
@@ -136,16 +122,12 @@ async function passThrough(
   try {
     const upstream = await (options.fetchImpl ?? fetch)(target, {
       method: request.method,
-      headers: forwardedRequestHeaders(
-        request.headers,
-        cookie,
-        bearerOf(cookie, target.pathname, options),
-      ),
+      headers: forwardedRequestHeaders(request.headers, cookie, bearerOf(cookie, path, options)),
       ...(body === undefined ? {} : { body }),
       redirect: "manual",
       signal: AbortSignal.timeout(options.timeoutMs),
     });
-    return answerOf(upstream, request, options.playerSession && cookie.duplicate, target.pathname);
+    return answerOf(upstream, request, options.playerSession && cookie.duplicate, path);
   } catch (error) {
     const reason =
       error instanceof Error && error.name === "TimeoutError" ? "timeout" : "unreachable";
@@ -164,24 +146,31 @@ async function passThrough(
  * `SameSite=Strict` work without CORS). Never retries: sign-in steps are not safe to repeat. With the player web
  * session on, the forwarder answers the player's verify, signup, refresh and logout itself (`playerStep`) and turns
  * the player cookie into a bearer token on player paths.
+ *
+ * The path is decoded once, first, and every rule reads that one value (`decodedPath`).
  */
 export async function forward(request: Request, options: ForwardOptions): Promise<Response> {
-  const target = targetOf(request, options.apiOrigin, options.refuseConsoleApi);
+  const incoming = new URL(request.url);
+  const path = decodedPath(incoming.pathname);
+  if (path === undefined) {
+    return refusal("invalid_request");
+  }
+  const target = targetOf(incoming, path, options);
   if (target === undefined) {
     return refusal("not_found");
   }
   const cookie = readPlayerCookie(request.headers.get("cookie"));
-  if (originRefused(request, target.pathname, cookie, options.webOrigin)) {
+  if (originRefused(request, path, cookie, options.webOrigin)) {
     return refusal("csrf_rejected");
   }
   if (options.playerSession) {
-    const step = authStepOf(request.method, target.pathname);
+    const step = authStepOf(request.method, path);
     if (step !== undefined) {
-      return playerStep(step, request, target.pathname, cookie, options);
+      return playerStep(step, request, path, cookie, options);
     }
-    if (cookie.present && isOperatorPath(target.pathname)) {
+    if (cookie.present && isOperatorPath(path)) {
       return refusal("not_found");
     }
   }
-  return passThrough(request, target, cookie, options);
+  return passThrough(request, target, path, cookie, options);
 }

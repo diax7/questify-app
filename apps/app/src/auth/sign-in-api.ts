@@ -2,8 +2,10 @@ import { MESSAGES, toWesternDigits, type Language, type SignupAcceptance } from 
 import type { ApiResult, Client } from "#src/api/client.ts";
 import type { Session } from "#src/api/session.ts";
 import type { BanNotice, Channel, SignInEvent } from "#src/auth/sign-in-flow.ts";
+import { CODE_OVER, codeRefusalOf } from "#src/account/attempts-left.ts";
 import type { DeviceLabel } from "#src/account/device-label.ts";
 import { versionsFrom } from "#src/config/remote.ts";
+import { askNoMoreThisRun } from "#src/marketing/marketing-flow.ts";
 
 export type SignInDeps = Readonly<{
   client: Client;
@@ -39,6 +41,12 @@ const numberOf = (value: unknown, fallback: number): number =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
+/** How long a code can be typed and when the next one may be asked for, as the answer to its request says it. */
+const timesOf = (body: Readonly<Record<string, unknown>>) => ({
+  expiresInSeconds: numberOf(body["expiresInSeconds"], 300),
+  resendAfterSeconds: numberOf(body["resendAfterSeconds"], 60),
+});
+
 export type CodeInput = Readonly<{
   channel: Channel;
   value: string;
@@ -63,7 +71,17 @@ export async function requestCode(deps: SignInDeps, input: CodeInput): Promise<S
     path: "/v1/auth/code",
     body: codeBody(input),
   });
-  return codeSentOf(answer, input, () => deps.now()) ?? codeRefusal(answer);
+  const now = () => deps.now();
+  return codeSentOf(answer, input, now) ?? codeRefusal(answer, now);
+}
+
+/** A refusal that only asks for a moment: the time from which the server takes the next request; else undefined. */
+function waitOf(answer: ApiResult, now: () => number): SignInEvent | undefined {
+  if (answer.kind !== "error" || answer.status !== 429) {
+    return undefined;
+  }
+  const seconds = numberOf(answer.details["retryAfterSeconds"], 0);
+  return seconds > 0 ? { type: "asked_to_wait", until: now() + seconds * 1000 } : undefined;
 }
 
 /** A sent code's event, the clock read only then; undefined for any other answer. */
@@ -84,14 +102,14 @@ export function codeSentOf(
     contact: input.value,
     challengeToken: answer.body["challengeToken"],
     now: now(),
-    resendAfterSeconds: numberOf(answer.body["resendAfterSeconds"], 60),
+    ...timesOf(answer.body),
     emailFallbackAfterSeconds:
       input.channel === "phone" ? numberOf(answer.body["emailFallbackAfterSeconds"], 30) : null,
   };
 }
 
-/** A code request that sent no code: new terms to accept, or a refusal in the API's words. */
-export function codeRefusal(answer: ApiResult): SignInEvent {
+/** A code request that sent no code: new terms to accept, a moment to wait, or a refusal in the API's words. */
+export function codeRefusal(answer: ApiResult, now: () => number): SignInEvent {
   // The terms changed since the screen loaded them: show the new versions; retrying with the old ones never works.
   if (answer.kind === "error" && answer.code === "acceptance_required") {
     return {
@@ -100,11 +118,13 @@ export function codeRefusal(answer: ApiResult): SignInEvent {
       problem: MESSAGES["signIn.versionsChanged"],
     };
   }
-  return {
-    type: "refused",
-    problem: problemOf(answer),
-    offerEmail: answer.kind === "error" && answer.details["emailOffered"] === true,
-  };
+  return (
+    waitOf(answer, now) ?? {
+      type: "refused",
+      problem: problemOf(answer),
+      offerEmail: answer.kind === "error" && answer.details["emailOffered"] === true,
+    }
+  );
 }
 
 /** Sends a new code for the same challenge, after its wait. */
@@ -118,15 +138,13 @@ export async function resendCode(
     body: input,
   });
   if (answer.kind === "ok" && isRecord(answer.body)) {
-    return {
-      type: "resent",
-      now: deps.now(),
-      resendAfterSeconds: numberOf(answer.body["resendAfterSeconds"], 60),
-    };
+    return { type: "resent", now: deps.now(), ...timesOf(answer.body) };
   }
-  return answer.kind === "error" && answer.status === 410
-    ? { type: "expired", problem: answer.message }
-    : { type: "refused", problem: problemOf(answer) };
+  // An ended code, or one that was sent as often as it may be: the way on is a new request.
+  if (answer.kind === "error" && (answer.status === 410 || answer.code === "resend_limit")) {
+    return { type: "expired", problem: answer.message };
+  }
+  return waitOf(answer, () => deps.now()) ?? { type: "refused", problem: problemOf(answer) };
 }
 
 /** Checks the code: a returning player is signed in; a new contact goes on to the profile step. */
@@ -166,15 +184,13 @@ function banNoticeOf(details: Readonly<Record<string, unknown>>): BanNotice {
 
 /** What a refused code means: a wrong code, an ended one, a banned account, or another refusal in the API's words. */
 function verifyRefusal(answer: Extract<ApiResult, { kind: "error" }>): SignInEvent {
-  if (answer.code === "invalid_code") {
-    return {
-      type: "wrong_code",
-      attemptsLeft: numberOf(answer.details["attemptsLeft"], 0),
-      problem: answer.message,
-    };
+  const refusal = codeRefusalOf(answer);
+  // After its last try the API only says "wrong", and nobody can type that code again.
+  if (refusal === "over") {
+    return { type: "expired", problem: answer.status === 410 ? answer.message : CODE_OVER };
   }
-  if (answer.status === 410) {
-    return { type: "expired", problem: answer.message };
+  if (refusal !== null) {
+    return { type: "wrong_code", ...refusal };
   }
   if (answer.code === "account_banned") {
     return { type: "banned", notice: banNoticeOf(answer.details) };
@@ -182,7 +198,16 @@ function verifyRefusal(answer: Extract<ApiResult, { kind: "error" }>): SignInEve
   return { type: "refused", problem: answer.message };
 }
 
-/** The profile step for a new player (T-109): username, birth year and avatar; success signs them in. */
+/** The id of the player an answer signed in, when it names one. */
+function playerIn(body: unknown): string | undefined {
+  const player = isRecord(body) ? body["player"] : undefined;
+  return isRecord(player) && typeof player["id"] === "string" ? player["id"] : undefined;
+}
+
+/**
+ * The profile step for a new player (T-109): username, birth year and avatar; success signs them in. The question about
+ * offers waits for the next launch: it is noted here, so no screen can forget it.
+ */
 export async function signUp(
   deps: SignInDeps,
   input: Readonly<{ signupToken: string; username: string; birthYear: number; avatar: string }>,
@@ -194,9 +219,15 @@ export async function signUp(
   });
   // The session reads the answer: tokens on a phone, `signedIn: true` on the web (ADR-818).
   if (answer.kind === "ok" && (await deps.session.start(answer.body))) {
+    const made = playerIn(answer.body);
+    if (made !== undefined) askNoMoreThisRun(made);
     return { type: "signed_in" };
   }
-  return answer.kind === "error" && answer.code === "signup_expired"
-    ? { type: "expired", problem: answer.message }
-    : { type: "refused", problem: problemOf(answer) };
+  if (answer.kind === "error" && answer.code === "signup_expired") {
+    return { type: "expired", problem: answer.message };
+  }
+  const refused = { type: "refused", problem: problemOf(answer) } as const;
+  return answer.kind === "error" && answer.code === "username_taken"
+    ? { ...refused, nameTaken: true }
+    : refused;
 }

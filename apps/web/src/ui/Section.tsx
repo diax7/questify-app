@@ -93,6 +93,7 @@ export function Card({
   ...rest
 }: Readonly<{
   as?: "div" | "li" | "article" | "section";
+  hidden?: boolean;
   children: ReactNode;
   "aria-labelledby"?: string;
   "aria-label"?: string;
@@ -142,6 +143,11 @@ export function FactList({ label, children }: Readonly<{ label: string; children
 /** A list of cards with a small gap. */
 export function CardList({ children }: Readonly<{ children: ReactNode }>) {
   return <ul className={styles.list}>{children}</ul>;
+}
+
+/** Related panels that can share a row when each has enough space for its actions. */
+export function Columns({ children }: Readonly<{ children: ReactNode }>) {
+  return <div className={styles.columns}>{children}</div>;
 }
 
 /** Rows divided by lines: settings, members, items. Children are `Row`s. */

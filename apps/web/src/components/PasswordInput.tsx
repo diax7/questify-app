@@ -15,6 +15,10 @@ type Props = Readonly<{
   describedBy?: string | undefined;
   /** A rule the password must meet, said once under the field. */
   help?: string | undefined;
+  /** What is wrong with the password that was sent, under the field. */
+  error?: string | undefined;
+  /** Hears that something was typed, for a form that asks before it is left. */
+  typed?: (() => void) | undefined;
 }>;
 
 /** A password field with an eye button that shows or hides it; paste always works (ASVS V6.2.7, V6.2.8). */
@@ -26,15 +30,21 @@ export function PasswordInput({
   disabled,
   describedBy,
   help,
+  error,
+  typed,
 }: Props) {
   const t = translatorFor(language);
   const [shown, setShown] = useState(false);
   const id = `field-${name}`;
-  const described = [help === undefined ? "" : `${id}-help`, describedBy ?? ""]
+  const described = [
+    help === undefined ? "" : `${id}-help`,
+    error === undefined ? "" : `${id}-error`,
+    describedBy ?? "",
+  ]
     .filter((part) => part !== "")
     .join(" ");
   return (
-    <Field id={id} label={label} help={help}>
+    <Field id={id} label={label} help={help} error={error}>
       <InlineControls>
         <Input
           name={name}
@@ -42,8 +52,10 @@ export function PasswordInput({
           dir="ltr"
           autoComplete={autoComplete}
           required
-          disabled={disabled}
+          // Not `disabled`, which would take the focus from whoever sent the form with the Enter key.
+          readOnly={disabled}
           aria-describedby={described === "" ? undefined : described}
+          onInput={typed}
         />
         <IconButton
           icon={shown ? "eyeOff" : "eye"}

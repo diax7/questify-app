@@ -10,7 +10,7 @@ export function onCompletion(listener: Listener): () => void {
   };
 }
 
-/** A quest was completed for the first time (called by the one parser every completion answer passes through). */
+/** A quest was finished (called from `seal/follow.ts`, where every kind of quest ends). */
 export function noteCompletion(): void {
   for (const listener of listeners) listener();
 }

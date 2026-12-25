@@ -549,6 +549,38 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("suspension (database)", () => 
       expect(await settledUntil()).not.toBeNull();
     });
 
+    it("the community job's health counts nothing of a suspended event as late, until the lift", async () => {
+      const event = await newEvent();
+      await dueRow(event, 30);
+      const [goal] = await owner<{ id: string }>(
+        `INSERT INTO community_goal (organizer_id, event_id, title_en, measure, target, starts_at, ends_at,
+                                     settled_until, status)
+         VALUES ($1, $2, 'Tower', 'points', 100, now() - interval '1 hour', now() + interval '1 hour',
+                 now() - interval '30 minutes', 'running')
+         RETURNING id`,
+        [ids.orgA, event],
+      );
+      const late = async () => {
+        const [row] = await as<{ h: { behind: string[]; stuckSteps: number; stuckRows: number } }>(
+          {},
+          "SELECT community_health() AS h",
+        );
+        const { behind = [], stuckSteps, stuckRows } = row?.h ?? {};
+        return { behind: behind.includes(goal?.id ?? ""), stuckSteps, stuckRows };
+      };
+      const running = await late();
+      expect(running).toMatchObject({ behind: true });
+      expect(running.stuckRows).toBeGreaterThan(0);
+      await suspendEvent(event);
+      expect(await late()).toEqual({
+        behind: false,
+        stuckSteps: (running.stuckSteps ?? 0) - 1,
+        stuckRows: (running.stuckRows ?? 0) - 1,
+      });
+      await reactivateEvent(event);
+      expect(await late()).toEqual(running);
+    });
+
     it("the invitation claim holds a suspended event's campaign untouched and claims another's", async () => {
       const [held, open] = [await newEvent(), await newEvent()];
       const campaign = async (event: string) =>

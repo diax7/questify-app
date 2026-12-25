@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { levelRewardsSchema } from "@questify/shared";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { RequestContext } from "#src/db/context";
+import { exactly } from "#test/support/exact";
 import { TEST_DATABASE_URL } from "#test/support/test-db";
 import { questifyFixture, type QuestifyFixture } from "#test/support/questify";
 
@@ -155,7 +156,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("achievement rewards (database)
       [event],
     );
   const read = async (player: string) =>
-    levelRewardsSchema.parse(
+    exactly(
+      levelRewardsSchema,
       (await f.asPlayer<{ r: unknown }>(player, "SELECT own_level_rewards() AS r"))[0]?.r,
     );
   describe("a tier pays XP once when it is earned", () => {
@@ -807,6 +809,48 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("achievement rewards (database)
       ]);
       expect(await call(erased)).toBe("PI401");
       expect(await refusal(f.run({}, "SELECT own_level_rewards() AS r"))).toBe("PI401");
+    });
+  });
+
+  const tiers = async (context: RequestContext) =>
+    (
+      await f.run<{ t: Record<string, unknown> | null }>(context, "SELECT achievement_tiers() AS t")
+    )[0]?.t;
+
+  describe("achievement_tiers (0213)", () => {
+    it("answers the catalog's three counts of every achievement, lowest first, and follows a change", async () => {
+      const playerId = await f.newPlayer();
+      const catalog = await f.owner<{ id: string; bronze: number; silver: number; gold: number }>(
+        "SELECT id, bronze, silver, gold FROM achievement",
+      );
+      const answer = await tiers({ playerId });
+      expect(answer).toEqual(
+        Object.fromEntries(
+          catalog.map((row) => [
+            row.id,
+            [
+              { tier: "bronze", target: row.bronze },
+              { tier: "silver", target: row.silver },
+              { tier: "gold", target: row.gold },
+            ],
+          ]),
+        ),
+      );
+      await withAchievement("events-attended", { thresholds: [2, 70, 700] }, async () => {
+        expect((await tiers({ playerId }))?.["events-attended"]).toEqual([
+          { tier: "bronze", target: 2 },
+          { tier: "silver", target: 70 },
+          { tier: "gold", target: 700 },
+        ]);
+      });
+    });
+
+    it("answers nothing to a banned player, a staff seat and no caller at all", async () => {
+      const banned = await f.newPlayer();
+      await ban(banned);
+      expect(await tiers({ playerId: banned })).toBeNull();
+      expect(await tiers(admin)).toBeNull();
+      expect(await tiers({})).toBeNull();
     });
   });
 });

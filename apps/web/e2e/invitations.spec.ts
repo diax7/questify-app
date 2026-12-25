@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { openBuilder } from "#e2e/builder.ts";
 import { account, freshAddress, signIn } from "#e2e/mail.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
-import { openMenu } from "#e2e/nav.ts";
+import { menuLink, openFromMenu, openMore, openPageMenu, openTab } from "#e2e/nav.ts";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 
@@ -14,7 +14,7 @@ const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
  */
 
 /** The page's own error line (Next's route announcer is a second alert on every page). */
-const alert = (page: Page): Locator => page.locator('p[role="alert"]');
+const alert = (page: Page): Locator => page.locator('main [role="alert"]');
 
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(
@@ -42,7 +42,6 @@ async function setUp(page: Page, project: string): Promise<Scene> {
   await control(page, "/make-admin", { eventId: scene.eventId });
   await control(page, "/invitations-switch");
   await control(page, "/invitation-event", { eventId: scene.eventId, days: 10 });
-  page.on("dialog", (dialog) => void dialog.accept());
   return scene;
 }
 
@@ -53,6 +52,23 @@ async function newestCampaign(page: Page, scene: Scene): Promise<string> {
   );
   const body = (await response.json()) as { campaigns: { id: string }[] };
   return body.campaigns[0]?.id ?? "";
+}
+
+/** Opens the drawer a new request is written in. */
+async function newRequest(page: Page, name: string): Promise<Locator> {
+  await page.getByRole("button", { name }).first().click();
+  const drawer = page.getByRole("dialog", { name });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+/** Approves the open request in the console: its button asks once, with the cap and the time asked for. */
+async function approve(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Approve request", exact: true }).click();
+  const asking = page.getByRole("alertdialog", { name: /^Approve the invitations to .+\?$/ });
+  await expect(asking).toContainText(/Up to 50 messages go out from .+\. The text can't change/);
+  await asking.getByRole("button", { name: "Approve request", exact: true }).click();
+  await expect(asking).toBeHidden();
 }
 
 /** A Riyadh wall-clock time `days` from today at `hour`, in the form a date-time field takes. */
@@ -82,68 +98,66 @@ test("in English an owner asks, the admin approves the frozen text, the counts s
 }, info) => {
   test.setTimeout(240_000);
   const scene = await setUp(page, info.project.name);
-  const asked: string[] = [];
-  page.on("dialog", (dialog) => asked.push(dialog.message()));
   const dashboard = `/en/organizers/${scene.organizerId}/events/${scene.eventId}/invitations`;
 
-  // The event page links to the page while the switch is on.
+  // The event's menu leads to the page while the switch is on.
   await page.goto(`/en/organizers/${scene.organizerId}/events/${scene.eventId}`);
-  await openMenu(page);
-  await page.getByRole("link", { name: "Invitations", exact: true }).click();
+  await openFromMenu(page, "Invite");
+  await openTab(page, "Questify invitations");
   await expect(page).toHaveURL(dashboard);
-  await expect(page.getByRole("heading", { name: "Invitations", level: 1 })).toBeVisible();
-  await expect(
-    page.getByText(
-      "Nothing is charged here: the Questify team contacts you about the price before approving.",
-    ),
-  ).toBeVisible();
-  await expect(page.getByText("No requests yet.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Questify invitations", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No invitations yet" })).toBeVisible();
 
   // A name the SMS cannot carry is refused with the reason, and the size is checked before anything is sent.
   await control(page, "/invitation-event", { eventId: scene.eventId, nameAr: "اتصل 0501234567" });
-  await page.getByLabel("Number of invitations").fill("50");
-  await page.getByRole("button", { name: "Send the request" }).click();
-  await expect(alert(page)).toContainText(
+  const asking = await newRequest(page, "New invitation");
+  await expect(asking).toContainText("Agreed with you first");
+  await asking.getByLabel("Number of invitations").fill("50");
+  await asking.getByRole("button", { name: "Send the request" }).click();
+  await expect(asking.getByRole("alert")).toContainText(
     "The event's Arabic name can't go in a text message: it looks like a phone number. Change the name, then ask again.",
   );
   await control(page, "/invitation-event", { eventId: scene.eventId, nameAr: "ملتقى نجد" });
-  await page.getByLabel("Number of invitations").fill("49");
-  await page.getByRole("button", { name: "Send the request" }).click();
-  await expect(alert(page)).toHaveText("Enter a whole number from 50 to 100,000.");
+  await asking.getByLabel("Number of invitations").fill("49");
+  await asking.getByRole("button", { name: "Send the request" }).click();
+  await expect(asking.getByLabel("Number of invitations")).toHaveAccessibleDescription(
+    "Enter 50 to 100,000",
+  );
 
-  // The request is made; the form gives way to the card and the "one open request" note.
-  await page.getByLabel("Number of invitations").fill("50");
-  await page.getByLabel("City").selectOption("sa-riyadh");
-  await page.getByLabel("Technology").check();
-  await page.getByLabel("Music").check();
-  await page.getByLabel("Past events").selectOption("own");
-  await page.getByRole("button", { name: "Send the request" }).click();
+  // The request is made: its row stands in the list, and nobody can ask for a second one beside it.
+  await asking.getByLabel("Number of invitations").fill("50");
+  await asking.getByLabel("City").selectOption("sa-riyadh");
+  await asking.getByLabel("Technology").check();
+  await asking.getByLabel("Music").check();
+  await asking.getByLabel("Past events").selectOption("own");
+  await asking.getByRole("button", { name: "Send the request" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Request sent." })).toHaveText(
     "Request sent. The Questify team will contact you about the price.",
   );
-  const card = page.getByTestId("invitation");
-  await expect(card.getByText("Waiting for approval")).toBeVisible();
-  await expect(card).toContainText("Invitations asked for: 50");
-  await expect(card).toContainText("Players who joined another of your events");
-  await expect(card).toContainText("City: Riyadh");
-  await expect(card).toContainText("Interests: Music, Technology");
-  await expect(page.getByText("This event already has an open request.")).toBeVisible();
-  await expect(page.getByRole("form", { name: "Ask for invitations" })).toHaveCount(0);
+  await expect(asking).toBeHidden();
+  const row = page.getByRole("listitem").filter({ hasText: "Riyadh, Music, Technology" });
+  await expect(row).toContainText("Waiting for approval");
+  await expect(row).toContainText("Invitations: 50");
+  await expect(page.getByRole("button", { name: "New invitation" })).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+  await row.getByRole("link").click();
+  const opened = page.getByRole("dialog", { name: "Riyadh, Music, Technology" });
+  await expect(opened).toContainText("People who joined another of your events");
   await expectNoSidewaysScroll(page);
   const campaignId = await newestCampaign(page, scene);
 
   // The console lists it and opens it: the names, the exact text and the audience now.
   await page.goto("/en/console");
-  await openMenu(page);
-  await expect(page.getByRole("link", { name: /^Invitations/ })).toBeVisible();
-  await page.goto("/en/console/invitations");
+  await expect(await menuLink(page, "Invitations")).toHaveAccessibleName(/\(waiting: \d+\)$/);
+  await openFromMenu(page, "Invitations");
   await expect(page.getByRole("heading", { name: "Invitations", level: 1 })).toBeVisible();
   await page.locator(`a[href$="/console/invitations/${campaignId}"]`).click();
-  await expect(page.getByRole("heading", { name: "Invitation request", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ملتقى نجد", level: 1 })).toBeVisible();
   await expect(page.getByTestId("detail-state")).toHaveText("Waiting for approval");
-  await expect(page.getByTestId("estimate")).toHaveText(/^Players matching now: \d+$/);
-  await expect(page.getByTestId("name-ar")).toContainText("ملتقى نجد");
-  await expect(page.getByTestId("name-en")).toContainText("No name in this language");
+  await expect(page.getByTestId("estimate")).toHaveText(/^Match now [\d,]+$/);
+  // Only a language the event has no name in has a line of its own.
+  await expect(page.getByTestId("name-ar")).toHaveCount(0);
+  await expect(page.getByTestId("name-en")).toHaveText("No name in this language");
   await expect(page.getByRole("heading", { name: "The text players will get" })).toBeVisible();
   await expect(page.getByTestId("message-text-ar")).toHaveText(
     /^دعوة إلى ملتقى نجد: https:\/\/\S+\/ar\/i#\S{22}\nإيقاف العروض: \S+$/,
@@ -159,35 +173,27 @@ test("in English an owner asks, the admin approves the frozen text, the counts s
     .getByLabel("Note for the organizer (optional)", { exact: true })
     .fill("Agreed by phone");
   await control(page, "/invitation-event", { eventId: scene.eventId, nameAr: "ملتقى الرياض" });
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(alert(page)).toHaveText(
+  await approve(page);
+  await expect(page.getByRole("alert").filter({ hasText: "The event was renamed" })).toContainText(
     "The event was renamed after you opened this page. Read the new text, then approve again.",
   );
   await expect(page.getByTestId("message-text-ar")).toContainText("دعوة إلى ملتقى الرياض: ");
 
   // Approved: a send time in quiet hours moved to the morning, and the text is frozen.
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await approve(page);
   const moved = page.getByRole("status").filter({ hasText: "Approved." });
   await expect(moved).toContainText("The send time moved to");
   await expect(moved).toContainText("09:00");
   await expect(moved).toContainText("to stay out of quiet hours.");
   await expect(page.getByTestId("detail-state")).toHaveText("Approved");
-  await expect(page.getByTestId("approved-line")).toContainText(
-    "Approved: up to 50 messages, sending from",
-  );
+  await expect(page.getByTestId("approved-cap")).toHaveText("50");
+  await expect(page.getByTestId("approved-from")).toContainText("09:00");
   await expect(page.getByRole("heading", { name: "The approved text" })).toBeVisible();
-  await expect(page.getByText("This text is frozen")).toBeVisible();
-  await expect(page.getByRole("form", { name: "Approve the request" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Approve request", exact: true })).toHaveCount(0);
   await control(page, "/invitation-event", { eventId: scene.eventId, nameAr: "اسم آخر" });
   await page.reload();
-  await expect(page.getByTestId("name-ar")).toContainText("اسم آخر");
+  await expect(page.getByRole("heading", { name: "اسم آخر", level: 1 })).toBeVisible();
   await expect(page.getByTestId("message-text-ar")).toContainText("دعوة إلى ملتقى الرياض: ");
-  await expect(page.getByTestId("approved-names")).toContainText("ملتقى الرياض");
-  // Approve asked first, each time, with the cap and the time asked for.
-  expect(asked).toHaveLength(2);
-  for (const question of asked) {
-    expect(question).toMatch(/^Send up to 50 messages from .*(Riyadh time)?$/);
-  }
   // A name the rule would refuse today changes nothing for an approved request: no warning beside a frozen text.
   await control(page, "/invitation-event", { eventId: scene.eventId, nameAr: "اتصل 0501234567" });
   await page.reload();
@@ -197,21 +203,25 @@ test("in English an owner asks, the admin approves the frozen text, the counts s
 
   // The owner sees the state, the note and no counts; once sending has started, only rounded ones.
   await page.goto(dashboard);
-  await expect(card.getByText("Approved", { exact: true })).toBeVisible();
-  await expect(card).toContainText("Approved: up to 50 messages, sending from");
-  await expect(card).toContainText("Note from Questify: Agreed by phone");
-  await expect(page.getByTestId("invitation-counts")).toHaveCount(0);
-  await expect(card.getByRole("button", { name: "Withdraw the request" })).toBeVisible();
+  await expect(row.getByText("Approved", { exact: true })).toBeVisible();
+  await expect(row).toContainText("Agreed by phone");
+  await openMore(page, "Riyadh, Music, Technology");
+  await expect(page.getByRole("menuitem", { name: "Withdraw the request" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await row.getByRole("link").click();
+  await expect(opened.getByTestId("approved-cap")).toHaveText("50");
+  await expect(opened).toContainText("Sending from");
+  await expect(opened.getByTestId("count-sent")).toHaveCount(0);
   await control(page, "/invitation-started", { campaignId, sent: 1277, opened: 7, joined: 34 });
+  // The drawer has an address of its own, so it is still open.
   await page.reload();
-  await expect(card.getByText("Sending", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("count-sent")).toHaveText("1,270+");
-  await expect(page.getByTestId("count-opened")).toHaveText("Fewer than 10");
-  await expect(page.getByTestId("count-joined")).toHaveText("30+");
-  await expect(page.getByText("Counts as of")).toBeVisible();
+  await expect(opened.getByText("Sending", { exact: true })).toBeVisible();
+  await expect(opened.getByTestId("count-sent")).toHaveText("1,270+");
+  await expect(opened.getByTestId("count-opened")).toHaveText("Fewer than 10");
+  await expect(opened.getByTestId("count-joined")).toHaveText("30+");
   await expect(page.locator("body")).not.toContainText("1,277");
   await expect(page.locator("body")).not.toContainText("1277");
-  await expect(card.getByRole("button", { name: "Withdraw the request" })).toHaveCount(0);
+  await expect(opened.getByRole("button", { name: /^More actions/ })).toHaveCount(0);
 
   // The link counts one open, however many times it is opened; the page shows the event and removes the token.
   const { token } = (await control(page, "/invitation-link", { campaignId })) as { token: string };
@@ -225,6 +235,11 @@ test("in English an owner asks, the admin approves the frozen text, the counts s
   expect(first.page.url()).not.toContain("#");
   expect(first.opens()).toBe(1);
   await expectNoSidewaysScroll(first.page);
+  await first.page.evaluate(() => window.location.assign("#incomplete"));
+  await expect(alert(first.page)).toHaveText("Incomplete invitation link");
+  await expect(first.page.getByTestId("invitation-event")).toHaveCount(0);
+  await expect(first.page).toHaveURL(/\/en\/i$/);
+  expect(first.opens()).toBe(1);
   await first.close();
   const second = await openLinkAsStranger(browser, `/ar/i#${token}`);
   await expect(second.page.getByTestId("invitation-event")).toHaveText("اسم آخر");
@@ -235,6 +250,16 @@ test("in English an owner asks, the admin approves the frozen text, the counts s
     /^\/ar\/e\/[A-Za-z0-9]+$/,
   );
   await expectNoSidewaysScroll(second.page);
+  // In the other language it is still this invitation, and no address holds its token.
+  await second.page.getByRole("link", { name: "التبديل إلى English" }).click();
+  await expect(second.page).toHaveURL(/\/en\/i$/);
+  await expect(second.page.getByTestId("invitation-event")).toHaveText("اسم آخر");
+  await expect(second.page.locator("html")).toHaveAttribute("lang", "en");
+  // Back leads to the invitation as it was, and its address is still the short one.
+  await second.page.goBack();
+  await expect(second.page).toHaveURL(/\/ar\/i$/);
+  await expect(second.page.locator("html")).toHaveAttribute("lang", "ar");
+  await expect(second.page.getByTestId("invitation-event")).toHaveText("اسم آخر");
   await second.close();
   await page.goto(`/en/console/invitations/${campaignId}`);
   await expect(page.getByTestId("counter-sent")).toHaveText("1,277");
@@ -242,25 +267,23 @@ test("in English an owner asks, the admin approves the frozen text, the counts s
 
   // A link that is not ours, or has no token, says so and shows nothing.
   const unknown = await openLinkAsStranger(browser, "/en/i#AAAAAAAAAAAAAAAAAAAAAA");
-  await expect(alert(unknown.page)).toHaveText("This invitation has ended.");
+  await expect(alert(unknown.page)).toHaveText("This invitation has ended");
   await unknown.close();
   const bare = await openLinkAsStranger(browser, "/en/i");
-  await expect(alert(bare.page)).toHaveText(
-    "This link is incomplete. Open the link from your message again.",
-  );
+  await expect(alert(bare.page)).toHaveText("Incomplete invitation link");
   expect(bare.opens()).toBe(0);
   await bare.close();
 
-  // The admin cancels with a note; the page says so and offers nothing more.
-  const cancel = page.getByRole("button", { name: "Cancel the request" });
-  await expect(cancel).toBeDisabled();
-  await page
-    .getByLabel("Note for the organizer (required to refuse or cancel)")
-    .fill("Stopped at the organizer's request");
-  await cancel.click();
-  await expect(page.getByRole("status").filter({ hasText: "Cancelled." })).toBeVisible();
+  // The admin stops it with a note, behind the page's menu; the page says so and offers nothing more.
+  await (await openPageMenu(page)).getByRole("menuitem", { name: "Stop sending" }).click();
+  const stopping = page.getByRole("alertdialog", { name: /^Stop the invitations to .+\?$/ });
+  await stopping.getByRole("button", { name: "Stop sending" }).click();
+  await expect(stopping).toContainText("Write a note");
+  await stopping.getByLabel("Note for the organizer").fill("Stopped at the organizer's request");
+  await stopping.getByRole("button", { name: "Stop sending" }).click();
+  await expect(page.getByText("Sending stopped", { exact: true })).toBeVisible();
   await expect(page.getByTestId("detail-state")).toHaveText("Cancelled");
-  await expect(page.getByRole("button", { name: "Cancel the request" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^More actions/ })).toHaveCount(0);
 });
 
 test("in Arabic an owner asks and withdraws, the admin refuses with a note, and the pages read right to left", async ({
@@ -268,62 +291,62 @@ test("in Arabic an owner asks and withdraws, the admin refuses with a note, and 
 }, info) => {
   test.setTimeout(180_000);
   const scene = await setUp(page, info.project.name);
-  const asked: string[] = [];
-  page.on("dialog", (dialog) => asked.push(dialog.message()));
   await page.goto(`/ar/organizers/${scene.organizerId}/events/${scene.eventId}/invitations`);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(page.getByRole("heading", { name: "الدعوات", level: 1 })).toBeVisible();
-  await expect(
-    page.getByText("لا يُدفع شيء هنا. يتواصل معك فريق Questify بشأن السعر قبل اعتماد الطلب."),
-  ).toBeVisible();
-  await expect(page.getByText("لا طلبات بعد.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "دعوات Questify", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "لا دعوات بعد" })).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   // Ask, then withdraw (after a confirmation).
-  await page.getByLabel("عدد الدعوات").fill("50");
-  await page.getByRole("button", { name: "أرسل الطلب" }).click();
-  await expect(page.getByRole("status")).toHaveText(
+  const ask = async (count: string): Promise<void> => {
+    const asking = await newRequest(page, "دعوة جديدة");
+    await asking.getByLabel("عدد الدعوات").fill(count);
+    await asking.getByRole("button", { name: "إرسال الطلب" }).click();
+    await expect(asking).toBeHidden();
+  };
+  await ask("50");
+  await expect(page.getByRole("status").filter({ hasText: "أُرسل الطلب" })).toHaveText(
     "أُرسل الطلب. سيتواصل معك فريق Questify بشأن السعر.",
   );
-  const card = page.getByTestId("invitation");
-  await expect(card.getByText("بانتظار الاعتماد")).toBeVisible();
-  await expect(card).toContainText("عدد الدعوات المطلوب: 50");
+  const rows = page.locator("main").getByRole("listitem").filter({ hasText: "أي شخص" });
+  await expect(rows).toContainText("بانتظار الاعتماد");
+  await expect(rows).toContainText("الدعوات: 50");
   await expectNoSidewaysScroll(page);
-  await card.getByRole("button", { name: "اسحب الطلب" }).click();
-  await expect(card.getByText("ملغى", { exact: true })).toBeVisible();
-  await expect(card).toContainText("سُحب الطلب.");
+  await openMore(page, "أي شخص");
+  await page.getByRole("menuitem", { name: "سحب الطلب" }).click();
+  await page
+    .getByRole("alertdialog", { name: "سحب الطلب؟" })
+    .getByRole("button", { name: "سحب الطلب" })
+    .click();
+  await expect(rows.getByText("ملغى", { exact: true })).toBeVisible();
 
   // Ask again; the admin finds it in the queue and refuses it with a note the owner reads.
-  await page.getByLabel("عدد الدعوات").fill("60");
-  await page.getByRole("button", { name: "أرسل الطلب" }).click();
-  await expect(page.getByTestId("invitation").first().getByText("بانتظار الاعتماد")).toBeVisible();
+  await ask("60");
+  await expect(rows.first()).toContainText("بانتظار الاعتماد");
   const campaignId = await newestCampaign(page, scene);
   await page.goto("/ar/console/invitations");
   await expect(page.getByRole("heading", { name: "الدعوات", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "طلبات مفتوحة" })).toBeVisible();
   await expectNoSidewaysScroll(page);
   await page.locator(`a[href$="/console/invitations/${campaignId}"]`).click();
-  await expect(page.getByRole("heading", { name: "طلب دعوات", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ملتقى نجد", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "النص الذي سيصل اللاعبين" })).toBeVisible();
   await expect(page.getByTestId("message-text-ar")).toContainText("دعوة إلى ملتقى نجد: ");
-  await expect(page.getByTestId("estimate")).toContainText("اللاعبون المطابقون الآن: ");
+  await expect(page.getByTestId("estimate")).toHaveText(/^المطابقون الآن: [\d,]+$/);
   await expectNoSidewaysScroll(page);
-  const refuse = page.getByRole("button", { name: "ارفض الطلب" });
-  await expect(refuse).toBeDisabled();
-  await page.getByLabel("ملاحظة للمنظّم (مطلوبة للرفض أو الإلغاء)").fill("السعر غير متفق عليه");
-  await refuse.click();
-  await expect(page.getByRole("status")).toHaveText("رُفض الطلب. يرى المنظّم ملاحظتك.");
+  await page.getByRole("button", { name: "رفض", exact: true }).click();
+  const refusing = page.getByRole("alertdialog", { name: /^رفض الدعوات إلى .+؟$/ });
+  await refusing.getByLabel("ملاحظة للجهة المنظِّمة").fill("السعر غير متفق عليه");
+  await refusing.getByRole("button", { name: "رفض", exact: true }).click();
+  await expect(page.getByText("رُفض الطلب", { exact: true })).toBeVisible();
   await expect(page.getByTestId("detail-state")).toHaveText("مرفوض");
-  expect(asked.at(-1)).toBe("رفض الطلب؟ يرى المنظّم ملاحظتك ولا يمكن التراجع.");
   await page.goto(`/ar/organizers/${scene.organizerId}/events/${scene.eventId}/invitations`);
-  const refused = page.locator('[data-testid="invitation"][data-state="refused"]');
-  await expect(refused).toContainText("مرفوض");
-  await expect(refused).toContainText("ملاحظة من Questify: السعر غير متفق عليه");
+  const refused = rows.filter({ hasText: "مرفوض" });
+  await expect(refused).toContainText("السعر غير متفق عليه");
 
   // The landing page, without a token, reads right to left too.
   await page.goto("/ar/i");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(alert(page)).toHaveText("الرابط ناقص. افتح الرابط من الرسالة مرة أخرى.");
+  await expect(alert(page)).toHaveText("رابط الدعوة غير مكتمل");
   await expectNoSidewaysScroll(page);
 });
 
@@ -335,14 +358,11 @@ test("an editor reads the page but cannot ask or withdraw", async ({ page }, inf
   await page.getByRole("link", { name: "Events" }).click();
   await page.getByRole("link", { name: "Tech Fest" }).click();
   await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
-  await openMenu(page);
-  await page.getByRole("link", { name: "Invitations", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Invitations", level: 1 })).toBeVisible();
-  await expect(
-    page.getByText("Only the owner can ask for invitations or withdraw a request."),
-  ).toBeVisible();
-  await expect(page.getByRole("form", { name: "Ask for invitations" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Withdraw/ })).toHaveCount(0);
+  await openFromMenu(page, "Invite");
+  await openTab(page, "Questify invitations");
+  await expect(page.getByRole("heading", { name: "Questify invitations", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No invitations yet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New invitation" })).toHaveCount(0);
 });
 
 test("an organizer who is not a Questify admin does not find the console pages", async ({

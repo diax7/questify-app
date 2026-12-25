@@ -1,0 +1,10 @@
+{
+  "en": {
+    "NSLocationWhenInUseUsageDescription": "Questify uses your location while the app is open to check you in at quest spots and to keep the game fair at your event. You can always scan the QR code instead.",
+    "NSMotionUsageDescription": "Questify checks you in at quest spots by your location only. It never reads your movement and never asks for it."
+  },
+  "ar": {
+    "NSLocationWhenInUseUsageDescription": "يستخدم Questify موقعك أثناء فتح التطبيق لتسجيل حضورك في أماكن المهام وللحفاظ على عدالة اللعب في فعاليتك. يمكنك دائمًا مسح رمز QR بدلًا من ذلك.",
+    "NSMotionUsageDescription": "يسجّل Questify حضورك في أماكن المهام بموقعك فقط. لا يقرأ حركتك ولا يطلبها أبدًا."
+  }
+}

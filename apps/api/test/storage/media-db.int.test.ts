@@ -112,6 +112,39 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the main and media databases t
     expect(await media.keys()).toEqual([]);
   });
 
+  it("keeps a picture's small copy while the picture is named, and deletes both when it is not", async () => {
+    const staff = await db.owner.query<{ id: string }>(
+      "INSERT INTO staff_user (email, password_hash) VALUES ('small@media.test', 'x') RETURNING id",
+    );
+    const pictures = [crypto.randomUUID(), crypto.randomUUID()].map((id) => ({
+      id,
+      key: `o/${tenants.orgA}/e/${tenants.eventA}/picture/${id}.jpg`,
+      small: `o/${tenants.orgA}/e/${tenants.eventA}/picturesmall/${id}.jpg`,
+    }));
+    for (const { id, key, small } of pictures) {
+      await db.owner.query(
+        `INSERT INTO media_object (id, organizer_id, event_id, purpose, format, key, uploaded_by_staff, request_key)
+         VALUES ($1, $2, $3, 'picture', 'jpeg', $4, $5, $1::uuid::text)`,
+        [id, tenants.orgA, tenants.eventA, key, staff.rows[0]?.id],
+      );
+      await media.store.put(small, Buffer.from("small"));
+      await media.store.put(key, Buffer.from("large"));
+    }
+    const lost = `o/${tenants.orgB}/e/${tenants.eventB}/picturesmall/${crypto.randomUUID()}.jpg`;
+    await media.store.put(lost, Buffer.from("lost"));
+    await ageAll();
+    expect(await reconcileMedia({ pool, store: media.store })).toEqual({
+      outcome: "done",
+      scanned: 5,
+      unknown: 1,
+      deleted: 1,
+    });
+    const [gone, kept] = pictures;
+    await db.owner.query("DELETE FROM media_object WHERE id = $1", [gone?.id]);
+    expect((await runWorker()).deleted).toBe(1);
+    expect(await media.keys()).toEqual([kept?.key, kept?.small].toSorted());
+  });
+
   it("deletes old byte rows nothing names, keeps named and young ones, and stops at its cap", async () => {
     const keys = await named(20);
     const lost = await orphan();

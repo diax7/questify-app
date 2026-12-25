@@ -1,0 +1,55 @@
+/* The analytics page (T-607): its two lists to choose from, the figures of a part, its bars, and a list's "View more". */
+
+/* The sponsors stand beside the button that saves the figures, on a phone too: a long name is cut in the closed list. */
+.sponsors {
+  inline-size: clamp(11rem, 20vw, 14rem);
+}
+
+/* A category, with what follows its name beside it. */
+.category {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  max-inline-size: 18rem;
+}
+
+/* The button and what it asks about stay together. */
+.export {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* Bars in two columns where the card has the room for them, far enough apart that a figure keeps to its own name. */
+.bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  gap: var(--space-md) var(--space-xxl);
+}
+
+/* What stands under a bar: its category, and after it what people thought. */
+.under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-md);
+}
+
+/* The one way everybody came in. */
+.only {
+  margin: 0;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* The figures of a part in one row, two and two on a phone. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(8rem, 22%), 1fr));
+  gap: var(--space-lg);
+}
+
+/* At the end of its card, however long the list beside it is. */
+.more {
+  margin-block-start: auto;
+  padding-block-start: var(--space-sm);
+}

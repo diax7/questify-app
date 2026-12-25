@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { isLanguage, translatorFor } from "#src/lib/language.ts";
-import { Muted } from "#src/ui/Feedback.tsx";
-import { PageHeader } from "#src/ui/PageHeader.tsx";
-import { Card } from "#src/ui/Section.tsx";
-import { AppShell } from "#src/ui/Shell.tsx";
+import { OutsideApp } from "#src/components/public/OutsideApp.tsx";
+import { isCodeShape } from "#src/lib/code-shape.ts";
+import { isLanguage } from "#src/lib/language.ts";
+import { closedPage } from "#src/lib/page-metadata.ts";
 
 type Props = Readonly<{ params: Promise<{ lang: string; token: string }> }>;
 
@@ -12,30 +11,17 @@ type Props = Readonly<{ params: Promise<{ lang: string; token: string }> }>;
  * Its URL holds a quest's code, which completes that quest for whoever has it: never indexed, never sent on as a
  * referrer.
  */
-export const metadata: Metadata = {
-  robots: { index: false, follow: false },
-  referrer: "no-referrer",
-};
+export const generateMetadata = async ({ params }: Props): Promise<Metadata> =>
+  closedPage((await params).lang, "scan.title");
 
 /**
- * What a phone camera opens when it scans a quest's QR outside the app (T-104). Players see it, not staff, so it has
- * no dashboard bar. It reads nothing and calls nothing: it says to scan the code inside the Questify app, where the
- * server checks it (T-105).
+ * What a phone camera opens when it scans a quest's QR outside the app (T-104). Its title already says what to do: scan
+ * the code inside the Questify app, where the server checks it (T-105).
  */
 export default async function ScanPage({ params }: Props) {
   const { lang, token } = await params;
-  // Only the shape of a quest code gets this page; anything else is not one of ours.
-  if (!isLanguage(lang) || !/^[A-Za-z0-9_-]{50}$/.test(token)) {
+  if (!isLanguage(lang) || !isCodeShape(token)) {
     notFound();
   }
-  const t = translatorFor(lang);
-  return (
-    <AppShell area="public" language={lang} path={`/q/${token}`} signedIn={false} narrow>
-      <Card as="section" aria-labelledby="scan-title">
-        <PageHeader titleId="scan-title" title={t("scan.title")} />
-        <p>{t("scan.body")}</p>
-        <Muted>{t("scan.noApp")}</Muted>
-      </Card>
-    </AppShell>
-  );
+  return <OutsideApp language={lang} path={`/q/${token}`} art="quest-scan" title="scan.title" />;
 }

@@ -4,16 +4,16 @@ import type { AuthedResult } from "#src/api/session.ts";
 import type { Me, PlayerState } from "#src/auth/player-state.ts";
 import {
   nameChangeAllowed,
+  nameOpensOn,
+  nameWouldOpenOn,
   saveDisabled,
   saveProblem,
   signedInMe,
-  usernameOf,
 } from "#src/screens/edit-profile.ts";
 
 const meWith = (fields: Partial<Me>): Me => ({ id: "p1", username: "sara", ...fields }) as Me;
 
-const MES: readonly (Me | undefined)[] = [
-  undefined,
+const MES: readonly Me[] = [
   meWith({}),
   meWith({ username: "" }),
   meWith({ usernameChange: { allowed: true, nextChangeAt: null } }),
@@ -24,7 +24,7 @@ const STATES: readonly PlayerState[] = [
   { status: "loading" },
   { status: "signed_out", ended: false },
   { status: "signed_in", me: undefined },
-  ...MES.slice(1).map((me) => ({ status: "signed_in", me }) as PlayerState),
+  ...MES.map((me) => ({ status: "signed_in", me }) as PlayerState),
 ];
 
 describe("edit profile helpers", () => {
@@ -33,13 +33,31 @@ describe("edit profile helpers", () => {
       expect(signedInMe(state)).toBe(state.status === "signed_in" ? state.me : undefined);
     }
     for (const me of MES) {
-      expect(usernameOf(me)).toBe(me?.username ?? "");
-      expect(nameChangeAllowed(me)).toBe(me?.usernameChange?.allowed === true);
+      expect(nameChangeAllowed(me)).toBe(me.usernameChange?.allowed === true);
     }
   });
 
+  it("says from which day a new name can be chosen, as the calendar on the wall has it", () => {
+    const next = (nextChangeAt: string | null) =>
+      meWith({ usernameChange: { allowed: false, nextChangeAt } });
+    expect(nameOpensOn(next("2027-01-22T22:30:00Z"), "Asia/Riyadh")).toBe("2027-01-23");
+    expect(nameOpensOn(next("2027-01-22T22:30:00Z"), "Europe/London")).toBe("2027-01-22");
+    expect(nameOpensOn(next(null), "Asia/Riyadh")).toBeNull();
+    expect(nameOpensOn(meWith({}), "Asia/Riyadh")).toBeNull();
+  });
+
+  it("says the same day before a name is saved, once the server tells how long one stays", () => {
+    const open = (days?: number) =>
+      meWith({ usernameChange: { allowed: true, nextChangeAt: null, ...(days && { days }) } });
+    const now = Date.parse("2026-12-25T22:30:00Z");
+    expect(nameWouldOpenOn(open(30), "Asia/Riyadh", now)).toBe("2027-01-25");
+    expect(nameWouldOpenOn(open(30), "Europe/London", now)).toBe("2027-01-24");
+    expect(nameWouldOpenOn(open(), "Asia/Riyadh", now)).toBeNull();
+    expect(nameWouldOpenOn(meWith({}), "Asia/Riyadh", now)).toBeNull();
+  });
+
   it("turns Save off as the inline condition did, for every busy, lock, name and current name", () => {
-    for (const me of MES.slice(1) as Me[]) {
+    for (const me of MES) {
       for (const busy of [true, false]) {
         for (const username of ["", " ", "sara", "sara ", "omar", " omar "]) {
           const old =

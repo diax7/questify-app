@@ -1,6 +1,7 @@
-import { QUEST_CODE_HOSTS, type LocalizedText, type MessageKey } from "@questify/shared";
-import type { AuthedResult, Session } from "#src/api/session.ts";
+import { QUEST_CODE_HOSTS, type MessageKey } from "@questify/shared";
+import type { Session } from "#src/api/session.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
+import { removedOr, type Common, type Removed } from "#src/operator/answers.ts";
 
 type Requester = Pick<Session, "request">;
 
@@ -42,15 +43,8 @@ export function scannedPairingCode(text: string, extraOrigin: string | null): st
   return known ? (pairingCodeOf(link[2] ?? "") ?? null) : null;
 }
 
-/** A refusal in the API's own words, or a lost connection. */
-export type Failed =
-  | Readonly<{ kind: "refused"; code: string; message: LocalizedText | null }>
-  | Readonly<{ kind: "network" | "signed_out" }>;
-
-const failedOf = (answer: AuthedResult): Failed =>
-  answer.kind === "error"
-    ? { kind: "refused", code: answer.code, message: answer.message }
-    : { kind: answer.kind === "signed_out" ? "signed_out" : "network" };
+/** Any answer that did not succeed. */
+export type Failed = Common | Removed;
 
 const base = (eventId: string) => `/v1/operator/events/${encodeURIComponent(eventId)}`;
 
@@ -68,7 +62,7 @@ export async function previewDevice(
     body: { code },
   });
   if (answer.kind !== "ok") {
-    return failedOf(answer);
+    return removedOr(answer);
   }
   const body = isRecord(answer.body) ? answer.body : {};
   return KINDS.has(body["kind"])
@@ -98,7 +92,7 @@ export async function claimDevice(
     headers: { "idempotency-key": key },
   });
   if (answer.kind !== "ok") {
-    return failedOf(answer);
+    return removedOr(answer);
   }
   const id = isRecord(answer.body) ? answer.body["id"] : undefined;
   return typeof id === "string" ? { kind: "paired", id } : { kind: "network" };
@@ -166,7 +160,7 @@ export async function fetchDevices(
   const answer = await session.request({ method: "GET", path: `${base(eventId)}/devices` });
   return answer.kind === "ok"
     ? { kind: "page", page: devicesPageOf(answer.body) }
-    : failedOf(answer);
+    : removedOr(answer);
 }
 
 /** Revokes a device the operator paired: its screen goes blank at its next request. */
@@ -180,7 +174,7 @@ export async function revokeDevice(
     path: `${base(eventId)}/devices/${encodeURIComponent(deviceId)}/revoke`,
     body: {},
   });
-  return answer.kind === "ok" ? { kind: "revoked" } : failedOf(answer);
+  return answer.kind === "ok" ? { kind: "revoked" } : removedOr(answer);
 }
 
 /** A rotating code to show, or why none is shown (`shut`). */
@@ -199,7 +193,7 @@ export async function fetchScreenCode(
     path: `${base(eventId)}/quests/${encodeURIComponent(questId)}/screen-code`,
   });
   if (answer.kind !== "ok") {
-    return failedOf(answer);
+    return removedOr(answer);
   }
   const body = isRecord(answer.body) ? answer.body : {};
   if (body["state"] === "open") {
@@ -229,6 +223,39 @@ export const nextCodeDelayMs = (changesInMs: number, random: number): number =>
 
 /** How long a code may stay up without a fresh answer: until 15 seconds after it changed (the door's grace). */
 export const codeGraceMs = (changesInMs: number): number => Math.max(changesInMs, 0) + 15_000;
+
+/** Without a code the phone asks this often whether there is one again. */
+const ASK_AGAIN_MS = 3000;
+
+/** A code and when it came, by this phone's own clock. */
+export type HeldCode = Readonly<{ url: string; changesInMs: number; at: number }>;
+
+/**
+ * What stands on the phone after an answer (FR-314) and when to ask again: the code, or why there is none (`shut`). A
+ * code without a fresh answer stays until its grace ends, then nothing stands there.
+ */
+export type CodeTurn = Readonly<{
+  code: HeldCode | null;
+  shut: MessageKey | null;
+  askInMs: number;
+}>;
+
+export function codeTurn(
+  answer: ScreenCode | Failed,
+  held: HeldCode | null,
+  now: number,
+  random: number,
+): CodeTurn {
+  if (answer.kind === "code") {
+    const { changesInMs, url } = answer;
+    const askInMs = nextCodeDelayMs(changesInMs, random);
+    return { code: { url, changesInMs, at: now }, shut: null, askInMs };
+  }
+  if (answer.kind === "shut")
+    return { code: null, shut: shutKey(answer.shut), askInMs: ASK_AGAIN_MS };
+  const fits = held !== null && now - held.at < codeGraceMs(held.changesInMs);
+  return { code: fits ? held : null, shut: null, askInMs: ASK_AGAIN_MS };
+}
 
 /** The status a device line shows. */
 export const deviceStatusKey = (device: MyDevice): MessageKey =>

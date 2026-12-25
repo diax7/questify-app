@@ -1,21 +1,24 @@
 import { MARKETING_TEXT_VERSION, MESSAGES, type Marketing } from "@questify/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { eventTitle } from "#src/marketing/for-you.ts";
 import {
   CHANNEL_TEXT,
   NO_TICKS,
+  askNoMoreThisRun,
   atLanding,
   consentNotice,
   consentStepDue,
   preferencesChanged,
   preferencesNotice,
-  rememberAnswer,
   signupBody,
   switchBody,
   syncsAfterSave,
   ticksOf,
   toggleInterest,
 } from "#src/marketing/marketing-flow.ts";
+
+const run = vi.hoisted(() => ({ goesOn: false }));
+vi.mock("#src/platform/run.ts", () => ({ runGoesOn: () => run.goesOn }));
 
 const STATE = (optedIn: boolean) => ({
   optedIn,
@@ -109,9 +112,16 @@ describe("consentStepDue", () => {
 
   it("is not due again in this run once the player answered, even if the profile read fails to say so", () => {
     expect(consentStepDue(me(false, true, "answered-1"))).toBe(true);
-    rememberAnswer("answered-1");
+    askNoMoreThisRun("answered-1");
     expect(consentStepDue(me(false, true, "answered-1"))).toBe(false);
     expect(consentStepDue(me(false, true, "someone-else"))).toBe(true);
+  });
+
+  it("is not due while the app goes on in another language, which is no new launch", () => {
+    run.goesOn = true;
+    expect(consentStepDue(me(false, true, "due-2"))).toBe(false);
+    run.goesOn = false;
+    expect(consentStepDue(me(false, true, "due-2"))).toBe(true);
   });
 });
 

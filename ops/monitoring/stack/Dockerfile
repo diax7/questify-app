@@ -3,11 +3,11 @@
 # container. The base is Grafana's image (it has the shell Grafana's start script needs); the other three programs are
 # static binaries copied from their own official images. Every image is pinned by version and by digest; raise them on
 # purpose (docs/RUNBOOK.md, "Monitoring stack on CranL") and run `pnpm monitoring:validate`.
-FROM prom/alertmanager:v0.34.2@sha256:39d8bb3966c694a124428a3a88fbcffd40bd069129ecd47c059f8a3f17c55f3b AS alertmanager
-FROM prom/prometheus:v3.15.1@sha256:fa3302279710be2f21a8301ec17a8b4f2301fd829bd113839b3b6b02b6f191a2 AS prometheus
-FROM caddy:2.11.7@sha256:36c24ad91a7ff7bc4c87fe22bfa8df3c4b18da0773d73fc12ee2c52b98c0bb7e AS caddy
+FROM prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36 AS alertmanager
+FROM prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c AS prometheus
+FROM caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 AS caddy
 
-FROM grafana/grafana:13.3.0@sha256:488984b716c0862639f91a698adbe2862677a5a07bad42da5f03f3030883b205
+FROM grafana/grafana:13.3.4@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
 
 COPY --from=prometheus /bin/prometheus /bin/promtool /usr/local/bin/
 COPY --from=alertmanager /bin/alertmanager /bin/amtool /usr/local/bin/

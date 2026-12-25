@@ -18,3 +18,17 @@ apps/web/.e2e
 # The player web build is made inside the image
 apps/web/public/play
 apps/api/test/support/e2e-server.bundle.mjs
+# Key files somebody may have lying in a checkout: none may enter a build, whatever the folder.
+**/*.p8
+**/*.p12
+**/*.pem
+**/*.key
+**/*.jks
+**/*.keystore
+**/*.mobileprovision
+**/credentials.json
+**/google-services.json
+**/GoogleService-Info.plist
+**/monitoring_state.json
+# No image is built from these at the repository root (ops/ holds images of its own, each built from its folder).
+ops

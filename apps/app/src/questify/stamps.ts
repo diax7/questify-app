@@ -1,10 +1,4 @@
-import {
-  INTERESTS_METRIC,
-  type Language,
-  type MessageKey,
-  type OwnEvent,
-  type QuestifyQuest,
-} from "@questify/shared";
+import type { Language, MessageKey, OwnEvent } from "@questify/shared";
 
 /** What a stamp or a history row says about the event's result (FR-709): never a rank while the event runs. */
 export type StampState =
@@ -93,10 +87,10 @@ export function endsIn(endsAt: string, now: Date): EndsIn | null {
 export const clampedProgress = (progress: number, target: number): number =>
   Math.min(Math.max(progress, 0), target);
 
-/**
- * A "set your interests" quest not yet met (T-407c) offers the Interests screen in place of "0 of 1"; once met but not
- * yet paid by a sync it reads "1 of 1".
- */
-export const opensInterests = (
-  quest: Pick<QuestifyQuest, "metric" | "done" | "progress" | "target">,
-): boolean => quest.metric === INTERESTS_METRIC && !quest.done && quest.progress < quest.target;
+/** The owner's private history excludes rehearsals. Former members keep their record without a recap link. */
+export function canOpenRecap(event: Pick<OwnEvent, "eventStatus" | "memberStatus">) {
+  return (
+    event.memberStatus === "active" &&
+    (event.eventStatus === "ended" || event.eventStatus === "archived")
+  );
+}

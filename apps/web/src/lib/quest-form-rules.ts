@@ -1,4 +1,6 @@
 import { parseVerification, type QuestType, type QuestVerification } from "@questify/shared";
+import { NEW_LIVE_BLOCK } from "#src/lib/polls.ts";
+import { without } from "#src/lib/quest-config.ts";
 import type { QuestDraft } from "#src/lib/quests.ts";
 
 const PRINTED: ReadonlySet<QuestVerification> = new Set(["quest_qr", "nfc"]);
@@ -28,14 +30,6 @@ export function toggledVerification(
   });
 }
 
-/** The types the Type field lists: a location quest only while the platform switch is on, or when the quest is one. */
-export const listedTypes = (
-  names: readonly QuestType[],
-  locationQuestsOn: boolean,
-  current: QuestType,
-): QuestType[] =>
-  names.filter((type) => type !== "location" || locationQuestsOn || current === "location");
-
 /**
  * What changing the type resets: its starting config and verification, and a meet quest starts able to pay its
  * default daily cap (ADR-210).
@@ -52,17 +46,38 @@ export function typeChangePatch(
   };
 }
 
-/** What ticking Flash changes: on a quest with no times it also hides the quest, to be launched from the list. */
-export function flashPatch(
-  checked: boolean,
-  draft: Pick<QuestDraft, "opensAt" | "closesAt">,
-): Partial<QuestDraft> {
-  return {
-    flash: checked,
-    ...(checked && (draft.opensAt === "" || draft.closesAt === "") ? { visible: false } : {}),
-  };
-}
+type Hours = Pick<QuestDraft, "opensAt" | "closesAt">;
 
-/** A number box's text as a number; nothing while it is empty (the box keeps its last number). */
-export const typedNumber = (text: string): number | undefined =>
-  text === "" ? undefined : Number(text);
+/** A flash quest is out during its hours; without both of them it waits to be launched, hidden until then. */
+const hasHours = ({ opensAt, closesAt }: Hours): boolean => opensAt !== "" && closesAt !== "";
+
+/** What new hours change: a flash quest is seen because of them, and hidden without. */
+export const hoursPatch = (
+  hours: Partial<Hours>,
+  draft: Hours & Pick<QuestDraft, "flash">,
+): Partial<QuestDraft> =>
+  draft.flash ? { ...hours, visible: hasHours({ ...draft, ...hours }) } : hours;
+
+/** What ticking Flash changes; without it, the quest is seen again unless it was hidden before for its own sake. */
+export const flashChange = (
+  flash: boolean,
+  draft: Hours,
+  before: Pick<QuestDraft, "flash" | "visible">,
+): Partial<QuestDraft> => ({
+  flash,
+  visible: flash ? hasHours(draft) : before.flash || before.visible,
+});
+
+/**
+ * What ticking Live poll changes. It opens when it is sent, so it is no flash quest any more; `wasFlash` says that it was
+ * one until then, so a tick that is taken back leaves everything as it was.
+ */
+export const pollChange = (
+  live: boolean,
+  draft: Hours & Pick<QuestDraft, "config" | "flash">,
+  before: Pick<QuestDraft, "flash" | "visible">,
+  wasFlash: boolean,
+): Partial<QuestDraft> => ({
+  config: live ? { ...draft.config, live: NEW_LIVE_BLOCK } : without(draft.config, "live"),
+  ...((live ? draft.flash : wasFlash) ? flashChange(!live, draft, before) : {}),
+});

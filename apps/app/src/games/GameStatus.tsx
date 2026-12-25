@@ -1,7 +1,8 @@
 import { formatNumber } from "@questify/shared";
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
-import { AppText } from "#src/components/AppText.tsx";
+import { StyleSheet, View } from "react-native";
+import { IDEA_ART } from "#src/art/meaning.ts";
+import { Tag } from "#src/components/Tag.tsx";
 import { secondsLeftOf } from "#src/games/round.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 
@@ -28,18 +29,41 @@ export function useTimeLeft(
   return left;
 }
 
-/** The round's clock and move count above the board, in Western digits. */
+const LINE = 30;
+const GAP = 14;
+
+/** What the line above a board takes of its room. */
+export const STATUS_ROOM = LINE + GAP;
+
+/** From here on the clock is warm. */
+const LAST_SECONDS = 10;
+
+/** Above every board: the time left, and what has been reached so far (moves, catches or points), in Western digits. */
 export function GameStatus({
   secondsLeft,
-  moves,
-}: Readonly<{ secondsLeft: number; moves: string }>) {
+  reached,
+}: Readonly<{ secondsLeft: number; reached: string }>) {
   const { t, language } = useI18n();
   return (
-    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-      <AppText variant="label" accessibilityRole="timer">
-        {t("play.game.timeLeft", { seconds: formatNumber(secondsLeft, language) })}
-      </AppText>
-      <AppText variant="label">{t("play.game.moves", { moves })}</AppText>
+    <View style={s.status}>
+      <View accessibilityRole="timer">
+        <Tag
+          art={IDEA_ART.time}
+          tone={secondsLeft <= LAST_SECONDS ? "hot" : "calm"}
+          label={t("play.game.timeLeft", { seconds: formatNumber(secondsLeft, language) })}
+        />
+      </View>
+      <Tag label={reached} />
     </View>
   );
 }
+
+const s = StyleSheet.create({
+  status: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    height: LINE,
+    marginBottom: GAP,
+  },
+});

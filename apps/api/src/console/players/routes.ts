@@ -135,7 +135,8 @@ function registerPlayerChanges(scope: FastifyInstance, deps: ConsolePlayerDeps):
  * The console's player tools (T-704, FR-1774, FR-1775): find a player, the read-only record and points record, the
  * contact reveal, the admin rename and the sign-in reset. Registered inside the console scope, whose hook answers 404
  * to anyone but an active platform admin; every door re-reads the admin in the database and writes the audit entry.
- * No route sets or changes a contact, and nothing returns a code or a token: there is no account-takeover path.
+ * No route here sets or changes a contact, and nothing returns a code, a link or a token. Giving an earlier contact back
+ * (`contact-return.ts`, ADR-859) only opens the way for the person who holds it: the account changes when they confirm.
  */
 export function registerConsolePlayerRoutes(scope: FastifyInstance, deps: ConsolePlayerDeps): void {
   scope.post("/players/search", personalRead, async (request, reply) => {

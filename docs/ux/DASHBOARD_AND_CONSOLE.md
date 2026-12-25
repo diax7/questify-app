@@ -1,1295 +1,383 @@
-# Organizer Dashboard and Questify Console: Experience Plan
+# The organizer's dashboard and Questify's console
 
-Status: planning draft. Experience only. No colors, fonts, illustration style or brand names are
-set here. Wireframes use plain boxes and words, so the visual theme can change without touching
-this document.
+What the two websites are made of, and the rules they follow. How they look is in [`WEB_PARTS.md`](../design/WEB_PARTS.md) and
+[`LANTERN_TRAIL.md`](../design/LANTERN_TRAIL.md); the words are in the message catalog and
+[`ARABIC_GLOSSARY.md`](../design/ARABIC_GLOSSARY.md); what each part must do is in [`SRS.md`](../SRS.md). The decisions behind this page: ADR-853,
+ADR-854, ADR-863, ADR-865, ADR-879.
 
-Sources: SRS 1.10, 1.12, 1.13, 1.14, 1.17, NFR-027, NFR-030; FEATURES Areas 10, 12, 13, 14, Stage 1
-review additions, Feature switches; ADR-059, 060, 063, 064, 068, 076, 077, 078, 079, 080, 085.
+## 1. Who uses them
 
-How to read the wireframes:
+| Person | What they can do |
+|---|---|
+| **Owner** (one per organizer) | Everything an editor can, and: the team, the request for activation, the limits for awards, operators, the event's features, handing over the organizer |
+| **Editor** | Builds and runs events. The owner can limit an editor to chosen events (FR-1724); such an editor sees no other event and cannot make one |
+| **Questify admin** | The console: one role, every action and every look at a person is logged (FR-1410) |
+| Operator | Works in the player app, never here ([`OPERATOR_MODE.md`](OPERATOR_MODE.md)) |
+| Sponsor | No sign-in and no report link (FR-1304) |
 
-- Every wireframe is the **phone layout**, at most 30 characters wide (ADR-085, FR-1746).
-- Each one is followed by one line: **Computer:** how it widens.
-- `[ Button ]` is a button. `[*Primary*]` is the one primary action of that screen.
-- `v` and `>` mark a row that opens (accordion or next screen). `( )` and `(x)` are choices.
-- Layout is mirrored for Arabic (section 8). Wireframes show the English direction.
-- Phone rule for the whole dashboard: one column, one task per screen, tap targets are whole
-  rows, tables become stacked cards, forms are one field per row, the primary action stays
-  reachable at the bottom of the screen.
+There is no read-only seat (FR-1013). The team is never on a ranking and wins no prize (FR-1014).
 
----
+**Sign-in** is the same for all three: email and password, then a code by email. A session ends after 30 minutes without use, an
+admin's after 15; it lasts 12 hours at most, an admin's 8. What a page's timer reads does not count as use.
 
-## 1. Who and when
+## 2. From sign-up to a report
 
-| Person | What they can do | When they matter most |
+1. **Sign up** with email, password and the emailed code, and accept the organizer's documents (FR-1401, FR-1726). No approval.
+2. **New event:** blank, from a template or as a copy. Five fields: name, start, end, kind, place. Then its look. Everything else has a
+   default. The event is a Draft.
+3. **Build:** quests in categories, rewards, the prize desk before the first item reward (FR-1716).
+4. **Try it on a phone:** the team joins the Draft with the rehearsal code and scans the real printed codes (FR-1721). What they did is
+   deleted when the event starts (FR-1722).
+5. **Ask Questify:** the owner requests activation. Questify sets the player limit and the add-ons, or sends the request back with a note.
+   Nothing is paid or priced here (FR-1020).
+6. **Live** at the start time. **Ended** at the end time; the shop stays open for the days the organizer chose. The owner confirms the
+   winners, then reveals them (FR-1719).
+7. **Report:** the numbers, the files and the printed report. Later the event is archived.
+
+The guided setup (FR-1751 to FR-1756, FR-1846) walks through the same forms in ten steps. It is optional and opens from the menu of the
+event's page. "Explain this" in a page's menu opens the one step about that page.
+
+## 3. The dashboard
+
+### 3.1 The frame
+
+- **Home** lists the events of every organizer the person works for, with what waits. Beside it an organizer has two pages: events and team.
+- **An event's menu** has the overview and five groups that fold. Which stand open follows the event's life. Pages that belong
+  together are tabs over the title. The list is `EVENT_PAGES` in `apps/web/src/lib/dashboard-nav.ts`; a test fails when a page has no row.
+
+| Group | Pages (tabs in brackets) | Open while the event is |
 |---|---|---|
-| **Owner** (exactly one per organizer account) | Everything an editor can, plus: the team (invite and remove editors, limit an editor to chosen events), Request activation, ownership transfer, deleting the organizer account | Sign-up, before go-live (activation), and any time the team changes |
-| **Editor** | Build events, operators (not the award caps: only the owner sets them, ADR-152), exclusions, remove awards, ban players, pause redemption, the live control room, bulk awards, QR regeneration. Cannot: change the team, request activation, transfer ownership, delete the account | Build weeks and the event day. This is the person on the floor with a phone |
-| **Questify platform admin** | In the console: activate and suspend organizers and events, set limits and add-ons, edit any organizer's event (support), moderation and reports, content, settings, usage, contact details. One role, every action logged | Activation requests, live-event reports (urgent), support on event day |
-| Operator | Not a dashboard user. Works in the player app's staff mode. The dashboard only invites and manages them | Event day |
-| Sponsor | No login, no report link (FR-1304) | Never |
+| Build | Details (Features, owner only) · Quests (Community goals, QR codes) · Design (Layout, Words) · Sessions · Maps · Sponsors | draft, scheduled |
+| Invite | Joining (Invitations, while Questify offers them) | draft, scheduled |
+| Run | Control room · Inbox (Help, Flagged, Submissions) · Players (Points given, Exclusion list) · Announcements · Operators (Devices, Big screen) | live |
+| Rewards | Rewards (Souvenirs) · Prizes · Double points | draft, scheduled, ended, archived |
+| Reports | Analytics (Report) · History | ended, archived |
 
-There is no read-only seat (FR-1013). Owner and editors are excluded from boards and rank prizes
-(FR-1014).
+- The number beside a page says what waits there. On a phone the menu is a sheet, and a live event has a bar of four pages.
+- One button in the top bar holds the account, the team, the other organizers, the language and "Sign out".
+- The search in the top bar finds a page by its name or by an older one.
+- A page the person may not open is not in the menu, and the server refuses it. A locked add-on is a line with "Ask Questify" (FR-1827).
 
-**Sign-in (ADR-078, FR-1725, NFR-030).** Same flow for owners, editors and platform admins:
+### 3.2 Events
 
-1. Email and password.
-2. A one-time code sent to the email. Wrong code: refused. Repeated failures: rate-limited, with a
-   message that says how long to wait.
-3. Session opens. It ends after inactivity (section 7, expired session).
+Each event shows its cover, its state (Draft, Scheduled, Live, Ended, Archived), its times and what waits. From here: a new event, a copy,
+delete.
 
-First sign-in of an invited editor: open the emailed invite, set a password, enter the email code.
+### 3.3 The event's page
 
-```
-+----------------------------+
-| Sign in                    |
-| Email                      |
-| [____________________]     |
-| Password                   |
-| [____________________]     |
-|                            |
-| [*Continue*]               |
-| Forgot password            |
-| New organizer? Sign up     |
-+----------------------------+
- Step 2: "Enter the code we
- emailed to a***@x.com"
- [______]  [*Sign in*]
- Send a new code (in 30 s)
-```
+It answers one question at each point of the event's life.
 
-**Computer:** the same form, centered in a narrow column.
-
----
-
-## 2. Primary flow: from sign-up to a live event
-
-```mermaid
-flowchart TD
-    A[1 Sign up: email and password] --> B[2 Accept organizer terms, DPA, content rules]
-    B --> C[3 Create Draft event: template or duplicate]
-    C --> D[4 Build categories and quests]
-    D --> E[5 Rehearse on real phones]
-    E -->|printed codes or a rule is wrong| D
-    E -->|first quest works| F((Event is playable))
-    F --> G[6 Rewards and prize desk]
-    G --> H[7 Maps, agenda, sponsors, branding: optional]
-    H --> I[8 Operators and printed QRs]
-    I --> J[9 Rehearse again with the full setup]
-    J --> K[10 Owner: Request activation]
-    K --> L[11 Questify activates with limit and add-ons]
-    L --> M{Start date reached}
-    M --> N[12 Live: control room]
-    N --> O[13 Ended: shop window, winners confirmed]
-    O --> P[14 Report and exports]
-    P --> Q[Archived]
-```
-
-Numbered steps:
-
-1. **Sign up.** Email and password, then the email code. No approval needed (FR-1401). The person
-   becomes the owner of a new organizer account.
-2. **Accept three documents** on the sign-up screen: organizer terms, data processing agreement,
-   content rules. Versions and time are stored (FR-1726). This is part of step 1's screen flow,
-   not a separate trip.
-3. **Create a Draft event.** Choose: start from a template (conference, festival, campus,
-   corporate) or duplicate an earlier event or start empty. Enter kind (physical, virtual,
-   workplace), name, dates, time zone (default Riyadh), venue, public or private, join methods.
-   The event is Draft. Its web page, invite links and joining are closed to strangers until
-   activation (FR-1737).
-4. **Build categories and quests.** Edit what the template gave, or add categories and quests.
-   Each quest: type, reward, rules, verification, Arabic and English text.
-5. **Rehearse on real phones.** The owner, editors and operators join the Draft event, scan real
-   printed codes, try the flow. No one else can join (FR-1721). Everything is wiped at go-live
-   (FR-1722).
-6. **Rewards and prize desk.** Add rewards and stock. Item rewards need the prize desk (place and
-   hours) first (FR-1716). Digital codes are uploaded as a list.
-7. **Optional:** maps, agenda, sponsors, logo and banner, switches, renamed words.
-8. **Operators and print.** Invite operators, create batch QRs, print the quest QR sheet.
-9. **Rehearse again** with rewards, desk and operators.
-10. **Request activation** (owner only). It goes to the console queue. Nothing is charged in the
-    platform; price and payment are settled outside (FR-1019, FR-1020).
-11. **Questify activates** the event and sets the player limit (hard, soft or none) and the
-    add-ons. The owner gets an email (FR-1021, FR-1727). Features not unlocked disappear from the
-    dashboard (FR-1729).
-12. **Live.** The control room opens. Rehearsal data is already wiped.
-13. **Ended.** The shop stays open for the shop window (default 3 days). Before the winners reveal,
-    the organizer confirms winners (FR-1719).
-14. **Report.** Analytics, exports, one-page PDF. Later the event is Archived.
-
-**Step count check.** The "event is playable" moment is the first quest working on a real phone
-in rehearsal. With the full path above that is step 5, but steps 3 and 4 each hold several
-screens. Two flags:
-
-- **Too many steps before value if rewards come first.** Do not put steps 6 and 7 before
-  rehearsal. The plan above already moves rewards, the prize desk, maps, agenda, sponsors,
-  branding and renamed words to after the first rehearsal.
-- **Shortest path to playable is 4 screens:** sign up (with the three acceptances) → pick a
-  template → check the template's quests → "Rehearse now" (shows a join code for the team).
-  Suggest the dashboard shows "Rehearse now" as soon as one quest exists.
-- **What can move later:** prize desk (needed only when publishing item rewards, not for
-  rehearsing a QR quest), branding, switches, words, sponsors, maps, agenda. Activation is
-  requested only after the second rehearsal, but the owner may request it at any time; the
-  checklist (section 3) shows what is still missing as advice, not as a block, except the
-  prize desk rule.
-
----
-
-## 3. Dashboard navigation map and key screens
-
-### 3.1 Navigation map
-
-Phone: a top bar with the organizer name, a menu button, and the event name when inside an event.
-Inside an event, a horizontal strip of section names under the top bar (scrolls sideways). The
-menu holds the account-level items.
-
-**Account level** (all events)
-
-| Section | Holds |
+| When | What it shows |
 |---|---|
-| Events | List of events with state. New event (template, duplicate, empty) |
-| Team (owner only) | Editors, per-event limits, ownership transfer, delete account |
-| Alerts | Each team member's own email alert switches (activated, stock or codes low, new flags, content unpublished, support access, size limit 80% and 100%) |
-| Support | The three contact details set by Questify (WhatsApp, email, phone) |
-| Account | Name, password, accepted documents and versions, sign out |
+| Before | What is still missing (needed first, then "have a look"), the first missing thing as the main button, activation, "Try on your phone" |
+| Live | The numbers, "Needs you" beside "Right now", quick actions, the chart |
+| After | The winners, the report and what is left to close |
 
-**Event level** (strip inside an event)
+The checklist advises; it blocks nothing.
 
-| Section | Holds |
-|---|---|
-| Overview | State, checklist to go live, Request activation, rehearsal code |
-| Build | Details and time zone; Categories and quests; Rewards and prize desk; Switches; Words and branding; Maps, agenda, sponsors; Join method and rules page; Event day start |
-| Run | Control room; Inbox (submissions, tickets, flags); Operators and stations; Winners |
-| Insights | Analytics; Exports and PDF report; Survey results; Change log (including support access) |
-| Preview | Player-screen preview in Arabic and English; Rehearsal |
+### 3.4 Quests
 
-An editor limited to some events sees only those events everywhere (FR-1724). Switches and menu
-items for add-ons that were not unlocked are not shown at all (FR-1729).
+- Categories hold quests in the order players meet them. A category can open at a time, after another one or together with the community;
+  be played in order; start afresh each day or week; pay a bonus; be hidden behind a secret code; be for some players only.
+- A quest's type is chosen first and stays. The form shows only the fields of that type. The types are in
+  `packages/shared/src/quests/registry.ts`.
+- Every text has an Arabic and an English field; one of them is enough (FR-1008).
+- In a live event, a change that touches what players already did asks first (section 5).
+- A quest's row says where it is scanned and leads there: to its printed code, or to the station, the kiosk or the operators of one that
+  has none.
+- Over a longer trail "Categories 4" lists the categories with how many quests each has, leads to one and adds one more. The filters name
+  what is in the list ("Polls", "Flash quests"), also what is over; "Live" and green stand only for what is open now.
+- A community goal is a bar with its steps under it: each number at its mark, and what it gives under the number.
 
----
+### 3.5 Codes
 
-### 3.2 Events list
+- A sign for every code that is printed: the quests', the stamps of a passport, and the secret code of a hidden category. Over each stands
+  what it is for, in both languages; its file is named the same way.
+- The browser prints them, several to a page or one, or saves them as a PDF; what a category or a search leaves on the page is printed.
+- Under them, only on the screen, "Not printed": the scan quests without a printed code, each with where it is scanned. One that nothing
+  can scan yet says so and leads to pairing a device.
+- A new code ends the old one at once (FR-1711). NFC tags are written in the app's operator mode, not here.
 
-Primary action: **New event**.
+### 3.6 Rewards
 
-```
-+----------------------------+
-| Events              [Menu] |
-| [*+ New event*]            |
-| Search events [__________] |
-| Filter: All v              |
-|----------------------------|
-| Riyadh Tech Day            |
-| LIVE  Oct 20-22            |
-| 1,240 players   >          |
-|----------------------------|
-| Spring Festival            |
-| DRAFT  Not activated       |
-| Checklist 4 of 7   >       |
-|----------------------------|
-| Campus Week 2025           |
-| ENDED  Shop open 2 days    |
-| Duplicate        >         |
-+----------------------------+
-```
-
-State label on every row: Draft, Scheduled, Live, Ended, Archived (FR-1017). A Draft row says
-"Not activated" or "Activation requested".
-
-**Computer:** a table with columns name, state, dates, players, and a side preview of the selected event.
-
----
-
-### 3.3 Event overview
-
-Primary action: **Request activation** (owner). An editor sees the same line as plain text:
-"Only the owner can request activation" and the primary slot shows **Rehearse now** instead.
-
-```
-+----------------------------+
-| < Events                   |
-| Spring Festival            |
-| DRAFT - not activated      |
-|----------------------------|
-| Before you go live         |
-| [x] Details and dates      |
-| [x] 3 categories, 12 quests|
-| [x] Rehearsed on a phone   |
-| [ ] Prize desk set         |
-|     (needed for item       |
-|      rewards)       >      |
-| [ ] Operators invited  >   |
-| [ ] Quest QRs printed  >   |
-|----------------------------|
-| Rehearsal code: SPRING-7Q  |
-| Only your team can join.   |
-| [ Rehearse now ]           |
-|----------------------------|
-| [*Request activation*]     |
-| Price and payment are      |
-| arranged outside Questify. |
-+----------------------------+
- Strip: Overview Build Run
-        Insights Preview
-```
-
-Behavior:
-
-- After the request: the button becomes "Activation requested on 12 Oct" and a "Withdraw request"
-  link (confirmation screen).
-- After activation: state becomes Scheduled or Live, the page shows the player limit ("Up to 300
-  players, warning at 80%") and the unlocked add-ons.
-- The checklist only advises. Items that are required: the prize desk if any item reward is
-  published (FR-1716).
-
-**Computer:** checklist left, state and activation card right, change log preview below.
-
----
-
-### 3.4 Quest builder
-
-Two screens. Categories are an accordion, like the player's Quests tab.
-
-**3.4a Categories and quests.** Primary action: **Add quest**.
-
-```
-+----------------------------+
-| < Build   Quests           |
-| [*+ Add quest*]            |
-| [ + Add category ]         |
-|----------------------------|
-| v Welcome       3 quests   |
-|   Order: any order         |
-|   - Scan the gate QR   50  |
-|   - Meet a speaker     80  |
-|   - Quiz: Day 1       100  |
-|   [ Edit category ]        |
-|----------------------------|
-| > Chapter 1 (in order)     |
-| > Sponsor zone             |
-| > Hidden: Treasure         |
-+----------------------------+
- Row tap: open quest editor
- Hold + move handle: reorder
-```
-
-- Collapsed category shows quest count and a state badge when relevant (opens at a set time,
-  unlocks after another category, hidden, limited to an audience).
-- A quest row shows title, points, and a small badge for hidden, paused, ended or draft.
-- Editing a category: name (Arabic and English), rules, order type (any order or in order), opens
-  at, unlocks after, daily or weekly refresh, completion bonus, sponsor, audience limit, hidden.
-
-**Computer:** the accordion on the left, the quest editor opens on the right of it instead of a new screen.
-
-**3.4b Quest editor.** Primary action: **Save quest**.
-
-```
-+----------------------------+
-| < Quests   New quest       |
-| Type                       |
-| [ Scan a QR            v ] |
-|----------------------------|
-| Title (English)            |
-| [____________________]     |
-| Title (Arabic)             |
-| [____________________]     |
-| What to do (EN) / (AR)     |
-| [____________________]     |
-|----------------------------|
-| Reward                     |
-| Points [ 50 ]              |
-| Item reward  [ none v ]    |
-|----------------------------|
-| Verification (pick 1+)     |
-| [x] Player scans quest QR  |
-| [ ] Operator scans player  |
-| [ ] NFC tag                |
-|----------------------------|
-| Rules                      |
-| Repeat cap per player [1]  |
-| Opens [ any time ]         |
-| Closes [ end of event ]    |
-| Station / location [____]  |
-| Estimated time [ 2 min ]   |
-| Difficulty [ easy v ]      |
-| Sponsor [ none v ]         |
-| Status ( ) Show (x) Hide   |
-| Pin as Up next ( )         |
-|----------------------------|
-| Preview (EN | AR)          |
-| [*Save quest*]             |
-| Delete quest               |
-+----------------------------+
-```
-
-Fields by quest type (only these appear for the chosen type):
-
-| Quest type | Extra fields shown |
-|---|---|
-| Scan a QR | Verification methods |
-| Challenge (staff confirm) | What the staff check; verification must include operator scan |
-| Submit photo or text | What players submit (photo and text only, no video, FR-1006); may a rejected submission be sent again |
-| Vote | Options, each text or an uploaded image; one vote per player |
-| Quiz | Questions, answers, right answer, optional timer, points per right answer |
-| Enter a code | The code, where it will be shown (slide, speaker, push) |
-| Meet someone | Daily cap per player |
-| Survey | Questions, rating questions, share results with a speaker |
-| Location check-in | Area on the map; a QR at the spot always works |
-| Mini-game | Which game, the target score |
-| Share quest | What to share |
-| Passport | The steps (e.g. 5 of 8 booths), any order |
-
-Behavior:
-
-- Every organizer-written field has two inputs, Arabic and English (FR-1008). At least one language
-  is required to save; the other may stay empty, and players who use the missing language see the
-  other one (user, 2026-10-17).
-- Editing or deleting a quest that players completed opens a confirmation screen (section 5).
-- Verification methods: at least one must stay ticked. NFC shows "Written from the player app's
-  staff mode, not from this page" because the web dashboard cannot write tags.
-- A "Print QR" link appears on a saved quest (opens 3.5).
-
-**Computer:** two columns: the form on the left, a live player-screen preview (Arabic and English toggle) on the right.
-
----
-
-### 3.5 Quest QR and NFC print page
-
-Primary action: **Print or save as PDF** (built in T-104).
-
-```
-+----------------------------+
-| < Build   Print codes      |
-| [*Print or save as PDF*]   |
-|----------------------------|
-| Size: Small  Large v       |
-|----------------------------|
-| [QR]  Scan the gate QR     |
-|       Welcome              |
-|       [ Regenerate ]       |
-|----------------------------|
-| [QR]  Booth 4 stamp        |
-|       Sponsor zone         |
-|       [ Regenerate ]       |
-|----------------------------|
-| NFC: write tags from the   |
-| player app, staff mode.    |
-+----------------------------+
-```
-
-- Print sheet: Small puts several codes on a page, Large one per page; each code has the quest
-  title in the event's languages (an English-only event prints English) and its category, which
-  stands in for the station name until stations exist (T-205, T-309). Each card also downloads
-  as an SVG. Codes are black on white in every theme and never mirrored right to left.
-- No separate "Download all (PDF)": the one primary button prints, and the browser's own "Save as
-  PDF" gives the file. "Show: All quests" waits until a second type carries a code.
-- **Regenerate** opens a confirmation screen: "The printed code stops working at once. Reprint it
-  before players scan." (FR-1711). The old code is refused from that moment.
-- On a phone, "Print sheet" opens the phone's own print or save-as-PDF option.
-
-**Computer:** a grid of code cards, three or four across, with the print preview beside it.
-
----
-
-### 3.6 Rewards and stock
-
-Rewards list. Primary action: **Add reward**.
-
-```
-+----------------------------+
-| < Build   Rewards          |
-| [*+ Add reward*]           |
-|----------------------------|
-| Prize desk                 |
-| Hall B, 4-10 pm   [ Edit ] |
-| Map pin: set               |
-|----------------------------|
-| Hoodie        ITEM         |
-| 500 pts   Stock 12 of 40   |
-| LOW STOCK            >     |
-|----------------------------|
-| Coffee voucher  CODE       |
-| 100 pts   Codes 4 left     |
-| LOW CODES            >     |
-|----------------------------|
-| Meet the speaker  EXP      |
-| 800 pts   Stock 3 of 10 >  |
-+----------------------------+
-```
-
-The prize desk card is always at the top. With no desk set and item rewards present, the card
-reads "Set the prize desk before you publish item rewards" and publishing an item reward is
-blocked until it is set (FR-1716).
-
-Reward editor. Primary action: **Save reward**.
-
-```
-+----------------------------+
-| < Rewards   Hoodie         |
-| Kind                       |
-| (x) Item at the desk       |
-| ( ) Digital code           |
-| ( ) Experience             |
-| Name EN / AR               |
-| [____________________]     |
-| Picture [ Upload ]         |
-| Price [ 500 ] pts          |
-| Stock [ 40 ]               |
-| Limit per player [ 1 ]     |
-| Available from / to        |
-| Section [ Merch v ]        |
-| Tag [ new v ]              |
-| Sponsor [ none v ]         |
-| Audience [ everyone v ]    |
-|----------------------------|
-| Digital code kind only:    |
-| Codes uploaded: 36 of 40   |
-| [ Upload code list ]       |
-| Warn me when under [ 5 ]   |
-|----------------------------|
-| [*Save reward*]            |
-| Delete reward              |
-+----------------------------+
-```
-
-- Uploading codes: choose a file or paste one code per line. The result screen says "36 codes
-  added, 2 duplicates skipped". Codes already given out are never changed.
-- Stock edits show the new count and what is currently reserved. Lowering stock below the
-  reserved count is refused with the number to fix.
-- Rank prizes (when that switch is on): set per rank; handed over like any prize.
-
-**Computer:** the list on the left with the editor on the right; stock shown as a bar per reward.
-
----
+- Three kinds: an item at the desk, a digital code, an experience. The kind is chosen once.
+- The prize desk has one place, an optional map pin and optional hours. An item reward needs the place first.
+- Codes are uploaded as a list; a code that was given out never changes. Stock cannot go below what is reserved.
+- The desk stands in one line over the shelf, also while nothing is on it: prizes for places need it too.
+- The shelf shows each reward with the picture players see, its price, and how many are left, reserved and collected. While the shop is
+  open, what is gone or nearly gone stands first in a group of its own ("Running out 2"), the emptiest on top, each with "Add stock"; the
+  others follow in the order players see them. A row has one chip at most, the number left, red for none and amber for a few or the last
+  one; who presents it is a line under its name. One table sets the stock of all of them.
+- Prizes for places of the ranking, what quests give and the reveal are on Winners and results (3.10).
+- **Souvenirs** are what a player keeps on their profile: a frame, a title or a character. Each row shows it as players see it (a frame
+  around the outline of a person, a title on its brass plate), says who gets it (everyone who joined, who finished a category or every
+  quest, places of the ranking), and has one state and one number: how many have it, a dash while nobody can. A draft can change; once
+  activated it cannot, and it goes out by itself. One for places awaits the confirmed results. Only when the server could not send some is
+  there a button to send them.
 
 ### 3.7 Operators
 
-Primary action: **Invite operator**.
+- The owner invites by email, or prints codes that each make one operator (FR-1720). Editors only look.
+- Each operator has abilities (all on by default, FR-908), the quests they may scan, and may play only if the owner allows it.
+- The page also shows how each one's day is going and who got what from whom, and takes a message to the team.
+- Devices are paired with a code from their own screen: stations, kiosks, big screens. Unpairing ends them at once. The paired ones
+  stand first, each with its last contact; one that has been silent for five minutes in a live event is marked. The pages a device opens
+  are large while nothing is paired, and a short list below after that.
 
-```
-+----------------------------+
-| < Run   Operators          |
-| [*+ Invite operator*]      |
-| [ Create batch QRs ]       |
-|----------------------------|
-| Sara A.       active       |
-| Scanner, Prize desk        |
-| Assigned: all stations >   |
-|----------------------------|
-| Omar K.       active       |
-| Scanner only               |
-| Assigned: Booth 4  >       |
-|----------------------------|
-| sam@x.com     invited      |
-| Waiting to accept   >      |
-|----------------------------|
-| Batch: 50 Scanner QRs      |
-| 31 claimed, 19 open  >     |
-+----------------------------+
-```
+### 3.8 Control room
 
-Invite operator (phone number or email, then a personal single-use QR or a link):
-
-```
-+----------------------------+
-| < Operators   Invite       |
-| Phone or email             |
-| [____________________]     |
-| Preset                     |
-| (x) Scanner                |
-| ( ) Prize desk             |
-| ( ) Moderator              |
-| ( ) Custom                 |
-| Can also play the event?   |
-| ( ) No  ( ) Yes            |
-| [*Send invite*]            |
-+----------------------------+
-```
-
-Operator detail: ability switches (scan quests, award by hand, hand over prizes, review
-submissions, answer the help desk, write NFC tags, show a rotating QR), assignment (all, or chosen
-quests and booths), award caps (per award, per operator per day), "Remove operator" (confirmation
-screen; takes effect at once).
-
-Batch QRs:
-
-```
-+----------------------------+
-| < Operators   Batch QRs    |
-| How many  [ 50 ]           |
-| Preset    [ Scanner v ]    |
-| Assigned  [ all v ]        |
-| Single-use. Each one makes |
-| one operator when claimed. |
-| [*Create QRs*]             |
-+----------------------------+
-```
-
-Result: a print sheet of QRs, with a claimed or open status per code afterwards.
-
-**Computer:** list on the left, selected operator's abilities on the right; the batch result is a printable grid.
-
----
-
-### 3.8 Live control room
-
-Primary action: **Launch flash quest**. One screen, the event-day home. Counters on top, scan
-feed in the middle, actions in a fixed bar.
-
-```
-+----------------------------+
-| Riyadh Tech Day  LIVE      |
-| Online 842  Inbox 7        |
-| Flags 2   Low stock 1      |
-|----------------------------|
-| [*Launch flash quest*]     |
-| [ Boost ] [ Announce ]     |
-| [ Live poll ] [ More v ]   |
-|----------------------------|
-| Scan feed       Filter v   |
-| 14:02 Scan gate    @falcon |
-| 14:02 Quiz Day 1   @nora   |
-| 14:01 Booth 4      @omar   |
-| Rate now: 38 per minute    |
-|----------------------------|
-| Quests         Done  Rate  |
-| Scan gate      610   49%  |
-| Quiz Day 1     240   19%  |
-| Booth 4  PAUSED  52   4%   |
-+----------------------------+
- More: Pause a quest, Skip a
- broken step, Award by hand,
- Award to a group
-```
-
-Actions (all open a short form, then a confirmation screen where they affect players):
-
-| Action | What the form asks |
-|---|---|
-| Launch flash quest | Which quest, how long, push message in Arabic and English |
-| Boost | Multiplier or bonus, which scope, how long |
-| Announce | Message in Arabic and English, send as push and in-app |
-| Live poll | Question, options, duration |
-| Pause a quest | Which quest; players see it as paused |
-| Skip a broken step | Which in-order category and step; players move on |
-| Award by hand | Find the player by username or phone, points or quest, required reason; within owner caps |
-| Award to a group | An uploaded or pasted list, or everyone who completed a quest (sessions with T-505); points; required reason; outside the daily caps, an editor inside the per-award cap (FR-1712) |
-
-Counters are tappable and open the Inbox or the stock list. On a phone the feed shows two lines
-per row; the per-quest table becomes stacked cards. The feed updates without a page reload
-(FR-1024). When the connection drops, a bar says "Offline. Showing data from 14:02" with a
-Retry button; actions are disabled until the connection is back (the product is online-only).
-
-**Computer:** three panels at once: counters and actions on the left, scan feed in the center, quest table on the right.
-
----
+Opens with the event; before that it shows when, and the way to try the event on a phone. It holds the live numbers (the Inbox and what
+runs low lead to their lists), what runs right now (double points, flash quests, open polls, a cheers moment: what ends next first, each
+with the button that ends it), the quests with how many finished them, the newest scans, and the actions: announce, launch a flash quest,
+double points, start a live poll, give points or a quest, pause a quest, skip a broken step. An action whose feature is off is not there.
+After the end only the numbers stay. When the connection is gone, the page says from when its numbers are.
 
 ### 3.9 Inbox
 
-Primary action: **Review next**. One list for submissions, help-desk tickets and flags, with a
-type filter.
+One queue for what needs a person: prize problems, other help requests, join requests, flagged players, answers to review; the oldest first
+inside each. Every kind stands under its name, with how many wait and since when, and has a list of its own too, as a tab in the same order.
+The number in the menu follows within a second of an answer.
 
-```
-+----------------------------+
-| < Run   Inbox              |
-| [*Review next*]            |
-| ( All 7 )( Submissions 4 ) |
-| ( Tickets 1 )( Flags 2 )   |
-|----------------------------|
-| SUBMISSION  2 min ago      |
-| Photo: "Find the lion"     |
-| @falcon                >   |
-|----------------------------|
-| TICKET  10 min ago         |
-| "My code did not work"     |
-| @nora                  >   |
-|----------------------------|
-| FLAG  15 min ago           |
-| Same device, 2 accounts    |
-| @omar, @sam            >   |
-+----------------------------+
-```
+Rejecting an answer needs a reason. The four usual ones are one press each and reach every player in their own language; other words go as
+they were written. Where the quest takes no second answer, the question says first that rejecting is final.
 
-Detail screens:
+### 3.10 Winners and results
 
-- **Submission:** the photo or text, quest, player, Approve, Reject (with a reason the player
-  sees), Report to Questify. If resubmission is allowed on the quest the reject screen says so.
-- **Ticket:** the player's message, a reply box, Mark solved.
-- **Flag:** what was detected, the player, their recent completions, and actions: Dismiss, Pause
-  redemption for this player, Remove an award, Ban from this event. Each action uses a confirmation
-  screen.
+- **Before the event:** the prizes for the places of the ranking with their switch, what quests give at the prize desk, and the
+  organizer's own rules with the public page that shows them. From the start on, who wins what is settled.
+- **While it runs:** the places as they are, the first three on a podium.
+- **After the end:** three steps on one line, one word each (Confirm, Reveal, Handover), and one button on the page, the next step. The
+  owner confirms: the places freeze, and a player with an open case is named in the question (FR-1719). The owner reveals, after reading
+  what players, winners and the big screen will see, and sets the last day to collect. Then the last lantern shows how many prizes still
+  wait, the day they are collected by stands under all three steps, and the button is **Open prize desk · 3**, for the whole team: where
+  the desk is and when it is open, everybody who still waits there with their prize, and the way to the people on site. The lantern is lit
+  when nothing waits any more, and the page leads to the report. An editor sees all of it and the words "Waiting for the owner".
+- **A prize** says how many pieces to have ready ("Needed: 7" for places 4 to 10), and from the reveal on how many wait and how many were
+  collected. **Equal points** that decide a prize or a place on the podium carry the word "Tie": whoever reached them first stands higher
+  (FR-606).
 
-**Computer:** list on the left, detail on the right; arrow keys step to the next item.
+### 3.11 Analytics
 
----
+Four totals come first: joined, took part with their share, prizes collected (those of the ranks count too) and waiting. The last leads to
+where they wait: straight to the shop or to the winners, or to a drawer that names each place when there are several. Under them the evening
+as two lines, the quests done and the people who joined. Both are counted in the same steps over the same time and say so ("hour by hour"),
+the hours or days stand under their places, the highest point says when and how many ("04:00 · 7"), and an hour that still runs is a ring. A
+running event opens on today, with All beside it. The time runs from left to right in both languages.
 
-### 3.10 Winners confirmation
+Then how people came in, the way that brought most first (the ways nobody used stand behind "View more"), and on how many days they played;
+the quests completed most and least, each with how many of its ratings liked it; and one card for a category in order: its steps measured by
+the first one, and once, between two of them, where most stopped ("8 of 11 stopped"). A category in any order has no such card. Last the
+points, and each reward in the shop's own words. With a sponsor chosen, only that sponsor's items count, and a count of 1 to 4 reads "Fewer
+than 5" (FR-1626). The spreadsheet files are behind one button in the header. There is no time spent and no heatmap (FR-1203).
 
-Primary action: **Confirm winners**. Available when the event has ended or the finale is near,
-only if rank prizes are on.
+"Report" is one sheet of A4 to hand to a sponsor (FR-1208): the event with its cover and logo, four numbers, how it went, the quests
+completed most, the prizes collected and the sponsors, in either language. The quests completed are the largest number; beside it how many
+joined, how many of them took part with their share, and the prizes collected: people and no points. While the event runs the cover says how
+far the numbers go ("Through 25 Dec · 11:10"); after the reveal the line of the rank prizes says until when they can be collected, as long
+as one waits. Under a sponsor's logo stands what it is linked to and what came of it ("Sadu scarf", "Fewer than 5 collected"). The tables
+behind it are a second sheet, printed only when asked for. **A number of one to four is nowhere on it** (ADR-393, ADR-887): not in a list, a
+curve, its peak, a label or a total. The curve goes by the hour and its base stands for 0 to 4; where the hours are too small it goes by the
+day, and a day under five has words and no bar; where nothing useful is left there is no chart and the lists are longer. A hidden number has
+no empty bar beside it. Where the total would give a single small number away, the smallest of the others reads "5+".
 
-```
-+----------------------------+
-| < Run   Winners            |
-| Before the reveal, check   |
-| the top ranks.             |
-|----------------------------|
-| 1  @falcon     4,820 pts   |
-|    Prize: Tablet  OK       |
-| 2  @nora       4,610 pts   |
-|    Prize: Headphones  OK   |
-| 3  @omar       4,590 pts   |
-|    1 OPEN FLAG      >      |
-|    Same device, 2 accounts |
-|    [ Review flag ]         |
-| 4  @sam        4,100 pts   |
-|    Prize: Voucher  OK      |
-|----------------------------|
-| Confirming freezes the     |
-| prize ranking.             |
-| [*Confirm winners*]        |
-+----------------------------+
-```
+### 3.12 Team
 
-- A rank with an open flag shows the flag inline and cannot be skipped: the organizer reviews it
-  (dismiss), or bans the player first, then confirms (FR-1719).
-- Confirm opens a confirmation screen: "The prize ranking freezes. Points that arrive later do
-  not change it. Winners receive a push naming their prize and the prize desk hours."
-- After confirming: "Winners confirmed on 22 Oct, 18:05" and a Reveal control (when the finale
-  runs) and the winners list for the prize desk.
+- Everybody on the team in one list, the owner first, each editor with the events they may open; under them who was invited by email and
+  until when. The owner invites, chooses an editor's events by pressing their row, and has the rest in each row's menu: hand over, remove,
+  cancel an invite.
+- The organizer goes to an editor from their own row, or to any address from the owner's. The former owner becomes an editor, and an editor
+  can leave. Each step of a handover asks for a fresh sign-in and tells every owner by email (ADR-859).
+- "Email alerts" beside the list are the reader's own switches, each saved at once (FR-1727). While Questify sends none, a chip says so
+  (ADR-360).
 
-**Computer:** ranks in a table with flag details in a side panel.
+### 3.13 Joining
 
----
+- What is sent out stands first, in either language: the event's link as a chat shows it, its QR code and join code, and a poster of one
+  sheet of A4.
+- Who can join is a list of settings, each with how it stands now; a press opens its form, and the guest list is a switch. Up to five
+  questions follow (FR-129), then the guest list, found by the whole number or email.
+- Everybody sees every category and reward until one is kept for a group: those with an answer to a question, or a tag on the guest list
+  (FR-1708).
+- Showing full names adds the question for them; nobody has to answer it, and who leaves it empty shows by username (FR-1842).
 
-### 3.11 Analytics overview
+### 3.14 Questify invitations
 
-Primary action: **Export**.
+- One row for each request: whom it is for, where it stands and what came of it, with Questify's note under it. A press shows the whole
+  request; nothing in it can be changed, only taken back while nothing has gone out (FR-738).
+- "New invitation" is there while no other request is on its way. Until Questify offers invitations the page says only that.
 
-```
-+----------------------------+
-| < Insights   Analytics     |
-| [*Export*]                 |
-| Period: Whole event v      |
-| Sponsor: All v             |
-|----------------------------|
-| Players joined      1,240  |
-| Active now            842  |
-| Activation rate       68%  |
-| Returning             310  |
-| Players over time          |
-| [ simple line chart ]      |
-|----------------------------|
-| Joined by                  |
-| Code 410  QR 520  Link 200 |
-| List 90   Invite 20        |
-|----------------------------|
-| Quests        >            |
-| Rewards and points  >      |
-| Surveys       >            |
-| Change log    >            |
-+----------------------------+
-```
+### 3.15 History
 
-- Quests: completion rate, category funnels, where players stop, most and least popular.
-- Rewards and points: points earned and spent, redemptions per reward, stock left, unclaimed
-  reservations.
-- Surveys: answers and rating averages per session or quest; "Share with speaker" shares only
-  that session.
-- Export opens a choice: players (only the fields the join card disclosed), completions,
-  redemptions, submissions, survey answers, or the one-page PDF report. Output is a spreadsheet
-  file.
-- There is no time-spent figure and no heatmap (FR-1203).
-- Built (T-607, ADR-392): the page is Analytics in the event's Run group. Four figure tiles (joined, active, activation rate, returning), then cards in a grid whose cards are equally tall per row: joined over time, joined by source, most and least popular quests, a category funnel, where players stop, points earned and spent with unclaimed reservations, and redemptions per reward. Every list shows five rows and "View more" opens the rest. Built T-608 (ADR-393): a Sponsor filter above the figures (shown when the event has sponsors) replaces them with that sponsor's visits, completions and redemptions and its items' counts, with "Fewer than 5" for a count of 1 to 4; an Export section at the foot (five files, or the sponsor's totals file once a sponsor is chosen) and a "One-page report" button in the page header that opens `/analytics/report`, a sheet the browser prints as one A4 page. The period filter and the Surveys and Change log links are not on the page.
+- What was changed, to what, from which value to which, by whom and when, the newest first (FR-1029), each with the picture its page has in
+  the menu.
+- Changes prepared through the API stand in a view of their own, which is there only when an event has some. A set opens with everything
+  that can be applied ticked already; applying lists the ticked ones and asks, and "Close without applying" is in its menu (FR-1034, FR-1035).
 
-**Computer:** four figure tiles across the top, two charts side by side below.
+### 3.16 My account
 
----
+- The email the reader signs in with, and the password, changed in a drawer. A password that is too short, leaked or typed differently the
+  second time is said under its own field. Changing it signs out every other device (T-020).
+- The devices signed in to the account, this one first, each by its browser and system with when it was last used. One other device or all of
+  them can be signed out; it asks first, and a sign-in that is not fresh needs the code from an email (T-810c).
 
-### 3.12 Team (owner only)
+## 4. The console
 
-Primary action: **Invite editor**. An editor who opens this address sees "Only the owner can
-manage the team."
+For Questify admins only, on the same frame under a night bar, with six groups. The list is `CONSOLE_PAGES` in
+`apps/web/src/lib/console-nav.ts`; a test fails when a page has no row.
 
-```
-+----------------------------+
-| < Account   Team           |
-| [*+ Invite editor*]        |
-|----------------------------|
-| You (owner)                |
-| nader@x.com                |
-| [ Transfer ownership ]     |
-|----------------------------|
-| Lina M.       editor       |
-| All events                 |
-| [ Limit to events ]        |
-|----------------------------|
-| Hassan R.     editor       |
-| Only: Spring Festival      |
-| [ Change events ]          |
-|----------------------------|
-| omar@x.com    invited      |
-| Expires in 5 days          |
-| [ Resend ]  [ Cancel ]     |
-|----------------------------|
-| Delete organizer account   |
-+----------------------------+
-```
+| Group | Pages (tabs in brackets) |
+|---|---|
+| Today | Today · Activation (Add-ons asked for) · Readiness · Invitations |
+| Organizers | Organizers · Usage (Features) |
+| Players and safety | Players · Reports · Flags · Tickets · Blocked words (Allowed names) |
+| Player app | Daily content · Questify quests · Seasons · Home · Intro · Catalog |
+| Texts and legal | Translations · Messages · Legal and help |
+| System | Health (Numbers) · Switches · Admins · Admin log · Review demo |
 
-- The only role offered is editor (FR-1013).
-- **Limit to events:** pick events from a checklist; the editor then sees only those (FR-1724).
-- **Transfer ownership:** enter the new owner's email. An invitation is sent and expires. When
-  accepted, the former owner becomes an editor or leaves (choice on the confirmation screen).
-- The owner cannot remove themselves while owner.
-- **Delete organizer account:** the most severe confirmation (section 5).
+### 4.1 Today and activation
 
-**Computer:** a table with a role, events and last sign-in column.
+**Today** shows what waits, what is live, how the system is and what starts soon. The strip of recent actions names nobody, so opening the
+page leaves no entry in the log. **Activation:** the admin chooses no limit, a soft one (warns at 80 % and 100 %) or a hard one (joining
+stops), and the add-ons; or sends the request back with a note. An admin can activate an event that never asked.
 
----
+### 4.2 Organizers and events
 
-## 4. Questify console wireframes
+An organizer's page has its events, team, features, usage and the owner's email. An admin can suspend an organizer or one event, with a
+reason, and bring it back. **Support** opens an event for 15 minutes, to look or to change, with a reason (FR-1408, FR-1837). The team
+sees what support changed, not that it looked (ADR-409).
 
-Opened by platform admins only, same sign-in as the dashboard. Same phone rules. The top bar
-shows "Questify console" so an admin who is also an organizer never confuses the two.
+### 4.3 Reports
 
-Console navigation: Activation queue, Organizers and events, Reports, Content, Platform settings,
-Usage, Support contact, Admin log, plus platform numbers on the home screen (FR-1419).
-Alerts that need attention (urgent reports, fewer than 7 days of daily questions) show as badges
-on the menu.
-
-### 4.1 Activation queue and activate dialog
-
-Primary action: **Open next request** (queue), then **Activate** (dialog).
-
-```
-+----------------------------+
-| Console   Activation  (3)  |
-| [*Open next request*]      |
-|----------------------------|
-| Spring Festival            |
-| Al Noor Events             |
-| Requested 2 h ago          |
-| Starts 25 Oct          >   |
-|----------------------------|
-| Tech Day 2                 |
-| Cedar Corp                 |
-| Requested 1 day ago    >   |
-+----------------------------+
-```
-
-```
-+----------------------------+
-| < Queue   Activate event   |
-| Spring Festival            |
-| Owner: nader@x.com         |
-| Rehearsed: yes             |
-| Starts 25 Oct 09:00        |
-|----------------------------|
-| Player limit               |
-| ( ) Hard - joining stops   |
-|     at the number          |
-| (x) Soft - warn at 80%     |
-|     and 100%, never block  |
-| ( ) None                   |
-| Number [ 300 ]             |
-|----------------------------|
-| Add-ons bought             |
-| [x] Big screen             |
-| [ ] Kiosks                 |
-| [x] NFC                    |
-| [ ] Promotional SMS        |
-|----------------------------|
-| Nothing is charged here.   |
-| [*Activate*]               |
-| Reject with a note         |
-+----------------------------+
-```
-
-- Activate opens a confirmation screen listing: event, owner, limit, add-ons, that the owner is
-  emailed, that rehearsal data will be wiped at go-live, and that the action is logged.
-- The admin can also activate any event with no request, from the event page.
-- Reject sends the owner a note; the event stays Draft.
-
-**Computer:** queue on the left, the activate form on the right of the selected request.
-
-### 4.2 Organizers and events list
-
-Primary action: **Open event**.
-
-```
-+----------------------------+
-| Console   Organizers       |
-| Search [________________]  |
-| Show: Organizers v         |
-|----------------------------|
-| Al Noor Events             |
-| 4 events, 1 live           |
-| Active                  >  |
-|----------------------------|
-| Cedar Corp                 |
-| 2 events                   |
-| SUSPENDED               >  |
-|----------------------------|
-| Review demo tenant         |
-| Never ends                 |
-| Locked                  >  |
-+----------------------------+
-```
-
-- Organizer page: events, owner, team, usage, Suspend or Reactivate (with a reason).
-- Event page: state, limit, add-ons, **Open as support** (full edit; opens a banner "You are
-  editing as Questify support. The organizer will see this." and writes the log), Suspend,
-  Change limit and add-ons.
-- The review demo event has no Delete and no End.
-
-**Computer:** a table with search and filters, and the detail beside it.
-
-### 4.3 Reports queue
-
-Primary action: **Open top report**. Reports from live events sit at the top, marked URGENT, with
-a 1 hour target; others have a 24 hour target.
-
-```
-+----------------------------+
-| Console   Reports  (6)     |
-| [*Open top report*]        |
-|----------------------------|
-| URGENT  LIVE   12 min left |
-| Quest content              |
-| Riyadh Tech Day        >   |
-|----------------------------|
-| URGENT  LIVE   40 min left |
-| Username @xyz              |
-| Riyadh Tech Day        >   |
-|----------------------------|
-| Player report   20 h left  |
-| Campus Week            >   |
-+----------------------------+
-```
-
-Report detail: what was reported, who reported, the event team's note if any, the content.
-Actions: Dismiss, Unpublish the content (organizer is emailed and sees it in the change log),
-Ban the player from the platform (required reason, never automatic; the player sees the appeal
-email address), Open the event.
-
-**Computer:** list on the left, report detail on the right.
+Reports from a live event come first and are due in one hour, others in a day. An admin dismisses one, or takes the content down and can
+put it back. A ban from Questify is a decision of a person, with a reason; the player reads it with the address for an appeal.
 
 ### 4.4 Content
 
-Primary action: **Add daily question** (on the Daily questions tab). Tabs scroll sideways:
-Daily questions, Templates, Questify quests, Level titles, XP table.
+- **Daily content:** the schedule, the question bank and the daily words. It warns when fewer than 7 days are filled (FR-1733). A day
+  without a question has no challenge and breaks no streak.
+- **Catalog:** event templates, achievements, items, level titles, the XP table and the amounts. A change of a template changes no
+  event that was made from it. A change that moves players asks first and says about how many.
+- **Seasons** are read only: they turn over by themselves (FR-1786).
+- **Translations:** a text is saved in force at once; legal and consent texts are read only there and have their own page with versions.
 
-```
-+----------------------------+
-| Console   Content          |
-| Daily  Templates  Quests   |
-| Levels  XP                 |
-|----------------------------|
-| WARNING: only 5 days of    |
-| daily questions queued.    |
-| Add at least 2 more.       |
-| [*+ Add daily question*]   |
-|----------------------------|
-| Mon 20 Oct                 |
-| "Which city hosts..."      |
-|                        >   |
-| Tue 21 Oct                 |
-| "What is the..."       >   |
-| Wed 22 Oct   EMPTY         |
-| No challenge this day  >   |
-+----------------------------+
-```
+### 4.5 Switches
 
-- The warning shows when fewer than 7 days are queued (FR-1733). A day with no question shows no
-  challenge to players; the streak still counts other activity.
-- Built T-406c (ADR-315): the page `/console/content` holds two tabs, Daily challenge (schedule by period, question bank, sponsor name, period control) and Word bank (daily words, guess list and its import); the other tabs below come with their own tasks, and a "Needs attention" mark on the console home replaces the menu badge.
-- Built T-408c (ADR-326): the page `/console/seasons`, "Ranking seasons" («مواسم الترتيب»), lists every Questify month newest first with its ranked count and the current one marked; a month opens in place to show its top 10 (rank, avatar, username, XP, level), one open at a time, the current one on arrival. Read only: seasons turn over by themselves (FR-1786, ADR-323), so there is no reset or schedule control. It is Arabic «مواسم الترتيب» and not «المواسم», which the Questify quests page already uses for campaigns.
-- Templates: conference, festival, campus, corporate; each holds categories, quests, rewards in
-  Arabic and English. Editing a template does not change events already made from it. The edit
-  screen says so.
-- Questify quests, achievements and items: lists with the same editor pattern as
-  the quest builder.
-- Built T-404d (ADR-765): an achievement's editor has an "Unlocks" field («العنصر الذي يفتحه»): the item it gives, from the items no level
-  or other achievement uses, and the tier that gives it (the tier box is off while no item is chosen). The card shows
-  "Unlocks: Falcon ring (Gold)" under the thresholds. A move or removal after a player got the item is refused by the
-  API in the page's language; a revert puts the item back with the thresholds.
-- Level titles and XP table: one row per level, title in Arabic and English, XP needed. Saving
-  opens a confirmation screen if players already hold those levels.
+A feature's switch saves at once and carries the message players read while it is off. Tuning numbers have a range. Maintenance and the
+banner on Home are here too. The arrow beside a value puts back what the app ships with.
 
-**Computer:** tabs across the top, a table of rows with an edit panel beside it.
+### 4.6 Usage
 
-### 4.5 Platform settings
+Events, players, invitations sent and alert emails sent, for each organizer and each event. Nothing counts sign-in SMS, promotional
+email, push and storage yet (Q-361).
 
-Primary action: **Save settings**.
+### 4.7 Support contact
 
-```
-+----------------------------+
-| Console   Settings         |
-| Standard XP per quest      |
-| [ 10 ]  (first time only)  |
-|----------------------------|
-| XP by difficulty           |
-| (x) Off  ( ) On            |
-| When On: Easy [10]         |
-| Medium [25] Hard [50]      |
-|----------------------------|
-| XP on repeats              |
-| ( ) Off  (x) On            |
-|----------------------------|
-| Players can change         |
-| their username             |
-| ( ) Off  (x) On            |
-|----------------------------|
-| Daily streak               |
-| ( ) Off  (x) On            |
-|----------------------------|
-| Minimum app version        |
-| [ 1.2.0 ]                  |
-|----------------------------|
-| [*Save settings*]          |
-+----------------------------+
-```
+On Messages: a WhatsApp number, a phone number and an email. The contact page, the app and new versions of the legal texts read them. An
+empty one is not shown.
 
-Saving opens a confirmation screen that says which players are affected (for example "Usernames
-become locked for all players"). Raising the minimum app version says "Players on older versions
-will be asked to update before they continue." Feature switches that ship in the app (daily
-challenge, share quests, Questify invitations) sit on this screen as well.
+### 4.8 Admin log
 
-**Computer:** two columns of grouped settings.
-
-### 4.6 Usage view
-
-Primary action: **Open event usage** (read-only screen otherwise).
-
-```
-+----------------------------+
-| Console   Usage            |
-| Organizer [ Al Noor v ]    |
-| Period [ This month v ]    |
-|----------------------------|
-| Totals                     |
-| Login SMS         2,140    |
-| Promo SMS           800    |
-| Promo email       1,500    |
-| Push             48,000    |
-| Players           1,240    |
-| Storage           3.1 GB   |
-|----------------------------|
-| By event                   |
-| Tech Day   1,240 players   |
-| SMS 1,900  Push 41,000  >  |
-| Spring Fest  0 players  >  |
-+----------------------------+
-```
-
-**Computer:** totals across the top, a table by event below.
-
-**Built (T-609, ADR-394):** `/console/usage` lists the 100 organizers created last, each card with its events, players, invitations
-sent and alert emails sent, and "Show events" opens that organizer's events with the same figures. No period picker, no platform totals and
-no login SMS, promotional email, push or storage rows yet: nothing durable counts them (Q-361).
-
-### 4.7 Support contact editor
-
-Primary action: **Save contact details**.
-
-```
-+----------------------------+
-| Console   Support contact  |
-| WhatsApp hotline           |
-| [+966 ____________]        |
-| Email                      |
-| [____________________]     |
-| Phone                      |
-| [+966 ____________]        |
-| Shown in the dashboard and |
-| in the player app. Empty   |
-| WhatsApp = not shown.      |
-| [*Save contact details*]   |
-+----------------------------+
-```
-
-Saving opens a confirmation screen showing old and new values. Changes appear without an app
-release.
-
-**Computer:** the form on the left, a preview of the contact page on the right.
-
-### 4.8 Platform admin log
-
-Primary action: **Filter**. Read-only. No edit or delete exists on any entry.
-
-```
-+----------------------------+
-| Console   Admin log        |
-| [*Filter*]  Admin: All v   |
-|----------------------------|
-| 22 Oct 14:10               |
-| Lina (admin)               |
-| Activated Spring Festival  |
-| Soft limit 300         >   |
-|----------------------------|
-| 22 Oct 13:55               |
-| Omar (admin)               |
-| Edited quest in Tech Day   |
-| Points 50 to 60        >   |
-+----------------------------+
-```
-
-Filters: admin, organizer, event, action type, date. Support edits in organizer events also show
-in that organizer's change log (FR-1409).
-
-**Computer:** a table with old and new values in extra columns.
+Every action of every admin, also what support did in an event, with who and when, never the value before or after. Reading it is
+recorded. Nothing in it can be changed.
 
 ---
 
-## 5. The confirmation-screen pattern (ADR-063)
+## 5. Asking before an action (ADR-063)
 
-Rule (FR-1031, FR-1032): before every consequential action the person sees a screen that says
-exactly what will happen, in plain words, with the real names and numbers. Nothing happens until
-the person confirms. The screen never says only "Are you sure?".
+Before an action that matters, a dialog says what will happen, in plain words, with the real names and numbers (FR-1031, FR-1032).
+Nothing runs until the person agrees.
 
-Parts of every confirmation screen:
+- The title names the action and the thing. It never says only "Are you sure?".
+- The button repeats the action. For what cannot be taken back it is red, and the focus starts on Cancel. Escape cancels.
+- When there is a choice about players' points, nothing is chosen beforehand.
+- A correction of points is a new entry in the record, never a change of an old one.
+- What is one tap to undo does not ask: its message has "Undo".
 
-1. A title naming the action and the thing.
-2. "What will happen": a short list with real numbers.
-3. "What will not change": what stays safe.
-4. Choices, when the action has branches (section below), as radio rows with a one-line result
-   each. The safe choice is not pre-selected when the choice changes player points; the person
-   must pick.
-5. Two buttons: a clear confirm button that repeats the action, and Cancel. Cancel is the default
-   focus.
-6. A reason field when the action requires one.
-
-Example: deleting a quest that 240 players completed.
-
-```
-+----------------------------+
-| Delete "Quiz Day 1"?       |
-|                            |
-| What will happen           |
-| - The quest disappears     |
-|   for all players.         |
-| - 240 players completed it |
-|   and earned 100 pts each  |
-|   (24,000 pts).            |
-|                            |
-| What happens to those      |
-| points?                    |
-| ( ) Keep the points        |
-|     Players keep 100 pts   |
-|     each. Ranking does not |
-|     change.                |
-| ( ) Remove the points      |
-|     Each player loses 100  |
-|     pts. A new entry is    |
-|     added to their points  |
-|     record. Ranking and    |
-|     balances can change.   |
-|                            |
-| Not undone: rank prizes    |
-| already handed over stay   |
-| with the winners.          |
-|                            |
-| [*Delete quest*]           |
-| [ Cancel ]                 |
-+----------------------------+
-```
-
-The confirm button stays disabled until a choice is picked. Every adjustment is a new entry in
-the points record, never an overwrite (ADR-063).
-
-**Computer:** the same screen as a centered dialog.
-
-### Actions that must use this pattern
-
-| Action | Where | What the screen must explain | Branch choice | Shipped in |
+| Action | Where | What the screen must explain | Branch choice | Code (`apps/web/src/components`) |
 |---|---|---|---|---|
-| Delete an event | Dashboard | Everything removed: categories, quests, rewards, players' records; cannot be undone | none | `EventForm.tsx` (names the event) |
-| Delete a category with quests | Quest builder | What happens to its quests (move to another category or delete) and to players' points | Move or delete quests; keep or remove points | `QuestBuilderParts.tsx` |
-| Delete a quest players completed | Quest builder | Number of players, points involved | Keep or remove points | `LiveEditDialogs.tsx` (T-604) |
-| Edit points of a quest with completions | Quest editor, live | Number of players who completed it, points before and after | Future completions only, or also past completions | `LiveEditDialogs.tsx` (T-604) |
-| Edit a quest's verification, rules, time window or order in a live event | Quest editor | Who is affected now (for example players midway through) | none | `QuestBuilderParts.tsx` ("The event is live") |
-| Turn a feature switch off in a live event | Switches | What players lose sight of; what happens to points, stock and reservations already made | none | `EventFeatureSwitch.tsx` (T-604b: the twelve switches of the event page; the Cheers switch on the Big screen page, the ranking switch and the streak panel are in FOLLOWUPS) |
-| Delete a reward | Rewards | Reservations that exist, points returned to players | Cancel reservations and return points (required) | `RewardsPanel.tsx` (inline: it leaves the shop, reservations stay valid) |
-| Change reward stock below reserved | Rewards | Refused with the number; no screen | none | `RewardsPanel.tsx` (refused with the number, no screen) |
-| Regenerate a quest QR | QR print page | Old code stops working now; reprint | none | `CodesPanel.tsx` |
-| Pause a quest | Control room | Players cannot complete it; they see it as paused | none | `useRoomSwitches.tsx` (T-603b) |
-| Skip a broken step | Control room | Which step; players moving on; points for the skipped step | Award or not award the skipped step | `useRoomSwitches.tsx` (T-603b; skip pays nobody, ADR-386) |
-| Award by hand | Control room | Player, points, reason; a new entry in the points record | none | `AwardsPanel.tsx` |
-| Award to a group | Control room | Group name and size, total points, reason; outside operator caps | none | `AwardsPanel.tsx` |
-| Remove points or an award | Inbox, player page | Player, points removed, a new entry added | none | `PlayerAwards.tsx` |
-| Ban a player from an event | Inbox | Player loses access to the event; their earlier record stays | Keep or remove their points from the ranking | `PlayersPanel.tsx` |
-| Pause redemption for a player | Inbox | What the player sees | none | `PlayersPanel.tsx` |
-| Launch a flash quest, boost or announcement | Control room | Who receives it; that a push goes to all players who allow pushes | none | `FlashControls.tsx`, `BoostsPanel.tsx`, `AnnouncementSender.tsx` |
-| Remove an operator | Operators | Access ends now; their record stays | none | `OperatorsPanel.tsx` |
-| Remove an editor | Team | Access ends now; their change log entries stay | none | `TeamPanel.tsx` (T-604b) |
-| Limit an editor to events | Team | Which events they will lose sight of | none | No screen yet: the team page only shows the limit |
-| Transfer ownership | Team | New owner; what the former owner becomes; invitation expires | Former owner becomes editor or leaves | `TeamPanel.tsx` (T-604b; the former owner becomes an editor, no "leaves" branch yet) |
-| Delete organizer account | Team | All events, players' records and team access removed | none; type the account name to confirm | No screen yet |
-| Withdraw activation request | Overview | Event stays Draft | none | `ActivationCard.tsx` |
-| Confirm winners | Winners | Prize ranking freezes; pushes go to winners | none | `ResultsPanel.tsx` |
-| Change event dates or time zone | Details | Times that shift for players; quests with their own windows | none | `EventForm.tsx` (T-604b, an event that is not a draft) |
-| Change the player-facing words | Words and branding | Where the new words will appear, in both languages | none | `EventWords.tsx` (the preview shows the new words in both languages before saving; no dialog) |
-| Apply a change set (reviewed items) | Change set | The list of selected items with before and after values | Apply all, or only the selected items | `ChangeSetReview.tsx` (T-604b) |
-| Open an event as support | Console | The organizer will see this; the action is logged | none | No screen yet |
-| Activate, suspend or reject an event | Console | Owner is emailed; limit and add-ons | none | `ConsoleEvent.tsx` (activate: inline confirmation; reject: a note); suspend has no screen yet |
-| Suspend an organizer | Console | All their events stop; players see "event unavailable" | Reason required | No screen yet |
-| Unpublish content | Console | Players stop seeing it; the organizer is emailed | Reason required | `ConsoleQuestify.tsx` (retire and publish dialogs); other content has no screen yet |
-| Ban a player from the platform | Console | The player cannot play anywhere; the appeal email address is shown to them | Reason required | No screen yet |
-| Save platform settings, content that players hold (levels, XP) | Console | Players affected and how | none | `ConsoleQuestify.tsx` (publish dialog); platform settings have no screen yet |
-| Save support contact details | Console | Old and new values | none | No screen yet |
-| Sign out | Dashboard, console | Unsaved changes will be lost, if any | none | `SignOutButton.tsx` (T-604b, dashboard and console) |
+| Delete an event | Dashboard | Everything removed: categories, quests, rewards, players' records; cannot be undone | none | `overview/EventHead.tsx`, `EventsPanel.tsx` |
+| Delete a category with quests | Quests | What happens to its quests (move to another category or delete) and to players' points | Move or delete quests; keep or remove points | `quests/use-stage-removal.tsx` |
+| Delete a quest players completed | Quests | Number of players, points involved | Keep or remove points | `quests/use-quest-removal.tsx`, `quests/PlayedDialogs.tsx` |
+| Edit points of a quest with completions | Quests, live event | Number of players who completed it, points before and after | Future completions only, or also past completions | `quests/use-quest-saving.tsx`, `quests/PlayedDialogs.tsx` |
+| Hide a quest, or change the order, in a live event | Quests | That players see it at once ("The event is live") | none | `quests/use-asked-change.ts`, `quests/use-moves.tsx` |
+| Edit a quest or a category in a live event | Quests | The button says it: "Save and publish" (ADR-891) | none | `quests/QuestDrawer.tsx`, `quests/StageDrawer.tsx` |
+| Turn a feature off in a live event | Features, Rewards, Big screen | What players lose sight of; what happens to points, stock and reservations already made | none | `event/use-on-off.ts`, `EventFeatureSwitch.tsx` |
+| Delete a reward | Rewards | It leaves the shop; what is reserved stays valid | none | `rewards/RewardsPage.tsx` |
+| Activate a souvenir | Rewards, Souvenirs | Who gets it; that it and its rules cannot change any more, and stay with who earned it | none | `souvenirs/use-souvenirs.tsx` |
+| Stop a souvenir | Rewards, Souvenirs | What was earned stays; giving it again takes a new one | none | `souvenirs/use-souvenirs.tsx` |
+| Make a new code for a quest | QR codes | Old code stops working now; reprint | none | `codes/CodesPage.tsx` |
+| Pause a quest | Control room | Players cannot complete it; they see it as paused | none | `run/use-room-actions.tsx` |
+| Skip a broken step | Control room | Which step, how many wait behind it; a skip pays nobody (ADR-386) | none | `run/use-room-actions.tsx` |
+| Award by hand | Control room, player page, Points given | Player, points, reason; a new entry in the points record | none | `players/GiveDrawer.tsx` |
+| Award to a group | Control room, Points given | Group name and size, total points, reason; outside operator caps | none | `players/GiveDrawer.tsx` |
+| Remove points or an award | Inbox, player page | Player, points removed, a new entry added | none | `players/PointsRecord.tsx` (asks for a reason) |
+| Ban a player from an event | Inbox, player page | The player cannot play, collect or stand on the ranking; the record of their points stays | none | `players/use-standing.tsx`, `inbox/FlagDrawer.tsx` |
+| Pause redemption for a player | Inbox, player page | What the player sees | none | `players/use-standing.tsx`, `inbox/FlagDrawer.tsx` |
+| Stop holding the prizes of flagged players | Flagged activity | How many players can collect theirs at once | none | `inbox/HoldRow.tsx` |
+| Launch a flash quest, boost or announcement | Control room | Who receives it; that a push goes to all players who allow pushes | none | `run/use-room-actions.tsx`, `run/AnnounceDrawer.tsx`; double points (`run/DoubleDrawer.tsx`) tell nobody, so their form is enough |
+| Remove an operator | Operators | Access ends now; their record stays | none | `onsite/use-team-acts.tsx` |
+| Remove an editor | Team | Access ends now; their change log entries stay | none | `team/use-team-acts.tsx` |
+| Sign another device out, or all of them | My account | Which device; it needs a new code to sign in | none | `account/Devices.tsx` |
+| Transfer ownership | Team | The new owner; the former one becomes an editor; the invitation expires | none | `team/use-hand-over.tsx` |
+| Take back the request for activation | Overview | Event stays Draft | none | `overview/use-activation.ts` |
+| Confirm the results | Winners and results | The places freeze; who has an open case | none | `results/use-closing.tsx` |
+| Reveal the winners | Winners and results | What players, winners and the big screen will see; until when prizes wait | none | `results/RevealDrawer.tsx` |
+| Change event dates or time zone | Details | Times that shift for players; quests with their own windows | none | `event/DetailsForm.tsx` (an event that is not a draft) |
+| Change who may join a live event | Details | What it means for new people; the players of now stay | none | `event/DetailsForm.tsx` |
+| Apply a change set (reviewed items) | History | The list of selected items with before and after values | Apply all, or only the selected items | `history/ReviewDrawer.tsx` |
+| Open an event as support | Console | 15 minutes, to look or to change; the action is logged | Reason required | `console/EventSupport.tsx` |
+| Activate an event, send a request back | Console | The limit and the add-ons; the note the owner reads | none | `console/EventDecision.tsx`, `console/ActivationPage.tsx` |
+| Suspend an organizer or an event | Console | Its events are hidden from players and its dashboard is read only | Reason required | `console/Suspend.tsx` |
+| Take reported content down, or retire a Questify quest | Console | Players stop seeing it; the event's history says so | Reason required for reported content | `console/ReportPage.tsx`, `ConsoleQuestify.tsx` |
+| Ban a player from the platform | Console | The player cannot play anywhere; the appeal email address is shown to them | Reason required | `console/PlayerActions.tsx` |
+| Save the XP table or the amounts | Console | About how many players go up or down; each amount, old and new | none | `CatalogXpTable.tsx`, `CatalogAmounts.tsx` |
+| Sign out | Dashboard, console | The session ends | none | `useSignOut.tsx` |
+| Leave a page with unsaved edits | Dashboard, console | The edits are lost | none | `DraftGuard.tsx`, `lib/use-leave-guard.ts` |
 
-Reversible, low-impact actions (reorder, save a draft, open a form) do not use this pattern.
+Also asked, beyond the table: leave the organizer; delete a question of joining with its answers; remove a guest or an exclusion; take a
+rank prize or a quest item off; delete a map pin; delete the draft of a souvenir; make, replace or stop a public link to survey results;
+clear the finale; stop a cheers moment; stop or delete double points; cancel a waiting announcement; cancel an operator's code or
+invitation; unpair a device; accept every join request at once. All go through `useConfirmation`.
 
-**Also asked (T-604b sweep, beyond the table):** leave the organizer (`TeamPanel.tsx`); remove a guest (`GuestsPanel.tsx`); remove an exclusion (`ExclusionsPanel.tsx`); delete a map pin (`MapEditor.tsx`); make a public survey-results link, replace it or stop it (`SurveyShare.tsx`); clear the finale (`FinalePanel.tsx`). Each goes through `useConfirmation`, which names the thing, says what happens and what stays, and runs nothing on Cancel or Escape. Left without a confirmation because they are one tap to undo: cancel an invitation. Left for a follow-up: the Cheers, ranking and streak switches (own panels, FOLLOWUPS).
+An owner cannot delete an organizer account: there is no route and no screen for it (Q-088 asks what the terms promise).
 
----
+## 6. States
 
-## 6. Required states for every screen
+Every page has its loading, empty, failed and done state, built from the shared parts (`Skeleton`, `StateView`, `Failed`, the message with
+"Undo"; examples in [`WEB_PARTS.md`](../design/WEB_PARTS.md)). The rules:
 
-For every screen, five states. "Loading" is always a skeleton of the real layout, never a blank
-page, and a screen that takes more than 8 seconds says "Still loading" with a Retry button.
-Errors name what failed and give one next step. The `Success` column is the message after the main
-action; it stays for a few seconds and is also written to the change log where one applies.
-
-| Screen | Loading | Empty (words and call to action) | Error (words and next step) | Success | Populated |
-|---|---|---|---|---|---|
-| Sign in | Button shows "Checking" | Not applicable | "Wrong email or password." Try again or Forgot password. Wrong code: "That code is not right." Send a new code. Too many tries: "Wait 10 minutes, then try again." | Opens the Events list (or the last page before the session ended) | Not applicable |
-| Events list | Three placeholder rows | "You have no events yet. Create your first event from a template. It takes a few minutes." [New event] | "We could not load your events." [Retry]. If the account is suspended: "Your account is paused. Contact Questify." with the support details | New event appears at the top with a Draft badge | Rows with state, dates, players |
-| Event overview | Placeholder checklist | New Draft: "Start with a template. You can rehearse as soon as one quest exists." [Pick a template] | "We could not load this event." [Retry]. Event removed: "This event no longer exists." [Back to events] | "Activation requested. We will email you when it is activated." | Checklist, state, limit, add-ons |
-| Quest builder, categories | Placeholder accordion | "No categories yet. Add a category, or start from a template." [Add category] A category with no quests: "No quests here yet." [Add quest] | "We could not save. Your changes are kept on this screen." [Try again]. Missing language: names the field | "Category saved" | Accordion with quest rows |
-| Quest editor | Placeholder fields | Not applicable (new quest shows an empty form with the type picker first) | Field errors under each field, with a list at the top on a phone. "Another editor changed this quest" (section 7) | "Quest saved." With [Print QR] and [Preview] | Filled form |
-| Quest QR and NFC print page | Placeholder cards | "No quests with codes yet. Add a quest that uses a QR." [Add quest] | "We could not make the codes." [Retry]. After regenerate fails: "The old code still works. Try again." | "New code made. The old code no longer works. Print it again." | Cards per quest |
-| Rewards and stock | Placeholder cards | "No rewards yet. Add a reward so players have something to work toward." [Add reward]. No desk and item rewards exist: "Set the prize desk first." [Set desk] | Code upload fails: "The file was not read. Use one code per line." [Choose another file]. Stock below reserved: "12 are reserved. Set 12 or more." | "Reward saved." "36 codes added, 2 duplicates skipped." | Cards with stock and low badges |
-| Operators | Placeholder rows | "No operators yet. Invite staff to scan players at stations." [Invite operator] | Invite fails: "That email or number is not valid." Batch fails: "Could not create QRs." [Retry] | "Invite sent." "50 QRs created." | Rows with ability and assignment |
-| Live control room | Placeholder counters and feed | Event live, no scans: "No scans yet. They appear here as they happen." Counters show 0 | "Connection lost. Showing data from 14:02. Actions are off until you are back online." [Retry]. Action fails: "Not sent. Nothing changed." [Try again] | "Flash quest launched. 842 players notified." | Live counters, feed, quest table |
-| Inbox | Placeholder rows | "Nothing waiting. New submissions, tickets and flags appear here." | "We could not load the inbox." [Retry]. Approve fails: "Not approved. The player has not been told." [Retry] | "Approved. 50 points added." Next item opens | List by type with counts |
-| Winners confirmation | Placeholder ranks | Rank prizes off: "Rank prizes are off for this event." [Open switches]. No players: "No players ranked yet." | "We could not load the ranking." [Retry] | "Winners confirmed. The prize ranking is frozen." | Ranks with flags |
-| Analytics overview | Placeholder tiles | "No players yet. Figures appear when players join." Shows the join code and invite link to share | "We could not load the figures." [Retry]. Export fails: "The file was not made." [Try again] | "Export ready" with a download button | Tiles, chart, breakdown |
-| Team | Placeholder rows | Only the owner: "You are the only one on this account. Invite an editor to help." [Invite editor] | Invite to an address that is already on a team: "That email already has an account here." | "Invite sent." "Ownership invitation sent. It expires in 7 days." | Rows with role and events |
-| Console: activation queue | Placeholder rows | "No requests waiting." | "We could not load the queue." [Retry] | "Activated. The owner has been emailed." | Rows by age |
-| Console: organizers and events | Placeholder rows | Search found nothing: "No match. Check the name or email." | "We could not load." [Retry] | "Organizer suspended" or "Reactivated" | Rows with state |
-| Console: reports | Placeholder rows | "No reports. Good." | "We could not load reports." [Retry] | "Content unpublished. The organizer has been emailed." | Rows, urgent first |
-| Console: content | Placeholder rows | Daily questions: "No questions queued. Add 7 days of questions." Warning shows below 7 | Save fails: "Not saved." [Try again] | "Question added. 8 days queued." | Rows by date |
-| Console: platform settings | Placeholder fields | Not applicable (values always exist) | "Not saved." [Try again] | "Settings saved." | Filled form |
-| Console: usage | Placeholder tiles | "No usage yet for this period." | "We could not load usage." [Retry] | Not applicable (read-only) | Totals and rows |
-| Console: support contact | Placeholder fields | WhatsApp empty: stays valid, preview says "Not shown" | "Not saved." [Try again]. Invalid number: names the field | "Saved. Players see it now." | Filled form |
-| Console: admin log | Placeholder rows | "No entries match this filter." [Clear filter] | "We could not load the log." [Retry] | Not applicable (read-only) | Rows by time |
-
-### Cases that apply to many screens
-
-| Case | What the person sees and can do |
-|---|---|
-| **Event not yet activated** | A line at the top of every event screen: "Not activated yet. Only your team can rehearse. The event page and invite links are closed to everyone else." with [Request activation] for the owner, or "Ask the owner to request activation" for an editor. The player-facing event page says "This event is not open yet." Quest, reward and operator screens work fully. Control room shows: "The control room opens when the event is live." and [Rehearse now]. Analytics show rehearsal figures marked "Rehearsal, wiped at go-live" |
-| **Activation requested** | The line reads "Activation requested on 12 Oct. We will email you." All building screens still work. |
-| **Limit reached (hard)** | Overview and control room show "Player limit reached: 300 of 300. Joining is closed." with the support contact details and a note to ask Questify to raise the limit. Players who try to join see "This event is full." Existing players are not affected. Email alert at 80% and at 100% |
-| **Limit reached (soft)** | Same banner wording but "Joining stays open. Ask Questify to raise your limit." No block |
-| **Limit near (80%)** | A banner on Overview and the control room: "240 of 300 players joined." |
-| **Add-on not unlocked** | The switch or menu item is not shown at all. If the organizer asks, Support explains. (FR-1729) |
-| **Event ended** | Overview: "Ended. Shop open until 25 Oct." Build screens warn that edits affect a finished event. Control room is replaced by the winners and report links |
-| **Suspended** | Banner: "This event is paused by Questify. Contact support." Editing disabled. Support details shown |
-| **Offline or weak signal** | A bar on top: "No connection. Your changes were not saved." The page keeps what was typed; actions retry on request. Nothing is saved silently in a half state |
-| **Not allowed (editor opens an owner-only page)** | "Only the owner can do this." with the owner's name and a link to the dashboard home |
-
----
+- **Loading** draws the shape of the page, never a blank one.
+- **Empty** says what will be here and offers the one action that fills it.
+- **Failed** says what failed and offers "Try again". What was typed stays. A read that fails later keeps the old values and says from when
+  they are.
+- **Done** says it once, with "Undo" where it can be taken back.
+- **Not activated:** a chip in the header leads to the activation card. The team can build and rehearse; the public page and the links stay
+  closed to everybody else (FR-1737).
+- **Player limit:** a soft limit warns, a hard one closes joining and offers the waiting list. Only Questify raises it (FR-1821).
+- **Suspended:** the dashboard reads only, with the reason (FR-1607).
+- **No connection:** a strip over the page. Nothing is saved in half.
 
 ## 7. Edge cases
 
-| Case | What happens and what the person sees |
+| Case | What happens |
 |---|---|
-| **Editor limited to some events** | The Events list and every menu show only those events. A link to another event gives "You do not have access to this event. Ask the owner." Exports and the change log of other events cannot be reached. When the owner changes the limit, the editor sees it on the next page load; an open page of a removed event shows "You no longer have access" on the next save |
-| **Hard limit reached** | See section 6. The control room shows it as a counter; the owner and editors get the 80% and 100% emails if subscribed. Players already in keep playing. An organizer cannot raise the limit; only Questify can |
-| **Rehearsal data wiped at go-live** | A confirmation-style notice on Overview two hours before the start and again on the day: "At go-live, all rehearsal scans, points and reservations are erased and stock is restored. Players start at zero." The rehearsal people stay joined as team members. After go-live a note in the change log: "Rehearsal data erased" with counts |
-| **Support editing an event** | While a platform admin is in the event, the organizer sees a banner on any event page they have open: "Questify support is viewing or editing this event." After it, the change log shows entries tagged "Questify support" with name, what changed and the time. The email alert "support opened the event" goes to subscribed members. The organizer cannot remove the log entries |
-| **Expired session** | After inactivity the next action shows a screen: "You were signed out because you were away." [Sign in]. Unsaved form text is kept in the browser and restored after sign-in on the same screen, with a note "We restored what you typed. Check it, then save." If the session ends during a live control-room action, the action is not sent and nothing changes. Sign-in takes the person back to the same page |
-| **Two editors editing the same quest** | Last save wins (user, 2026-10-17). The change log records who saved what and when (F-198), so an overwritten version can be found and restored by hand. A small "Lina is editing this now" note shows on the quest row when someone else has it open, so editors can avoid it |
-| **Editor tries owner-only action** | Button not shown; if reached by link, the not-allowed message |
-| **Ownership invitation expires** | The invited person sees "This invitation expired. Ask for a new one." The owner sees "Expired" with Resend |
-| **Owner leaves, managed event** | Questify built the event inside the client's account, then invites the client as owner. Until accepted, Questify admin is the acting owner for that event. After transfer, support access stays logged as usual |
-| **Activation rejected** | The owner sees the note and the event stays Draft; they can fix and request again |
-| **Event in the past dates** | Saving dates earlier than today for a new event warns; end before start is refused and names the field |
-| **Two organizers' codes collide** | Not possible: codes are unique across the platform; a collision on creation retries silently |
-| **Wide table on a phone** | The scan feed, quest table and ranks become stacked rows with the main figure on the right of the first line; nothing needs sideways scrolling except the section strip |
+| Session ended | The page says so. A page with unsaved edits stays as it is; after the new sign-in, also in another tab, the person carries on there |
+| Two editors change the same thing | The last save wins; History shows who changed what |
+| A choice the server refuses | It goes back to what it was and says why |
+| The event starts or ends while a drawer is open | The page turns to its next face once the drawer is closed |
+| Activation refused | The owner reads the note, the event stays a Draft and can ask again |
+| Invitation to a team or to own it has expired | The person is told to ask for a new one; the owner sends it again |
+| End before start | Refused, with the field named |
+| Wide tables on a phone | Rows stack; nothing scrolls sideways at 360 px (FR-1746) |
+| A long name or a missing language | The name wraps; the other language stands in |
 
----
+## 8. Words
 
-## 8. Copy rules
-
-**Renameable words.** The organizer renames "player" and "operator" (and, if allowed,
-"quest" and "category") once per event, in one place: Build, Words. Each rename holds singular
-and plural in Arabic and English (ADR-058, NFR-014).
-
-- In this plan and in the dashboard's templates the words appear as the tokens `{player}`,
-  `{operator}`, `{quest}`, `{category}` (and their plurals). The dashboard shows the event's
-  chosen words wherever it names them to the organizer, for example "{quest} editor" reads
-  "Mission editor" when quest is renamed to Mission.
-- Screens that talk about an event use that event's words. Account-level screens and the console
-  use the default words.
-- The words screen shows a live sample sentence per word in both languages so the organizer sees
-  how it reads before saving.
-- Confirmation screens use the event's words too ("240 {player_plural} completed it").
-
-**Arabic and English.**
-
-- Every field an organizer writes has two inputs (Arabic and English): quest titles and
-  descriptions, category names, rewards, announcements, push messages, sponsor names, poll
-  options, the rules page, join card text. Save needs at least one language; the other is
-  optional (user, 2026-10-17).
-- Inputs are labeled in both directions. An Arabic input is right-to-left whatever the
-  dashboard's own language. Mixed text (a name with Latin letters inside Arabic) shows in correct order.
-- The dashboard's own interface is Arabic or English and follows the person's setting, defaulting
-  to the browser language. A switch lives in the menu.
-- Numbers use Western digits (0 to 9) in both languages (ADR-018). Times are shown in the
-  event's time zone, labelled (FR-1728).
-- Preview shows the player screens in Arabic and English side by side or by toggle.
-
-**What mirrors in Arabic (RTL).**
-
-- Mirrors: reading order, the menu button and back arrow positions, the section strip direction,
-  list rows (leading element on the right), progress bars and sliders, accordion arrows, chevrons
-  that point to "next", input alignment.
-- Does not mirror: the QR codes themselves, charts' time axis (time runs left to right in both),
-  phone numbers and email addresses (always left-to-right inside), media controls, and logos.
-- Wireframes in this file show the English direction. Each is checked in both directions
-  (NFR-011).
-
-**Plain-word rules for all dashboard text.**
-
-- Short sentences. Name the thing and the number: "240 players" not "many players".
-- Buttons are verbs naming the result: "Delete quest", "Save reward", "Request activation".
-- Errors say what failed, what is safe, and what to do next.
-- No prices, invoices or payment words anywhere in the dashboard (FR-1020). The activation note
-  says price and payment are arranged outside.
-- Arabic microcopy follows the project's Arabic UX writing guidance; simple standard Arabic, not
-  dialect.
-
----
-
-## 9. Assumptions to confirm
-
-- A1. (Decided) At least one of Arabic or English is required; the other is optional.
-- A2. "Event is playable" means the first quest works on a real phone in rehearsal, and "Rehearse now" appears as soon as one quest exists.
-- A3. The activation request can be sent at any time; the checklist advises but only the prize desk rule blocks publishing item rewards.
-- A4. Phone navigation uses a top bar plus a sideways-scrolling section strip inside an event.
-- A5. Reject on an activation request (with a note to the owner) exists in the console.
-- A6. (Decided) Two editors: last save wins, with the change log as the safety net.
-- A7. An unsaved form is kept in the browser and restored after a session expires.
-- A8. A rejected activation or a suspended organizer keeps the event data; nothing is deleted.
-- A9. The branding screen offers logo, banner and one accent choice from a curated list (ADR-085), with no colors or fonts specified in this plan; FR-1023 lists logo and banner only, so the accent choice needs confirming.
-- A10. When an in-order step is skipped in the control room, the organizer chooses whether players get its points.
-- A11. A banned-from-event player's points can be kept in or removed from the ranking, chosen on the confirmation screen.
-- A12. The console can reject an activation request and ask for a changed date; it cannot delete an organizer's event.
-- A13. Templates edited in the console do not change events already made from them.
-- A14. The control room is available only while the event is Live; Scheduled events show "Rehearse now" instead.
-- A15. Quest print sheets use the phone's own print or save-as-PDF function rather than a separate print service.
-
-### T-502 event announcements (2026-10-29; Proposed ADR-358)
-
-Event navigation adds Announcements for the owner and scoped editors: bilingual title/text with counters, sanitized
-push/center previews in both languages, live/rehearsal recipient count, Send now or a date-time explicitly in the
-event zone, then confirmation. Only push and in-app are named; no channel selector. Invalid fields name their issue;
-rate/phase errors come from the authoritative door. Pending submissions retain their frozen payload/key on transient
-failure. History shows scheduled (Cancel with confirmation), sent (rounded delivered or Delivering), cancelled and
-skipped with reason. English/Arabic RTL and 360px layout are exercised in announcements.spec on both browser projects.
+- The organizer renames "player" and "operator" once per event (Design, Words); every text about that event uses them, also in the
+  confirmations. Pages about the account and the console use the usual words.
+- The dashboard speaks Arabic or English, by the person's choice and first by the browser's.
+- An Arabic field reads right to left and an English one left to right, whatever the page's language. Codes, phone numbers, emails and the
+  time axis of a chart never turn.
+- Digits are Western in both languages (ADR-018). Times are in the event's zone, and say so.
+- A button is a verb that names the result. An error says what failed and what to do.
+- No price, no invoice and no word about paying (FR-1020).

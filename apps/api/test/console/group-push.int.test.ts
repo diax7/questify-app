@@ -245,6 +245,41 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push to a group (HTTP)", () =>
       ]);
     });
 
+    it("sends the same words to the same event once, however often they come within two minutes", async () => {
+      await reset();
+      await createStaff(db.owner, { email: "third-admin@questify.test", admin: true });
+      const cookie = await signInFully(test, "third-admin@questify.test");
+      const send = async (code: string, over: Json = {}) => {
+        const response = await call(
+          "POST",
+          "/v1/admin/group-pushes",
+          cookie,
+          body(eventAudience(code), over),
+        );
+        expect(response.statusCode).toBe(201);
+        return response.json<{ push: { id: string } }>().push.id;
+      };
+      const [first, second] = await Promise.all([send("NAJD1"), send("najd1")]);
+      expect(second).toBe(first);
+      expect(await send("NAJD1")).toBe(first);
+      expect(await rows("SELECT id FROM group_push")).toEqual([{ id: first }]);
+
+      const others = [
+        await send("TABUK1"),
+        await send("NAJD1", { title: { ar: TITLE.ar, en: "Another offer" } }),
+      ];
+      await db.owner.query("ALTER TABLE group_push DISABLE TRIGGER group_push_frozen");
+      await db.owner.query("UPDATE group_push SET created_at = created_at - interval '2 minutes'");
+      await db.owner.query("ALTER TABLE group_push ENABLE TRIGGER group_push_frozen");
+      const later = await send("NAJD1");
+      expect(new Set([first, ...others, later]).size).toBe(4);
+      expect(
+        await rows("SELECT 1 FROM notice WHERE dedupe = ANY($1)", [
+          [first, ...others, later].map((id) => `gpush:${id}`),
+        ]),
+      ).toHaveLength(4);
+    });
+
     it("refuses a send without an Idempotency-Key", async () => {
       await reset();
       const response = await admin(
@@ -295,6 +330,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push to a group (HTTP)", () =>
         notices: 0,
         cityId: "sa-jubail",
       });
+      const again = await admin("POST", "/v1/admin/group-pushes", body(audience));
+      expect(again.json()).toEqual(sent.json());
       expect(await rows("SELECT 1 FROM notice WHERE kind = 'group_push_promo'")).toEqual([]);
     });
 

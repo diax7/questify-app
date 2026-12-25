@@ -1,0 +1,44 @@
+/* What a reviewer finds in the demo event: a mark and a name, side by side where there is room. */
+.items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-md) var(--space-lg);
+  margin: 0;
+  padding: var(--space-lg);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  list-style: none;
+}
+
+.items > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+  font-weight: var(--weight-medium);
+}
+
+.items svg {
+  flex: none;
+  color: var(--color-hot);
+}
+
+.items > li[data-ready] svg {
+  color: var(--pine);
+}
+
+/* A code somebody types off this page, or copies. */
+.code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-lg);
+  padding-block-end: var(--space-sm);
+}
+
+.code > strong {
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.2em;
+}

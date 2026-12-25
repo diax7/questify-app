@@ -13,6 +13,7 @@ import { checkSpec, fillTemplate, loadSpec } from "./spec.mjs";
 const ROOT = join(import.meta.dirname, "..", "..");
 const OPERATOR = {
   SECRET_API_GMAIL_SERVICE_ACCOUNT_KEY: "operator-gmail-key",
+  SECRET_API_SECURITY_ALERT_EMAIL: "operator-security-mailbox",
   SECRET_API_MSEGAT_USERNAME: "operator-msegat-user",
   SECRET_API_MSEGAT_API_KEY: "operator-msegat-key",
   SECRET_API_OTEL_EXPORTER_OTLP_HEADERS: "operator-otlp-headers",
@@ -552,6 +553,17 @@ function tempRoot() {
   return root;
 }
 
+/** Everything one environment file declares: its databases and the settings of each app. */
+function declaredNames(file: string) {
+  const spec = loadSpec(join(ROOT, "ops", "cranl", file));
+  return [
+    ...Object.keys(spec.databases).map((database) => `database ${database}`),
+    ...Object.entries(spec.apps).flatMap(([app, one]: [string, any]) =>
+      Object.keys(one.env).map((name) => `${app} ${name}`),
+    ),
+  ];
+}
+
 describe("the environment files", () => {
   it("staging and production both pass the checks", () => {
     expect(() => staging()).not.toThrow();
@@ -561,7 +573,7 @@ describe("the environment files", () => {
   it("keeps Questify to three apps and at most three databases per environment (ADR-626, T-814)", () => {
     for (const [name, types] of [
       ["staging", ["postgresql", "postgresql", "redis"]],
-      ["production", ["postgresql", "redis"]],
+      ["production", ["postgresql", "postgresql", "redis"]],
     ] as const) {
       const spec = loadSpec(join(ROOT, "ops", "cranl", `${name}.json`));
       expect(Object.keys(spec.apps).toSorted()).toEqual(["api", "monitoring", "web"]);
@@ -571,6 +583,11 @@ describe("the environment files", () => {
           .toSorted(),
       ).toEqual(types);
     }
+  });
+
+  it("production names every database and setting staging names, so nothing is found missing on launch day", () => {
+    const production = new Set(declaredNames("production.json"));
+    expect(declaredNames("staging.json").filter((name) => !production.has(name))).toEqual([]);
   });
 
   it("holds no secret value: every secret-looking name says where its value comes from", () => {

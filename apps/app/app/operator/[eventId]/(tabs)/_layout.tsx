@@ -1,21 +1,18 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
+import { Dock, type Destination } from "#src/components/Dock.tsx";
+import { AboveDock } from "#src/components/PageBody.tsx";
+import { RAISED } from "#src/components/ScanButton.tsx";
 import { Tabs, router, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
-import type { MessageKey } from "@questify/shared";
-import { ScanButton } from "#src/components/ScanButton.tsx";
-import { useI18n } from "#src/i18n/provider.tsx";
 import { useOperator } from "#src/operator/OperatorContext.tsx";
-import { useTheme } from "#src/theme/theme.tsx";
 
-type Icon = keyof typeof Ionicons.glyphMap;
+export { ScreenCrashed as ErrorBoundary } from "#src/gate/Crashed.tsx";
 
-// Placeholder icons until the 3D icon set from the brand deck is ready (ADR-013).
-const TABS: ReadonlyArray<{ name: string; title: MessageKey; icon: Icon }> = [
-  { name: "index", title: "operator.home", icon: "home" },
-  { name: "desk", title: "operator.desk", icon: "gift" },
-  { name: "scan", title: "operator.scan", icon: "scan" },
-  { name: "inbox", title: "operator.inbox", icon: "chatbubbles" },
-  { name: "tools", title: "operator.tools", icon: "construct" },
+const TABS: readonly Destination[] = [
+  { name: "index", title: "operator.home", icon: "op-dial" },
+  { name: "desk", title: "operator.desk", icon: "op-desk" },
+  { name: "scan", title: "operator.scan" },
+  { name: "inbox", title: "operator.inbox", icon: "op-inbox" },
+  { name: "tools", title: "operator.tools", icon: "op-tools" },
 ];
 
 /** The Inbox badge: what waits, from the one shared poll (T-310), read again when the bar comes into focus. */
@@ -29,54 +26,27 @@ function useInboxBadge(): number | undefined {
   return waiting?.kind === "count" && waiting.total > 0 ? waiting.total : undefined;
 }
 
-/**
- * Operator mode's bar (FR-920, ADR-057): Home, Prize desk, the round Scan button, Inbox, Tools, in one order in both
- * languages like the player's bar. The round button opens the station scanner.
- */
+/** The operator bar keeps its own routes, active station and pending inbox count (FR-920). */
 export default function OperatorTabsLayout() {
-  const { t } = useI18n();
-  const { theme, text } = useTheme();
-  const { eventId } = useOperator();
+  const { eventId, stations } = useOperator();
   const badge = useInboxBadge();
+  const tabs = TABS.map((tab) => (tab.name === "inbox" ? { ...tab, badge } : tab));
   return (
     <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: theme.colors.navigationActive,
-        tabBarInactiveTintColor: theme.colors.navigationInactive,
-        tabBarStyle: { backgroundColor: theme.colors.navigationBar, direction: "ltr" },
-        tabBarLabelStyle: { fontFamily: text.label.fontFamily, fontSize: text.label.fontSize },
-      }}
-    >
-      {TABS.map((tab) => (
-        <Tabs.Screen
-          key={tab.name}
-          name={tab.name}
-          options={{
-            title: t(tab.title),
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons
-                name={tab.icon}
-                size={size}
-                color={color}
-                accessible={false}
-                importantForAccessibility="no"
-              />
-            ),
-            ...(tab.name === "inbox" && badge !== undefined ? { tabBarBadge: badge } : {}),
-            ...(tab.name === "scan"
-              ? {
-                  tabBarButton: () => (
-                    <ScanButton
-                      label={t(tab.title)}
-                      onPress={() => router.push(`/operator/${eventId}/station-scan`)}
-                    />
-                  ),
-                }
-              : {}),
-          }}
+      initialRouteName="index"
+      // Two actions must never share one place under the thumb: a page's last button ends above the raised Scan.
+      screenLayout={({ children }) => <AboveDock raised={RAISED}>{children}</AboveDock>}
+      screenOptions={{ headerShown: false }}
+      tabBar={(props) => (
+        <Dock
+          {...props}
+          tabs={tabs}
+          scan="operator.scan"
+          // `navigate`, here and in all of operator mode: two quick taps open one page, never two cameras.
+          onScan={() => router.navigate(`/operator/${eventId}/station-scan`)}
+          scanOff={stations.data?.length === 0}
         />
-      ))}
-    </Tabs>
+      )}
+    />
   );
 }

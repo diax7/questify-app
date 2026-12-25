@@ -1,18 +1,17 @@
-import { MESSAGES, type Language, type LocalizedText } from "@questify/shared";
+import type { Language } from "@questify/shared";
+import type { KeptKey } from "#src/api/kept-key.ts";
+import { problemOf } from "#src/api/problem.ts";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import type { ContactEvent } from "#src/account/contact-flow.ts";
 import type { Channel } from "#src/auth/sign-in-flow.ts";
-import { attemptsLeftOf } from "#src/account/attempts-left.ts";
+import { CODE_OVER, codeRefusalOf } from "#src/account/attempts-left.ts";
 
 export type ContactDeps = Readonly<{
   session: Pick<Session, "request">;
   now: () => number;
-  /** A new Idempotency-Key for each Confirm tap (API.md: a wrong code's answer replays for its key). */
-  newKey: () => string;
+  /** A code whose answer was lost goes out again with its key: the change it made is then said, not refused. */
+  keys: KeptKey;
 }>;
-
-const OFFLINE = MESSAGES["signIn.offline"];
-const SIGNED_OUT = MESSAGES["signIn.sessionEnded"];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -50,40 +49,24 @@ export async function verifyContactCode(
   const answer = await deps.session.request({
     method: "POST",
     path: "/v1/me/contact/verify",
-    headers: { "idempotency-key": deps.newKey() },
+    headers: { "idempotency-key": deps.keys.of(JSON.stringify(input)) },
     body: input,
   });
   if (answer.kind === "ok") {
+    deps.keys.done();
     return { type: "changed" };
   }
   return contactFailureOf(answer) ?? { type: "refused", problem: problemOf(answer) };
 }
 
-/** A wrong code, or a challenge that ended or a value another account took; null for any other answer. */
+/** A wrong code, or a code that is over or a value another account took; null for any other answer. */
 export function contactFailureOf(answer: AuthedResult): ContactEvent | null {
-  if (answer.kind !== "error") {
-    return null;
-  }
-  if (answer.code === "invalid_code") {
-    return {
-      type: "wrong_code",
-      attemptsLeft: attemptsLeftOf(answer.details),
-      problem: answer.message,
-    };
-  }
-  if (answer.status === 410 || answer.code === "contact_in_use") {
+  if (answer.kind === "error" && answer.code === "contact_in_use") {
     return { type: "start_again", problem: answer.message };
   }
-  return null;
-}
-
-/** What a refused answer says: the API's own words, or why there were none. */
-function problemOf(answer: AuthedResult): LocalizedText | null {
-  if (answer.kind === "network") {
-    return OFFLINE;
-  }
-  if (answer.kind === "signed_out") {
-    return SIGNED_OUT;
-  }
-  return answer.kind === "error" ? answer.message : null;
+  const refusal = codeRefusalOf(answer);
+  if (refusal === null) return null;
+  return refusal === "over"
+    ? { type: "start_again", problem: CODE_OVER }
+    : { type: "wrong_code", ...refusal };
 }

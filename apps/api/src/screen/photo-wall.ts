@@ -11,6 +11,7 @@ import { withRequestContext, type RequestContext } from "#src/db/context";
 import type { HttpError } from "#src/http-error";
 import type { ObjectStore } from "#src/storage/client";
 import { stableWallUrl } from "#src/storage/signed";
+import { keyInSize } from "#src/storage/small";
 
 /** The photo wall's dependencies: the pool, and the photo bucket when this server has one (none: an empty wall). */
 export type PhotoWallDeps = Readonly<{ pool: Pool; storage?: ObjectStore | undefined }>;
@@ -64,6 +65,23 @@ export function signWall<T extends Readonly<{ key: string }>>(
   return signed.filter((row) => row !== null);
 }
 
+/**
+ * The same photos for a list, each with its small copy's link beside its own, both signed from one moment. The app's wall
+ * and the team's picker take it; a big screen fills itself with the photo.
+ */
+function signList<T extends Readonly<{ key: string }>>(
+  storage: ObjectStore | undefined,
+  rows: readonly T[],
+): Array<Omit<T, "key"> & { url: string; expiresAt: string; smallUrl: string }> {
+  const at = Date.now();
+  const now = () => at;
+  const small = rows.map(({ key }) => stableWallUrl(storage, keyInSize(key, "small"), now)?.url);
+  return signWall(storage, rows, now).map((photo, place) => ({
+    ...photo,
+    smallUrl: small[place] ?? photo.url,
+  }));
+}
+
 /** The screen's photo scene after the database read: each photo signed, no key left (plan section 4). */
 export function signedScene(
   storage: ObjectStore | undefined,
@@ -78,8 +96,11 @@ export function signedScene(
   };
 }
 
-/** A photo the app's wall shows: its URL and its owner's username (for Block), never a full name (M5). */
-export type MemberWallPhoto = WallPhoto & Readonly<{ username: string | null }>;
+/**
+ * A photo the app's wall shows: its URL, its small copy's (the photo's own where none was made) and its owner's username
+ * (for Block), never a full name (M5).
+ */
+export type MemberWallPhoto = WallPhoto & Readonly<{ smallUrl: string; username: string | null }>;
 
 /**
  * The event's photo wall for an active member while it runs (FR-637): the picked, eligible photos without the players
@@ -98,7 +119,7 @@ export function memberWall(
       photo_key: string;
       username: string | null;
     }>("SELECT * FROM member_photo_wall($1)", [eventId]);
-    return signWall(
+    return signList(
       deps.storage,
       rows.map((row) => ({ mediaId: row.media_id, key: row.photo_key, username: row.username })),
     );
@@ -160,6 +181,7 @@ export function setOnScreen(
 export type TeamWallPhoto = Readonly<{
   submissionId: string;
   url: string;
+  smallUrl: string;
   expiresAt: string;
   questTitle: Readonly<{ ar: string | null; en: string | null }>;
   position: number | null;
@@ -174,7 +196,7 @@ type TeamRow = {
 };
 
 const teamRows = (storage: ObjectStore | undefined, rows: readonly TeamRow[]) =>
-  signWall(
+  signList(
     storage,
     rows.map((row) => ({
       submissionId: row.submission_id,

@@ -371,11 +371,12 @@ function registerStationRoutes(app: FastifyInstance, deps: OperatorPlayerDeps): 
 
   app.get("/v1/operator/events/:eventId/stations", player, async (request) => {
     const { eventId } = parse(eventParams, request.params);
-    const stations = await operatorStations(deps, playerIdOf(request), eventId);
-    if (stations === null) {
+    // With the clock a scan is judged by, so a phone set wrong does not call a shut station open.
+    const answer = await operatorStations(deps, playerIdOf(request), eventId);
+    if (answer === null) {
       throw notOperator();
     }
-    return { stations };
+    return answer;
   });
 
   // FR-907: an operator the owner allows to play joins as a player (the join card they saw is the consent).

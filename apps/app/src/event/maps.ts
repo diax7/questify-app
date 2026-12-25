@@ -1,14 +1,11 @@
 import {
   amenityKey,
   memberMapsSchema,
-  pinStatusOf,
   type Language,
-  type MapAmenity,
   type MemberMap,
   type MemberMapPin,
   type MemberMaps,
   type MessageKey,
-  type PinStatus,
 } from "@questify/shared";
 import type { Session } from "#src/api/session.ts";
 import { textIn } from "#src/i18n/text.ts";
@@ -30,10 +27,6 @@ export async function fetchMaps(session: Requester, eventId: string): Promise<Ma
   return parsed?.success === true ? { kind: "maps", data: parsed.data } : { kind: "network" };
 }
 
-/** What a quest pin shows (FR-823), or null for a pin that is not a quest's. */
-export const pinStatus = (pin: MemberMapPin): PinStatus | null =>
-  pin.quest === null ? null : pinStatusOf(pin.quest.state);
-
 /** A pin's name: its own (a quest's title for a quest pin), else the amenity's standard name. */
 export function pinName(
   pin: MemberMapPin,
@@ -43,23 +36,6 @@ export function pinName(
   const own = pin.name === null ? "" : textIn(pin.name, language);
   if (own !== "") return own;
   return pin.amenity === null ? "" : t(amenityKey(pin.amenity));
-}
-
-/** The glyph on a pin that is not a quest's: the amenity's, else the section's or the booth's. */
-const AMENITY_GLYPH: Readonly<Record<MapAmenity, string>> = {
-  prayer: "🕌",
-  toilets: "🚻",
-  food: "🍽",
-  info: "ℹ",
-  first_aid: "✚",
-};
-
-export function pinGlyph(pin: MemberMapPin): string {
-  const status = pinStatus(pin);
-  if (status === "done") return "✓";
-  if (status === "open") return "★";
-  if (pin.amenity !== null) return AMENITY_GLYPH[pin.amenity];
-  return pin.kind === "section" ? "▦" : "●";
 }
 
 /** The map to show: the one the player picked, else the one holding "you are here", else the first. */
@@ -76,3 +52,18 @@ export function mapToShow(data: MemberMaps, pickedId: string | undefined): Membe
 
 /** Whether this pin is where the player last scanned. */
 export const isHere = (data: MemberMaps, pin: MemberMapPin): boolean => data.here?.pinId === pin.id;
+
+export type VenuePlace = Readonly<{ map: string; pin: string }>;
+
+/** Index once per venue. A session's free-text place needs one unambiguous name in the active language. */
+export function venuePlaces(data: MemberMaps | undefined, language: Language) {
+  const places = new Map<string, VenuePlace | null>();
+  for (const map of data?.maps ?? []) {
+    for (const pin of map.pins) {
+      if (pin.quest || !pin.name) continue;
+      const key = textIn(pin.name, language).trim().toLowerCase();
+      places.set(key, places.has(key) ? null : { map: map.id, pin: pin.id });
+    }
+  }
+  return places;
+}

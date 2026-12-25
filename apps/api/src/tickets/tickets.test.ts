@@ -113,7 +113,8 @@ const teamRow = {
   quest_title_en: "Q",
   enrollment_id: "e",
   username: "sara",
-  avatar: "falcon",
+  avatar: "chest",
+  frame: "frame-01",
   body: "Hi",
   marked: false,
   status: "closed",
@@ -303,6 +304,8 @@ describe("the calls", () => {
               {
                 ...teamRow,
                 id: "4",
+                avatar: "fox",
+                frame: null,
                 queue: "questify",
                 answered_by: "admin",
                 reported_enrollment_id: "r",
@@ -330,6 +333,8 @@ describe("the calls", () => {
         tickets: [
           {
             quest: { id: "q", title: { ar: "م", en: "Q" } },
+            avatar: "chest",
+            frame: "frame-01",
             answeredBy: { kind: "operator", name: null, deleted: true },
             queue: "event",
             reported: null,
@@ -337,6 +342,8 @@ describe("the calls", () => {
             returned: null,
           },
           {
+            avatar: "fox",
+            frame: null,
             queue: "questify",
             answeredBy: { kind: "admin" },
             reported: { enrollmentId: "r", username: null },

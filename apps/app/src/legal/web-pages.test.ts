@@ -20,13 +20,12 @@ describe("web page links (FR-1707, Q-769)", () => {
     expect(webPageUrl("en", "delete-account")).toBe("https://questify.nafes.com/en/delete-account");
   });
 
-  it("lists every store-required page once, each with an Arabic and an English label", () => {
+  it("lists the pages to read once, each with an Arabic and an English label", () => {
     expect(ABOUT_PAGES.map((row) => row.page)).toEqual([
       "privacy_policy",
       "terms_of_use",
       "community_guidelines",
       "contact",
-      "delete-account",
     ]);
     for (const row of ABOUT_PAGES) {
       expect(MESSAGES[row.label].ar).not.toBe("");

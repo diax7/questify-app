@@ -77,7 +77,9 @@ Database and routes (foundation review, 2026-10-19):
   result) is PL/pgSQL, not `LANGUAGE sql`: PostgreSQL 16 and 17 plan a SQL function's statements on every call, and
   PL/pgSQL keeps the plan per connection. A scalar is `SELECT ... INTO` (first row, NULL on none), never
   `RETURN (subquery)`. A standard-body (`BEGIN ATOMIC`) function that is not a definer stays SQL with no `SET` clause,
-  so it is inlined. The completion path is held to this by `test/db/hot-path-plpgsql.int.test.ts` (T-804a, ADR-670:
+  so it is inlined; one that takes a table's row has a text body (`AS $$ … $$`) instead, because PostgreSQL 17.12 refuses
+  later changes to that table (ADR-861, `test/db/row-functions.int.test.ts`). The completion path is held to this by
+  `test/db/hot-path-plpgsql.int.test.ts` (T-804a, ADR-670:
   33.5 ms of database time a completion became 10.9 ms); a new `LANGUAGE sql` function that is a definer or has a
   `SET` clause fails that file's catalog test, whose allowlist (`sql-settings-allowlist.json`) only shrinks (ADR-682).
 
@@ -200,7 +202,12 @@ transaction that waits for more than one device row takes them in id order (end-
 one statement, then re-reads it). The sweep never waits: device rows and the login and contact codes are taken `FOR UPDATE
 SKIP LOCKED`, it touches only the rows of families whose device row it holds (and of families with no device row), and it runs
 as bounded batches of at most 500 families, each its own transaction, which the API repeats until one removes nothing or 1 s is
-spent. Single-write exceptions that wait for nothing after: `start_player_reauth`, `label_player_device`, the device update in
+spent. What ends every sign-in of one account at once, support's reset and the return of an earlier contact (0243), takes the
+account's deletion codes in id order first, as erasure does, then the player row, the open way back (`player_contact_return`),
+the login and contact codes, the device rows with their families, the push rows, and `player_contact` last. Both hold the player
+row `FOR NO KEY UPDATE`, so a contact change that key-shares it never waits for it, and both set `tokens_valid_after` in their last
+write to the account, so nothing signed in before their commit outlives it. Single-write exceptions that wait for nothing after:
+`start_player_reauth`, `label_player_device`, the device update in
 `confirm_contact_change`. The `review_demo` row comes before any challenge: Prepare, Close and set-contact take it `FOR
 UPDATE`, the tick `SKIP LOCKED`, a reviewer verify `FOR UPDATE`/`FOR SHARE`, and a code or deletion start `FOR SHARE` for the
 reviewer number only, computing the flag in a later statement (READ COMMITTED). These claims cover device and family rows,
@@ -208,7 +215,8 @@ codes and `review_demo` only. Known exceptions, each ending one side with `40P01
 its own device row and then older ones (only past 10 live families); `confirm_contact_change` holds `player_contact` and then
 key-shares the player row, while erasure holds the player row and then deletes `player_contact`. Rows of a family with no
 device row are swept without a device lock (none expected since 0155's backfill). Crossed in
-`test/db/signed-in-devices.int.test.ts` "races (ADR-712)" and `test/db/review-demo.int.test.ts` "the flag waits for the row".
+`test/db/signed-in-devices.int.test.ts` "races (ADR-712)", `test/db/review-demo.int.test.ts` "the flag waits for the row" and
+`test/db/contact-return.int.test.ts` "beside other work on the account".
 
 **Lock order during play (ADR-211).** A function that runs during play and locks more than one enrollment takes them
 all in one statement, in id order, before any item, redemption or advisory lock, and takes more than one device key

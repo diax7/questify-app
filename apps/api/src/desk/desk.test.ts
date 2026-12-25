@@ -16,8 +16,10 @@ import {
   offerState,
   operatorDesk,
   startCollect,
+  waitingAtDesk,
 } from "#src/desk/desk";
 import { createMyCodeKey, myCode } from "#src/quests/qr";
+import type { ObjectStore } from "#src/storage/client";
 
 const GEMS = { ar: { one: "جوهرة", many: "جواهر" }, en: { one: "gem", many: "gems" } };
 
@@ -226,6 +228,8 @@ describe("lookUp (FR-925)", () => {
             offerUntil: null,
             rank: 2,
             source: "rank",
+            photoUrl: null,
+            photoExpiresAt: null,
           },
           {
             id: "d2",
@@ -238,6 +242,8 @@ describe("lookUp (FR-925)", () => {
             offerUntil: LATER.toISOString(),
             rank: null,
             source: "quest",
+            photoUrl: null,
+            photoExpiresAt: null,
           },
         ],
       },
@@ -291,6 +297,117 @@ describe("foundOf", () => {
   });
 });
 
+/** A store whose links name what they were asked for. */
+const linking = {
+  signGet: (key: string, seconds: number) => ({
+    url: `https://media.questify.test/${key}?for=${seconds}`,
+    expiresAt: LATER,
+  }),
+} as unknown as ObjectStore;
+
+const PICTURE = "o/o1/e/e1/picture/p1.jpg";
+const PHOTO = {
+  photoUrl: "https://media.questify.test/o/o1/e/e1/picturesmall/p1.jpg?for=300",
+  photoExpiresAt: LATER,
+};
+
+describe("the prize's photo at the desk", () => {
+  it("is a five-minute link to its small copy, and none for a prize without a photo", async () => {
+    const row = { username: "a", avatar: "b", active: true, hold: null, kind: "item" };
+    const { deps } = fakePool((sql) =>
+      sql.includes("desk_full_name")
+        ? []
+        : [
+            { ...row, redemption_id: "d1", picture: PICTURE },
+            { ...row, redemption_id: "d2", picture: null },
+          ],
+    );
+    const found = await lookUp(
+      { ...deps, storage: linking },
+      { operatorId: OPERATOR, eventId: EVENT, code: myCode(KEY, PLAYER, 3) },
+      caller().value,
+    );
+    expect(found).toMatchObject({
+      value: {
+        items: [
+          { id: "d1", ...PHOTO },
+          { id: "d2", photoUrl: null, photoExpiresAt: null },
+        ],
+      },
+    });
+  });
+});
+
+describe("waitingAtDesk (the desk's list)", () => {
+  const ASK = { operatorId: OPERATOR, eventId: EVENT, afterId: "d0", limit: 2 };
+
+  it("asks for one page and answers each prize as a scan shows it, with whose it is", async () => {
+    const { deps, statements } = fakePool(() => [
+      {
+        username: "sara_88",
+        avatar: "fox",
+        active: true,
+        hold: "paused",
+        redemption_id: "d1",
+        kind: "item",
+        name_ar: null,
+        name_en: "Hoodie",
+        reserved_at: AT,
+        reserved_until: LATER,
+        ready: false,
+        offered: false,
+        offer_until: null,
+        rank: null,
+        source: "shop",
+        picture: PICTURE,
+        full_name: "Sara Ahmed",
+      },
+      { username: "omar", avatar: "owl", active: false, hold: null, redemption_id: "d2" },
+    ]);
+    const waiting = await waitingAtDesk({ ...deps, storage: linking }, ASK);
+    expect(statements).toEqual([
+      { sql: "SELECT * FROM desk_waiting($1, $2, $3)", values: [EVENT, "d0", 2] },
+    ]);
+    expect(waiting).toMatchObject({
+      value: [
+        {},
+        {
+          id: "d2",
+          player: { username: "omar", avatar: "owl", fullName: null },
+          active: false,
+          hold: null,
+          photoUrl: null,
+        },
+      ],
+    });
+    expect(waiting.kind === "done" && waiting.value[0]).toEqual({
+      id: "d1",
+      kind: "item",
+      name: { ar: null, en: "Hoodie" },
+      reservedAt: AT.toISOString(),
+      reservedUntil: LATER.toISOString(),
+      ready: false,
+      offered: false,
+      offerUntil: null,
+      rank: null,
+      source: "shop",
+      ...PHOTO,
+      player: { username: "sara_88", avatar: "fox", fullName: "Sara Ahmed" },
+      active: true,
+      hold: "paused",
+    });
+  });
+
+  it("answers the seat's refusals as the scan does", async () => {
+    expect(await waitingAtDesk(fakePool(() => pgError("OP403")).deps, ASK)).toEqual({
+      kind: "not_operator",
+    });
+    expect(await waitingAtDesk(fakePool(() => pgError("OA403")).deps, ASK)).toEqual({
+      kind: "ability_off",
+    });
+  });
+});
+
 /** Answers the throttle's count with `recent` attempts, then the find with `rows`. */
 const findPool = (recent: number, rows: Record<string, unknown>[]) =>
   fakePool((sql) => {
@@ -301,7 +418,13 @@ const findPool = (recent: number, rows: Record<string, unknown>[]) =>
   });
 
 describe("findAtDesk (FR-1848)", () => {
-  const FIND = { operatorId: OPERATOR, eventId: EVENT, username: "sara_88", phone: null };
+  const FIND = {
+    operatorId: OPERATOR,
+    eventId: EVENT,
+    username: "sara_88",
+    phone: null,
+    requestId: "r1",
+  };
 
   it("sends the username or the phone and answers the player, or null when nobody matches", async () => {
     const found = findPool(0, [
@@ -312,8 +435,8 @@ describe("findAtDesk (FR-1848)", () => {
       value: { kind: "found", player: { username: "sara_88" }, items: [] },
     });
     expect(found.statements.find((s) => s.sql.includes("desk_find"))).toEqual({
-      sql: "SELECT * FROM desk_find($1, $2, $3)",
-      values: [EVENT, "sara_88", null],
+      sql: "SELECT * FROM desk_find($1, $2, $3, $4)",
+      values: [EVENT, "sara_88", null, "r1"],
     });
     expect(
       await findAtDesk(findPool(0, []).deps, { ...FIND, username: null, phone: "+966512345678" }),
@@ -459,6 +582,7 @@ describe("the poll and the player's calls", () => {
       rules_en: "One each",
       just_bought: true,
       currency: GEMS,
+      reward_id: "r1",
     };
     const { deps, statements } = fakePool((sql) => {
       if (sql.includes("my_desk_sales")) {
@@ -493,6 +617,7 @@ describe("the poll and the player's calls", () => {
       id: "s1",
       eventId: EVENT,
       event: { ar: "مهرجان", en: null },
+      rewardId: "r1",
       kind: "experience",
       name: { ar: "جولة", en: null },
       price: 300,

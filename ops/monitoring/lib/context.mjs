@@ -10,6 +10,8 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..")
 export const MONITORING = join(ROOT, "ops", "monitoring");
 export const STACK = join(MONITORING, "stack");
 export const ALERTS = join(ROOT, "ops", "alerts");
+/** What our own server adds to this app (ops/server). */
+export const SERVER = join(ROOT, "ops", "server", "monitoring");
 
 /** The user name every request to the app carries (docs/RUNBOOK.md, "Monitoring stack on CranL"). */
 export const METRICS_USER = "questify-metrics";

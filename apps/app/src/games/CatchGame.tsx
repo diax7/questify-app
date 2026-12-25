@@ -1,16 +1,19 @@
 import {
+  EXPEDITION as c,
   catchV1,
   formatNumber,
   tickStartMs,
   type CatchParams,
   type CatchState,
-  type Theme,
 } from "@questify/shared";
 import * as Haptics from "#src/platform/haptics.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Image, PanResponder, View, useWindowDimensions } from "react-native";
-import { AppText } from "#src/components/AppText.tsx";
+import { Animated, PanResponder, StyleSheet, View } from "react-native";
+import { Art } from "#src/art/Art.tsx";
+import { CURRENCY_ART } from "#src/art/meaning.ts";
+import { GameStatus } from "#src/games/GameStatus.tsx";
 import { PauseCover, usePausableRound } from "#src/games/RealtimeRound.tsx";
+import type { Room } from "#src/games/room.tsx";
 import {
   fallingItems,
   frame,
@@ -21,16 +24,16 @@ import {
 } from "#src/games/realtime.ts";
 import { GamePicture, useGameArt } from "#src/games/art.tsx";
 import { monotonicNow, secondsLeftOf, type Finished } from "#src/games/round.ts";
+import { Directed } from "#src/i18n/Directed.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { useThemedStyles } from "#src/theme/theme.tsx";
 
-/** The falling items' faces (ADR-218), from the reviewed currency art; the seed picks one of the 5 per item. */
+/** The falling items' faces (ADR-218), the five coins of the game; the seed picks one per item. */
 const FACES = [
-  require("#assets/currency/coin.webp"),
-  require("#assets/currency/crownCoin.webp"),
-  require("#assets/currency/gem.webp"),
-  require("#assets/currency/leaf.webp"),
-  require("#assets/currency/star.webp"),
+  CURRENCY_ART.coin,
+  CURRENCY_ART.crownCoin,
+  CURRENCY_ART.gem,
+  CURRENCY_ART.leaf,
+  CURRENCY_ART.star,
 ] as const;
 
 /** At most this many items fall at once at any level: the views are a fixed pool, moved every frame. */
@@ -58,9 +61,13 @@ type Field = Readonly<{
   basketHeight: number;
 }>;
 
+/** How much higher than wide the field is. */
+const TALL = 1.25;
+const WIDEST = 520;
+
 const fieldOf = (width: number, params: CatchParams): Field => ({
   width,
-  height: Math.round(width * 1.25),
+  height: Math.round(width * TALL),
   item: Math.round(width * 0.1),
   basket: (params.basketHalf * 2 * width) / 1000,
   basketHeight: Math.round(width * 0.07),
@@ -122,6 +129,8 @@ function useFinger(fieldWidth: number) {
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      // The finger keeps the basket to its end, whatever else on the screen would like to have it.
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (event) => follow(event.nativeEvent.pageX),
       onPanResponderMove: (event) => follow(event.nativeEvent.pageX),
     });
@@ -179,14 +188,7 @@ function ItemFace({ face, size }: Readonly<{ face: number; size: number }>) {
       imageId={items?.[face]}
       label={t("image.item", { n: face + 1 })}
       style={box}
-      fallback={
-        <Image
-          source={FACES[face] ?? FACES[0]}
-          style={box}
-          accessible={false}
-          importantForAccessibility="no"
-        />
-      }
+      fallback={<Art name={FACES[face] ?? FACES[0]} size={size} />}
     />
   );
 }
@@ -204,19 +206,19 @@ function ItemFace({ face, size }: Readonly<{ face: number; size: number }>) {
 export function CatchGame({
   seed,
   params,
+  room,
   deadlineAt,
   offsetMs,
   onFinish,
 }: Readonly<{
   seed: number;
   params: CatchParams;
+  room: Room;
   deadlineAt: string;
   offsetMs: number;
   onFinish: (finished: Finished) => void;
 }>) {
   const { t, language } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
   const loop = useRef(startCatch(seed, params));
   const finished = useRef(false);
   const [end] = useState(() => () => {
@@ -229,7 +231,7 @@ export function CatchGame({
     { limitSeconds: params.timeLimitSeconds, deadlineAt, offsetMs },
     end,
   );
-  const fieldWidth = Math.min(width - 48, 520);
+  const fieldWidth = Math.floor(Math.min(room.width, room.height / TALL, WIDEST));
   const field = useMemo(() => fieldOf(fieldWidth, params), [fieldWidth, params]);
   const { draw, shown, basketX, pool } = useCatchDraw(params, field);
   const { finger, responder, fieldX } = useFinger(field.width);
@@ -241,18 +243,15 @@ export function CatchGame({
 
   return (
     <>
-      <View style={styles.status}>
-        <AppText variant="label" accessibilityRole="timer">
-          {t("play.game.timeLeft", { seconds: formatNumber(shown.left, language) })}
-        </AppText>
-        <AppText variant="label">
-          {t("play.game.caught", { caught: formatNumber(shown.caught, language) })}
-        </AppText>
-      </View>
-      <View
+      <GameStatus
+        secondsLeft={shown.left}
+        reached={t("play.game.caught", { caught: formatNumber(shown.caught, language) })}
+      />
+      <Directed
+        direction="ltr"
         ref={fieldView}
         onLayout={() => fieldView.current?.measureInWindow((x) => void (fieldX.current = x))}
-        style={[styles.field, { width: field.width, height: field.height }]}
+        style={[s.field, { width: field.width, height: field.height }]}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={t("play.game.basket")}
@@ -269,7 +268,7 @@ export function CatchGame({
             <Animated.View
               key={slot}
               pointerEvents="none"
-              style={[styles.item, { transform: position.getTranslateTransform() }]}
+              style={[s.item, { transform: position.getTranslateTransform() }]}
             >
               <ItemFace face={face} size={field.item} />
             </Animated.View>
@@ -278,42 +277,50 @@ export function CatchGame({
         <Animated.View
           pointerEvents="none"
           style={[
-            styles.basket,
+            s.basket,
             {
               width: field.basket,
               height: field.basketHeight,
               transform: [{ translateX: basketX }],
             },
           ]}
-        />
+        >
+          <View style={s.rim} />
+        </Animated.View>
         <PauseCover cover={round.cover} />
-      </View>
+      </Directed>
     </>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  status: { flexDirection: "row" as const, justifyContent: "space-between" as const },
+const s = StyleSheet.create({
   field: {
-    direction: "ltr" as const,
-    alignSelf: "center" as const,
-    overflow: "hidden" as const,
-    backgroundColor: theme.colors.surface,
+    alignSelf: "center",
+    overflow: "hidden",
     borderWidth: 2,
-    borderColor: theme.colors.navigationBar,
-    borderRadius: theme.radius.sm,
+    borderColor: c.gold,
+    borderRadius: 18,
+    backgroundColor: c.ivory,
+    boxShadow: "0 8px 20px #6B451424",
   },
-  item: { position: "absolute" as const, top: 0, left: 0 },
+  item: { position: "absolute", top: 0, left: 0 },
+  // A palm basket with its rim on top.
   basket: {
-    position: "absolute" as const,
+    position: "absolute",
     bottom: 0,
     left: 0,
-    backgroundColor: theme.colors.navigationBar,
-    borderWidth: 3,
-    borderColor: theme.colors.navigationActive,
-    borderTopLeftRadius: theme.radius.sm,
-    borderTopRightRadius: theme.radius.sm,
-    borderBottomLeftRadius: theme.radius.md,
-    borderBottomRightRadius: theme.radius.md,
+    backgroundColor: "#A8702F",
+    borderTopLeftRadius: 5,
+    borderTopRightRadius: 5,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
+    boxShadow: "inset 0 -5px 8px #6B451480",
+  },
+  rim: {
+    height: 6,
+    marginHorizontal: -3,
+    borderRadius: 3,
+    backgroundColor: c.gold,
+    boxShadow: "0 1px 2px #5A3A1566",
   },
 });

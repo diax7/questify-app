@@ -2,7 +2,9 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { withRequestContext } from "#src/db/context";
 import { createMediaStore } from "#src/storage/media-store";
+import { reconcileMedia } from "#src/storage/reconcile";
 import { startMediaWorker } from "#src/storage/worker";
 import {
   TEST_MEDIA_ORIGIN,
@@ -25,9 +27,10 @@ const GUIDELINES = "0.1";
 
 /**
  * Photo submissions and ticket photos over HTTP on both databases (T-301b, T-814): the upload door, the stored bytes
- * (re-encoded, no EXIF, under the event's prefix, in the media database), the submit, the team's and the operator's
- * signed reads through the media route, the worker deleting a rejected photo, idempotent repeats, the refusals (type,
- * size, kind, another player's photo), and photos off.
+ * (re-encoded, no EXIF, under the event's prefix, in the media database), the submit, the signed reads of the team, the
+ * operator and the player who sent it through the media route, the worker deleting a rejected photo, the small copy that
+ * lives and goes with its photo, idempotent repeats, the refusals (type, size, kind, another player's photo), and photos
+ * off.
  */
 describe.skipIf(TEST_DATABASE_URL === undefined)("photo submissions over HTTP", () => {
   let db: TestDatabase;
@@ -38,6 +41,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("photo submissions over HTTP", 
   let downPool: Pool;
   let pool: Pool;
   let organizer = "";
+  let staff = "";
   let ownerCookie = "";
   let offCookie = "";
   let counter = 0;
@@ -68,10 +72,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("photo submissions over HTTP", 
           "INSERT INTO organizer (name, slug) VALUES ('photo-org', 'photo-org') RETURNING id",
         )
       ).rows[0]?.id ?? "";
-    const id = await createStaff(db.owner, { email: "owner@photo.test" });
+    staff = await createStaff(db.owner, { email: "owner@photo.test" });
     await db.owner.query(
       "INSERT INTO organizer_member (organizer_id, staff_user_id, role) VALUES ($1, $2, 'owner')",
-      [organizer, id],
+      [organizer, staff],
     );
     ownerCookie = await signInFully(test, "owner@photo.test");
     offCookie = await signInFully(off, "owner@photo.test");
@@ -164,6 +168,50 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("photo submissions over HTTP", 
       ...(payload === undefined ? {} : { payload }),
     });
 
+  /** Where a photo and its small copy lie. */
+  const keysOf = (event: string, photoId: string) => ({
+    large: `o/${organizer}/e/${event}/submission/${photoId}.jpg`,
+    small: `o/${organizer}/e/${event}/submissionsmall/${photoId}.jpg`,
+  });
+  /** One photo sent for a quest: its id, its submission and its two keys. */
+  const sendPhoto = async (event: string, quest: string, token: string) => {
+    const uploaded = await upload(`/v1/quests/${quest}/photo`, token, jpeg);
+    const { photoId } = uploaded.json<{ photoId: string }>();
+    const sent = await json("POST", `/v1/quests/${quest}/submit`, token, { photoId });
+    expect(sent.statusCode, sent.body).toBe(201);
+    const submission = String(sent.json().submissionId);
+    return { photoId, submission, ...keysOf(event, photoId) };
+  };
+  const review = (event: string, submission: string, decision: object) =>
+    dashboard("POST", `/events/${event}/submissions/${submission}/review`, decision);
+  const ownAnswers = async (event: string, token: string): Promise<Row[]> =>
+    (await json("GET", `/v1/events/${event}/submissions/mine`, token)).json<{
+      submissions: Row[];
+    }>().submissions;
+  /** What a signed link gives: the status, and the picture's width and height. */
+  const openLink = async (link: unknown) => {
+    const read = await test.app.inject({ method: "GET", url: linkPath(String(link)) });
+    if (read.statusCode !== 200) return [read.statusCode];
+    const { width, height } = await sharp(read.rawPayload).metadata();
+    return [read.statusCode, width, height];
+  };
+  const runWorker = async () => {
+    const worker = startMediaWorker({
+      pool,
+      store: fake.store,
+      intervalMs: 3_600_000,
+      log: () => undefined,
+    });
+    const totals = await worker.runOnce();
+    await worker.stop();
+    return totals;
+  };
+  /** Which of the two copies the media database still holds. */
+  const held = async ({ large, small }: Readonly<{ large: string; small: string }>) => {
+    const keys = await fake.keys();
+    return [keys.includes(large), keys.includes(small)];
+  };
+
   it("stores a re-encoded JPEG under the event's prefix, and the team reads it through a 5-minute URL", async () => {
     const event = await newEvent();
     const quest = await newQuest(event, ["text", "photo"]);
@@ -188,7 +236,6 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("photo submissions over HTTP", 
       text: "By the stage",
       photoGone: false,
     });
-    expect(JSON.stringify(mine.json())).not.toContain(photoId);
 
     const queue = await dashboard("GET", `/events/${event}/submissions`);
     expect(queue.headers["cache-control"]).toBe("no-store");
@@ -209,29 +256,22 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("photo submissions over HTTP", 
     const event = await newEvent();
     const quest = await newQuest(event);
     const sara = await newPlayer(event);
-    const { photoId } = (await upload(`/v1/quests/${quest}/photo`, sara.token, jpeg)).json<{
-      photoId: string;
-    }>();
-    const sent = await json("POST", `/v1/quests/${quest}/submit`, sara.token, { photoId });
-    const key = `o/${organizer}/e/${event}/submission/${photoId}.jpg`;
-    expect(await fake.keys()).toContain(key);
-    const reviewed = await dashboard(
-      "POST",
-      `/events/${event}/submissions/${String(sent.json().submissionId)}/review`,
-      { decision: "reject", reason: "Blurry" },
-    );
+    const sent = await sendPhoto(event, quest, sara.token);
+    expect(await held(sent)).toEqual([true, true]);
+    const [before] = await ownAnswers(event, sara.token);
+    const reviewed = await review(event, sent.submission, { decision: "reject", reason: "Blurry" });
     expect(reviewed.statusCode).toBe(200);
-    const worker = startMediaWorker({
-      pool,
-      store: fake.store,
-      intervalMs: 3_600_000,
-      log: () => undefined,
-    });
-    expect((await worker.runOnce()).deleted).toBeGreaterThanOrEqual(1);
-    await worker.stop();
-    expect(await fake.keys()).not.toContain(key);
+    expect((await runWorker()).deleted).toBeGreaterThanOrEqual(1);
+    expect(await held(sent)).toEqual([false, false]);
+    // A link signed before the rejection opens nothing any more, whichever copy it names.
+    expect([
+      await openLink(before?.["photoUrl"]),
+      await openLink(before?.["photoSmallUrl"]),
+    ]).toEqual([[404], [404]]);
     const done = await dashboard("GET", `/events/${event}/submissions?filter=done`);
-    expect(done.json().submissions[0]).toMatchObject({ photoUrl: null, photoGone: true });
+    const gone = { photoUrl: null, photoSmallUrl: null, photoExpiresAt: null, photoGone: true };
+    expect(done.json().submissions[0]).toMatchObject(gone);
+    expect((await ownAnswers(event, sara.token))[0]).toMatchObject(gone);
   });
 
   it("stores one object for a repeated upload, and refuses the key with other bytes", async () => {
@@ -244,7 +284,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("photo submissions over HTTP", 
     const again = await upload(`/v1/quests/${quest}/photo`, sara.token, jpeg, "image/jpeg", key);
     expect([first.statusCode, again.statusCode]).toEqual([201, 201]);
     expect(again.json()).toEqual(first.json());
-    expect((await fake.keys()).length).toBe(before + 1);
+    // The photo and its small copy, once each.
+    expect((await fake.keys()).length).toBe(before + 2);
     const png = await sharp(jpeg).png().toBuffer();
     const other = await upload(`/v1/quests/${quest}/photo`, sara.token, png, "image/png", key);
     expect([other.statusCode, other.json().code]).toEqual([422, "idempotency_key_reused"]);
@@ -347,6 +388,175 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("photo submissions over HTTP", 
       photoId: ticketPhotoId,
     });
     expect([reused.statusCode, reused.json().code]).toEqual([422, "photo_unusable"]);
+  });
+
+  describe("the small copy of an answer's photo", () => {
+    it("is 400 px wide, for the team, a reviewing operator and the player who sent it, and for no other player", async () => {
+      const event = await newEvent();
+      const quest = await newQuest(event);
+      const [sara, omar, reviewer] = [
+        await newPlayer(event),
+        await newPlayer(event),
+        await newPlayer(event),
+      ];
+      await owner(
+        "INSERT INTO staff_assignment (organizer_id, event_id, player_id, abilities) VALUES ($1, $2, $3, '{review}')",
+        [organizer, event, reviewer.id],
+      );
+      const sent = await sendPhoto(event, quest, sara.token);
+      const stored = await sharp((await fake.row(sent.small))?.body).metadata();
+      expect([stored.format, stored.width, stored.height]).toEqual(["jpeg", 400, 300]);
+      expect([stored.exif, stored.icc]).toEqual([undefined, undefined]);
+
+      const mine = await json("GET", `/v1/events/${event}/submissions/mine`, sara.token);
+      expect(mine.headers["cache-control"]).toBe("no-store");
+      const queue = await dashboard("GET", `/events/${event}/submissions`);
+      const operators = await json(
+        "GET",
+        `/v1/operator/events/${event}/submissions`,
+        reviewer.token,
+      );
+      for (const [who, read] of Object.entries({ mine, queue, operators })) {
+        const [answer] = read.json<{ submissions: Row[] }>().submissions;
+        expect(answer, who).toMatchObject({ id: sent.submission, photoGone: false });
+        const paths = [answer?.["photoUrl"], answer?.["photoSmallUrl"]].map(
+          (link) => new URL(String(link)).pathname,
+        );
+        expect(paths, who).toEqual([`/v1/media/${sent.large}`, `/v1/media/${sent.small}`]);
+        expect(await openLink(answer?.["photoUrl"]), who).toEqual([200, 640, 480]);
+        expect(await openLink(answer?.["photoSmallUrl"]), who).toEqual([200, 400, 300]);
+        expect(read.body, who).not.toMatch(/"(?:photo_)?key"/i);
+      }
+      const others = await json("GET", `/v1/events/${event}/submissions/mine`, omar.token);
+      expect(others.json().submissions).toEqual([]);
+    });
+
+    it("gives the photo at its own link where none was made: a photo from before", async () => {
+      const event = await newEvent();
+      const sara = await newPlayer(event);
+      const sent = await sendPhoto(event, await newQuest(event), sara.token);
+      // The line of docs/RUNBOOK.md for a rollback to an API that knows no small copies.
+      await fake.media.owner.query(
+        "DELETE FROM media_blob WHERE key ~ '/(banner|picture|map|submission)small/'",
+      );
+      expect(await held(sent)).toEqual([true, false]);
+      const [answer] = await ownAnswers(event, sara.token);
+      expect(await openLink(answer?.["photoSmallUrl"])).toEqual([200, 640, 480]);
+    });
+
+    it("is not made for the photo of a help request", async () => {
+      const event = await newEvent();
+      const sara = await newPlayer(event);
+      await upload(`/v1/events/${event}/tickets/photo`, sara.token, jpeg);
+      const mine = (await fake.keys()).filter((key) => key.includes(`/e/${event}/`));
+      expect(mine).toEqual([
+        expect.stringMatching(new RegExp(`^o/${organizer}/e/${event}/ticket/[^/]+\\.jpg$`)),
+      ]);
+    });
+
+    it("goes with the photo when its player deletes the account, and their data export names neither", async () => {
+      const event = await newEvent();
+      const sara = await newPlayer(event);
+      const sent = await sendPhoto(event, await newQuest(event), sara.token);
+      await review(event, sent.submission, { decision: "approve" });
+      const [before] = await ownAnswers(event, sara.token);
+      expect(await openLink(before?.["photoSmallUrl"])).toEqual([200, 400, 300]);
+
+      const file = await test.app.inject({
+        method: "POST",
+        url: "/v1/me/data-export",
+        headers: { authorization: `Bearer ${sara.token}` },
+        payload: {},
+      });
+      expect(file.statusCode, file.body).toBe(200);
+      expect(file.json().events[0].submissions).toMatchObject([
+        { kind: "photo", status: "approved" },
+      ]);
+      expect(file.body).not.toMatch(new RegExp(`${sent.photoId}|/v1/media/|submissionsmall`));
+
+      const deletion = randomBytes(32);
+      await owner(
+        `INSERT INTO player_deletion_challenge (id, token_hash, player_id, contact_key, code_hash, expires_at,
+                                                deletion_hash, deletion_expires_at)
+         VALUES (gen_random_uuid(), $1, $2, $3, $3, now() + interval '10 minutes', $4, now() + interval '10 minutes')`,
+        [randomBytes(32), sara.id, randomBytes(32), deletion],
+      );
+      const erased = await withRequestContext(db.app, {}, () =>
+        db.app.query("SELECT outcome FROM erase_player($1, true, $2)", [deletion, randomUUID()]),
+      );
+      expect(erased.rows).toEqual([{ outcome: "erased" }]);
+      await runWorker();
+      expect(await held(sent)).toEqual([false, false]);
+      expect([
+        await openLink(before?.["photoUrl"]),
+        await openLink(before?.["photoSmallUrl"]),
+      ]).toEqual([[404], [404]]);
+    });
+
+    it("goes with an upload that was never sent, half an hour later", async () => {
+      const event = await newEvent();
+      const sara = await newPlayer(event);
+      const path = `/v1/quests/${await newQuest(event)}/photo`;
+      const { photoId } = (await upload(path, sara.token, jpeg)).json<{ photoId: string }>();
+      await runWorker();
+      expect(await held(keysOf(event, photoId))).toEqual([true, true]);
+      await owner(
+        "UPDATE media_object SET created_at = now() - interval '31 minutes' WHERE id = $1",
+        [photoId],
+      );
+      expect((await runWorker()).swept).toBe(1);
+      expect(await held(keysOf(event, photoId))).toEqual([false, false]);
+    });
+
+    it("stays with its photo in the daily clean-up, and goes there when no answer names the photo any more", async () => {
+      const event = await newEvent();
+      const quest = await newQuest(event);
+      const kept = await sendPhoto(event, quest, (await newPlayer(event)).token);
+      const lost = await sendPhoto(event, quest, (await newPlayer(event)).token);
+      // As after an older API deleted the photo without its copy, or a media database brought back from a backup.
+      await owner("DELETE FROM submission WHERE id = $1", [lost.submission]);
+      await owner("DELETE FROM media_delete");
+      await fake.media.owner.query(
+        "UPDATE media_blob SET created_at = now() - interval '2 hours' WHERE key = ANY ($1)",
+        [[kept.large, kept.small, lost.large, lost.small]],
+      );
+      expect(await reconcileMedia({ pool, store: fake.store })).toEqual({
+        outcome: "done",
+        scanned: 4,
+        unknown: 2,
+        deleted: 2,
+      });
+      expect([await held(kept), await held(lost)]).toEqual([
+        [true, true],
+        [false, false],
+      ]);
+    });
+
+    it("is not given out while Questify holds the photo back, nor is the photo, and comes back with it", async () => {
+      const event = await newEvent();
+      const sara = await newPlayer(event);
+      const sent = await sendPhoto(event, await newQuest(event), sara.token);
+      await owner(
+        `INSERT INTO content_hold (kind, target_id, organizer_id, event_id, reason_code, note, held_by)
+         VALUES ('media', $1, $2, $3, 'other', 'Held while somebody looks', $4)`,
+        [sent.photoId, organizer, event, staff],
+      );
+      const [away] = await ownAnswers(event, sara.token);
+      expect(away).toMatchObject({
+        kind: "photo",
+        photoUrl: null,
+        photoSmallUrl: null,
+        photoExpiresAt: null,
+        photoGone: false,
+      });
+      await owner(
+        `UPDATE content_hold SET released_at = now(), released_by = held_by, release_note = 'Nothing wrong with it'
+         WHERE target_id = $1`,
+        [sent.photoId],
+      );
+      const [back] = await ownAnswers(event, sara.token);
+      expect(await openLink(back?.["photoSmallUrl"])).toEqual([200, 400, 300]);
+    });
   });
 
   it("keeps the API up while the media database is down: uploads and links 503, readers and /readyz answer", async () => {

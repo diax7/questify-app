@@ -1,8 +1,10 @@
 {
   "ios": {
     "NSCameraUsageDescription": "يستخدم Questify الكاميرا لمسح رموز QR في فعاليتك ولالتقاط الصور التي تختار إرسالها.",
-    "NSLocationWhenInUseUsageDescription": "يستخدم Questify موقعك أثناء فتح التطبيق لتسجيل حضورك في أماكن المهام وللحفاظ على عدالة اللعب في فعاليتك. يمكنك دائمًا مسح رمز QR بدلًا من ذلك.",
     "NFCReaderUsageDescription": "يقرأ Questify بطاقات NFC في فعاليتك حين تلمس إحداها من داخل التطبيق. يمكنك دائمًا مسح رمز QR بدلًا من ذلك.",
-    "NSPhotoLibraryAddUsageDescription": "يحفظ Questify صورة ملخص فعاليتك في الصور فقط حين تختار حفظ الصورة."
+    "NSPhotoLibraryAddUsageDescription": "لا يحفظ Questify صورة قصتك في «الصور» إلا حين تختار حفظها.",
+    "NSPhotoLibraryUsageDescription": "يرسل Questify الصورة التي تختارها فقط إلى فريق الفعالية، ولا يطّلع على بقية صورك أبدًا.",
+    "NSMicrophoneUsageDescription": "يشغّل Questify الأصوات فقط. لا يسجّل صوتك ولا يطلب الميكروفون أبدًا.",
+    "NSFaceIDUsageDescription": "يحفظ Questify تسجيل دخولك في التخزين الآمن لجوالك، ولا يطلب بصمة الوجه أبدًا."
   }
 }

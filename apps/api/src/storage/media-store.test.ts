@@ -7,6 +7,8 @@ import {
   CACHE_ENTRY_BYTES,
   CACHE_LIFE_MS,
   createMediaCache,
+  createMissingCopies,
+  MISSING_KEYS,
 } from "#src/storage/media-cache";
 import { createMediaStore } from "#src/storage/media-store";
 import { pgError } from "#test/support/fake-pool";
@@ -107,12 +109,55 @@ describe("the media store", () => {
     await expect(storeOn(down.pool).get(KEY)).rejects.toMatchObject({ code: "unavailable" });
   });
 
+  it("asks once a minute for a small copy that was never made, and at once after it was written", async () => {
+    const small = "o/a/e/b/picturesmall/one.jpg";
+    const { pool, calls } = poolOf((call) => (call.sql.includes("blob_put") ? [{}] : []));
+    let at = NOW;
+    const store = createMediaStore(pool, {
+      origin: "https://api.example.test",
+      secret: "s".repeat(32),
+      now: () => at,
+    });
+    const asked = async (key: string): Promise<boolean> => {
+      const before = calls.length;
+      expect(await store.get(key)).toBeUndefined();
+      return calls.length > before;
+    };
+    expect([await asked(small), await asked(small)]).toEqual([true, false]);
+    at += CACHE_LIFE_MS - 1;
+    expect(await asked(small)).toBe(false);
+    at += 1;
+    expect([await asked(small), await asked(small)]).toEqual([true, false]);
+    await store.put(small, Buffer.from("x"));
+    expect(await asked(small)).toBe(true);
+    // A picture whose own bytes are gone is a fault: it is looked for every time, so it is back as soon as they are.
+    expect([await asked(KEY), await asked(KEY)]).toEqual([true, true]);
+  });
+
+  it("remembers so many missing copies and no more: past that the oldest is looked for again", () => {
+    const missing = createMissingCopies(() => NOW);
+    for (let n = 0; n <= MISSING_KEYS; n += 1) missing.add(String(n));
+    expect(["0", "1", String(MISSING_KEYS)].map(missing.has)).toEqual([false, true, true]);
+  });
+
   it("deletes in statements of at most 500 keys", async () => {
     const { pool, calls } = poolOf((call) => [{ n: (call.values[0] as string[]).length }]);
     const keys = Array.from({ length: 1201 }, (_, n) => `${KEY}${n}`);
     expect(await storeOn(pool).deleteMany(keys)).toBe(1201);
     expect(calls.map((call) => (call.values[0] as string[]).length)).toEqual([500, 500, 201]);
     expect(await storeOn(pool).deleteMany([])).toBe(0);
+  });
+
+  it("deletes a picture with its small copy, each key once, in the same whole batches", async () => {
+    const { pool, calls } = poolOf((call) => [{ n: (call.values[0] as string[]).length }]);
+    const picture = "o/a/e/b/picture/one.jpg";
+    const small = "o/a/e/b/picturesmall/one.jpg";
+    expect(await storeOn(pool).deleteMany([small, picture, KEY])).toBe(3);
+    expect(calls.map((call) => call.values[0])).toEqual([[small, picture, KEY]]);
+    const many = Array.from({ length: 251 }, (_, n) => `o/a/e/b/banner/${n}.jpg`);
+    calls.length = 0;
+    await storeOn(pool).deleteMany(many);
+    expect(calls.map((call) => (call.values[0] as string[]).length)).toEqual([500, 2]);
   });
 
   it("signs a link on the media route that it opens, at most 300 s, stable for one start", () => {

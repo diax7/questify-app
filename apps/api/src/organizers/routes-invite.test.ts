@@ -8,6 +8,8 @@ import {
   inviteSelf,
   invitesPendingFull,
   mailCap,
+  ownerOnly,
+  reauthRequired,
   tooManyAttempts,
 } from "#src/auth/http-errors";
 import type { HttpError } from "#src/http-error";
@@ -49,6 +51,8 @@ const CASES: ReadonlyArray<[InviteResult, HttpError]> = [
   [{ kind: "mail_cap" }, mailCap()],
   [{ kind: "pending_full" }, invitesPendingFull()],
   [{ kind: "email_unavailable" }, emailUnavailable()],
+  [{ kind: "reauth_required" }, reauthRequired()],
+  [{ kind: "owner_only" }, ownerOnly()],
 ];
 
 describe("answerInvite", () => {

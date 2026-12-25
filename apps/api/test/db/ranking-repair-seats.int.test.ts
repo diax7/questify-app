@@ -186,9 +186,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
           [live, type, config, closesAt],
         )
       )[0]?.id;
-    const stillOpen = (table: string, id: string | undefined) => async () => {
-      expect(await f.count(`${table} WHERE id = $1 AND status = 'open'`, [id])).toBe(1);
-    };
+    const stillOpen =
+      (table: string, id: string | undefined, status = "open") =>
+      async () => {
+        expect(await f.count(`${table} WHERE id = $1 AND status = $2`, [id, status])).toBe(1);
+      };
 
     /**
      * Migration 0191: `ranking_system()` itself refuses a device seat, so every gate that asks it (0015, 0035, 0050,
@@ -239,7 +241,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
           },
         ],
         [
-          "finish_one_due_quiz (0098)",
+          "finish_one_due_quiz, through due_quizzes and finish_due_quiz (0204)",
           {
             prepare: async () => {
               const enrollment = await f.join(live, await f.newPlayer());
@@ -262,7 +264,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
           },
         ],
         [
-          "close_one_due_round (0050)",
+          "close_one_due_round, through due_rounds and close_due_round (0204)",
           {
             prepare: async () => {
               const enrollment = await f.join(live, await f.newPlayer());
@@ -289,6 +291,35 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
             call: value("SELECT close_one_due_round() AS v"),
             refused: null,
           },
+        ],
+        [
+          "expire_one_reservation, through due_reservations and expire_reservation (0208)",
+          {
+            prepare: async () => {
+              const player = await f.newPlayer();
+              await f.earn(live, await f.join(live, player));
+              const [reward] = await f.owner<{ id: string }>(
+                `INSERT INTO reward (event_id, kind, name_en, price, stock_total)
+                 VALUES ($1, 'item', 'Hoodie', 10, 5) RETURNING id`,
+                [live],
+              );
+              const [held] = await f.asPlayer<{ redemption_id: string }>(
+                player,
+                "SELECT * FROM reserve_reward($1, $2)",
+                [reward?.id, randomUUID()],
+              );
+              await f.owner("UPDATE redemption SET reserved_until = now() WHERE id = $1", [
+                held?.redemption_id,
+              ]);
+              return stillOpen("redemption", held?.redemption_id, "reserved");
+            },
+            call: value("SELECT expire_one_reservation() AS v"),
+            refused: null,
+          },
+        ],
+        [
+          "community_system_only, through community_due_events (0208)",
+          { prepare: nothing, call: code("SELECT community_due_events(1)"), refused: "CS403" },
         ],
         [
           "community_system_only, through community_tick_goals (0053)",

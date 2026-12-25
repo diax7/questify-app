@@ -9,14 +9,18 @@ import {
 } from "@questify/shared";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createAuthKeys } from "#src/auth/keys";
+import { BUCKETS } from "#src/auth/throttle";
 import { invitationToken } from "#src/invitation-campaigns/message";
 import type { SmsSender } from "#src/players/sms";
+import { addAttempts, addressWindow } from "#test/support/attempts";
 import {
   browserHeaders,
   createStaff,
   freshIp,
   signInFully,
   startApp,
+  testConfig,
   withSession,
   type TestApp,
 } from "#test/support/auth-app";
@@ -396,12 +400,19 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("invitations over HTTP", () => 
       expect(unknown.json()).toMatchObject({ code: "invitation_ended" });
     });
 
-    it("allows 120 tries an hour per address, counted before the token is read", async () => {
+    it("opens a whole campaign's links through one carrier's address: 1,200 a minute, counted before the token is read (ADR-850)", async () => {
       const ip = freshIp();
-      for (let i = 0; i < 120; i += 1) {
-        expect((await open("bad", ip)).statusCode).toBe(400);
-      }
-      expect((await open(invitationToken(randomUUID()), ip)).statusCode).toBe(429);
+      const window = addressWindow(
+        createAuthKeys(testConfig().auth.secret),
+        BUCKETS.invitationOpen,
+        ip,
+      );
+      await addAttempts(f.db.owner, window, 1198, 20);
+      expect((await open("bad", ip)).statusCode).toBe(400);
+      expect((await open(invitationToken(randomUUID()), ip)).statusCode).toBe(404);
+      const refused = await open(invitationToken(randomUUID()), ip);
+      expect(refused.statusCode).toBe(429);
+      expect(Number(refused.headers["retry-after"])).toBeLessThanOrEqual(40);
       expect((await open(invitationToken(randomUUID()))).statusCode).toBe(404);
     });
   });

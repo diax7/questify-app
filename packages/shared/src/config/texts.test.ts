@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MESSAGES } from "#src/i18n/messages";
 import { createTranslator } from "#src/i18n/translate";
 import type { MessageKey } from "#src/i18n/messages";
+import { PLAYER_TABS } from "#src/event/player-view";
 import { DEFAULT_TERMS, wordParams } from "./terms";
 import {
   EVENT_TEXT_KEYS,
@@ -30,6 +31,13 @@ const issuesOf = (input: unknown, catalog?: TextCatalog) => {
 };
 
 describe("the approved list", () => {
+  it("holds every name the event bar shows, the map's among them", () => {
+    const tabs = PLAYER_TABS.map((entry) => entry.title);
+    for (const key of [...tabs, "nav.map"]) {
+      expect(EVENT_TEXT_KEYS, key).toContain(key);
+    }
+  });
+
   it("names only short labels the app ships, none of them legal, consent or store text", () => {
     for (const key of EVENT_TEXT_KEYS) {
       expect(key.startsWith("nav."), key).toBe(true);

@@ -8,9 +8,12 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { api } from "#src/api/app-session.ts";
 import { AppText } from "#src/components/AppText.tsx";
-import { Button } from "#src/components/Controls.tsx";
+import { Section } from "#src/components/Card.tsx";
+import { Alarm } from "#src/components/Controls.tsx";
+import { Loaded } from "#src/components/Loaded.tsx";
+import { Row, Rows } from "#src/components/Row.tsx";
+import { RowSwitch } from "#src/components/SwitchRow.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { SwitchRow } from "#src/components/SwitchRow.tsx";
 import { fetchMarketing, saveMarketing } from "#src/marketing/marketing-api.ts";
 import { CHANNEL_TEXT, consentNotice, switchBody, ticksOf } from "#src/marketing/marketing-flow.ts";
 import { useRead } from "#src/questify/use-read.ts";
@@ -49,18 +52,38 @@ function Switches({
   const ticks = ticksOf(current);
   return (
     <>
-      {current.canOptIn ? null : <AppText muted>{t("marketing.ageLimited")}</AppText>}
-      {MARKETING_CHANNELS.map((channel) => (
-        <SwitchRow
-          key={channel}
-          title={CHANNEL_TEXT[channel].title}
-          about={CHANNEL_TEXT[channel].about}
-          on={ticks[channel]}
-          disabled={busy || (!current.canOptIn && !ticks[channel])}
-          onChange={(on) => void change(channel, on)}
-        />
-      ))}
+      {current.canOptIn ? null : <AppText>{t("marketing.ageLimited")}</AppText>}
+      <Rows>
+        {MARKETING_CHANNELS.map((channel) => (
+          <Row
+            key={channel}
+            title={t(CHANNEL_TEXT[channel].title)}
+            info={t(CHANNEL_TEXT[channel].about)}
+            end={
+              <RowSwitch
+                label={t(CHANNEL_TEXT[channel].title)}
+                on={ticks[channel]}
+                disabled={busy || (!current.canOptIn && !ticks[channel])}
+                onChange={(on) => void change(channel, on)}
+              />
+            }
+          />
+        ))}
+      </Rows>
     </>
+  );
+}
+
+/** What came of the last switch: "Saved." in passing, anything else as what went wrong. */
+function Notice({ notice }: Readonly<{ notice: MessageKey | null }>) {
+  const { t } = useI18n();
+  if (notice === null) return null;
+  return notice === "marketing.saved" ? (
+    <AppText muted accessibilityRole="alert">
+      {t(notice)}
+    </AppText>
+  ) : (
+    <Alarm text={t(notice)} />
   );
 }
 
@@ -74,20 +97,11 @@ export function OffersSection() {
   const read = useRead(() => fetchMarketing(api.session), []);
   const { current, busy, notice, change } = useChannelSave(read.data);
   return (
-    <>
-      <AppText variant="title">{t("marketing.title")}</AppText>
-      {read.failed && current === null ? (
-        <>
-          <AppText accessibilityRole="alert">{t("marketing.loadFailed")}</AppText>
-          <Button kind="quiet" label={t("common.retry")} onPress={read.retry} />
-        </>
-      ) : null}
-      {current === null ? null : <Switches current={current} busy={busy} change={change} />}
-      {notice === null ? null : (
-        <AppText accessibilityRole="alert" accessibilityLiveRegion="polite">
-          {t(notice)}
-        </AppText>
-      )}
-    </>
+    <Section title={t("marketing.title")}>
+      <Loaded read={{ ...read, data: current }} rows={MARKETING_CHANNELS.length} size="section">
+        {(marketing) => <Switches current={marketing} busy={busy} change={change} />}
+      </Loaded>
+      <Notice notice={notice} />
+    </Section>
   );
 }

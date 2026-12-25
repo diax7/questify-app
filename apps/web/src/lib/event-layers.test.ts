@@ -4,7 +4,7 @@ import {
   addOnRows,
   askButtonOf,
   askState,
-  isSwitchListed,
+  isSwitchedOn,
   readEventLayers,
 } from "#src/lib/event-layers.ts";
 
@@ -36,14 +36,14 @@ describe("readEventLayers", () => {
   });
 });
 
-describe("isSwitchListed", () => {
-  it("is true for a listed switch, false for an unlisted feature, an add-on, and a list not read", () => {
-    const layers = readEventLayers(LAYERS) ?? null;
-    expect(isSwitchListed(layers, "shop")).toBe(true);
-    expect(isSwitchListed(layers, "questRatings")).toBe(true);
-    expect(isSwitchListed(layers, "maps")).toBe(false);
-    expect(isSwitchListed(layers, "bigScreen")).toBe(false);
-    expect(isSwitchListed(null, "shop")).toBe(false);
+describe("whether the event has something switched on", () => {
+  it("is so for what is on, and for everything until the event has been read", () => {
+    const layers = readEventLayers(LAYERS);
+    expect(isSwitchedOn(layers, "shop")).toBe(true);
+    expect(isSwitchedOn(layers, "questRatings")).toBe(false);
+    expect(isSwitchedOn(layers, "bigScreen")).toBe(false);
+    expect(isSwitchedOn(layers, "unknown")).toBe(false);
+    expect(isSwitchedOn(undefined, "questRatings")).toBe(true);
   });
 });
 

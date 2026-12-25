@@ -1,0 +1,23 @@
+# The pair that is live; `questify` writes this file at every switch.
+# A copy that is just starting again gets eight seconds before a visitor sees "busy". Connections are given back to the apps
+# a little before the apps close them on their side, so no request ever travels on a connection that is being closed.
+(live_api) {
+	reverse_proxy api-@PAIR@:3000 {
+		lb_try_duration 8s
+		lb_try_interval 250ms
+		transport http {
+			dial_timeout 2s
+			keepalive 60s
+		}
+	}
+}
+(live_web) {
+	reverse_proxy web-@PAIR@:3000 {
+		lb_try_duration 8s
+		lb_try_interval 250ms
+		transport http {
+			dial_timeout 2s
+			keepalive 60s
+		}
+	}
+}

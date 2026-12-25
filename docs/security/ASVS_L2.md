@@ -34,9 +34,9 @@ the step in `.github/workflows/ci.yml`. A doc reference names the section. "Note
 ## Gaps and what to do
 
 Code gaps were one tier A task, **T-810b** (`docs/TASKS.md`), done 2026-11-05 but for row 8, done as T-810f the same day.
-Documentation gaps 15 to 17 were written on 2026-11-06 (T-810), and gap 18's proofing steps the same day; the part of gap 18 that needs code (an invite or a forced first password change for `staff.cjs create`) is in `docs/FOLLOWUPS.md`; product and hosting choices are Q-660 to Q-664
-(`docs/OPEN_QUESTIONS.md`), answered as T-810b (rows 9 and 11), T-810c, T-810d, T-810e (row 11's notice, done) and T-811.
-Gaps 23 to 26 were added on 2026-11-13: the photo bucket's location and keys (Q-768, T-811), no malware scan of uploads, signed photo URLs, and the live proof of the device check (Q-781). Counts moved from Met 163 / Partly 19 / N/A 71 to Met 166 / Partly 21 / N/A 66: V5.1.1, V5.2.2, V5.3.1 and V5.3.2 are Met now that files are accepted, V5.4.3 and V14.2.1 are Partly, and V6.4.1 is rewritten (gap 18).
+Documentation gaps 15 to 17 were written on 2026-11-06 (T-810), and gap 18's proofing steps the same day; the part of gap 18 that needs code (an invite or a forced first password change for `staff.cjs create`) is in `docs/FOLLOWUPS.md`; product and hosting choices were Q-660 to Q-664
+(`docs/archive/questions-answered.md`; Q-664 stays open), answered as T-810b (rows 9 and 11), T-810c, T-810d, T-810e (row 11's notice, done) and T-811.
+Gaps 23 to 26 were added on 2026-11-13: the photo bucket's location and keys (closed since: ADR-839), no malware scan of uploads, signed photo URLs, and the live proof of the device check (Q-781). Counts moved from Met 163 / Partly 19 / N/A 71 to Met 166 / Partly 21 / N/A 66: V5.1.1, V5.2.2, V5.3.1 and V5.3.2 are Met now that files are accepted, V5.4.3 and V14.2.1 are Partly, and V6.4.1 is rewritten (gap 18).
 
 | # | Controls | Status | Gap | Recommendation | Where |
 |---|---|---|---|---|---|
@@ -62,7 +62,7 @@ Gaps 23 to 26 were added on 2026-11-13: the photo bucket's location and keys (Q-
 | 20 | V7.5.1 | Partly | A player's phone or email change is not re-authenticated (accepted deviation, ADR-120, SECURITY "Data protection") | Keep; covered by Q-661's session controls | ADR-120 |
 | 21 | V14.1.2, V14.2.4 | Partly | Retention periods wait for counsel (Q-075); photos have an interim 365-day purge (ADR-828) that counsel's answer may change | T-807 | Q-075 |
 | 22 | V4.2.1 | Partly | Request smuggling rests on Node's parser and CranL's edge; nothing tests it | The tester checks it | T-809 |
-| 23 | V12.3.1, V13.3.1, V13.3.2, V14.1.2 (and V13.1.1, V12.2.1 as noted) | Partly (outside fact: Q-768, T-811) | The photo bucket's host answers from a European CDN edge and the CranL page shows no Saudi region, so it is unknown whether objects, or the CDN's copies, stay in Saudi Arabia (rule 3); CranL's keys are probably account-wide, so one key may open every bucket; the contract test that proves an unsigned list is refused (`apps/api/test/storage/contract.int.test.ts` "refuses an unsigned list of the bucket") runs only with `S3_CONTRACT=1` against the real bucket and has not been run for production. Photos stay off until Q-768 is answered | Ask CranL (Q-768, with T-811); a key that opens only that environment's bucket; if storage cannot stay in Saudi Arabia, a Saudi provider (decided after the answer) | Q-768, T-811, ADR-828 |
+| 23 | V12.3.1, V13.3.1, V13.3.2, V14.1.2 (and V13.1.1, V12.2.1 as noted) | Closed 2026-12-24 (ADR-839) | Photos and organizer images stand in a PostgreSQL database of our own, not in a bucket: same country as the other data, no keys of a storage service, no CDN. Its connection is part of gap 13 | Nothing; rows below that name "the bucket" mean this database | ADR-839, ADR-840 |
 | 24 | V5.4.3 | Partly (accepted in writing, ADR-836; T-809 probes it) | Uploaded photos and organizer images are not scanned for malware; they are decoded and re-encoded to pixels only, which drops any payload outside the image data, but that is not a scan | Accepted (ADR-836): the re-encode is the compensating control; the tester tries polyglot and malformed files at both upload doors | T-809, ADR-828, ADR-836 |
 | 25 | V14.2.1 | Partly (accepted in writing, ADR-837) | A photo is read through a signed URL whose query string holds the signature (120 seconds on the photo wall, 5 minutes for the team); a withdrawn photo's already-issued link can load for up to two minutes. The URL names no person and only the bucket takes it | Accepted (ADR-837): short life, no personal data in the URL, no referrer | `docs/SECURITY.md` "The photo wall (T-504b, ADR-830)", ADR-837 |
 | 26 | V11.6.1, V11.1.1 | Met offline, live proof owed (outside fact: Q-781) | The device-integrity check (T-812) is proven against a local fake of Google and an App Attest chain built under a test root; the Play Console and Google Cloud project, the App Attest capability and ids, and the native module and build are not in place (ADR-835), so no real phone has been checked and the check is off without its settings | Dhia's setup (Q-781), then one iPhone, one Android phone and one rooted or emulated phone; the tester also probes the two device-integrity doors | Q-781, T-812, T-809 |
@@ -155,8 +155,8 @@ Gaps 23 to 26 were added on 2026-11-13: the photo bucket's location and keys (Q-
 
 Photos arrived with T-301b (ADR-828, 2026-11-12) and organizer images with ADR-829: a player's photo for a photo quest or a
 help request, and the organizer's logos, banners, pictures, map pictures, sponsor logos and game and vote art. All of them go
-to one private bucket per environment and are read through signed URLs. Prize codes still arrive as lines in a JSON body
-(FR-510). **Outside facts:** where CranL stores bucket objects (Q-768, gap 23; photos stay off until it is answered) and the
+to the photo database (ADR-839) and are read through signed links the API serves (ADR-840). Prize codes still arrive as lines in a JSON body
+(FR-510). **Outside facts:** the
 tester's probing of the upload doors (T-809, gap 24).
 
 | ID | L | Control | Status | Evidence | Gap |

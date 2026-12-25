@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { reauthCodeEmail } from "#src/auth/email/templates";
@@ -8,12 +8,11 @@ import {
   emailUnavailable,
   noContact,
   smsUnavailable,
-  tooManyAttempts,
   unauthenticated,
+  waitRefused,
 } from "#src/auth/http-errors";
 import { generateCode, generateToken, hashToken } from "#src/auth/keys";
 import { PLAYER_SIGN_IN_LIMITS } from "#src/auth/limits";
-import { addressBucket } from "#src/auth/normalize";
 import { parse } from "#src/auth/request";
 import { reasonOf, say } from "#src/auth/sign-in";
 import { BUCKETS } from "#src/auth/throttle";
@@ -23,6 +22,7 @@ import { onlyRow } from "#src/db/rows";
 import { asDevicePlayer, ownSession } from "#src/players/devices";
 import { askerOf } from "#src/players/routes";
 import {
+  codeNotSent,
   holdWindows,
   typedCode,
   type Asker,
@@ -30,12 +30,14 @@ import {
   type PlayerSignInDeps,
 } from "#src/players/sign-in";
 import {
+  addressFailures,
   firstFull,
   recordAll,
   sendCounts,
   withSendBudget,
   type Channel,
   type Count,
+  type SendRefused,
   type Throttled,
   type Unavailable,
 } from "#src/players/sign-in-limits";
@@ -50,7 +52,7 @@ export type ReauthCodeResult =
       sentTo: string;
     }>
   | Readonly<{ kind: "no_contact" }>
-  | Throttled
+  | SendRefused
   | Unavailable;
 
 export type ReauthConfirmResult =
@@ -92,7 +94,7 @@ type ConfirmRow =
 
 /** Rolls the request's transaction back with its answer: nothing was sent, so nothing is counted. */
 class NotOpened extends Error {
-  constructor(readonly answer: Readonly<{ kind: "no_contact" }> | Throttled) {
+  constructor(readonly answer: Readonly<{ kind: "no_contact" }> | SendRefused) {
     // Stryker disable next-line StringLiteral: never shown: the error is caught in openReauth
     super("the re-authentication code was not opened");
   }
@@ -133,7 +135,7 @@ async function openReauth(
   deps: PlayerSignInDeps,
   input: Readonly<{ playerId: string; session: Buffer; channel: Channel }>,
   asker: Asker,
-): Promise<Opened | Readonly<{ kind: "no_contact" }> | Throttled | Unavailable> {
+): Promise<Opened | Readonly<{ kind: "no_contact" }> | SendRefused | Unavailable> {
   return withConnection(deps.pool, (client) =>
     withSendBudget(
       { deps, asker, client, channel: input.channel },
@@ -175,7 +177,12 @@ async function sendCode(
   try {
     await deps.email.send({
       to: opened.contact.value,
-      ...reauthCodeEmail({ code: opened.code, expiresInMinutes: L.codeLifetimeSeconds / 60 }),
+      ...reauthCodeEmail({
+        account: "player",
+        code: opened.code,
+        expiresInMinutes: L.codeLifetimeSeconds / 60,
+        lang,
+      }),
     });
     say(deps, asker, "player.reauth_code_sent", { channel: "email" });
     return "sent";
@@ -200,6 +207,7 @@ export async function requestReauthCode(
   }
   const sent = await sendCode(deps, asker, opened, input.lang);
   if (sent !== "sent") {
+    await codeNotSent(deps, opened.contact);
     return { kind: sent };
   }
   return {
@@ -215,11 +223,7 @@ function failureCountsOf(deps: PlayerSignInDeps, playerId: string, address: stri
   return [
     { bucket: BUCKETS.contactFailPlayer, key, limit: L.contactFailuresPerPlayer },
     { bucket: BUCKETS.contactFailPlayer, key, limit: L.contactFailuresPerPlayerDay },
-    {
-      bucket: BUCKETS.playerFailAddress,
-      key: deps.keys.addressKey(addressBucket(address)),
-      limit: L.failuresPerAddress,
-    },
+    addressFailures(deps.keys, address),
   ];
 }
 
@@ -286,11 +290,6 @@ const playerOf = (request: { player?: { id: string } | undefined }): string => {
   return request.player.id;
 };
 
-function throttledAnswer(reply: FastifyReply, retryAfterSeconds: number) {
-  reply.header("retry-after", String(retryAfterSeconds));
-  return tooManyAttempts({ retryAfterSeconds });
-}
-
 /**
  * `POST /v1/me/reauth/code` and `POST /v1/me/reauth/verify` (T-810c, FR-140): a fresh code to the player's own phone
  * or email makes this phone's sign-in fresh for 10 minutes, so it may sign the other devices out. The verify step takes
@@ -321,8 +320,9 @@ export function registerReauthRoutes(app: FastifyInstance, deps: PlayerSignInDep
           });
         case "no_contact":
           throw noContact();
+        case "resend_too_soon":
         case "throttled":
-          throw throttledAnswer(reply, result.retryAfterSeconds);
+          throw waitRefused(reply, result);
         case "sms_unavailable":
           throw smsUnavailable({ emailOffered: false });
         case "email_unavailable":
@@ -355,7 +355,7 @@ export function registerReauthRoutes(app: FastifyInstance, deps: PlayerSignInDep
         case "expired":
           throw challengeExpired();
         case "throttled":
-          throw throttledAnswer(reply, result.retryAfterSeconds);
+          throw waitRefused(reply, result);
       }
     },
   );

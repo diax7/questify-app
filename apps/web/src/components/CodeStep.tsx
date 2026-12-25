@@ -1,7 +1,7 @@
 "use client";
 
 import { toWesternDigits, type Language, type MessageKey } from "@questify/shared";
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { isolate, translatorFor } from "#src/lib/language.ts";
 import { postJson } from "#src/lib/post-json.ts";
 import { RESEND_SPACING_SECONDS, describeProblem, formatWait } from "#src/lib/sign-in-errors.ts";
@@ -28,13 +28,29 @@ function useCountdown(): [number, (seconds: number) => void] {
 const CODE_FIELD_ID = "sign-in-code";
 const CODE_HELP_ID = `${CODE_FIELD_ID}-help`;
 
-/** Where the code and its resend go: staff sign-in by default, or the organizer sign-up. */
-export type CodePaths = Readonly<{ code: string; resend: string }>;
+/** What the emailed code is for: where it and its resend go, and what the step, its field and its button are called. */
+export type CodePurpose = Readonly<{
+  code: string;
+  resend: string;
+  title: MessageKey;
+  field: MessageKey;
+  submit: MessageKey;
+}>;
 
-const SIGN_IN_PATHS: CodePaths = { code: "/v1/staff/auth/code", resend: "/v1/staff/auth/resend" };
-export const SIGN_UP_PATHS: CodePaths = {
+const SIGN_IN: CodePurpose = {
+  code: "/v1/staff/auth/code",
+  resend: "/v1/staff/auth/resend",
+  title: "staff.codeTitle",
+  field: "staff.code",
+  submit: "staff.signIn",
+};
+/** Whoever makes an account is not signing in yet: the code shows that the email is theirs. */
+export const SIGN_UP: CodePurpose = {
   code: "/v1/staff/auth/sign-up/code",
   resend: "/v1/staff/auth/sign-up/resend",
+  title: "office.checkEmail",
+  field: "staff.reauth.code",
+  submit: "staff.createAccount",
 };
 
 /**
@@ -46,16 +62,14 @@ export function CodeStep({
   email,
   challengeToken,
   onRestart,
-  paths = SIGN_IN_PATHS,
-  submitLabel = "staff.signIn",
+  purpose = SIGN_IN,
   onSignedIn,
 }: Readonly<{
   language: Language;
   email: string;
   challengeToken: string;
   onRestart: (reason: string) => void;
-  paths?: CodePaths;
-  submitLabel?: MessageKey;
+  purpose?: CodePurpose;
   onSignedIn?: () => Promise<void>;
 }>) {
   const t = translatorFor(language);
@@ -66,23 +80,27 @@ export function CodeStep({
     language,
     challengeToken,
     code,
-    paths,
-    field,
+    purpose,
     setWait,
     onRestart,
     onSignedIn,
   });
 
-  useEffect(() => field.current?.focus(), []);
+  useEffect(() => {
+    if (!busy) {
+      field.current?.focus();
+      if (problem !== null) field.current?.select();
+    }
+  }, [problem, busy]);
 
   return (
     <Form onSubmit={(event) => void submit(event)}>
       <PageHeader
         titleId="sign-in-title"
-        title={t("staff.codeTitle")}
-        description={t("staff.codeSent", { email: isolate(email) })}
+        title={t(purpose.title)}
+        meta={t("staff.codeSent", { email: isolate(email) })}
       />
-      <Field id={CODE_FIELD_ID} label={t("staff.code")} help={t("signIn.codeNeverShare")}>
+      <Field id={CODE_FIELD_ID} label={t(purpose.field)} help={t("signIn.codeNeverShare")}>
         <Input
           ref={field}
           code
@@ -95,13 +113,13 @@ export function CodeStep({
           required
           value={code}
           onChange={(event) => setCode(toWesternDigits(event.target.value).replace(/[^0-9]/g, ""))}
-          disabled={busy}
+          readOnly={busy}
           aria-describedby={problem === null ? CODE_HELP_ID : `${CODE_HELP_ID} code-problem`}
         />
       </Field>
       <CodeNotices problem={problem} notice={notice} />
       <Button type="submit" variant="primary" disabled={busy || code.length !== 6} aria-busy={busy}>
-        {t(submitLabel)}
+        {t(purpose.submit)}
       </Button>
       <CodeActions
         language={language}
@@ -166,8 +184,7 @@ type CodeRequests = Readonly<{
   language: Language;
   challengeToken: string;
   code: string;
-  paths: CodePaths;
-  field: RefObject<HTMLInputElement | null>;
+  purpose: CodePurpose;
   setWait: (seconds: number) => void;
   onRestart: (reason: string) => void;
   onSignedIn: (() => Promise<void>) | undefined;
@@ -178,8 +195,7 @@ function useCodeRequests({
   language,
   challengeToken,
   code,
-  paths,
-  field,
+  purpose,
   setWait,
   onRestart,
   onSignedIn,
@@ -198,7 +214,6 @@ function useCodeRequests({
       onRestart(described.text);
     } else {
       setProblem(described.text);
-      field.current?.focus();
     }
   };
 
@@ -207,7 +222,7 @@ function useCodeRequests({
     setBusy(true);
     setProblem(null);
     setNotice(null);
-    const result = await postJson(paths.code, { challengeToken, code });
+    const result = await postJson(purpose.code, { challengeToken, code });
     if (result.ok) {
       if (onSignedIn === undefined) {
         window.location.assign(`/${language}`);
@@ -223,7 +238,7 @@ function useCodeRequests({
   const resend = async (): Promise<void> => {
     setBusy(true);
     setProblem(null);
-    const result = await postJson(paths.resend, { challengeToken });
+    const result = await postJson(purpose.resend, { challengeToken });
     setBusy(false);
     if (result.ok) {
       setNotice(t("staff.resent"));

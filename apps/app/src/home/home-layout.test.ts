@@ -4,7 +4,14 @@ import {
   type ComposedConfig,
 } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { bannerOutcome, homeLayoutOf, showsDaily } from "#src/home/home-layout.ts";
+import {
+  bannerOutcome,
+  homeLayoutOf,
+  homeParts,
+  showsDaily,
+  shownParts,
+  type PageFacts,
+} from "#src/home/home-layout.ts";
 
 const configWith = (blocks: ComposedConfig["questifyHome"]["blocks"]): ComposedConfig =>
   ({ questifyHome: { blocks, banner: [] } }) as unknown as ComposedConfig;
@@ -26,6 +33,69 @@ describe("Questify home's layout on the phone (T-713)", () => {
     expect(showsDaily(["dailyChallenge"])).toBe(true);
     expect(showsDaily(["events", "streak"])).toBe(false);
     expect(showsDaily([])).toBe(false);
+  });
+});
+
+describe("what Home draws from its top down", () => {
+  it("puts what is about today side by side, and leaves the platform's order alone", () => {
+    expect(homeParts(["code", "streak", "dailyChallenge", "dailyWord", "events"])).toEqual([
+      { kind: "block", block: "code" },
+      { kind: "today", tiles: ["streak", "dailyChallenge", "dailyWord"] },
+      { kind: "block", block: "events" },
+    ]);
+  });
+
+  it("keeps two strips when something stands between them", () => {
+    expect(homeParts(["dailyWord", "events", "streak"])).toEqual([
+      { kind: "today", tiles: ["dailyWord"] },
+      { kind: "block", block: "events" },
+      { kind: "today", tiles: ["streak"] },
+    ]);
+    expect(homeParts([])).toEqual([]);
+  });
+});
+
+describe("the parts that have something to show", () => {
+  const nothing: PageFacts = {
+    signedIn: false,
+    atGate: false,
+    slides: 0,
+    notices: 0,
+    invitations: 0,
+    operator: 0,
+    others: 0,
+    tiles: [],
+  };
+  const shown = (page: Partial<PageFacts>) =>
+    shownParts(QUESTIFY_HOME_KEYS, { ...nothing, ...page }).map((part) =>
+      part.kind === "block" ? part.block : part.tiles.join("+"),
+    );
+
+  it("are none for a visitor while Questify has nothing to say", () => {
+    expect(shown({})).toEqual([]);
+    expect(shown({ slides: 1, notices: 2 })).toEqual(["banner", "notices"]);
+  });
+
+  it("are the player's own ones, each only when there is something in it", () => {
+    expect(shown({ signedIn: true })).toEqual(["account", "quests"]);
+    expect(
+      shown({
+        signedIn: true,
+        atGate: true,
+        operator: 1,
+        invitations: 1,
+        others: 2,
+        tiles: ["dailyWord", "streak"],
+      }),
+    ).toEqual([
+      "code",
+      "account",
+      "operator",
+      "invitations",
+      "streak+dailyWord",
+      "events",
+      "quests",
+    ]);
   });
 });
 

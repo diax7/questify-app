@@ -1,438 +1,302 @@
-import { expect, test, type Page } from "@playwright/test";
-import { openBuilder } from "#e2e/builder.ts";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import {
+  choose,
+  expectNoSidewaysScroll,
+  openDesign,
+  orderOf,
+  rowOf,
+  save,
+  saveButton,
+} from "#e2e/design-center.ts";
+import { expectBar, onPhone, speak } from "#e2e/live-phone.ts";
 
 /**
- * An event's bar and Home layout (T-606, FR-1749, FR-1750, FR-1764): a preset applies in one tap, the rows move with the
- * buttons, the keyboard or a drag, an item hides, the preview follows before anything is saved, Home, the scan button and
- * Profile cannot be hidden (the page and the server both say no), and a switched-off feature stays off whatever the layout
- * says. Home's own words (T-610): a text card and a banner slide are written, checked, previewed, saved and removed, and
- * Reset to default keeps them.
+ * What stands where in an event's app (T-606, FR-1749, FR-1750, FR-1764, FR-1835): the rows of Home, the bar and the info
+ * page move from their menu, by the keyboard and by hand, and hide; the town at the top of Home never moves; what players
+ * always need has a lock, on the page and at the server. The organizer's own words (T-610, T-613) are written in place
+ * under their row, on the phone at once, checked when Save is pressed, and kept by a Reset.
  */
 
-async function openEvent(page: Page, project: string): Promise<string> {
-  await openBuilder(page, project);
-  const eventUrl = page.url().replace(/\/quests$/, "");
-  await page.goto(eventUrl.replace("/ar/", "/en/"));
-  return eventUrl.replace("/ar/", "/en/");
+const HOME = "In your order";
+const BAR = "Bottom bar";
+const INFO = "Event info page";
+
+/** The list of a new event's Home, in Questify's order. */
+const NEW_HOME = [
+  "Live moments",
+  "Goal",
+  "Banner",
+  "Announcements",
+  "Quick links",
+  "Extra page",
+  "Day streak",
+  "Featured",
+  "Ranking",
+  "Top 3 podium",
+  "Sponsors",
+  "History and event info",
+];
+const sponsorsPlace = NEW_HOME.indexOf("Sponsors");
+
+/** The bar of a new event, as its players see it. */
+const NEW_BAR = ["Home", "Quests", "Scan", "Map", "Rewards"];
+
+/** The open words of a row, by the name the row has then. */
+const wordsOf = (page: Page, name: string | RegExp): Locator =>
+  page.getByRole("group", { name, exact: true });
+/** Opens the words of a row. */
+const edit = (list: Locator, name: string) =>
+  rowOf(list, name).getByRole("button", { name, exact: true }).click();
+const done = (words: Locator) => words.getByRole("button", { name: "Done editing" }).click();
+
+test("rows move from their menu and hide, the phone follows at once, and one Save keeps it", async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  await openDesign(page, info.project.name, "layout");
+  await expect(page.getByRole("heading", { name: "Layout", level: 1 })).toBeVisible();
+  const bar = orderOf(page, BAR);
+  const home = orderOf(page, HOME);
+  // The same five as in the bar, in the bar's order: Scan keeps its middle, and the map its place beside the quests.
+  await expect(bar.getByRole("listitem")).toContainText(NEW_BAR);
+  await expect(saveButton(page)).toHaveCount(0);
+
+  await choose(page, "Rewards", "Move up");
+  await expect(page.getByText("Rewards, 2 of 5")).toBeAttached();
+  await expect(bar.getByRole("listitem")).toContainText([
+    "Home",
+    "Rewards",
+    "Scan",
+    "Quests",
+    "Map",
+  ]);
+  // The keyboard alone: the menu gives the focus back to its row, wherever the row stands by then.
+  const more = page.getByRole("button", { name: "More actions: Rewards", exact: true });
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Move up" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Rewards, 1 of 5")).toBeAttached();
+  await expect(more).toBeFocused();
+  const moved = ["Rewards", "Home", "Scan", "Quests", "Map"];
+  await expect(bar.getByRole("listitem")).toContainText(moved);
+  await onPhone(page, (app) => expectBar(app, moved));
+
+  await rowOf(home, "Sponsors").getByRole("checkbox", { name: "Show Sponsors" }).uncheck();
+  await rowOf(bar, "Rewards").getByRole("checkbox", { name: "Show Rewards" }).uncheck();
+  await onPhone(page, (app) => expectBar(app, ["Home", "Quests", "Scan", "Map"]));
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(bar.getByRole("listitem")).toContainText(NEW_BAR);
+  await expect(
+    rowOf(home, "Sponsors").getByRole("checkbox", { name: "Show Sponsors" }),
+  ).toBeChecked();
+  await onPhone(page, (app) => expectBar(app, NEW_BAR));
+
+  await choose(page, "Rewards", "Move up");
+  await rowOf(home, "Sponsors").getByRole("checkbox", { name: "Show Sponsors" }).uncheck();
+  await save(page);
+  await page.reload();
+  await expect(bar.getByRole("listitem")).toContainText([
+    "Home",
+    "Rewards",
+    "Scan",
+    "Quests",
+    "Map",
+  ]);
+  await expect(
+    rowOf(home, "Sponsors").getByRole("checkbox", { name: "Show Sponsors" }),
+  ).not.toBeChecked();
+});
+
+test("a row is carried to its place by its handle, and Escape puts it back", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "this check carries with a mouse");
+  test.setTimeout(120_000);
+  await openDesign(page, info.project.name, "layout");
+  const home = orderOf(page, HOME);
+  const rows = home.getByRole("listitem");
+  await expect(rows).toContainText(NEW_HOME);
+  const grip = rowOf(home, "Sponsors").getByTitle("Drag Sponsors");
+
+  await carry(page, grip, rowOf(home, "Live moments"));
+  await expect(page.getByText(`Sponsors, 1 of ${NEW_HOME.length}`)).toBeAttached();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(rows.first()).toContainText("Live moments");
+  await expect(saveButton(page)).toHaveCount(0);
+
+  await carry(page, grip, rowOf(home, "Live moments"));
+  await page.mouse.up();
+  await expect(rows.first()).toContainText("Sponsors");
+  await expect(rows.nth(1)).toContainText("Live moments");
+  await expect(saveButton(page)).toBeVisible();
+});
+
+/** Takes a row by its handle and holds it over the upper half of another. */
+async function carry(page: Page, grip: Locator, over: Locator): Promise<void> {
+  // The page may have rolled on under the row that was carried last.
+  await grip.scrollIntoViewIfNeeded();
+  const from = await grip.boundingBox();
+  const to = await over.boundingBox();
+  if (from === null || to === null) throw new Error("The rows are not on the page");
+  const x = from.x + from.width / 2;
+  await page.mouse.move(x, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, to.y + 4, { steps: 12 });
 }
 
-const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-const rowOf = (list: ReturnType<typeof region>, label: string) =>
-  list.getByRole("listitem").filter({ hasText: label });
-
-test("a preset applies in one tap, shows on the preview, and is kept", async ({ page }, info) => {
-  test.setTimeout(120_000);
-  const eventUrl = await openEvent(page, info.project.name);
-  await page.goto(`${eventUrl}/layout`);
-  await expect(page.getByRole("heading", { name: "Layout", level: 1 })).toBeVisible();
-
-  const home = region(page, "Home");
-  const previewBar = home.getByRole("list", { name: "Bottom bar" }).getByRole("listitem");
-  await expect(page.getByRole("radio", { name: "Questify default" })).toBeChecked();
-  await expect(previewBar).toHaveText(["Home", "Quests", "Scan", "Rewards", "Profile"]);
-
-  await page.getByRole("radio", { name: "Essentials" }).check();
-  await expect(page.getByText("Layout saved.")).toBeVisible();
-  await expect(previewBar).toHaveText(["Home", "Quests", "Scan", "Profile"]);
-  await expect(home.getByText("Sponsors", { exact: true })).toHaveCount(0);
-
-  await page.reload();
-  await expect(page.getByRole("radio", { name: "Essentials" })).toBeChecked();
-  await expect(previewBar).toHaveText(["Home", "Quests", "Scan", "Profile"]);
-
-  await page.getByRole("radio", { name: "Prizes first" }).check();
-  await expect(page.getByText("Layout saved.")).toBeVisible();
-  await expect(previewBar).toHaveText(["Home", "Rewards", "Scan", "Quests", "Profile"]);
-  await page.getByRole("radio", { name: "Questify default" }).check();
-  await expect(previewBar).toHaveText(["Home", "Quests", "Scan", "Rewards", "Profile"]);
-});
-
-test("rows move with the buttons and the keyboard, hide, follow on the preview, and save", async ({
+test("the town never moves, and what players always need has a lock, on the page and at the server", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
-  const eventUrl = await openEvent(page, info.project.name);
-  await page.goto(`${eventUrl}/layout`);
-
-  const bar = region(page, "Bottom bar");
-  const blocks = region(page, "Home screen");
-  const preview = region(page, "Home");
-  const previewBar = preview.getByRole("list", { name: "Bottom bar" }).getByRole("listitem");
-  const save = page.getByRole("button", { name: "Save layout" });
-  await expect(save).toBeDisabled();
-
-  const rewards = rowOf(bar, "Rewards");
-  await rewards.getByRole("button", { name: "Move Rewards earlier" }).click();
-  await rewards.getByRole("button", { name: "Move Rewards earlier" }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByText("Rewards moved to position 2 of 5")).toBeAttached();
-  await expect(bar.getByRole("listitem")).toContainText([
-    "Home",
-    "Rewards",
-    "Quests",
-    "Scan",
-    "Profile",
-  ]);
-  await expect(previewBar).toHaveText(["Home", "Rewards", "Quests", "Scan", "Profile"]);
-  await expect(save).toBeEnabled();
-
-  await rowOf(blocks, "Sponsors").getByRole("checkbox", { name: "Show Sponsors" }).uncheck();
-  const previewBlocks = preview.getByRole("list", { name: "Home screen" });
-  await expect(previewBlocks.getByText("Sponsors", { exact: true })).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Discard changes" }).click();
-  await expect(save).toBeDisabled();
-  await expect(previewBar).toHaveText(["Home", "Quests", "Scan", "Rewards", "Profile"]);
-  await expect(previewBlocks.getByText("Sponsors", { exact: true })).toBeVisible();
-
-  await rowOf(bar, "Rewards").getByRole("button", { name: "Move Rewards earlier" }).click();
-  await rowOf(blocks, "Sponsors").getByRole("checkbox", { name: "Show Sponsors" }).uncheck();
-  await save.click();
-  await expect(page.getByText("Layout saved.")).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Questify default" })).not.toBeChecked();
-
-  await page.reload();
-  await expect(bar.getByRole("listitem")).toContainText([
-    "Home",
-    "Quests",
-    "Rewards",
-    "Scan",
-    "Profile",
-  ]);
-  await expect(
-    rowOf(blocks, "Sponsors").getByRole("checkbox", { name: "Show Sponsors" }),
-  ).not.toBeChecked();
-  await expect(previewBar).toHaveText(["Home", "Quests", "Rewards", "Scan", "Profile"]);
-});
-
-test("a row can be dragged to another place", async ({ page }, info) => {
-  test.skip(
-    info.project.name === "phone",
-    "a phone arranges with the move buttons, not a mouse drag",
-  );
-  test.setTimeout(120_000);
-  const eventUrl = await openEvent(page, info.project.name);
-  await page.goto(`${eventUrl}/layout`);
-  const blocks = region(page, "Home screen");
-  await rowOf(blocks, "Sponsors").dragTo(rowOf(blocks, "Day streak"));
-  await expect(blocks.getByRole("listitem")).toContainText([
-    "Banner",
-    "Event countdown",
-    "Points and balance",
-    "Sponsors",
-    "Day streak",
-    "Announcements and shortcuts",
-  ]);
-  await expect(page.getByRole("button", { name: "Save layout" })).toBeEnabled();
-});
-
-test("Home, the scan button and Profile cannot be hidden, on the page or at the server", async ({
-  page,
-}, info) => {
-  test.setTimeout(120_000);
-  const eventUrl = await openEvent(page, info.project.name);
-  await page.goto(`${eventUrl}/layout`);
-
-  const bar = region(page, "Bottom bar");
-  const blocks = region(page, "Home screen");
-  for (const [list, label] of [
-    [bar, "Home"],
-    [bar, "Scan"],
-    [bar, "Profile"],
-    [blocks, "Points and balance"],
-    [blocks, "Prizes and results"],
-    [blocks, "History and event info"],
+  const { api, pages } = await openDesign(page, info.project.name, "layout");
+  for (const [list, name] of [
+    ["Always first", "Name and lanterns"],
+    ["Always first", "Points and rank"],
+    ["Always first", "Prizes and answers"],
+    [HOME, "History and event info"],
+    [BAR, "Home"],
+    [BAR, "Scan"],
+    [INFO, "Official rules"],
   ] as const) {
-    const row = rowOf(list, label);
-    await expect(row).toContainText("Always shown");
-    const shown = row.getByRole("checkbox", { name: `Show ${label}` });
-    await expect(shown).toBeChecked();
-    await expect(shown).toBeDisabled();
+    const row = rowOf(orderOf(page, list), name);
+    // oxlint-disable-next-line no-await-in-loop -- one page, each row named when it is wrong.
+    await expect(row.getByRole("img", { name: "Always shown" }), name).toBeVisible();
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(row.getByRole("checkbox"), name).toHaveCount(0);
   }
-  await expect(rowOf(bar, "Quests").getByRole("checkbox", { name: "Show Quests" })).toBeEnabled();
-
-  const [organizerId, eventId] =
-    /organizers\/([^/]+)\/events\/([^/]+)/.exec(page.url())?.slice(1) ?? [];
-  const hidesScanner = {
-    bar: { order: ["index", "quests", "scan", "rewards", "profile"], hidden: ["scan"] },
-    home: {
-      order: [
-        "banner",
-        "countdown",
-        "standing",
-        "streak",
-        "announcements",
-        "sponsors",
-        "prizes",
-        "live",
-        "goal",
-        "featured",
-        "ranking",
-        "podium",
-        "upNext",
-        "quickLinks",
-        "page",
-        "links",
-      ],
-      hidden: [],
-    },
-    info: {
-      order: ["about", "venue", "when", "schedule", "faq", "contacts", "rules"],
-      hidden: [],
-    },
-    content: {
-      banner: [],
-      quickLinks: [],
-      featured: null,
-      cards: [],
-      about: { ar: "", en: "" },
-      faq: [],
-      contacts: [],
-      page: null,
-    },
-    looks: {
-      ranking: { layout: "list", scores: "shown" },
-      quests: "list",
-      shop: "list",
-    },
-  };
-  const answer = await page.evaluate(
-    async ([url, body]) => {
-      const response = await fetch(url as string, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const json = (await response.json()) as { code?: string };
-      return [response.status, json.code];
-    },
-    [`/v1/organizers/${organizerId}/events/${eventId}/layout`, hidesScanner],
+  // The map comes and goes with its feature: its row leads to where that is switched.
+  const map = rowOf(orderOf(page, BAR), "Map");
+  await expect(map.getByRole("checkbox")).toHaveCount(0);
+  await expect(map.getByRole("link", { name: "Features" })).toHaveAttribute(
+    "href",
+    `${pages}/features`,
   );
+  const town = orderOf(page, "Always first");
+  await expect(town.getByRole("button")).toHaveCount(0);
+  await town.getByRole("checkbox", { name: "Show Event countdown" }).uncheck();
+  await save(page);
+  await page.reload();
+  await expect(town.getByRole("checkbox", { name: "Show Event countdown" })).not.toBeChecked();
+
+  // Behind the page's back: the layout as it is, with the scanner hidden.
+  const answer = await page.evaluate(async (address) => {
+    const read = (await (await fetch(address)).json()) as {
+      event: { layout: { bar: { hidden: string[] } } };
+    };
+    const { layout } = read.event;
+    const response = await fetch(`${address}/layout`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...layout, bar: { ...layout.bar, hidden: ["scan"] } }),
+    });
+    return [response.status, ((await response.json()) as { code?: string }).code];
+  }, api);
   expect(answer).toEqual([422, "layout_item_protected"]);
-  await page.reload();
-  await expect(page.getByRole("radio", { name: "Questify default" })).toBeChecked();
-  await expect(
-    rowOf(region(page, "Bottom bar"), "Scan").getByRole("checkbox", { name: "Show Scan" }),
-  ).toBeChecked();
 });
 
-test("a switched-off shop stays off the bar whatever the layout says", async ({ page }, info) => {
-  test.setTimeout(120_000);
-  const eventUrl = await openEvent(page, info.project.name);
-  await page.getByRole("checkbox", { name: "Show the shop in the event" }).uncheck();
-  await expect(
-    page.getByRole("checkbox", { name: "Show the shop in the event" }),
-  ).not.toBeChecked();
-  await page.goto(`${eventUrl}/layout`);
-
-  const rewards = rowOf(region(page, "Bottom bar"), "Rewards");
-  await expect(rewards).toContainText("Switched off for the event");
-  await expect(rewards.getByRole("checkbox", { name: "Show Rewards" })).toBeChecked();
-  const previewBar = region(page, "Home")
-    .getByRole("list", { name: "Bottom bar" })
-    .getByRole("listitem");
-  await expect(previewBar).toHaveText(["Home", "Quests", "Scan", "Profile"]);
-  await rewards.getByRole("button", { name: "Move Rewards earlier" }).click();
-  await expect(previewBar).toHaveText(["Home", "Quests", "Scan", "Profile"]);
-});
-
-test("the page reads right to left in Arabic without sideways scrolling", async ({
-  page,
-}, info) => {
-  test.setTimeout(120_000);
-  const eventUrl = await openEvent(page, info.project.name);
-  await page.goto(`${eventUrl.replace("/en/", "/ar/")}/layout`);
-  await expect(page.getByRole("heading", { name: "التخطيط", level: 1 })).toBeVisible();
-  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(page.getByRole("radio", { name: "الأساسيات" })).toBeVisible();
-  const bar = region(page, "الشريط السفلي");
-  await expect(bar.getByRole("listitem")).toHaveCount(5);
-  await expect(
-    rowOf(bar, "الرئيسية").getByRole("checkbox", { name: "إظهار الرئيسية" }),
-  ).toBeDisabled();
-  const infoList = region(page, "صفحة معلومات الفعالية");
-  await expect(infoList.getByRole("listitem")).toHaveCount(7);
-  await rowOf(infoList, "الأسئلة الشائعة")
-    .getByRole("button", { name: "تعديل الأسئلة الشائعة" })
-    .click();
-  await page.getByRole("button", { name: "إضافة سؤال" }).click();
-  await expect(page.getByLabel("السؤال (العربية)")).toBeVisible();
-  await rowOf(region(page, "الشاشة الرئيسية"), "الصفحة الإضافية")
-    .getByRole("button", { name: "تعديل الصفحة الإضافية" })
-    .click();
-  await page.getByRole("button", { name: "إضافة الصفحة" }).click();
-  await expect(page.getByRole("button", { name: "إضافة قائمة" })).toBeVisible();
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-});
-
-test("the organizer writes a text card and a banner slide, sees them on the preview, saves, and removes the card", async ({
-  page,
-}, info) => {
-  test.setTimeout(180_000);
-  const eventUrl = await openEvent(page, info.project.name);
-  await page.goto(`${eventUrl}/layout`);
-
-  const blocks = region(page, "Home screen");
-  const previewBlocks = region(page, "Home").getByRole("list", { name: "Home screen" });
-  const editor = page.getByRole("region", { name: /^Editing:/ });
-  const save = page.getByRole("button", { name: "Save layout" });
-  const saved = page.getByText("Layout saved.");
-
-  await page.getByRole("button", { name: "Add text card" }).click();
-  await expect(save).toBeDisabled();
-  await expect(page.getByText("Card 1 needs text in Arabic or English.")).toBeVisible();
-  await editor.getByLabel("Title (English)", { exact: true }).fill("Welcome");
-  await editor.getByLabel("Text (English)").fill("Registration is in the main hall");
-  await editor.getByLabel("Text (Arabic)").fill("التسجيل في القاعة الرئيسية");
-  await expect(save).toBeEnabled();
-  await expect(previewBlocks.getByText("Welcome", { exact: true })).toBeVisible();
-  await expect(previewBlocks.getByText("Registration is in the main hall")).toBeVisible();
-  await expect(rowOf(blocks, "Welcome")).toBeVisible();
-  await editor.getByRole("button", { name: "Done editing" }).click();
-  await expect(editor).toHaveCount(0);
-
-  await rowOf(blocks, "Banner").getByRole("button", { name: "Edit Banner" }).click();
-  await expect(previewBlocks.getByText("Big day")).toHaveCount(0);
-  await page.getByRole("button", { name: "Add slide" }).click();
-  await expect(page.getByText("Slide 1 needs a title in Arabic or English.")).toBeVisible();
-  await editor.getByLabel("Title (English)", { exact: true }).fill("Big day");
-  await editor.getByLabel("Tap opens").selectOption("link");
-  await editor.getByLabel("Link", { exact: true }).fill("javascript:alert(1)");
-  await expect(page.getByText("Enter a full link that starts with https.")).toBeVisible();
-  await expect(save).toBeDisabled();
-  await editor.getByLabel("Link", { exact: true }).fill("https://example.com/day");
-  await expect(save).toBeEnabled();
-  await expect(previewBlocks.getByText("Big day")).toBeVisible();
-
-  await save.click();
-  await expect(saved).toBeVisible();
-  await page.reload();
-  await expect(rowOf(blocks, "Welcome")).toBeVisible();
-  await expect(previewBlocks.getByText("Big day")).toBeVisible();
-  await expect(previewBlocks.getByText("Registration is in the main hall")).toBeVisible();
-
-  await rowOf(blocks, "Welcome").getByRole("button", { name: "Remove Welcome" }).click();
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(rowOf(blocks, "Welcome")).toHaveCount(0);
-  await expect(previewBlocks.getByText("Welcome", { exact: true })).toHaveCount(0);
-  await save.click();
-  await expect(saved).toBeVisible();
-  await page.reload();
-  await expect(rowOf(blocks, "Welcome")).toHaveCount(0);
-  await expect(previewBlocks.getByText("Big day")).toBeVisible();
-});
-
-test("Reset to default restores Questify's order after a confirmation and keeps the organizer's words", async ({
-  page,
-}, info) => {
-  test.setTimeout(180_000);
-  const eventUrl = await openEvent(page, info.project.name);
-  await page.goto(`${eventUrl}/layout`);
-
-  const blocks = region(page, "Home screen");
-  const save = page.getByRole("button", { name: "Save layout" });
-  await page.getByRole("button", { name: "Add text card" }).click();
-  await page.getByLabel("Text (English)").fill("Doors open at nine");
-  await page.getByRole("button", { name: "Done editing" }).click();
-  await rowOf(blocks, "Sponsors").getByRole("button", { name: "Move Sponsors earlier" }).click();
-  await save.click();
-  await expect(page.getByText("Layout saved.")).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Questify default" })).not.toBeChecked();
-
-  await page.getByRole("button", { name: "Reset to default" }).click();
-  await expect(page.getByText("Reset Home to Questify's default?")).toBeVisible();
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("radio", { name: "Questify default" })).not.toBeChecked();
-
-  await page.getByRole("button", { name: "Reset to default" }).click();
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
-  await expect(page.getByText("Layout saved.")).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Questify default" })).toBeChecked();
-  await expect(blocks.getByRole("listitem")).toContainText([
-    "Banner",
-    "Event countdown",
-    "Points and balance",
-    "Day streak",
-    "Announcements and shortcuts",
-    "Sponsors",
-  ]);
-  await expect(blocks.getByRole("listitem").last()).toContainText("Text card");
-});
-
-test("the ranking, Quests and Rewards layouts are chosen, previewed, saved and kept", async ({
-  page,
-}, info) => {
-  test.setTimeout(180_000);
-  const eventUrl = await openEvent(page, info.project.name);
-  await page.goto(`${eventUrl}/layout`);
-
-  const rankingLayout = page.getByRole("group", { name: "Ranking layout" });
-  const rankingShows = page.getByRole("group", { name: "Ranking shows" });
-  const questsLayout = page.getByRole("group", { name: "Quests layout" });
-  const rewardsLayout = page.getByRole("group", { name: "Rewards layout" });
-  const ranking = region(page, "Ranking");
-  const save = page.getByRole("button", { name: "Save layout" });
-
-  await expect(rankingLayout.getByRole("radio", { name: "List" })).toBeChecked();
-  await expect(rankingShows.getByRole("radio", { name: "Scores and places" })).toBeChecked();
-  await expect(questsLayout.getByRole("radio", { name: "List" })).toBeChecked();
-  await expect(rewardsLayout.getByRole("radio", { name: "List" })).toBeChecked();
-  await expect(save).toBeDisabled();
-
-  await rankingLayout.getByRole("radio", { name: "Podium" }).check();
-  await expect(ranking.getByRole("group", { name: "Podium" })).toBeVisible();
-  await expect(ranking.getByText("@sara")).toBeVisible();
-  await expect(ranking.getByText("1,240")).toBeVisible();
-  await rankingShows.getByRole("radio", { name: "Places only" }).check();
-  await expect(ranking.getByText("@sara")).toBeVisible();
-  await expect(ranking.getByText("1,240")).toHaveCount(0);
-  await expect(ranking.getByText("720", { exact: true })).toHaveCount(0);
-
-  await questsLayout.getByRole("radio", { name: "Grid" }).check();
-  await expect(region(page, "Quests")).toBeVisible();
-  await rewardsLayout.getByRole("radio", { name: "Grid" }).check();
-  await expect(region(page, "Rewards")).toBeVisible();
-
-  await expect(save).toBeEnabled();
-  await save.click();
-  await expect(page.getByText("Layout saved.")).toBeVisible();
-
-  await page.reload();
-  await expect(rankingLayout.getByRole("radio", { name: "Podium" })).toBeChecked();
-  await expect(rankingShows.getByRole("radio", { name: "Places only" })).toBeChecked();
-  await expect(questsLayout.getByRole("radio", { name: "Grid" })).toBeChecked();
-  await expect(rewardsLayout.getByRole("radio", { name: "Grid" })).toBeChecked();
-  await expect(save).toBeDisabled();
-  await page.getByRole("button", { name: "Ranking", exact: true }).click();
-  await expect(ranking.getByRole("group", { name: "Podium" })).toBeVisible();
-  await expect(ranking.getByText("1,240")).toHaveCount(0);
-
-  // A preset arranges the blocks and leaves how the screens are drawn alone.
-  await page.getByRole("radio", { name: "Essentials" }).check();
-  await expect(page.getByText("Layout saved.")).toBeVisible();
-  await expect(rankingLayout.getByRole("radio", { name: "Podium" })).toBeChecked();
-  await expect(rewardsLayout.getByRole("radio", { name: "Grid" })).toBeChecked();
-});
-
-test("the organizer orders the info page, writes About, a question, a contact and the extra page, sees them on the preview, saves, and removes the page", async ({
+test("a text card and a banner slide are written in place, checked at Save, kept, and taken away", async ({
   page,
 }, info) => {
   test.setTimeout(240_000);
-  const eventUrl = await openEvent(page, info.project.name);
-  await page.goto(`${eventUrl}/layout`);
+  await openDesign(page, info.project.name, "layout");
+  const home = orderOf(page, HOME);
 
-  const sections = region(page, "Event info page");
-  const blocks = region(page, "Home screen");
-  const infoScreen = region(page, "About the event");
-  const infoLines = infoScreen.getByRole("list", { name: "Event info page" }).getByRole("listitem");
-  const editor = page.getByRole("region", { name: /^Editing:/ });
-  const save = page.getByRole("button", { name: "Save layout" });
-  const saved = page.getByText("Layout saved.");
-  const done = editor.getByRole("button", { name: "Done editing" });
+  await page.getByRole("button", { name: "Add text card" }).click();
+  const card = wordsOf(page, /^(Text card|Welcome)$/);
+  await expect(card.getByRole("textbox").first()).toBeFocused();
+  await saveButton(page).click();
+  await expect(card.getByText("Card 1 needs text in Arabic or English.")).toBeVisible();
+  await expect(card.locator("[aria-invalid=true]")).toBeFocused();
+  await card.getByLabel("Title (English)", { exact: true }).fill("Welcome");
+  await card.getByLabel("Text (English)").fill("Registration is in the main hall");
+  await expect(card.getByText("Card 1 needs text in Arabic or English.")).toHaveCount(0);
+  // One switch turns the open boxes and the phone; the empty box shows what stands in for it.
+  await speak(page, "العربية");
+  await expect(card.getByLabel("Text (English)")).toHaveCount(0);
+  await expect(card.getByLabel("Title (Arabic)", { exact: true })).toHaveAttribute(
+    "placeholder",
+    "Welcome",
+  );
+  await card.getByLabel("Text (Arabic)").fill("التسجيل في القاعة الرئيسية");
+  await done(card);
+  await expect(
+    rowOf(home, "Welcome").getByRole("button", { name: "Welcome", exact: true }),
+  ).toBeFocused();
+  await onPhone(page, async (app) => {
+    await expect(app.getByText("التسجيل في القاعة الرئيسية")).toBeAttached();
+  });
+  await speak(page, "English");
 
+  await edit(home, "Banner");
+  const banner = wordsOf(page, "Banner");
+  await banner.getByRole("button", { name: "Add slide" }).click();
+  await banner.getByLabel("Title (English)", { exact: true }).fill("Big day");
+  await banner.getByLabel("Tap opens").selectOption("link");
+  await banner.getByLabel("Link", { exact: true }).fill("javascript:alert(1)");
+  // Its words are closed and another page is open: Save leads back to what is wrong and opens it.
+  await done(banner);
+  await page.locator("main nav").getByRole("link", { name: "Words" }).click();
+  await expect(page.getByRole("heading", { name: "Words", level: 1 })).toBeVisible();
+  await saveButton(page).click();
+  await expect(page.getByRole("heading", { name: "Layout", level: 1 })).toBeVisible();
+  await expect(banner.getByText("Enter a full link that starts with https.")).toBeVisible();
+  await expect(banner.getByLabel("Link", { exact: true })).toBeFocused();
+  await banner.getByLabel("Link", { exact: true }).fill("https://example.com/day");
+  await save(page);
+
+  await page.reload();
+  await expect(rowOf(home, "Welcome")).toBeVisible();
+  await onPhone(page, async (app) => {
+    await expect(app.getByText("Big day").first()).toBeAttached();
+    await expect(app.getByText("Registration is in the main hall")).toBeAttached();
+  });
+
+  await choose(page, "Welcome", "Remove");
+  const question = page.getByRole("alertdialog", { name: "Remove this card?" });
+  await question.getByRole("button", { name: "Remove" }).click();
+  await expect(rowOf(home, "Welcome")).toHaveCount(0);
+  await save(page);
+  await page.reload();
+  await expect(rowOf(home, "Banner")).toBeVisible();
+  await expect(rowOf(home, "Welcome")).toHaveCount(0);
+});
+
+test("Reset brings back Questify's order after a question and keeps the organizer's words", async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  await openDesign(page, info.project.name, "layout");
+  const home = orderOf(page, HOME);
+  await page.getByRole("button", { name: "Add text card" }).click();
+  const card = wordsOf(page, "Text card");
+  await card.getByLabel("Text (English)").fill("Doors open at nine");
+  await done(card);
+  await choose(page, "Sponsors", "Move up");
+  await choose(page, "Rewards", "Move up");
+  await save(page);
+  await expect(home.getByRole("listitem").nth(sponsorsPlace - 1)).toContainText("Sponsors");
+
+  await choose(page, "Layout", "Reset");
+  const question = page.getByRole("alertdialog", { name: "Reset the layout?" });
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(home.getByRole("listitem").nth(sponsorsPlace - 1)).toContainText("Sponsors");
+
+  await choose(page, "Layout", "Reset");
+  await question.getByRole("button", { name: "Reset" }).click();
+  await expect(home.getByRole("listitem").nth(sponsorsPlace)).toContainText("Sponsors");
+  await expect(home.getByRole("listitem").last()).toContainText("Text card");
+  await expect(orderOf(page, BAR).getByRole("listitem")).toContainText(NEW_BAR);
+  await save(page);
+});
+
+test("the info page is put in order and written: About, a question and a contact", async ({
+  page,
+}, info) => {
+  test.setTimeout(240_000);
+  await openDesign(page, info.project.name, "layout");
+  const sections = orderOf(page, INFO);
   await expect(sections.getByRole("listitem")).toContainText([
     "About",
     "Venue",
@@ -442,90 +306,42 @@ test("the organizer orders the info page, writes About, a question, a contact an
     "Contact",
     "Official rules",
   ]);
-  await expect(
-    rowOf(sections, "Official rules").getByRole("checkbox", { name: "Show Official rules" }),
-  ).toBeDisabled();
 
-  await rowOf(sections, "About").getByRole("button", { name: "Edit About" }).click();
-  await editor.getByLabel("Text (English)").fill("A day of games for everyone");
-  await done.click();
+  await edit(sections, "About");
+  await wordsOf(page, "About").getByLabel("Text (English)").fill("A day of games for everyone");
+  // The phone goes to the page the words are on.
+  await onPhone(page, async (app) => {
+    await expect(app.getByText("A day of games for everyone")).toBeVisible();
+  });
 
-  await rowOf(sections, "FAQ").getByRole("button", { name: "Edit FAQ" }).click();
-  await page.getByRole("button", { name: "Add question" }).click();
-  await expect(save).toBeDisabled();
+  await edit(sections, "FAQ");
+  const faq = wordsOf(page, "FAQ");
+  await expect(wordsOf(page, "About")).toHaveCount(0);
+  await faq.getByRole("button", { name: "Add question" }).click();
+  await faq.getByLabel("Question (English)").fill("Is parking free?");
+  await saveButton(page).click();
   await expect(
-    page.getByText("Question 1 needs a question and an answer in Arabic or English."),
+    faq.getByText("Question 1 needs a question and an answer in Arabic or English."),
   ).toBeVisible();
-  await editor.getByLabel("Question (English)").fill("Is parking free?");
-  await editor.getByLabel("Answer (English)").fill("Yes, in lot B.");
-  await expect(save).toBeEnabled();
-  await done.click();
+  await expect(faq.getByLabel("Answer (English)")).toBeFocused();
+  await faq.getByLabel("Answer (English)").fill("Yes, in lot B.");
 
-  await rowOf(sections, "Contact").getByRole("button", { name: "Edit Contact" }).click();
-  await page.getByRole("button", { name: "Add contact" }).click();
-  await expect(page.getByText("Contact 1 needs a name in Arabic or English.")).toBeVisible();
-  await editor.getByLabel("Label (English)").fill("Front desk");
-  await editor.getByLabel("Phone number").fill("tel:123");
-  await expect(
-    page.getByText(
-      "Contact 1 needs an email address, a phone number or a full link that starts with https.",
-    ),
-  ).toBeVisible();
-  await expect(save).toBeDisabled();
-  await editor.getByLabel("Phone number").fill("050 123 4567");
-  await expect(save).toBeEnabled();
-  await done.click();
-
-  await rowOf(sections, "Contact").getByRole("button", { name: "Move Contact earlier" }).click();
-  await expect(sections.getByRole("listitem")).toContainText([
-    "About",
-    "Venue",
-    "When",
-    "Schedule link",
-    "Contact",
-    "FAQ",
-    "Official rules",
-  ]);
-  await page.getByRole("button", { name: "About the event", exact: true }).click();
-  // The event has no rules, so the preview draws no "Official rules" row (as the app does).
-  await expect(infoLines).toContainText(["About", "When", "Contact", "FAQ"]);
-  await expect(infoLines.filter({ hasText: "Official rules" })).toHaveCount(0);
-  await expect(infoScreen.getByText("A day of games for everyone")).toBeVisible();
-  await expect(infoScreen.getByText("Is parking free?")).toBeVisible();
-  await expect(infoScreen.getByText("Front desk")).toBeVisible();
-
-  await rowOf(blocks, "Extra page").getByRole("button", { name: "Edit Extra page" }).click();
-  await page.getByRole("button", { name: "Add the page" }).click();
-  await expect(page.getByText("The page needs a title in Arabic or English.")).toBeVisible();
-  await editor.getByLabel("Title (English)", { exact: true }).fill("Venue rules");
-  await expect(
-    page.getByText("Part 1 of the page needs text, or a full link that starts with https."),
-  ).toBeVisible();
-  await editor.getByLabel("Text (English)").fill("No bags inside the hall.");
-  await page.getByRole("button", { name: "Add list" }).click();
-  await editor.getByLabel("Items (English), one per line").fill("ID card\nTicket");
-  await page.getByRole("button", { name: "Add link" }).click();
-  await editor.getByLabel("Label (English)").fill("Hall map");
-  await editor.getByLabel("Link", { exact: true }).fill("http://example.com/map");
-  await expect(
-    page.getByText("Part 3 of the page needs text, or a full link that starts with https."),
-  ).toBeVisible();
-  await editor.getByLabel("Link", { exact: true }).fill("https://example.com/map");
-  await expect(save).toBeEnabled();
-  await done.click();
-
-  await page.getByRole("button", { name: "Extra page", exact: true }).click();
-  const extra = region(page, "Extra page").filter({ hasText: "Venue rules" });
-  await expect(extra.getByText("No bags inside the hall.")).toBeVisible();
-  await expect(extra.getByText("ID card")).toBeVisible();
-  await expect(extra.getByText("Hall map")).toBeVisible();
-  await page.getByRole("button", { name: "Home", exact: true }).click();
-  await expect(
-    region(page, "Home").getByRole("list", { name: "Home screen" }).getByText("Venue rules"),
-  ).toBeVisible();
-
-  await save.click();
-  await expect(saved).toBeVisible();
+  await edit(sections, "Contact");
+  const contact = wordsOf(page, "Contact");
+  await contact.getByRole("button", { name: "Add contact" }).click();
+  await contact.getByLabel("Label (English)").fill("Front desk");
+  await contact.getByLabel("Phone number").fill("tel:123");
+  await saveButton(page).click();
+  await expect(contact.getByLabel("Phone number")).toBeFocused();
+  await expect(contact.getByLabel("Phone number")).toHaveAttribute("aria-invalid", "true");
+  await contact.getByLabel("Phone number").fill("050 123 4567");
+  await done(contact);
+  await choose(page, "Contact", "Move up");
+  await onPhone(page, async (app) => {
+    await expect(app.getByText("Is parking free?")).toBeAttached();
+    await expect(app.getByText("Front desk")).toBeAttached();
+  });
+  await save(page);
   await page.reload();
   await expect(sections.getByRole("listitem")).toContainText([
     "About",
@@ -536,17 +352,70 @@ test("the organizer orders the info page, writes About, a question, a contact an
     "FAQ",
     "Official rules",
   ]);
-  await page.getByRole("button", { name: "Extra page", exact: true }).click();
-  await expect(region(page, "Extra page").getByText("Venue rules")).toBeVisible();
+});
 
-  await rowOf(blocks, "Extra page").getByRole("button", { name: "Edit Extra page" }).click();
-  await page.getByRole("button", { name: "Remove the page" }).click();
-  await expect(page.getByText("Remove the extra page?")).toBeVisible();
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Extra page", exact: true })).toHaveCount(0);
-  await save.click();
-  await expect(saved).toBeVisible();
+test("the extra page is written part by part, checked at Save, seen on the phone, and taken away", async ({
+  page,
+}, info) => {
+  test.setTimeout(240_000);
+  await openDesign(page, info.project.name, "layout");
+  const home = orderOf(page, HOME);
+  await expect(rowOf(home, "Extra page")).toContainText("Empty");
+
+  await edit(home, "Extra page");
+  const extra = wordsOf(page, "Extra page");
+  await extra.getByRole("button", { name: "Add the page" }).click();
+  await expect(extra.getByRole("textbox").first()).toBeFocused();
+  await saveButton(page).click();
+  await expect(extra.getByText("The page needs a title in Arabic or English.")).toBeVisible();
+  await extra.getByLabel("Title (English)", { exact: true }).fill("Venue rules");
+  await extra.getByLabel("Text (English)").fill("No bags inside the hall.");
+  await extra.getByRole("button", { name: "Add list" }).click();
+  await extra.getByLabel("Items (English), one per line").fill("ID card\nTicket");
+  await extra.getByRole("button", { name: "Add link" }).click();
+  await extra.getByLabel("Label (English)").fill("Hall map");
+  await extra.getByLabel("Link", { exact: true }).fill("http://example.com/map");
+  await saveButton(page).click();
+  await expect(extra.getByLabel("Link", { exact: true })).toBeFocused();
+  await extra.getByLabel("Link", { exact: true }).fill("https://example.com/map");
+  await onPhone(page, async (app) => {
+    await expect(app.getByText("No bags inside the hall.")).toBeVisible();
+    await expect(app.getByText("ID card")).toBeAttached();
+    await expect(app.getByText("Hall map")).toBeAttached();
+  });
+  await save(page);
+
   await page.reload();
-  await expect(page.getByRole("button", { name: "Extra page", exact: true })).toHaveCount(0);
-  await expect(sections.getByRole("listitem")).toContainText(["Contact", "FAQ"]);
+  await expect(rowOf(home, "Extra page")).not.toContainText("Empty");
+  await choose(page, "Extra page", "Remove");
+  const question = page.getByRole("alertdialog", { name: "Remove the extra page?" });
+  await question.getByRole("button", { name: "Remove" }).click();
+  await expect(rowOf(home, "Extra page")).toContainText("Empty");
+  await save(page);
+});
+
+test("the page reads right to left in Arabic without sideways scrolling, its words open", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await openDesign(page, info.project.name, "layout", "ar");
+  await expect(page.getByRole("heading", { name: "الشاشات", level: 1 })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(orderOf(page, "الشريط السفلي").getByRole("listitem")).toContainText([
+    "الرئيسية",
+    "المهام",
+    "المسح",
+    "الخريطة",
+    "الجوائز",
+  ]);
+  const sections = orderOf(page, "صفحة معلومات الفعالية");
+  await expect(sections.getByRole("listitem")).toHaveCount(7);
+  await edit(sections, "الأسئلة الشائعة");
+  await page.getByRole("button", { name: "إضافة سؤال" }).click();
+  await expect(page.getByLabel("السؤال (العربية)")).toBeFocused();
+  await expectNoSidewaysScroll(page);
+  await edit(orderOf(page, "بترتيبك"), "الصفحة الإضافية");
+  await page.getByRole("button", { name: "إضافة الصفحة" }).click();
+  await expect(page.getByRole("button", { name: "إضافة قائمة" })).toBeVisible();
+  await expectNoSidewaysScroll(page);
 });

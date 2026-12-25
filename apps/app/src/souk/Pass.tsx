@@ -1,0 +1,277 @@
+import { EXPEDITION as c, formatNumber, joinList, type MessageKey } from "@questify/shared";
+import { router } from "expo-router";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { Art } from "#src/art/Art.tsx";
+import { AppText } from "#src/components/AppText.tsx";
+import { Button } from "#src/components/Controls.tsx";
+import { PopIn } from "#src/components/motion.tsx";
+import type { LineIcon } from "#src/components/Row.tsx";
+import { Tag } from "#src/components/Tag.tsx";
+import { leftText } from "#src/event/countdown.ts";
+import { useEvent } from "#src/event/EventContext.tsx";
+import { isCollecting } from "#src/event/held-prizes.ts";
+import { heldUntil, pickupNeedsCheck } from "#src/event/PickupPassClock.ts";
+import type { MyRedemption, ShopView } from "#src/event/shop-api.ts";
+import { whenText } from "#src/event/when.ts";
+import { useI18n } from "#src/i18n/provider.tsx";
+import { textIn } from "#src/i18n/text.ts";
+import { useAloud } from "#src/souk/aloud.ts";
+import { DeskLines, Line } from "#src/souk/Line.tsx";
+import { useShowcase } from "#src/souk/Offer.tsx";
+import { picturedOf } from "#src/souk/pictured.ts";
+import { PrizePicture } from "#src/souk/PrizePicture.tsx";
+import type { Tear } from "#src/souk/tear.ts";
+import { Ticket } from "#src/souk/Ticket.tsx";
+import { endOf, useSmallPiece } from "#src/souk/use-ticket-words.ts";
+
+type Shown = Readonly<{ mine: MyRedemption; view: ShopView; now: number }>;
+
+/** The air around the picture on a ticket. */
+const MARGIN = 12;
+
+/** Where a prize that was not bought comes from: a place in the ranking, or a quest. */
+function useSource({ rank, source }: MyRedemption): string | null {
+  const { t, language } = useI18n();
+  if (rank !== null) return t("win.rankPrize", { rank: formatNumber(rank, language) });
+  return source === "quest" ? t("win.questReward") : null;
+}
+
+/** What the ticket is to the player now. A code that cannot be shown has no mark. */
+function markOf({ status, code }: MyRedemption): MessageKey | null {
+  if (status !== "delivered") return "market.reserved";
+  return code === null ? null : "shop.codeTitle";
+}
+
+/**
+ * That it is the player's now. It pops in and is read aloud when a ticket that was just made lies there; on one that is
+ * only opened it is no news.
+ */
+function Mark({ label, landed }: Readonly<{ label: string; landed: boolean }>) {
+  const [news] = useState(!landed);
+  const comes = news && landed;
+  useAloud(comes ? label : null);
+  const mark = <Tag tone="good" icon="checkmark" label={label} />;
+  return (
+    <View
+      accessibilityRole={news ? "alert" : undefined}
+      aria-hidden={!landed}
+      style={[s.mark, !landed && s.hidden]}
+    >
+      {comes ? <PopIn>{mark}</PopIn> : mark}
+    </View>
+  );
+}
+
+const ENDS: Readonly<Partial<Record<string, LineIcon>>> = {
+  handed_over: "checkmark-circle-outline",
+  cancelled: "arrow-undo-outline",
+};
+
+/** What was paid for a ticket comes back when it ran out or was given back (FR-508). An award was never paid for. */
+const cameBack = ({ source, status }: MyRedemption): boolean =>
+  source === "shop" && (status === "cancelled" || status === "expired");
+
+/** What became of a ticket that no longer waits, what came back for it, and when. */
+function Ended({ mine, view, now }: Shown) {
+  const { t, language } = useI18n();
+  const { endedAt, status, price } = mine;
+  const amount = formatNumber(price, language);
+  return (
+    <View>
+      <Line icon={ENDS[status] ?? "hourglass-outline"} words={t(endOf(mine))} />
+      {cameBack(mine) ? (
+        <Line icon="wallet-outline" words={t("souk.returned", { amount })} />
+      ) : null}
+      {endedAt === null ? null : (
+        <Line
+          icon="calendar-outline"
+          words={whenText(endedAt, now, view.shop.desk.timeZone, language)}
+        />
+      )}
+    </View>
+  );
+}
+
+/** The piece the player keeps: the prize, and the desk it waits at or what became of it. */
+function Kept({ used, landed, ...shown }: Shown & Readonly<{ used: boolean; landed: boolean }>) {
+  const { t, language } = useI18n();
+  const { eventId } = useEvent();
+  const { width, height } = useShowcase();
+  const { mine, view, now } = shown;
+  const source = useSource(mine);
+  const mark = used ? null : markOf(mine);
+  return (
+    <View style={s.kept}>
+      <View style={[s.photo, used && s.old]}>
+        <PrizePicture
+          eventId={eventId}
+          prize={picturedOf(mine, view)}
+          width={width - MARGIN * 2 - 4}
+          height={height - 36}
+        />
+      </View>
+      <View style={s.words}>
+        {mark === null ? null : <Mark label={t(mark)} landed={landed} />}
+        <AppText variant="title" accessibilityRole="header" style={s.name}>
+          {textIn(mine.name, language)}
+        </AppText>
+        {source === null ? null : <AppText muted>{source}</AppText>}
+        {used ? <Ended {...shown} /> : null}
+        {used || mine.status === "delivered" ? null : <DeskLines desk={view.shop.desk} now={now} />}
+      </View>
+    </View>
+  );
+}
+
+/** The code of a digital prize. It can be selected, and reads from left to right in Arabic as well. */
+function Code({ code, testCode }: Pick<MyRedemption, "code" | "testCode">) {
+  const { t } = useI18n();
+  return (
+    <View style={s.small}>
+      {code === null ? (
+        <AppText>{t("shop.codeUnavailable")}</AppText>
+      ) : (
+        <View style={s.plate}>
+          <AppText variant="title" selectable adjustsFontSizeToFit numberOfLines={1} style={s.code}>
+            {code}
+          </AppText>
+        </View>
+      )}
+      {testCode ? <AppText muted>{t("rehearsal.testCode")}</AppText> : null}
+    </View>
+  );
+}
+
+/** How long the prize waits, large enough to be read at arm's length. */
+function Left({ mine, view, now }: Shown) {
+  const { t, language } = useI18n();
+  const { art, words } = useSmallPiece(mine, now);
+  // What the desk has ready lies there for a few minutes only, however long the prize still waits.
+  const until = isCollecting(mine, now) ? mine.collectUntil : heldUntil(mine);
+  const span = until === null ? null : leftText(Date.parse(until) - now, language);
+  const waits = until !== null && !pickupNeedsCheck(mine, now);
+  return (
+    <View style={[s.small, s.beside]}>
+      <Art name={art} size={48} />
+      <View style={s.fill}>
+        <AppText variant="label" style={s.time}>
+          {waits && span !== null && words === span ? t("souk.timeLeft", { time: span }) : words}
+        </AppText>
+        {waits ? (
+          <AppText muted>
+            {t("town.until", { time: whenText(until, now, view.shop.desk.timeZone, language) })}
+          </AppText>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** An award is not the player's to cancel, and after its time only the server knows what became of a reservation. */
+const canGoBack = (mine: MyRedemption, now: number): boolean =>
+  mine.status === "reserved" && mine.source === "shop" && !pickupNeedsCheck(mine, now);
+
+/** What a player may still want of a ticket: to give it back, or to say that something is wrong with it. */
+function Quietly({
+  mine,
+  now,
+  onCancel,
+  onClose,
+}: Omit<Shown, "view"> & Readonly<{ onCancel: (() => void) | undefined; onClose: () => void }>) {
+  const { t } = useI18n();
+  const { eventId, helpOn } = useEvent();
+  return (
+    <View style={s.quietly}>
+      {canGoBack(mine, now) ? (
+        <Button
+          kind="text"
+          label={t("shop.cancel")}
+          disabled={onCancel === undefined}
+          onPress={() => onCancel?.()}
+        />
+      ) : null}
+      {helpOn ? (
+        <Button
+          kind="text"
+          label={t("help.prizeProblem")}
+          onPress={() => {
+            onClose();
+            router.push({ pathname: "/event/[eventId]/help", params: { eventId, kind: "prize" } });
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** The ticket of a prize (section 3.5): it waits at the desk, holds a code, or was used. */
+export function Pass({
+  mine,
+  view,
+  now,
+  tear,
+  landed,
+  onCancel,
+  onClose,
+}: Shown &
+  Readonly<{
+    tear: Tear;
+    /** It lies there. While it still comes out of the slot, it does not say yet that it is reserved. */
+    landed: boolean;
+    /** Undefined while a call runs. */
+    onCancel: (() => void) | undefined;
+    onClose: () => void;
+  }>) {
+  const { t, language } = useI18n();
+  const shown = { mine, view, now };
+  return (
+    <View style={s.pass}>
+      <Ticket
+        along="across"
+        tear={tear}
+        sealed={mine.status === "handed_over"}
+        said={joinList([textIn(mine.name, language), t(endOf(mine))], language)}
+        kept={(used) => <Kept {...shown} used={used} landed={landed} />}
+      >
+        {mine.status === "delivered" ? <Code {...mine} /> : <Left {...shown} />}
+      </Ticket>
+      <Quietly mine={mine} now={now} onCancel={onCancel} onClose={onClose} />
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  pass: { gap: 12 },
+  kept: { padding: MARGIN, paddingBottom: 16, gap: 12 },
+  photo: { overflow: "hidden", borderRadius: 12, borderWidth: 1, borderColor: "#E8BC7080" },
+  old: { opacity: 0.75, borderColor: c.rule },
+  words: { gap: 6, paddingHorizontal: 4 },
+  mark: { alignSelf: "flex-start" },
+  hidden: { opacity: 0 },
+  name: { fontSize: 23, lineHeight: 32 },
+  small: { gap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 14 },
+  beside: { flexDirection: "row", alignItems: "center", gap: 14 },
+  fill: { flex: 1 },
+  time: { fontSize: 19, lineHeight: 28, color: c.gleam },
+  plate: {
+    alignItems: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: c.cream,
+  },
+  code: {
+    writingDirection: "ltr",
+    color: c.pine,
+    fontSize: 25,
+    lineHeight: 35,
+    letterSpacing: 1.5,
+  },
+  quietly: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    columnGap: 10,
+  },
+});

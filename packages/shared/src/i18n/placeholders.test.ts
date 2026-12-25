@@ -37,6 +37,22 @@ describe("interpolate", () => {
     expect(interpolate("{points}", { points: 20000 }, "en")).toBe("20,000");
   });
 
+  it("keeps a number and its percent sign one piece in an Arabic line, which would part them", () => {
+    const share = "الإعجاب: {percent}% من {count}";
+    expect(interpolate(share, { percent: 88, count: 17 }, "ar")).toBe("الإعجاب: \u200e88% من 17");
+    expect(interpolate("{x}% / {y}%", { x: 1, y: "20" }, "ar")).toBe("\u200e1% / \u200e20%");
+    expect(interpolate("{percent}% liked it", { percent: 88 }, "en")).toBe("88% liked it");
+  });
+
+  it("keeps a username and its @ one piece in an Arabic line", () => {
+    expect(interpolate("البلاغ عن: @{username}", { username: "noura" }, "ar")).toBe(
+      "البلاغ عن: \u200e@noura",
+    );
+    expect(interpolate("Reported: @{username}", { username: "noura" }, "en")).toBe(
+      "Reported: @noura",
+    );
+  });
+
   it("leaves text without placeholders unchanged", () => {
     expect(interpolate("plain", { a: 1 }, "en")).toBe("plain");
   });

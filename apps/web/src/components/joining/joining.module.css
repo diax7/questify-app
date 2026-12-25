@@ -1,0 +1,230 @@
+/* How people come into the event: the invitation that is sent out, and its poster on paper. */
+
+/* The link as a chat shows it, the code beside it, and what can be done with them: under both, beside them on a wide page. */
+.invite {
+  display: grid;
+  grid-template-columns: minmax(0, 28rem) auto;
+  gap: var(--space-xl);
+  place-content: center space-evenly;
+  align-items: center;
+  padding: var(--space-xl);
+  background: var(--sand);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-lg);
+}
+
+/* A message somebody has sent: a picture, what it is, and the link itself. */
+.chat {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  overflow-wrap: anywhere;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+/* The shape chat apps cut a link's picture to. */
+.picture {
+  aspect-ratio: 1.91;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.chat > :not(.picture) {
+  padding-inline: var(--space-sm);
+}
+
+.chat > strong {
+  margin-block-start: var(--space-xs);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
+}
+
+.chat > strong ~ span {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.chat > .link {
+  padding-block-end: var(--space-xs);
+  font-weight: var(--weight-medium);
+  color: var(--pine);
+}
+
+.codes {
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: center;
+}
+
+.codes > svg {
+  inline-size: 13rem;
+  padding: var(--space-xs);
+  background: white;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+/* The code stands in the middle; the button that copies it hangs beside it. */
+.code {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.code > p {
+  margin: 0;
+}
+
+.ways {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+
+@media (min-width: 80rem) {
+  .invite {
+    grid-template-columns: minmax(0, 28rem) auto auto;
+  }
+
+  .ways {
+    grid-column: auto;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 45rem) {
+  .invite {
+    grid-template-columns: minmax(0, 28rem);
+    gap: var(--space-lg);
+    padding: var(--space-md);
+  }
+}
+
+/* The whole number or email, and the press that looks for it. */
+.find {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.find > input {
+  flex: 1 1 16rem;
+  max-inline-size: 26rem;
+}
+
+/* The poster is there only while it is printed. */
+.poster {
+  display: none;
+}
+
+@page poster {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  :global(body):has(> .poster) > :not(.poster) {
+    display: none;
+  }
+
+  .poster {
+    page: poster;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    inline-size: 210mm;
+    block-size: 296mm;
+    overflow: hidden;
+    font-family: var(--font-body);
+    text-align: center;
+    color: var(--ink);
+    background: var(--cream);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .poster p {
+    margin: 0;
+  }
+
+  .posterCover {
+    inline-size: 100%;
+    block-size: 100mm;
+    border-block-end: 1.5mm solid var(--brass);
+  }
+
+  .poster .posterName {
+    margin-block-start: 9mm;
+    padding-inline: 14mm;
+    font-family: var(--font-display);
+    font-size: 40pt;
+    font-weight: var(--weight-display);
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+  }
+
+  .poster .posterName[data-long] {
+    font-size: 28pt;
+  }
+
+  .poster .posterAbout {
+    margin-block-start: 3mm;
+    padding-inline: 14mm;
+    font-size: 15pt;
+    color: var(--color-text-muted);
+  }
+
+  .posterJoin {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 4mm;
+    flex: 1;
+  }
+
+  .posterJoin > strong {
+    padding: 2.5mm 9mm;
+    font-size: 20pt;
+    line-height: 1.3;
+    color: white;
+    background: var(--pine);
+    border-radius: 999px;
+  }
+
+  .posterJoin > svg {
+    inline-size: 76mm;
+    padding: 2mm;
+    background: white;
+    border: 0.6mm solid var(--brass);
+    border-radius: 5mm;
+  }
+
+  .posterJoin > span {
+    padding-inline-start: 0.24em;
+    font-size: 30pt;
+    font-weight: var(--weight-strong);
+    line-height: 1.1;
+    letter-spacing: 0.24em;
+  }
+
+  .posterFoot {
+    display: flex;
+    align-items: center;
+    gap: 2.5mm;
+    padding-block-end: 9mm;
+    font-size: 13pt;
+    font-weight: var(--weight-strong);
+  }
+
+  .posterFoot > span {
+    font-weight: var(--weight-regular);
+    color: var(--color-text-muted);
+  }
+}

@@ -4,21 +4,41 @@ import { startLifecycleTick } from "#src/events/tick";
 
 type Logged = { level: string; fields: Record<string, unknown> };
 
+/** What a sweep finds due, by id, and what settling each does: an outcome (null: nothing left to do), or an error. */
+type Due = Readonly<Record<string, string | null | Error>>;
+
+/** A sweep's two calls (ADR-849): the ids that are due, then one of them settled. */
+function sweepAnswer(due: Due, asked: "due" | "settle", id: unknown) {
+  if (asked === "due") {
+    return { rows: Object.keys(due).map((key) => ({ id: key })) };
+  }
+  const outcome = due[String(id)];
+  if (outcome instanceof Error) {
+    throw outcome;
+  }
+  return { rows: [{ outcome }] };
+}
+
+/** The tick's sweeps: the two calls of each. */
+const SWEEPS = {
+  rehearsals: ["due_rehearsal_wipes", "ensure_rehearsal_wiped"],
+  reservations: ["due_reservations", "expire_reservation"],
+  quizzes: ["due_quizzes", "finish_due_quiz"],
+  rounds: ["due_rounds", "close_due_round"],
+} as const;
+
 /**
- * A pool whose connection answers the tick's statements; `moved` is what the lifecycle call returns, `expiry` what each
- * call returning a reservation does (nothing due by default), `archived` what the archive step returns (none).
+ * A pool whose connection answers the tick's statements; `moved` is what the lifecycle call returns, `due` what each
+ * sweep finds (nothing by default), `archived` what the archive step returns (none).
  */
 function fakePool(
   moved: () => number | Error,
-  expiry: () => string | null | Error = () => null,
-  rehearsals: { due: string[]; wiped: boolean } = { due: [], wiped: true },
-  quizzes: () => string | null = () => null,
-  rounds: () => string | null = () => null,
+  due: Readonly<Partial<Record<keyof typeof SWEEPS, Due>>> = {},
   archived: () => number | Error = () => 0,
 ) {
   const statements: string[] = [];
   const client = {
-    query: vi.fn(async (sql: string) => {
+    query: vi.fn(async (sql: string, values: unknown[] = []) => {
       statements.push(sql);
       if (sql.includes("advance_event_lifecycle")) {
         const result = moved();
@@ -34,24 +54,11 @@ function fakePool(
         }
         return { rows: [{ count: result }] };
       }
-      if (sql.includes("due_rehearsal_wipes")) {
-        return { rows: rehearsals.due.map((id) => ({ event_id: id })) };
-      }
-      if (sql.includes("ensure_rehearsal_wiped")) {
-        return { rows: [{ wiped: rehearsals.wiped }] };
-      }
-      if (sql.includes("finish_one_due_quiz")) {
-        return { rows: [{ outcome: quizzes() }] };
-      }
-      if (sql.includes("close_one_due_round")) {
-        return { rows: [{ outcome: rounds() }] };
-      }
-      if (sql.includes("expire_one_reservation")) {
-        const outcome = expiry();
-        if (outcome instanceof Error) {
-          throw outcome;
+      for (const [name, [list, settle]] of Object.entries(SWEEPS)) {
+        if (sql.includes(list) || sql.includes(settle)) {
+          const asked = sql.includes(list) ? "due" : "settle";
+          return sweepAnswer(due[name as keyof typeof SWEEPS] ?? {}, asked, values[0]);
         }
-        return { rows: [{ outcome }] };
       }
       return { rows: [] };
     }),
@@ -156,6 +163,7 @@ describe("startLifecycleTick", () => {
       { level: "error", fields: { event: "game.sweep_failed", reason: "unknown", code: null } },
       { level: "error", fields: { event: "ticket.purge_failed", reason: "unknown", code: null } },
       { level: "error", fields: { event: "report.purge_failed", reason: "unknown", code: null } },
+      { level: "error", fields: { event: "cheers.count_failed", reason: "unknown", code: null } },
       { level: "error", fields: { event: "cheers.purge_failed", reason: "unknown", code: null } },
       {
         level: "error",
@@ -165,7 +173,55 @@ describe("startLifecycleTick", () => {
         level: "error",
         fields: { event: "join.name_recheck_failed", reason: "unknown", code: null },
       },
+      { level: "error", fields: { event: "staff.sweep_failed", reason: "unknown", code: null } },
+      { level: "error", fields: { event: "limits.sweep_failed", reason: "unknown", code: null } },
+      { level: "error", fields: { event: "guests.purge_failed", reason: "unknown", code: null } },
       { level: "error", fields: { event: "event.archive_failed", reason: "unknown", code: null } },
+    ]);
+    await tick.stop();
+  });
+
+  it("tidies old rows on the first run, then not again for ten minutes (ADR-850)", async () => {
+    const { pool, statements } = fakePool(() => 0);
+    const tick = start(pool, []);
+    const runs = (part: string) => statements.filter((sql) => sql.includes(part)).length;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(runs("advance_event_lifecycle")).toBe(600);
+    expect(runs("DELETE FROM staff_session")).toBe(1);
+    expect(runs("DELETE FROM auth_throttle")).toBe(1);
+    expect(runs("purge_guest_lists(10000)")).toBe(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(runs("DELETE FROM staff_session")).toBe(2);
+    expect(runs("DELETE FROM auth_throttle")).toBe(2);
+    expect(runs("purge_guest_lists(10000)")).toBe(2);
+    await tick.stop();
+  });
+
+  it("tries the tidying again in the next run when it failed, and then rests it", async () => {
+    const { pool, client } = fakePool(() => 0);
+    const locked = Object.assign(new Error("locked"), { code: "55P03" });
+    const asked: string[] = [];
+    const answers = await pool.connect();
+    const tidying = {
+      connect: async () => ({
+        ...answers,
+        query: async (sql: string, values?: unknown[]) => {
+          if (sql.includes("DELETE FROM auth_throttle") && asked.push(sql) === 1) {
+            throw locked;
+          }
+          return client.query(sql, values);
+        },
+      }),
+    } as unknown as Pool;
+    const logged: Logged[] = [];
+    const tick = start(tidying, logged);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asked).toHaveLength(2);
+    expect(logged).toEqual([
+      {
+        level: "error",
+        fields: { event: "limits.sweep_failed", reason: "Error", code: "55P03" },
+      },
     ]);
     await tick.stop();
   });
@@ -205,38 +261,64 @@ describe("startLifecycleTick", () => {
     finish?.();
     await stopping;
     // The lifecycle call, one look each for due rehearsal wipes, reservations, quizzes and game rounds, the ticket
-    // sweep, the report, cheers and owner-email purges, the full-name sweep and the archive step; nothing after the stop.
-    expect(connects).toBe(12);
+    // sweep, the cheers totals, the report, cheers and owner-email purges, the full-name sweep, the staff and the
+    // limits' old rows, the old guest lists and the archive step; nothing after the stop.
+    expect(connects).toBe(16);
     await vi.advanceTimersByTimeAsync(5000);
-    expect(connects).toBe(12);
+    expect(connects).toBe(16);
   });
 
-  it("finishes due quizzes one call at a time, up to a batch, and logs only the count", async () => {
-    const outcomes: (string | null)[] = ["paid", "void", null];
-    const { pool, statements } = fakePool(
-      () => 0,
-      () => null,
-      { due: [], wiped: true },
-      () => outcomes.shift() ?? null,
-    );
+  it("finishes the due quizzes and closes the due rounds, and logs only the counts", async () => {
+    const { pool } = fakePool(() => 0, {
+      quizzes: { "1": "paid", "2": "void" },
+      rounds: { "3": "expired" },
+    });
     const logged: Logged[] = [];
     const tick = start(pool, logged);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(statements.filter((sql) => sql.includes("finish_one_due_quiz"))).toHaveLength(3);
     expect(logged).toEqual([
       { level: "info", fields: { event: "quiz.attempts_finished", count: 2 } },
+      { level: "info", fields: { event: "game.rounds_closed", count: 1 } },
     ]);
     await tick.stop();
-    const busy = fakePool(
-      () => 0,
-      () => null,
-      { due: [], wiped: true },
-      () => "paid",
-    );
-    const again = start(busy.pool, []);
+  });
+
+  it("logs a quiz that could not be paid by its code, and still pays the ones after it", async () => {
+    const locked = Object.assign(new Error("secret detail"), {
+      name: "DatabaseError",
+      code: "55P03",
+    });
+    const { pool } = fakePool(() => 0, { quizzes: { "1": locked, "2": "paid" } });
+    const logged: Logged[] = [];
+    const tick = start(pool, logged);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(busy.statements.filter((sql) => sql.includes("finish_one_due_quiz"))).toHaveLength(50);
-    await again.stop();
+    expect(logged).toEqual([
+      {
+        level: "error",
+        fields: { event: "quiz.sweep_failed", reason: "DatabaseError", code: "55P03" },
+      },
+      { level: "info", fields: { event: "quiz.attempts_finished", count: 1 } },
+    ]);
+    await tick.stop();
+  });
+
+  it("starts no further quiz once the server is stopping", async () => {
+    let tick: ReturnType<typeof start> | undefined;
+    let stopped: Promise<void> | undefined;
+    const { pool, statements, client } = fakePool(() => 0, {
+      quizzes: { "1": "paid", "2": "paid", "3": "paid" },
+    });
+    const answer = client.query.getMockImplementation();
+    client.query.mockImplementation(async (sql: string, values?: unknown[]) => {
+      if (sql.includes("finish_due_quiz")) {
+        stopped ??= tick?.stop();
+      }
+      return answer?.(sql, values) ?? { rows: [] };
+    });
+    tick = start(pool, []);
+    await vi.advanceTimersByTimeAsync(1000);
+    await stopped;
+    expect(statements.filter((sql) => sql.includes("finish_due_quiz"))).toHaveLength(1);
   });
 
   it("purges help-desk tickets past their 90 days once a run, and logs only the count", async () => {
@@ -277,6 +359,26 @@ describe("startLifecycleTick", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(statements.filter((sql) => sql.includes("purge_handled_reports(1000)"))).toHaveLength(2);
     expect(logged).toEqual([{ level: "info", fields: { event: "report.purged", count: 3 } }]);
+    await tick.stop();
+  });
+
+  it("adds the settled cheers of the live moments to their totals once a run, and logs only the count", async () => {
+    const { pool, statements, client } = fakePool(() => 0);
+    const answer = client.query.getMockImplementation();
+    const moved = [2, 0];
+    const addUp = async (sql: string) => {
+      if (sql.includes("cheers_add_up")) {
+        statements.push(sql);
+        return { rows: [{ count: moved.shift() ?? 0 }] };
+      }
+      return answer === undefined ? { rows: [] } : answer(sql);
+    };
+    client.query.mockImplementation(addUp as unknown as NonNullable<typeof answer>);
+    const logged: Logged[] = [];
+    const tick = start(pool, logged);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(statements.filter((sql) => sql.includes("cheers_add_up()"))).toHaveLength(2);
+    expect(logged).toEqual([{ level: "info", fields: { event: "cheers.counted", count: 2 } }]);
     await tick.stop();
   });
 
@@ -322,84 +424,49 @@ describe("startLifecycleTick", () => {
     await tick.stop();
   });
 
-  it("closes due game rounds one call at a time, up to a batch, and logs only the count", async () => {
-    const outcomes: (string | null)[] = ["expired", "expired", null];
-    const { pool, statements } = fakePool(
-      () => 0,
-      () => null,
-      { due: [], wiped: true },
-      () => null,
-      () => outcomes.shift() ?? null,
-    );
+  it("returns the due reservations, and logs only the count", async () => {
+    const { pool, statements } = fakePool(() => 0, {
+      reservations: { a: "expired", b: null, c: "expired" },
+    });
     const logged: Logged[] = [];
     const tick = start(pool, logged);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(statements.filter((sql) => sql.includes("close_one_due_round"))).toHaveLength(3);
-    expect(logged).toEqual([{ level: "info", fields: { event: "game.rounds_closed", count: 2 } }]);
-    await tick.stop();
-    const busy = fakePool(
-      () => 0,
-      () => null,
-      { due: [], wiped: true },
-      () => null,
-      () => "expired",
-    );
-    const again = start(busy.pool, []);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(busy.statements.filter((sql) => sql.includes("close_one_due_round"))).toHaveLength(50);
-    await again.stop();
-  });
-
-  it("returns due reservations one call at a time, and logs only the count", async () => {
-    const outcomes: (string | null)[] = ["expired", "skipped", "expired", null];
-    const { pool, statements } = fakePool(
-      () => 0,
-      () => outcomes.shift() ?? null,
-    );
-    const logged: Logged[] = [];
-    const tick = start(pool, logged);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(statements.filter((sql) => sql.includes("expire_one_reservation"))).toHaveLength(4);
+    expect(statements.filter((sql) => sql.includes("expire_reservation"))).toHaveLength(3);
     expect(logged).toEqual([
       { level: "info", fields: { event: "reward.reservations_expired", count: 2 } },
     ]);
     await tick.stop();
   });
 
-  it("stops returning reservations after a batch, and keeps the lifecycle going when returning fails", async () => {
-    const { pool, statements } = fakePool(
-      () => 0,
-      () => "expired",
-    );
-    const tick = start(pool, []);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(statements.filter((sql) => sql.includes("expire_one_reservation"))).toHaveLength(200);
-    await tick.stop();
-    const failing = fakePool(
-      () => 1,
-      () => Object.assign(new Error("x"), { name: "DatabaseError", code: "40P01" }),
-    );
-    const logged: Logged[] = [];
-    const second = start(failing.pool, logged);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(logged).toEqual([
-      { level: "info", fields: { event: "event.lifecycle_moved", count: 1 } },
-      {
-        level: "error",
-        fields: { event: "reward.expiry_failed", reason: "DatabaseError", code: "40P01" },
-      },
-    ]);
-    await second.stop();
-  });
+  it.each([
+    ["rehearsals", "event.rehearsal_wipe_failed", "event.rehearsals_wiped"],
+    ["reservations", "reward.expiry_failed", "reward.reservations_expired"],
+    ["quizzes", "quiz.sweep_failed", "quiz.attempts_finished"],
+    ["rounds", "game.sweep_failed", "game.rounds_closed"],
+  ])(
+    "logs one of the %s that fails by its code, and still settles the others",
+    async (name, failed, done) => {
+      const broken = Object.assign(new Error("secret detail"), {
+        name: "DatabaseError",
+        code: "23514",
+      });
+      const { pool } = fakePool(() => 0, { [name]: { a: broken, b: "ok", c: "ok" } });
+      const logged: Logged[] = [];
+      const tick = start(pool, logged);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(logged).toEqual([
+        { level: "error", fields: { event: failed, reason: "DatabaseError", code: "23514" } },
+        { level: "info", fields: { event: done, count: 2 } },
+      ]);
+      await tick.stop();
+    },
+  );
 
   it("archives last, after the steps that settle holds and tickets, and logs only the count", async () => {
     const counts = [2, 0];
     const { pool, statements } = fakePool(
       () => 0,
-      () => null,
-      { due: [], wiped: true },
-      () => null,
-      () => null,
+      {},
       () => counts.shift() ?? 0,
     );
     const logged: Logged[] = [];
@@ -407,11 +474,7 @@ describe("startLifecycleTick", () => {
     await vi.advanceTimersByTimeAsync(2000);
     const at = (name: string) => statements.findIndex((sql) => sql.includes(name));
     expect(statements.filter((sql) => sql.includes("archive_ended_events"))).toHaveLength(2);
-    for (const before of [
-      "advance_event_lifecycle",
-      "expire_one_reservation",
-      "purge_ended_tickets",
-    ]) {
+    for (const before of ["advance_event_lifecycle", "due_reservations", "purge_ended_tickets"]) {
       expect(at(before), before).toBeGreaterThanOrEqual(0);
       expect(at("archive_ended_events"), before).toBeGreaterThan(at(before));
     }
@@ -423,10 +486,7 @@ describe("startLifecycleTick", () => {
     const failure = Object.assign(new Error("secret"), { name: "DatabaseError", code: "40001" });
     const { pool } = fakePool(
       () => 1,
-      () => null,
-      { due: [], wiped: true },
-      () => null,
-      () => null,
+      {},
       () => failure,
     );
     const logged: Logged[] = [];
@@ -443,11 +503,7 @@ describe("startLifecycleTick", () => {
   });
 
   it("wipes each due rehearsal in its own call, and logs only how many it wiped", async () => {
-    const { pool, statements } = fakePool(
-      () => 0,
-      () => null,
-      { due: ["e1", "e2"], wiped: true },
-    );
+    const { pool, statements } = fakePool(() => 0, { rehearsals: { e1: "wiped", e2: "wiped" } });
     const logged: Logged[] = [];
     const tick = start(pool, logged);
     await vi.advanceTimersByTimeAsync(1000);
@@ -456,11 +512,7 @@ describe("startLifecycleTick", () => {
       { level: "info", fields: { event: "event.rehearsals_wiped", count: 2 } },
     ]);
     await tick.stop();
-    const quiet = fakePool(
-      () => 0,
-      () => null,
-      { due: ["e1"], wiped: false },
-    );
+    const quiet = fakePool(() => 0, { rehearsals: { e1: null } });
     const none: Logged[] = [];
     const second = start(quiet.pool, none);
     await vi.advanceTimersByTimeAsync(1000);

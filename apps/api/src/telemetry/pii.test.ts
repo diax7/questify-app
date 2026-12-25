@@ -111,7 +111,12 @@ async function driveTheProviders(): Promise<void> {
     "gmail",
   );
   await email
-    .send({ to: SENTINELS.bodyEmail, subject: "code", text: SENTINELS.smsText })
+    .send({
+      to: SENTINELS.bodyEmail,
+      subject: "code",
+      text: SENTINELS.smsText,
+      html: `<p>${SENTINELS.smsText}</p>`,
+    })
     .catch(() => undefined);
   const push = instrumentPush({
     target: "fcm",
@@ -152,7 +157,7 @@ describe("what leaves the machine", () => {
     for (const [name, value] of Object.entries(SENTINELS)) {
       expect(everything, `${name} in a span or metric`).not.toContain(value);
     }
-    expect(JSON.stringify(recording.spans().map((span) => span.attributes))).toContain("500");
+    expect(JSON.stringify(recording.spans().map((span) => span.attributes))).toContain("503");
   });
 
   it("uses only attribute keys on the list, on every span and every metric point", async () => {

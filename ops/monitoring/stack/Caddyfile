@@ -7,6 +7,12 @@
 	admin off
 	auto_https off
 	persist_config off
+	# An answer that was cut off is written down with the question's headers, and those tell who asked.
+	log {
+		format filter {
+			request>headers delete
+		}
+	}
 	servers {
 		protocols h1
 	}

@@ -35,12 +35,43 @@ const base64url = (value: string | Buffer): string => Buffer.from(value).toStrin
 /** RFC 2047 encoded-word, so an Arabic subject survives every mail server. */
 const encodedWord = (text: string): string => `=?UTF-8?B?${Buffer.from(text).toString("base64")}?=`;
 
-/** A plain-text message in UTF-8, base64 in 76-character lines (RFC 2045). */
+/** One part of a message in UTF-8: its two headers, a blank line, and base64 in 76-character lines (RFC 2045). */
+const partOf = (type: "plain" | "html", text: string): string[] => [
+  `Content-Type: text/${type}; charset=UTF-8`,
+  "Content-Transfer-Encoding: base64",
+  "",
+  Buffer.from(text).toString("base64").replace(/.{76}/g, "$&\r\n"),
+];
+
+/**
+ * The body: the plain text alone, or the plain text and then the HTML as two forms of one message (RFC 2046: the last
+ * form a mail app can show is the one it shows).
+ */
+function bodyOf(text: string, html: string | undefined): string[] {
+  if (html === undefined) {
+    return partOf("plain", text);
+  }
+  // "=_" never stands in base64, so no part can hold the line that ends it.
+  const boundary = `=_${randomUUID()}`;
+  return [
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    ...partOf("plain", text),
+    `--${boundary}`,
+    ...partOf("html", html),
+    `--${boundary}--`,
+    "",
+  ];
+}
+
+/** The whole message as the Gmail API takes it. */
 export function buildMime(input: {
   from: string;
   to: string;
   subject: string;
   text: string;
+  html?: string | undefined;
   date: Date;
 }): string {
   for (const [name, value] of [
@@ -56,7 +87,6 @@ export function buildMime(input: {
     throw new EmailSendError("gmail", "the to is not one address");
   }
   const domain = input.from.split("@")[1] ?? "questify.invalid";
-  const body = Buffer.from(input.text).toString("base64").replace(/.{76}/g, "$&\r\n");
   return [
     `From: Questify <${input.from}>`,
     `To: ${input.to}`,
@@ -64,10 +94,7 @@ export function buildMime(input: {
     `Date: ${input.date.toUTCString()}`,
     `Message-ID: <${randomUUID()}@${domain}>`,
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    body,
+    ...bodyOf(input.text, input.html),
   ].join("\r\n");
 }
 
@@ -111,6 +138,7 @@ export function createGmailSender(options: GmailOptions): EmailSender {
           to: message.to,
           subject: message.subject,
           text: message.text,
+          html: message.html,
           date: new Date(now() * 1000),
         }),
       );

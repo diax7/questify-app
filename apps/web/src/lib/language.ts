@@ -1,8 +1,10 @@
 import {
   DEFAULT_TERMS,
+  EXPEDITION,
   MESSAGES,
   NO_OVERRIDES,
   createTranslator,
+  termFor,
   wordParams,
   type EventTerms,
   type Language,
@@ -119,8 +121,23 @@ export type Translate = (
 const translate = createTranslator(MESSAGES, NO_OVERRIDES);
 
 function buildTranslator(language: Language, words: Readonly<Record<string, string>>): Translate {
-  return (key, params) => translate(key, language, { ...words, ...params });
+  return (key, params) => {
+    const text = translate(key, language, { ...words, ...params });
+    // Replace the brand only in fixed headings. Names supplied by organizers must survive verbatim.
+    return key === "staff.dashboard" || key === "console.title"
+      ? text.replace("Questify", () => EXPEDITION.name)
+      : text;
+  };
 }
+
+/** The words an event may choose, as placeholders: its nouns, and what its points are called when a text counts none. */
+export const wordsFor = (
+  terms: EventTerms,
+  language: Language,
+): Readonly<Record<string, string>> => ({
+  ...wordParams(terms, language),
+  currency: termFor(terms.currency, language),
+});
 
 /**
  * One translator per language and set of words, built once: panels list `t` in their hook dependencies, and a new
@@ -129,12 +146,12 @@ function buildTranslator(language: Language, words: Readonly<Record<string, stri
  * Questify's own words are never evicted; an event's are kept for the last few events a server or browser has shown.
  */
 const DEFAULT_WORDS: Readonly<Record<Language, string>> = {
-  ar: JSON.stringify(wordParams(DEFAULT_TERMS, "ar")),
-  en: JSON.stringify(wordParams(DEFAULT_TERMS, "en")),
+  ar: JSON.stringify(wordsFor(DEFAULT_TERMS, "ar")),
+  en: JSON.stringify(wordsFor(DEFAULT_TERMS, "en")),
 };
 const DEFAULT_TRANSLATORS: Readonly<Record<Language, Translate>> = {
-  ar: buildTranslator("ar", wordParams(DEFAULT_TERMS, "ar")),
-  en: buildTranslator("en", wordParams(DEFAULT_TERMS, "en")),
+  ar: buildTranslator("ar", wordsFor(DEFAULT_TERMS, "ar")),
+  en: buildTranslator("en", wordsFor(DEFAULT_TERMS, "en")),
 };
 const EVENT_TRANSLATORS = new Map<string, Translate>();
 const WORDS_OF = new WeakMap<EventTerms, Partial<Record<Language, WordsKey>>>();
@@ -147,7 +164,7 @@ function wordsOf(language: Language, terms: EventTerms): WordsKey {
   if (known !== undefined) {
     return known;
   }
-  const words = wordParams(terms, language);
+  const words = wordsFor(terms, language);
   const made = { words, key: JSON.stringify(words) };
   WORDS_OF.set(terms, { ...WORDS_OF.get(terms), [language]: made });
   return made;
@@ -156,7 +173,7 @@ const MAX_EVENT_TRANSLATORS = 32;
 
 /**
  * The shipped texts in one language (translation-store overrides join with the first organizer screens). A text that
- * names the quest, category or player word shows Questify's own unless `terms` are given: an event's pages get them
+ * names the quest, category, player or points word shows Questify's own unless `terms` are given: an event's pages get them
  * from `TermsScope` (FR-942), the Event words preview passes its draft. The same arguments always give the same
  * function, so it is safe in hook dependencies.
  */

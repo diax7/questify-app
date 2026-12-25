@@ -50,25 +50,28 @@ for (const language of ["en", "ar"] as const) {
       await expect(page.locator("html")).toHaveAttribute("lang", language);
       await page.getByText(text("joinCard.join"), { exact: true }).last().click();
 
-      await page.getByText(text("signIn.accept")).click();
-      await page.getByText(text("signIn.useEmail")).click();
+      await page.getByRole("button", { name: text("signIn.useEmail"), exact: true }).click();
       const email = `play.web.${language}.${Date.now()}@najd.test`;
       await page.getByLabel(text("signIn.email"), { exact: true }).fill(email);
-      await page.getByText(text("signIn.sendCode")).click();
+      // One tap accepts the terms and asks for the code; the code goes out by itself with its sixth digit.
+      await page.getByRole("button", { name: text("arrival.acceptAndSend"), exact: true }).click();
       await page.getByLabel(text("signIn.code"), { exact: true }).fill(await codeFor(email));
-      await page.getByText(text("signIn.verify"), { exact: true }).click();
 
-      // A new address makes a new account: name, year, avatar.
+      // A new address makes a new account: a character, a name that is already there, and the year of birth.
+      await page.getByRole("radio", { name: text("avatar.fox"), exact: true }).click();
+      await expect(page.getByLabel(text("signIn.username"), { exact: true })).toHaveValue(
+        /_\d{4}$/u,
+      );
+      await page.getByLabel(text("signIn.birthYear"), { exact: true }).fill("1995");
+      await page.getByRole("button", { name: text("signIn.create"), exact: true }).click();
+      // The gate opens. One tap leads into the event: here, or on the story that follows by itself on a new phone.
       await page
-        .getByLabel(text("signIn.username"))
-        .fill(`web${language}${Date.now() % 1_000_000}`);
-      await page.getByLabel(text("signIn.birthYear")).fill("1995");
-      await page.getByText(text("avatar.fox"), { exact: true }).click();
-      await page.getByText(text("signIn.create"), { exact: true }).click();
-      await page.getByText(text("joinCard.openEvent")).click();
-      await page.getByText(text("onboarding.skip"), { exact: true }).click();
+        .getByRole("button", { name: text("arrival.goIn"), exact: true })
+        .last()
+        .click();
+      await expect(page).toHaveURL(/\/play\/event\//u);
 
-      // The event home. The Quests tab lists both quests; the code quest pays its 25 points.
+      // The event home. The Quests tab lists all three quests; the code quest pays its 25 points.
       await expect(page.getByText(eventName).locator("visible=true").first()).toBeVisible();
       await page.getByText(text("nav.quests"), { exact: true }).last().click();
       await page
@@ -77,25 +80,47 @@ for (const language of ["en", "ar"] as const) {
       await page.getByLabel(text("questsTab.codeLabel"), { exact: true }).fill("PLAY42");
       await page.getByText(text("questsTab.submit"), { exact: true }).click();
       await expect(page.getByText(/\+25/u).first()).toBeVisible();
-      await page.getByText(text("common.close"), { exact: true }).last().click();
+      // The seal falls in the quest's own page, and its way back leads to the trail.
+      await page.getByRole("button", { name: text("moment.backToTrail"), exact: true }).click();
 
       // A quest only an NFC tag can finish says it needs the phone app, and offers no scan button.
       await page
         .getByRole("button", { name: language === "ar" ? /المس العلامة/u : /Tap the tag/u })
         .click();
       await expect(page.getByText(text("quests.needsApp"), { exact: true })).toBeVisible();
-      await expect(page.getByText(text("quests.needsAppHint"), { exact: true })).toBeVisible();
       await expect(page.getByText(text("questsTab.scan"), { exact: true })).toHaveCount(0);
 
       // The cookie, not the page, holds the session: a reload comes back signed in on the same event, with the points it earned.
       await page.reload();
       await expect(page).toHaveURL(/\/play\/event\//u);
       await expect(page.getByText(eventName).locator("visible=true").first()).toBeVisible();
-      // The reload keeps the Quests tab: the category shows 25 of the 35 points, and the code quest is done.
-      await expect(page.getByRole("button", { name: /\b25\b.*\b35\b/u })).toBeVisible();
+      // The reload keeps the Quests tab: the code quest's lantern burns, with the 25 points it gave.
+      await expect(
+        page.getByRole("button", {
+          name: language === "ar" ? /الكلمة السرية.*\+25/u : /Secret word.*\+25/u,
+        }),
+      ).toBeVisible();
 
       await expect(page.locator("html")).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr");
       expect(await page.evaluate(() => document.cookie)).not.toContain("qs_player");
+
+      // A quest's modal must yield focus when the full-screen game opens over its route.
+      await page
+        .getByRole("button", { name: language === "ar" ? /طابق البطاقات/u : /Match the cards/u })
+        .click();
+      await page.getByRole("button", { name: text("play.game.play"), exact: true }).click();
+      const start = page.getByRole("button", { name: text("play.game.start"), exact: true });
+      await expect(start).toBeVisible();
+      await start.click({ trial: true });
+      // Before a round has started, Back leaves without a question and the quest's page is there again.
+      await page
+        .getByRole("button", { name: text("common.back"), exact: true })
+        .last()
+        .click();
+      await page
+        .getByRole("button", { name: text("common.close"), exact: true })
+        .last()
+        .click();
 
       // Signing out asks first in the app's own dialog (a browser may block confirm(), which would cancel in silence):
       // Cancel keeps the player signed in, Sign out ends the session and removes the cookie.
@@ -104,15 +129,25 @@ for (const language of ["en", "ar"] as const) {
         native.push(dialog.message());
         void dialog.dismiss();
       });
-      await page.getByText(text("nav.profile"), { exact: true }).last().click();
+      await page
+        .getByRole("button", { name: text("nav.profile"), exact: true })
+        .last()
+        .click();
       const signOut = page.getByRole("button", { name: text("signOut.confirm"), exact: true });
       await signOut.first().click();
       await expect(page.getByText(text("signOut.title"), { exact: true })).toBeVisible();
       await page.getByRole("button", { name: text("common.cancel"), exact: true }).click();
       await expect(page.getByText(text("signOut.title"), { exact: true })).toHaveCount(0);
       expect(await meStatus(page)).toBe(200);
+      // Without a connection the cookie stays: the page says so, keeps the player signed in and offers another try.
+      const logout = /\/v1\/auth\/logout$/u;
+      await page.route(logout, (route) => route.abort());
       await signOut.first().click();
       await signOut.last().click();
+      await expect(page.getByText(text("me.signOutFailed"), { exact: true })).toBeVisible();
+      expect(await meStatus(page)).toBe(200);
+      await page.unroute(logout);
+      await page.getByRole("button", { name: text("common.retry"), exact: true }).click();
       await expect.poll(() => meStatus(page)).toBe(401);
       expect(native).toEqual([]);
       expect(violations).toEqual([]);
@@ -141,7 +176,7 @@ test("/play is served with its own policy, no cache for the page and a year for 
   const bundle = await request.get(script);
   expect(bundle.status()).toBe(200);
   expect(bundle.headers()["cache-control"]).toContain("immutable");
-  const decoder = await request.get("/zxing/zxing_reader-3.1.6.wasm");
+  const decoder = await request.get("/zxing/zxing_reader-3.1.9.wasm");
   expect(decoder.status()).toBe(200);
   expect(decoder.headers()["content-type"]).toContain("application/wasm");
   // The dashboard keeps its own policy and no location.

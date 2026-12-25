@@ -1,8 +1,8 @@
 import type { Pool } from "pg";
 import { describe, expect, it, vi } from "vitest";
-import { BATCH_SIZE, payBatches, settleAndPay } from "#src/community/payer";
+import { BATCH_SIZE, payDueEvents, settleAndPay } from "#src/community/payer";
 
-type Answer = (sql: string) => Record<string, unknown>[] | Error;
+type Answer = (sql: string, values: unknown[]) => Record<string, unknown>[] | Error;
 
 /** A pool whose connection answers each statement through `answer`, keeping the statements and their values. */
 function fakePool(answer: Answer) {
@@ -13,7 +13,7 @@ function fakePool(answer: Answer) {
         return { rows: [] };
       }
       statements.push({ sql, values });
-      const rows = answer(sql);
+      const rows = answer(sql, values);
       if (rows instanceof Error) {
         throw rows;
       }
@@ -31,20 +31,77 @@ const CONTEXT = {
 };
 const REQUEST = { eventId: "33333333-3333-4333-8333-333333333333", requestId: "req-1" };
 
-describe("payBatches", () => {
-  it("pays only the given event's rewards when one is named, and every event's otherwise", async () => {
-    const one = fakePool(() => []);
-    expect(await payBatches(one.pool, { budgetMs: 1000, onlyEvent: REQUEST.eventId })).toEqual({
-      batches: 0,
-      paid: 0,
-      skipped: 0,
-    });
-    expect(one.statements.map((statement) => statement.values)).toEqual([
-      [BATCH_SIZE, REQUEST.eventId],
-    ]);
-    const all = fakePool(() => []);
-    await payBatches(all.pool, { budgetMs: 1000 });
-    expect(all.statements.map((statement) => statement.values)).toEqual([[BATCH_SIZE, null]]);
+/** A platform where each event owes this many batches; an error is what paying it always answers. */
+const platform = (owing: Readonly<Record<string, number | Error>>) => {
+  const left = new Map(Object.entries(owing));
+  return fakePool((sql, values) => {
+    if (sql.includes("community_due_events")) {
+      return Object.keys(owing).map((id) => ({ id }));
+    }
+    const event = String(values[1]);
+    const owed = left.get(event) ?? 0;
+    if (owed instanceof Error) {
+      return owed;
+    }
+    left.set(event, owed - 1);
+    return owed > 0 ? [{ step_id: "s", paid: 500, skipped: 2 }] : [];
+  });
+};
+
+/** Pays a platform for a second by a clock that stands still, beginning at its first event unless `run` says otherwise. */
+const pay = async (
+  fake: ReturnType<typeof platform>,
+  run: Readonly<{ now?: () => number; random?: () => number; stopping?: () => boolean }> = {},
+) => {
+  const failed: [string, unknown][] = [];
+  const totals = await payDueEvents(fake.pool, {
+    budgetMs: 1000,
+    now: run.now ?? (() => 0),
+    random: run.random ?? (() => 0),
+    failed: (eventId, error) => failed.push([eventId, (error as { code?: unknown }).code]),
+    stopping: run.stopping ?? (() => false),
+  });
+  const asked = fake.statements.slice(1).map(({ values }) => values);
+  return { totals, failed, asked, listed: fake.statements[0] };
+};
+
+describe("payDueEvents", () => {
+  it("asks once which events owe something, then pays each by itself until nothing is due", async () => {
+    const { totals, failed, asked, listed } = await pay(platform({ a: 2, b: 1 }));
+    expect(listed).toEqual({ sql: "SELECT community_due_events($1) AS id", values: [1000] });
+    expect(asked).toEqual(["a", "a", "a", "b", "b"].map((event) => [BATCH_SIZE, event]));
+    expect(totals).toEqual({ batches: 3, paid: 1500, skipped: 6 });
+    expect(failed).toEqual([]);
+    expect((await pay(platform({}))).totals).toEqual({ batches: 0, paid: 0, skipped: 0 });
+  });
+
+  it("goes on past an event it cannot pay, and names it", async () => {
+    const { totals, failed } = await pay(platform({ a: pgError("55P03"), b: 2 }));
+    expect(totals).toEqual({ batches: 2, paid: 1000, skipped: 4 });
+    expect(failed).toEqual([["a", "55P03"]]);
+  });
+
+  it("begins at any of them, so one that uses up the time does not always come first", async () => {
+    const { asked } = await pay(platform({ a: 1, b: 1, c: 1 }), { random: () => 0.7 });
+    expect([...new Set(asked.map((values) => values[1]))]).toEqual(["c", "a", "b"]);
+  });
+
+  it("stops when its time is used up, in the middle of an event or between two", async () => {
+    let clock = 0;
+    const now = () => {
+      clock += 300;
+      return clock;
+    };
+    const { totals, asked } = await pay(platform({ a: 9, b: 9 }), { now });
+    expect(totals.batches).toBe(2);
+    expect(asked.every((values) => values[1] === "a")).toBe(true);
+  });
+
+  it("stops after the batch in hand when the server stops", async () => {
+    const fake = platform({ a: 9, b: 9 });
+    const batches = () => fake.statements.filter(({ sql }) => sql.includes("pay_community")).length;
+    const { totals } = await pay(fake, { stopping: () => batches() === 1 });
+    expect(totals.batches).toBe(1);
   });
 });
 

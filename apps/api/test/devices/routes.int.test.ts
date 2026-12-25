@@ -154,11 +154,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("devices over HTTP", () => {
       headers: { authorization: `Bearer ${who.token}`, "idempotency-key": randomUUID() },
       ...(payload === undefined ? {} : { payload }),
     }) as Promise<Response>;
-  const dashboard = (method: "GET" | "POST", path: string, payload?: object) =>
+  const dashboard = (
+    method: "GET" | "POST",
+    path: string,
+    payload?: object,
+    cookie = ownerCookie,
+  ) =>
     test.app.inject({
       method,
       url: `/v1/organizers/${organizer}${path}`,
-      headers: withSession(ownerCookie, { "idempotency-key": randomUUID() }),
+      headers: withSession(cookie, { "idempotency-key": randomUUID() }),
       ...(payload === undefined ? {} : { payload }),
     }) as Promise<Response>;
   /** A pending page: its cookie and the code it shows. */
@@ -167,15 +172,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("devices over HTTP", () => {
     expect(made.statusCode, made.body).toBe(201);
     return { cookie: cookieOf(made), code: made.json<Shown>().code };
   };
-  /** A station paired from the dashboard and activated: its current cookie. */
-  const station = async (event: string, quest: string) => {
+  /** A station paired from the dashboard (by the owner, or the member of `by`) and activated: its current cookie. */
+  const station = async (event: string, quest: string, by = ownerCookie) => {
     const page = await pending();
-    const claimed = await dashboard("POST", `/events/${event}/devices`, {
-      code: page.code,
-      kind: "station",
-      questId: quest,
-      label: "Hall B TV",
-    });
+    const claimed = await dashboard(
+      "POST",
+      `/events/${event}/devices`,
+      { code: page.code, kind: "station", questId: quest, label: "Hall B TV" },
+      by,
+    );
     expect(claimed.statusCode, claimed.body).toBe(201);
     const activated = await device("POST", "/v1/device/activate", page.cookie, {});
     expect(activated.statusCode, activated.body).toBe(200);
@@ -442,6 +447,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("devices over HTTP", () => {
       event: { name: { ar: null, en: "Hall Fest" } },
       quest: { title: { ar: null, en: "Hall B" }, points: 10 },
       scenes: null,
+      join: null,
       terms: null,
     });
     expect(codeOf(await device("GET", "/v1/device", page.cookie))).toEqual([
@@ -639,6 +645,32 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("devices over HTTP", () => {
   });
 
   // ============================================================ staff mode
+  it("an editor moved to another event: the page they paired answers device_unpaired", async () => {
+    const [event, other] = [await newEvent(), await newEvent()];
+    const editor = await createStaff(db.owner, { email: "moved@devices.test" });
+    await owner(
+      "INSERT INTO organizer_member (organizer_id, staff_user_id, role) VALUES ($1, $2, 'editor')",
+      [organizer, editor],
+    );
+    const page = await station(
+      event,
+      await newQuest(event),
+      await signInFully(test, "moved@devices.test"),
+    );
+    expect((await device("GET", "/v1/device", page.cookie)).statusCode).toBe(200);
+    const moved = await test.app.inject({
+      method: "PATCH",
+      url: `/v1/organizers/${organizer}/members/${editor}`,
+      headers: withSession(ownerCookie),
+      payload: { eventScope: [other] },
+    });
+    expect(moved.statusCode, moved.body).toBe(204);
+    expect(codeOf(await device("GET", "/v1/device", page.cookie))).toEqual([
+      401,
+      "device_unpaired",
+    ]);
+  });
+
   it("an operator previews, claims, lists, shows and revokes a station", async () => {
     const event = await newEvent();
     const quest = await newQuest(event);

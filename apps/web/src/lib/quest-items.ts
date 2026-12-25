@@ -19,7 +19,10 @@ export type QuestItem = Readonly<{
 /** One player who missed the item, newest first (FR-1617). */
 export type QuestItemMiss = Readonly<{
   username: string | null;
+  /** The character they wear. */
   avatar: string;
+  /** The frame around it, null when none is worn; an API from before 0256 leaves it out. */
+  frame?: string | null;
   at: string;
   source: "quest" | "category";
   sourceName: Bilingual;

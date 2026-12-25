@@ -1,0 +1,363 @@
+/* What players earn, and what organizers start from (`/console/catalog`). */
+
+/* ---------------------------------------------------------------- the rows of its lists */
+
+/* A list of switches is no wider than an eye goes from a name to its switch. */
+.offers {
+  max-inline-size: 40rem;
+}
+
+/* What a template brings: every number under the one of the row before. */
+.brings {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(5.5rem, auto));
+  column-gap: var(--space-md);
+}
+
+/* What an achievement counts, and what each medal takes of it. */
+.takes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-md);
+}
+
+/* What each medal takes: the medal, then its number, in line with the words around them. */
+.medals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--space-xs) var(--space-md);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.medals > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+}
+
+.medals img {
+  align-self: center;
+}
+
+/* An item's picture before its name. It reaches over its line, so the line stays as high as the ones beside it. */
+.with {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  text-align: start;
+}
+
+.with > [aria-hidden] {
+  align-self: center;
+  margin-block: calc(var(--space-sm) * -1);
+}
+
+/* On a phone the line of a name has no room for a second one: the item's picture stands there alone. Its name takes no
+   room, but keeps the picture on the line. */
+@container (max-width: 42rem) {
+  .itemName {
+    inline-size: 1px;
+    margin-inline-start: calc(-1px - var(--space-sm));
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* In a wide list what repeats stands in columns: as wide in every row. */
+@container (min-width: 60rem) {
+  .takes,
+  .takes > .medals {
+    flex-wrap: nowrap;
+  }
+
+  .takes > span:first-child {
+    inline-size: 9rem;
+  }
+
+  .takes > .medals > span {
+    min-inline-size: 4rem;
+  }
+
+  .with {
+    inline-size: 11rem;
+  }
+}
+
+/* Three numbers that belong together, in one line on a phone too. */
+.goals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-md);
+}
+
+/* What is wrong with a few fields at once, said once. */
+.wrong {
+  margin: 0;
+  padding-inline-start: var(--space-sm);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--error);
+  border-inline-start: 3px solid var(--color-hot);
+}
+
+/* ---------------------------------------------------------------- the pictures an item can have */
+.arts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr));
+  gap: var(--space-sm);
+}
+
+.art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: var(--space-sm);
+  background: var(--color-surface);
+  border: var(--field-edge);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+/* The box is the press area, so the browser's own control lies over all of it, unseen. */
+.art input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.art:hover {
+  background: var(--mist);
+}
+
+.art:has(input:checked) {
+  background: var(--mist);
+  border-color: var(--pine);
+  box-shadow: inset 0 0 0 1px var(--pine);
+}
+
+.art:has(input:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- event templates */
+.cover {
+  display: block;
+  inline-size: 100%;
+  block-size: 44px;
+  overflow: hidden;
+}
+
+.cover img {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* A template on the card organizers press to start an event from it. */
+.offer {
+  min-inline-size: 0;
+  overflow: hidden;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.offer > img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--sand);
+}
+
+.offer > div {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+}
+
+.offer > div > :last-child {
+  min-block-size: 1.5rem;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.setup {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: var(--text-sm);
+}
+
+.issues {
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- how much XP each thing brings */
+.amounts {
+  display: grid;
+  gap: var(--space-lg);
+  max-inline-size: 40rem;
+}
+
+.amount {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-xs);
+}
+
+.amount > :first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.amount input {
+  inline-size: 6rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* On a phone what is wrong breaks under its number: the names keep their room. */
+@container (max-width: 30rem) {
+  .amount > .wrong {
+    inline-size: 0;
+    min-inline-size: 100%;
+  }
+}
+
+/* ---------------------------------------------------------------- the levels */
+
+/* The levels of one title, and the title over them. */
+.group {
+  display: grid;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+}
+
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-sm);
+  min-block-size: var(--control-height);
+}
+
+/* Quieter than the name of the part it stands in. */
+.groupName {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+}
+
+.span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The page of two columns is what they are measured by: three beside each other on a phone. */
+@container (max-width: 30rem) {
+  .levels {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.levels > li {
+  display: grid;
+  min-inline-size: 0;
+}
+
+/* One level: its crest and its reward, and under them the XP it starts at. */
+.level,
+.add {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+  min-block-size: 6.25rem;
+  padding: var(--space-sm);
+  font: inherit;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--ink);
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+}
+
+.level {
+  font-weight: var(--weight-medium);
+}
+
+button.level {
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+}
+
+button.level:hover {
+  border-color: var(--pine);
+  background: color-mix(in srgb, var(--mist) 60%, var(--color-surface));
+}
+
+button.level[data-current] {
+  background: var(--mist);
+  border-color: var(--pine);
+}
+
+button.level[data-wrong] {
+  border-color: var(--error);
+  box-shadow: inset 0 0 0 1px var(--error);
+}
+
+.levelTop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-block-size: 2.75rem;
+}
+
+/* The place of the next level. */
+.add {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--pine);
+  background: none;
+  border: 1px dashed color-mix(in srgb, var(--pine) 60%, var(--color-border));
+  cursor: pointer;
+}
+
+.add:hover {
+  background: var(--mist);
+}
+
+.level:focus-visible,
+.add:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}

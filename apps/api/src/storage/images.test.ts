@@ -139,6 +139,48 @@ describe("reencodeFor", () => {
     expect((await reencodeFor("map", big)).width).toBe(2048);
   });
 
+  it("makes a small copy, 400 px wide, of a banner, a picture and a map, and of nothing else", async () => {
+    const wide = await solid(3000, 1500)
+      .withExif({ IFD0: { Make: "QuestifyCam" } })
+      .jpeg()
+      .toBuffer();
+    for (const purpose of ["banner", "picture", "map"] as const) {
+      const { small } = await reencodeFor(purpose, wide);
+      const meta = await sharp(small).metadata();
+      expect([meta.format, meta.width, meta.height, meta.exif], purpose).toEqual([
+        "jpeg",
+        400,
+        200,
+        undefined,
+      ]);
+    }
+    expect((await reencodeFor("logo", wide)).small).toBeUndefined();
+    expect((await reencodeFor("icon", wide)).small).toBeUndefined();
+  });
+
+  it("makes the small copy of a player's photo only when asked, upright and without the place it was taken at", async () => {
+    const sideways = await solid(1200, 600)
+      .withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "24/1 42/1 0/1" } })
+      .withMetadata({ orientation: 6 })
+      .jpeg()
+      .toBuffer();
+    expect((await sharp(sideways).metadata()).exif).toBeDefined();
+    const { width, height, small } = await reencode(sideways, { small: true });
+    const meta = await sharp(small).metadata();
+    expect([width, height]).toEqual([600, 1200]);
+    expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", 400, 800]);
+    expect([meta.exif, meta.orientation]).toEqual([undefined, undefined]);
+    expect((await reencode(sideways)).small).toBeUndefined();
+  });
+
+  it("makes no small copy of a picture that is small itself", async () => {
+    const [exact, wider] = await Promise.all(
+      [400, 401].map(async (width) => solid(width, 300).jpeg().toBuffer()),
+    );
+    expect((await reencodeFor("picture", exact as Buffer)).small).toBeUndefined();
+    expect((await reencodeFor("picture", wider as Buffer)).small).toBeDefined();
+  });
+
   it("refuses what is not an image before any work", async () => {
     expect(await refusedAs(reencodeFor("logo", Buffer.from("GIF89a")))).toBe("photo_type");
   });

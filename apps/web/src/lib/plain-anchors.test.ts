@@ -10,7 +10,6 @@ import { describe, expect, it } from "vitest";
 const PLAIN_ANCHORS: Readonly<Record<string, number>> = {
   // A link to a device page (`/kiosk`, `/screen`, `/station`): those pages stay outside the shell.
   "components/DevicePairing.tsx": 1,
-  "components/DevicesPanel.tsx": 1,
   // `AppLink` itself: the plain anchor it renders for a link that leaves the app.
   "ui/AppLink.tsx": 1,
   // The skip link jumps inside the document.

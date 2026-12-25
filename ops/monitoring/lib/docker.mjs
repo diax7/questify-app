@@ -101,8 +101,11 @@ export function exitCodeOf(name) {
 /** Runs a shell command inside a running container and returns what it printed; throws when it fails. */
 export const inside = (name, command) => docker(["exec", name, "/bin/sh", "-c", command]).stdout;
 
-/** Polls until `check` returns a truthy value; throws `what` with the last error when the time is up. */
-export async function waitFor(what, check, { timeoutMs = 60_000, intervalMs = 500 } = {}) {
+/**
+ * Polls until `check` returns a truthy value; throws `what` with the last error when the time is up. The time is only for
+ * what never comes: a start takes minutes on a busy machine. A check that measures a time brings its own `timeoutMs`.
+ */
+export async function waitFor(what, check, { timeoutMs = 300_000, intervalMs = 500 } = {}) {
   const deadline = Date.now() + timeoutMs;
   let lastError;
   while (Date.now() < deadline) {

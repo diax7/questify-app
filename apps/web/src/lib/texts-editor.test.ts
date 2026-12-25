@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_TEXT_KEYS, EVENT_TEXT_MAX, readEventTexts } from "@questify/shared";
-import {
-  bodyOf,
-  differs,
-  draftOf,
-  isRenamed,
-  problemOf,
-  resetLabel,
-  withText,
-} from "#src/lib/texts-editor.ts";
+import { bodyOf, differs, draftOf, isRenamed, problemOf, withText } from "#src/lib/texts-editor.ts";
 
 const PRIZES = readEventTexts({
   ar: { "nav.rewards": "الهدايا" },
@@ -36,14 +28,6 @@ describe("the labels draft", () => {
     });
   });
 
-  it("resets one label in both languages and leaves the others", () => {
-    const draft = withText(draftOf(PRIZES), "ar", "nav.scan", "امسح");
-    const reset = resetLabel(draft, "nav.rewards");
-    expect(isRenamed(reset, "nav.rewards")).toBe(false);
-    expect(reset.ar["nav.scan"]).toBe("امسح");
-    expect(bodyOf(reset)).toEqual({ ar: { "nav.scan": "امسح" }, en: {} });
-  });
-
   it("tells a label renamed in one language only as renamed", () => {
     expect(
       isRenamed(withText(draftOf(readEventTexts(undefined)), "ar", "nav.home", "ابدأ"), "nav.home"),
@@ -56,7 +40,7 @@ describe("the labels draft", () => {
     expect(differs(saved, draftOf(PRIZES))).toBe(false);
     expect(differs(withText(saved, "en", "nav.rewards", " Prizes "), saved)).toBe(false);
     expect(differs(withText(saved, "en", "nav.rewards", "Gifts"), saved)).toBe(true);
-    expect(differs(resetLabel(saved, "nav.rewards"), saved)).toBe(true);
+    expect(differs(withText(saved, "en", "nav.rewards", ""), saved)).toBe(true);
   });
 
   it("names the label and language the server would refuse, and nothing for good text", () => {

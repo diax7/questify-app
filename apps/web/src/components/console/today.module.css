@@ -1,0 +1,542 @@
+/* Today, the console's first page: what waits, then the day in four cards, on one screen of 900 px (CP7). */
+
+/* ---------------------------------------------------------------- what waits */
+.needs {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+}
+
+/* Eight queues, eight places: nothing moves when one runs empty. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  block-size: 100%;
+  min-block-size: 4.5rem;
+  padding: var(--space-sm) var(--space-lg);
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.tile:hover {
+  border-color: color-mix(in srgb, var(--pine) 55%, var(--color-border));
+  box-shadow: var(--shadow-md);
+}
+
+.tile:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* As wide as one digit at least, whichever it is: the names behind them start under each other. */
+.number {
+  min-inline-size: 1.1ch;
+  font-family: var(--font-display), serif;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-display);
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1;
+  text-align: center;
+}
+
+.number svg {
+  display: block;
+  color: var(--brass-ink);
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-sm);
+}
+
+.name strong {
+  font-weight: var(--weight-strong);
+}
+
+/* The chip beside a name is no higher than its line, which stays where the names of the other queues stand. */
+.name strong + * {
+  padding-block: 0;
+}
+
+.fact {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Nothing in it: its number and its name, no frame. */
+.tile[data-quiet] {
+  color: var(--color-text-muted);
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.tile[data-quiet] :is(.number, .name strong) {
+  font-weight: var(--weight-regular);
+}
+
+.tile[data-quiet]:hover {
+  color: var(--pine);
+  border-color: var(--color-border);
+}
+
+/* Only on a phone, where the card that says it is far below. */
+.system {
+  display: none;
+}
+
+@container (max-width: 52rem) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* On a phone the queues are the rows of one panel, their numbers in one column. */
+@container (max-width: 30rem) {
+  .system {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: var(--control-height);
+    margin-block-end: var(--space-xs);
+    padding: var(--space-xs) var(--space-md);
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+    background: var(--sand);
+    border: 1px solid var(--color-highlight);
+    border-radius: var(--radius-md);
+  }
+
+  .system svg {
+    flex: none;
+    color: var(--brass-ink);
+  }
+
+  .system svg:last-child {
+    margin-inline-start: auto;
+  }
+
+  .system:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .tiles {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0;
+    background: var(--color-surface);
+    border: var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .tiles > li,
+  .tile {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+  }
+
+  .tiles > li + li {
+    border-block-start: var(--line);
+  }
+
+  .tile {
+    column-gap: var(--space-md);
+    min-block-size: 3.5rem;
+    padding: var(--space-xs) var(--space-lg);
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .tile:hover {
+    box-shadow: none;
+  }
+
+  .tile:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .tile[data-quiet] {
+    min-block-size: var(--control-height);
+  }
+
+  /* Units under units, in Arabic too: a number is written from the left in both. */
+  .number {
+    direction: ltr;
+    min-inline-size: 2.2ch;
+    font-size: var(--text-xl);
+    text-align: end;
+  }
+
+  .number svg {
+    margin-inline-start: auto;
+  }
+}
+
+/* ---------------------------------------------------------------- the day's four cards */
+.day {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+/* The page's own room at the bottom would make a screen of 900 px scroll for nothing. */
+@media (min-width: 64rem) {
+  .day {
+    margin-block-end: calc(-1 * var(--space-xxl));
+  }
+}
+
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-lg);
+}
+
+.board > div {
+  display: grid;
+  gap: var(--space-lg);
+  min-inline-size: 0;
+}
+
+.board section {
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+}
+
+.none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  min-block-size: var(--control-height);
+  color: var(--color-text-muted);
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.table :is(th, td) {
+  padding: 0;
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-tight);
+  text-align: start;
+}
+
+.table thead th {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.table tbody tr {
+  position: relative;
+  border-block-start: var(--line);
+}
+
+.table tbody .fact {
+  display: block;
+}
+
+.live {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.live img {
+  flex: none;
+}
+
+/* What the number under a name counts: only where it has no column. */
+.says {
+  display: none;
+}
+
+@container (min-width: 40.01rem) {
+  .table :is(th, td) {
+    padding-block: var(--space-xs);
+    padding-inline: 0 var(--space-md);
+  }
+
+  /* The same column stands at the same place in both cards. */
+  .table :is(th, td):not(:first-child) {
+    inline-size: 7.5rem;
+    white-space: nowrap;
+  }
+
+  .table :is(th, td):last-child {
+    padding-inline-end: 0;
+  }
+}
+
+/* On a phone a name has the room it needs: beside it stands only when, the number under it says what it counts. */
+@container (max-width: 40rem) {
+  .table,
+  .table :is(thead, tbody) {
+    display: block;
+  }
+
+  .table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--space-md);
+    padding-block: var(--space-xs);
+  }
+
+  .table tbody tr {
+    align-content: center;
+    min-block-size: var(--control-height);
+    padding-block: var(--space-sm);
+  }
+
+  .table .wide {
+    display: none;
+  }
+
+  .table :is(th, td):last-child {
+    grid-area: 1 / 2;
+  }
+
+  .table td:not(:last-child) {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .table thead th:not(:first-child, :last-child) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .says {
+    display: inline;
+    margin-inline-end: var(--space-xs);
+  }
+
+  /* How full an event is, clear of the number above it. */
+  .table td > div {
+    margin-block-start: var(--space-xs);
+  }
+
+  .live {
+    align-items: start;
+  }
+
+  /* Under the name, not under the lantern. */
+  .table tr:has(.live) > td:not(:last-child) {
+    padding-inline-start: calc(24px + var(--space-sm));
+  }
+}
+
+.late {
+  color: var(--brass-ink);
+  font-weight: var(--weight-strong);
+}
+
+.lines {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.lines[data-list="recent"] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: var(--space-xs);
+}
+
+.line {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: var(--space-md);
+  min-block-size: var(--control-height);
+  line-height: var(--leading-tight);
+}
+
+.line strong {
+  display: block;
+  font-weight: var(--weight-strong);
+}
+
+.end {
+  color: var(--color-text-muted);
+  text-align: end;
+}
+
+.line[data-state="ok"] svg {
+  color: var(--pine);
+}
+
+.line[data-state="warning"] :is(svg, .end) {
+  color: var(--brass-ink);
+}
+
+.line[data-state="down"] :is(svg, .end) {
+  color: var(--color-hot);
+}
+
+/* The name of a row: its press area is the whole row. */
+.open {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+}
+
+.line strong + .open {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.end.open {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-sm);
+}
+
+.open:hover,
+.line strong + .open:hover {
+  color: var(--pine);
+}
+
+.open:focus-visible {
+  outline: none;
+}
+
+.open:focus-visible::after {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+/* With a mouse the lines of one row stand closer, so that the whole day is in sight. */
+@media (min-width: 64rem) and (pointer: fine) {
+  .line[data-state] {
+    min-block-size: 1.75rem;
+  }
+
+  .lines[data-list="recent"] .line {
+    min-block-size: 2.25rem;
+  }
+}
+
+/* A window of 900 px ends with the last actions; a higher one shows all that were sent. */
+@media (max-height: 62rem) {
+  [data-list="recent"] .line:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@container (max-width: 48rem) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------------------------------------------------------------- the day while it is on the way */
+.waits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-inline-size: 0;
+  /* Seen only after 150 ms, as every loading shape: an answer that comes sooner never shows a flash of grey. */
+  opacity: 0;
+  animation: appear 0s linear 150ms forwards;
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+.boneTitle,
+.boneTile,
+.boneCard {
+  display: block;
+  background: color-mix(in srgb, var(--color-text) 6%, var(--color-background));
+  border-radius: var(--radius-md);
+}
+
+.boneTitle {
+  inline-size: 11rem;
+  block-size: 1.45rem;
+  border-radius: var(--radius-sm);
+}
+
+.boneTile {
+  block-size: 4.5rem;
+}
+
+.boneCard {
+  block-size: 15rem;
+}
+
+/* On a phone the eight places are the rows of one panel. */
+@container (max-width: 30rem) {
+  .boneTile {
+    grid-column: 1 / -1;
+    block-size: 3.5rem;
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .boneTitle,
+  .boneTile,
+  .boneCard {
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.55;
+    }
+  }
+}

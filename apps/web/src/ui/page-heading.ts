@@ -5,23 +5,26 @@ import { useEffect, type RefObject } from "react";
 
 const SEPARATOR = " · ";
 
-/** Whether this document has already shown a page; a layout swap remounts the shell but not the document. */
-let pageShown = false;
+/** A page change whose heading has not come yet: the next look at any page moves the focus. */
+const OWED = "";
+
+/** The page this document named last, undefined before the first: a layout swap remounts the shell, not the document. */
+let namedPage: string | undefined;
 
 /** Takes focus to the heading unless the person is already working inside the page, or `keep` holds it. */
 function focusHeading(heading: HTMLElement, main: HTMLElement, keep: HTMLElement | null): void {
   const active = document.activeElement;
   const insidePage = active !== null && active !== document.body && main.contains(active);
   if (!insidePage && active !== keep) {
-    heading.tabIndex = -1;
+    if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
   }
 }
 
-/** Puts the page's heading in the title; the heading once it exists, else nothing. */
+/** Puts the page's heading, or the shorter name it carries, in the title; the heading once it exists, else nothing. */
 function nameTab(main: HTMLElement, siteTitle: string): HTMLElement | null {
   const heading = main.querySelector<HTMLElement>("h1");
-  const name = heading?.textContent.trim() ?? "";
+  const name = heading?.dataset["tab"] ?? heading?.textContent.trim() ?? "";
   if (heading === null || name === "") {
     return null;
   }
@@ -50,8 +53,8 @@ export function usePageHeading(
     if (main === null) {
       return undefined;
     }
-    let moveFocus = pageShown;
-    pageShown = true;
+    let moveFocus = namedPage !== undefined && namedPage !== pathname;
+    namedPage = pathname;
     const sync = () => {
       const heading = nameTab(main, siteTitle);
       if (heading !== null && moveFocus) {
@@ -64,8 +67,12 @@ export function usePageHeading(
     watcher.observe(main, { childList: true, subtree: true, characterData: true });
     const titleElement = document.querySelector("title");
     if (titleElement !== null) {
-      watcher.observe(titleElement, { childList: true });
+      // The router may change the words of the title or put a new text into it: both are watched.
+      watcher.observe(titleElement, { childList: true, characterData: true, subtree: true });
     }
-    return () => watcher.disconnect();
+    return () => {
+      watcher.disconnect();
+      if (moveFocus) namedPage = OWED;
+    };
   }, [pathname, mainId, siteTitle, keep]);
 }

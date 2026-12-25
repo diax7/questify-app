@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import {
+  DEFAULT_TERMS,
   themeWithAccent,
   type AccentKey,
   type ComposedLayout,
@@ -18,6 +19,7 @@ import {
   type MemberSponsors,
 } from "@questify/shared";
 import { api, keyValueStore } from "#src/api/app-session.ts";
+import { useReturn } from "#src/api/use-fresh.ts";
 import { markOpened, readMyEvents, type MyEvent } from "#src/event/launch.ts";
 import { useEventConfig, type EventImages } from "#src/event/useEventConfig.ts";
 import { fetchSponsors, lookupOf, type SponsorLookup } from "#src/event/sponsors.ts";
@@ -26,7 +28,7 @@ import { ThemeProvider, useTheme } from "#src/theme/theme.tsx";
 
 type EventValue = Readonly<{
   eventId: string;
-  /** The player's events for the pill and its sheet; undefined while loading or after a failure. */
+  /** The player's events for the pill and its sheet; undefined until they have been read once. */
   events: readonly MyEvent[] | undefined;
   /** The event's name as Home last read it, for the pill when the list could not be read. */
   knownName: string | undefined;
@@ -74,6 +76,26 @@ type EventValue = Readonly<{
 
 const EventContext = createContext<EventValue | undefined>(undefined);
 
+/** The event's sponsors: read when a screen asks, kept when a later read fails. */
+function useSponsors(eventId: string) {
+  const [data, setData] = useState<MemberSponsors | undefined>(undefined);
+  const openEvent = useRef(eventId);
+  const refreshSponsors = useCallback(() => {
+    void fetchSponsors(api.session, eventId).then((read) => {
+      // A failed read keeps the last good copy; a member who cannot read them sees no sponsors. A read that was
+      // still out when the event changed belongs to the event before and is dropped.
+      if (read.kind === "sponsors" && openEvent.current === eventId) setData(read.data);
+    });
+  }, [eventId]);
+  useEffect(() => {
+    // Another event never keeps the last one's sponsors; the screens read them when they come into focus.
+    openEvent.current = eventId;
+    setData(undefined);
+  }, [eventId]);
+  const sponsors = useMemo(() => lookupOf(data), [data]);
+  return { sponsors, refreshSponsors };
+}
+
 /** The event the screens below are inside, from the route; opening it is noted for the launch choice (FR-1610). */
 export function EventProvider({
   eventId,
@@ -83,29 +105,20 @@ export function EventProvider({
   const [knownName, rememberName] = useState<string | undefined>(undefined);
   const [paidCount, setPaidCount] = useState(0);
   const notePaid = useCallback(() => setPaidCount((count) => count + 1), []);
-  const [sponsorData, setSponsorData] = useState<MemberSponsors | undefined>(undefined);
-  const openEvent = useRef(eventId);
-  const refreshSponsors = useCallback(() => {
-    void fetchSponsors(api.session, eventId).then((read) => {
-      // A failed read keeps the last good copy; a member who cannot read them sees no sponsors. A read that was
-      // still out when the event changed belongs to the event before and is dropped.
-      if (read.kind === "sponsors" && openEvent.current === eventId) setSponsorData(read.data);
-    });
-  }, [eventId]);
-  useEffect(() => {
-    // Another event never keeps the last one's sponsors; the screens read them when they come into focus.
-    openEvent.current = eventId;
-    setSponsorData(undefined);
-  }, [eventId]);
-  const sponsors = useMemo(() => lookupOf(sponsorData), [sponsorData]);
+  const { sponsors, refreshSponsors } = useSponsors(eventId);
   const load = useCallback(async () => {
     const answer = await api.session.request({ method: "GET", path: "/v1/me/events" });
-    setEvents(answer.kind === "ok" ? readMyEvents(answer.body) : undefined);
+    // A read that fails keeps the list that is there.
+    if (answer.kind === "ok") setEvents(readMyEvents(answer.body));
   }, []);
   useEffect(() => {
     void markOpened(keyValueStore, eventId, Date.now());
     void load();
   }, [eventId, load]);
+  useReturn(() => {
+    void load();
+    refreshSponsors();
+  });
   const {
     terms,
     texts,
@@ -182,6 +195,11 @@ export function EventProvider({
 /** The words of the event the screen is inside. */
 export function useTerms(): EventTerms {
   return useEvent().terms;
+}
+
+/** Which picture the currency has of the event the screen is inside; outside any event it is Questify's own coin. */
+export function useCurrencyIcon(): EventTerms["currency"]["icon"] {
+  return (useContext(EventContext)?.terms ?? DEFAULT_TERMS).currency.icon;
 }
 
 /** The event the screen is inside, or null on a screen outside any event (the locker, Questify home). */

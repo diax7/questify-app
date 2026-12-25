@@ -8,6 +8,7 @@ import {
   withSession,
   type TestApp,
 } from "#test/support/auth-app";
+import { linkPath, startMediaFixture, type MediaFixture } from "#test/storage/media-test-store";
 import { TEST_DATABASE_URL, createTestDatabase, type TestDatabase } from "#test/support/test-db";
 
 type Row = Record<string, unknown>;
@@ -21,6 +22,7 @@ const MY_KEY = createMyCodeKey("q".repeat(40));
  */
 describe.skipIf(TEST_DATABASE_URL === undefined)("prize desk over HTTP", () => {
   let db: TestDatabase;
+  let media: MediaFixture;
   let test: TestApp;
   let organizer = "";
   let ownerCookie = "";
@@ -28,7 +30,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("prize desk over HTTP", () => {
 
   beforeAll(async () => {
     db = await createTestDatabase();
-    test = await startApp(db);
+    media = await startMediaFixture();
+    test = await startApp(db, false, {}, { storage: media.store });
     organizer =
       (
         await db.owner.query<{ id: string }>(
@@ -44,6 +47,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("prize desk over HTTP", () => {
   });
   afterAll(async () => {
     await test.close();
+    await media.close();
     await db.close();
   });
 
@@ -106,12 +110,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("prize desk over HTTP", () => {
     return { id, token, code: myCode(MY_KEY, id, 1) };
   };
 
-  const newOperator = async (event: string, abilities = ["hand_over"]) => {
-    const person = await newPlayer();
-    await owner(
+  const assign = (event: string, player: string, abilities = ["hand_over"]) =>
+    owner(
       "INSERT INTO staff_assignment (organizer_id, event_id, player_id, abilities) VALUES ($1, $2, $3, $4)",
-      [organizer, event, person.id, abilities],
+      [organizer, event, player, abilities],
     );
+
+  const newOperator = async (event: string, abilities?: string[]) => {
+    const person = await newPlayer();
+    await assign(event, person.id, abilities);
     return person;
   };
 
@@ -521,6 +528,179 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("prize desk over HTTP", () => {
     expect(paused.json()).toMatchObject({ code: "paused" });
   });
 
+  /** Everything that waits at the event's desk, as the operator behind `token` reads it. */
+  const waiting = (token: string, event: string, query = "") =>
+    app("GET", `/v1/operator/events/${event}/desk/waiting${query}`, token, undefined, null);
+  const waitingIds = async (token: string, event: string) =>
+    (await waiting(token, event)).json<{ items: Row[] }>().items.map((item) => item["id"]);
+
+  /** A full name of `player` in the event, which shows it to its team. */
+  const showName = async (event: string, player: string, name: string) => {
+    const [field] = await owner<{ id: string }>(
+      `INSERT INTO event_join_field (organizer_id, event_id, kind, position)
+       VALUES ($1, $2, 'full_name', 0) RETURNING id`,
+      [organizer, event],
+    );
+    await owner(
+      `INSERT INTO join_answer (enrollment_id, field_id, organizer_id, event_id, value)
+       SELECT n.id, $2, n.organizer_id, n.event_id, $4 FROM enrollment n
+       WHERE n.event_id = $1 AND n.player_id = $3`,
+      [event, field?.id, player, name],
+    );
+    await owner(
+      "UPDATE event SET name_display = 'full_name', name_audience = 'staff' WHERE id = $1",
+      [event],
+    );
+  };
+
+  /** The picture of a reward, as the team's upload leaves it: a stored row, the large JPEG and its small copy. */
+  const givePhoto = async (event: string, reward: string) => {
+    const id = randomUUID();
+    const key = `o/${organizer}/e/${event}/picture/${id}.jpg`;
+    const small = Buffer.from("small copy");
+    await media.store.put(key, Buffer.from("large picture"));
+    await media.store.put(key.replace("/picture/", "/picturesmall/"), small);
+    await owner(
+      `INSERT INTO media_object (id, organizer_id, event_id, purpose, key, request_key, state, bytes, width, height,
+                                 stored_at)
+       VALUES ($1, $2, $3, 'picture', $4, $1::uuid::text, 'stored', 13, 800, 600, now())`,
+      [id, organizer, event, key],
+    );
+    await owner("UPDATE reward SET image = $2 WHERE id = $1", [reward, id]);
+    return small;
+  };
+
+  describe("everything that waits at a desk", () => {
+    it("lists every prize oldest first, page by page, as a scan of its player shows it", async () => {
+      const event = await newEvent();
+      const desk = await newOperator(event);
+      const [sara, omar] = [await newPlayer(event), await newPlayer(event)];
+      const [photographed, plain] = [await newReward(event), await newReward(event, "experience")];
+      const small = await givePhoto(event, photographed);
+      const first = await reserve(omar.token, plain);
+      const second = await reserve(sara.token, photographed);
+      const third = await reserve(omar.token, photographed);
+
+      const list = await waiting(desk.token, event);
+      expect(list.statusCode).toBe(200);
+      expect(list.headers["cache-control"]).toBe("no-store");
+      const { items, nextCursor } = list.json<{ items: Row[]; nextCursor: string | null }>();
+      expect(items.map((item) => item["id"])).toEqual([first, second, third]);
+      expect(nextCursor).toBeNull();
+      expect(items[0]).toMatchObject({ kind: "experience", photoUrl: null, photoExpiresAt: null });
+      expect(list.body).not.toMatch(/price|score|balance|phone/);
+
+      const scanned = (
+        await app("POST", "/v1/operator/desk/lookup", desk.token, {
+          eventId: event,
+          code: sara.code,
+        })
+      ).json<{ player: Row; active: boolean; hold: unknown; items: Row[] }>();
+      const { player, active, hold, photoUrl, photoExpiresAt, ...prize } = items[1] ?? {};
+      expect({ player, active, hold }).toEqual({
+        player: scanned.player,
+        active: scanned.active,
+        hold: scanned.hold,
+      });
+      expect(scanned.items[0]).toMatchObject(prize);
+      expect(Date.parse(String(photoExpiresAt))).toBeGreaterThan(Date.now());
+      for (const url of [photoUrl, scanned.items[0]?.["photoUrl"]]) {
+        const photo = await test.app.inject({ method: "GET", url: linkPath(String(url)) });
+        expect(photo.statusCode).toBe(200);
+        expect(photo.rawPayload).toEqual(small);
+      }
+
+      const page = (await waiting(desk.token, event, "?limit=2")).json<{
+        items: Row[];
+        nextCursor: string;
+      }>();
+      expect(page.items.map((item) => item["id"])).toEqual([first, second]);
+      // The last prize of the page is handed over meanwhile: the next page still goes on behind it.
+      await app("POST", `/v1/operator/redemptions/${second}/cancel`, desk.token);
+      const rest = await waiting(desk.token, event, `?limit=2&cursor=${page.nextCursor}`);
+      expect(rest.json()).toMatchObject({ items: [{ id: third }], nextCursor: null });
+    });
+
+    it("leaves out what this desk cannot hand over, and says when a player is held", async () => {
+      const event = await newEvent();
+      const [desk, fan] = [await newPlayer(event), await newPlayer(event)];
+      const reward = await newReward(event);
+      const [over, collecting, waits] = [
+        await reserve(fan.token, reward),
+        await reserve(fan.token, reward),
+        await reserve(fan.token, reward),
+      ];
+      // They played before they stood at the desk.
+      const own = await reserve(desk.token, reward);
+      await assign(event, desk.id);
+      await owner(
+        "UPDATE redemption SET reserved_until = now() - interval '1 minute' WHERE id = ANY ($1)",
+        [[over, collecting]],
+      );
+      await owner(
+        "UPDATE redemption SET collect_until = now() + interval '5 minutes' WHERE id = $1",
+        [collecting],
+      );
+      expect(await waitingIds(desk.token, event)).toEqual([collecting, waits]);
+      expect(await waitingIds((await newOperator(event)).token, event)).toEqual([
+        collecting,
+        waits,
+        own,
+      ]);
+
+      await owner("UPDATE enrollment SET redeem_paused_at = now() WHERE player_id = $1", [fan.id]);
+      expect((await waiting(desk.token, event)).json()).toMatchObject({
+        items: [{ hold: "paused" }, { hold: "paused" }],
+      });
+    });
+
+    it("names a player in full only while the event shows full names to its team", async () => {
+      const event = await newEvent();
+      const desk = await newOperator(event);
+      const fan = await newPlayer(event);
+      await reserve(fan.token, await newReward(event));
+      expect((await waiting(desk.token, event)).json()).toMatchObject({
+        items: [{ player: { fullName: null } }],
+      });
+      await showName(event, fan.id, "Sara Ahmed");
+      expect((await waiting(desk.token, event)).json()).toMatchObject({
+        items: [{ player: { fullName: "Sara Ahmed" } }],
+      });
+      await owner("UPDATE event SET name_display = 'username' WHERE id = $1", [event]);
+      expect((await waiting(desk.token, event)).body).not.toContain("Sara");
+    });
+
+    it("opens for an operator of that event who hands over prizes, and for nobody else", async () => {
+      const [event, other] = [await newEvent(), await newEvent()];
+      const fan = await newPlayer(event);
+      await reserve(fan.token, await newReward(event));
+      const refused = async (token: string, asked = event) => {
+        const answer = await waiting(token, asked);
+        return [answer.statusCode, answer.json<Row>()["code"]];
+      };
+      expect(await refused(fan.token)).toEqual([403, "not_operator"]);
+      expect(await refused((await newOperator(other)).token)).toEqual([403, "not_operator"]);
+      expect(await refused((await newOperator(event, ["award"])).token)).toEqual([
+        403,
+        "ability_off",
+      ]);
+      const desk = await newOperator(event);
+      expect(await refused(desk.token, randomUUID())).toEqual([403, "not_operator"]);
+      expect((await waiting("", event)).statusCode).toBe(401);
+      for (const query of ["?limit=0", "?limit=101", "?cursor=no", "?after=x"]) {
+        expect((await waiting(desk.token, event, query)).statusCode, query).toBe(400);
+      }
+      // Another desk's prize as the cursor starts the list again; it never opens the other event.
+      const [theirs] = await owner<{ id: string }>(
+        "SELECT id FROM redemption WHERE event_id = $1",
+        [event],
+      );
+      const cursor = Buffer.from(JSON.stringify({ id: theirs?.id })).toString("base64url");
+      const elsewhere = await waiting((await newOperator(other)).token, other, `?cursor=${cursor}`);
+      expect(elsewhere.json()).toEqual({ items: [], nextCursor: null });
+    });
+  });
+
   describe("find by username or phone (FR-1848)", () => {
     it("finds by username, @username or a local mobile, and answers none for nobody", async () => {
       const event = await newEvent();
@@ -551,6 +731,28 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("prize desk over HTTP", () => {
       expect((await find(desk.token, event, "")).statusCode).toBe(400);
     });
 
+    it("keeps one record of each search by phone number, without the number", async () => {
+      const event = await newEvent();
+      const desk = await newOperator(event);
+      const fan = await newPlayer(event);
+      await owner(
+        "INSERT INTO player_contact (player_id, phone_e164) VALUES ($1, '+966598765433')",
+        [fan.id],
+      );
+      for (const query of ["0598765433", "nobody_here", "0598765434"]) {
+        expect((await find(desk.token, event, query)).statusCode).toBe(200);
+      }
+      const rows = await owner<{ after: Row; request_id: string | null }>(
+        "SELECT * FROM audit_log WHERE event_id = $1 AND action = 'operator.player_search' ORDER BY id",
+        [event],
+      );
+      expect(rows.map((row) => row.after)).toEqual(
+        [true, false].map((found) => ({ player: desk.id, door: "desk", by: "phone", found })),
+      );
+      expect(rows.every((row) => row.request_id !== null)).toBe(true);
+      expect(JSON.stringify(rows)).not.toMatch(/59876543[34]/);
+    });
+
     it("shows the desk the full name of the player found or scanned while the event shows full names (T-615)", async () => {
       const event = await newEvent();
       const desk = await newOperator(event);
@@ -559,17 +761,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("prize desk over HTTP", () => {
         "SELECT username FROM player WHERE id = $1",
         [fan.id],
       );
-      const [field] = await owner<{ id: string }>(
-        `INSERT INTO event_join_field (organizer_id, event_id, kind, position)
-         VALUES ($1, $2, 'full_name', 0) RETURNING id`,
-        [organizer, event],
-      );
-      await owner(
-        `INSERT INTO join_answer (enrollment_id, field_id, organizer_id, event_id, value)
-         SELECT n.id, $2, n.organizer_id, n.event_id, 'Sara Ahmed' FROM enrollment n
-         WHERE n.event_id = $1 AND n.player_id = $3`,
-        [event, field?.id, fan.id],
-      );
+      await showName(event, fan.id, "Sara Ahmed");
+      await owner("UPDATE event SET name_display = 'username' WHERE id = $1", [event]);
       const found = await find(desk.token, event, named?.username ?? "");
       expect(found.json()).toMatchObject({ player: { fullName: null } });
       expect(found.body).not.toMatch(/Sara/);

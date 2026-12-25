@@ -1,35 +1,46 @@
 import type { ReactNode } from "react";
-import { ConsoleNav } from "#src/components/ConsoleNav.tsx";
+import {
+  ConsoleMenu,
+  ConsoleMenuCount,
+  ConsoleTabs,
+} from "#src/components/console/ConsoleMenu.tsx";
+import { ConsoleScope } from "#src/components/console/ConsoleScope.tsx";
+import { UNKNOWN_ACCOUNT, accountOf, onConsole } from "#src/lib/account.ts";
+import { webConfig } from "#src/lib/config.ts";
 import type { ConsolePage } from "#src/lib/console-page.ts";
-import { translatorFor } from "#src/lib/language.ts";
-import { Notice } from "#src/ui/Feedback.tsx";
+import { FailedPage } from "#src/ui/FailedPage.tsx";
+import { PageTabsScope } from "#src/ui/PageState.tsx";
 import { AppShell } from "#src/ui/Shell.tsx";
 
 /**
- * The frame of the console pages: "Console" beside the logo in the top bar, so it is never mistaken for the dashboard.
- * It sits in a layout, so it stays while the pages beside it change.
+ * The frame of the console pages: a night top bar with "Console" beside the logo at every width, so it is never
+ * mistaken for an organizer's dashboard (CP20), the console's menu, and the tabs of a page that has sisters. It sits
+ * in a layout, so it stays while the pages beside it change.
  */
 export function ConsoleShell({
   page,
   children,
 }: Readonly<{ page: ConsolePage; children: ReactNode }>) {
+  const { language } = page;
   if (page.kind === "unavailable") {
     return (
-      <AppShell language={page.language} signedIn area="console">
-        <Notice tone="danger" role="alert">
-          {translatorFor(page.language)("error.generic")}
-        </Notice>
+      <AppShell language={language} account={UNKNOWN_ACCOUNT} area="console">
+        <FailedPage language={language} />
       </AppShell>
     );
   }
   return (
-    <AppShell
-      language={page.language}
-      signedIn
-      area="console"
-      nav={<ConsoleNav language={page.language} />}
-    >
-      {children}
-    </AppShell>
+    <ConsoleScope>
+      <AppShell
+        language={language}
+        account={onConsole(accountOf(page.me), webConfig())}
+        area="console"
+        nav={<ConsoleMenu language={language} />}
+        find
+        menuCount={<ConsoleMenuCount language={language} />}
+      >
+        <PageTabsScope tabs={<ConsoleTabs language={language} />}>{children}</PageTabsScope>
+      </AppShell>
+    </ConsoleScope>
   );
 }

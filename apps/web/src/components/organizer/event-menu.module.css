@@ -1,0 +1,176 @@
+/* The event's name over its menu and in the top bar, and the bar that stands in for the menu on a phone while the event is
+   live. */
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: var(--space-sm) var(--space-md);
+  font: inherit;
+  color: var(--ink);
+  text-align: start;
+  background: var(--color-surface);
+  border: var(--line);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.switcher:hover {
+  background: var(--mist);
+}
+
+.switcher > svg {
+  color: var(--color-text-muted);
+}
+
+.event {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+
+/* Two lines tell two events of one season apart; more would push the menu down. */
+.eventName {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+  /* The dots under a final «ي» are cut off by a tight hidden edge. */
+  padding-block: 0.3em;
+  margin-block: -0.3em;
+}
+
+/* In the top bar, wherever there is no column that says it: the name on one line, and under it the state. */
+.here {
+  display: none;
+}
+
+@media (max-width: 63.99rem) {
+  .over {
+    display: none;
+  }
+
+  .here {
+    display: block;
+    flex: 0 1 auto;
+    min-inline-size: 0;
+  }
+
+  .hereSwitch {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+    max-inline-size: 100%;
+    min-block-size: 3.25rem;
+    padding: 0 var(--space-xs);
+    font: inherit;
+    color: var(--ink);
+    text-align: start;
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .hereSwitch:hover {
+    background: var(--mist);
+  }
+
+  .hereName {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    max-inline-size: 100%;
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-tight);
+  }
+
+  .hereName > svg {
+    flex: none;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    color: var(--color-text-muted);
+  }
+
+  /* While something lies over the page, the bar is a sign and not a button. */
+  html:has(dialog:modal) .hereName > svg {
+    opacity: 0.35;
+  }
+}
+
+.bar {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .bar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 25;
+    display: flex;
+    block-size: var(--live-bar);
+    padding-block-end: env(safe-area-inset-bottom);
+    background: var(--color-surface);
+    border-block-start: var(--line);
+    box-shadow: var(--shadow-md);
+  }
+
+  /* As wide as its word, and the rest shared out: every word is whole on the narrowest phone. */
+  .place {
+    position: relative;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-inline-size: 0;
+    padding: var(--space-xs) 2px;
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: 1.2;
+    white-space: nowrap;
+    color: var(--color-text-muted);
+    text-decoration: none;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  .place:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .place[aria-current],
+  .place[aria-expanded="true"] {
+    color: var(--pine);
+    font-weight: var(--weight-strong);
+    box-shadow: inset 0 3px var(--pine);
+  }
+
+  /* The number sits on the shoulder of its picture. */
+  .place > svg + * + span[class] {
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-start: calc(50% + 4px);
+    min-block-size: 1.25rem;
+    min-inline-size: 1.25rem;
+  }
+}
+
+@media print {
+  .bar {
+    display: none;
+  }
+}

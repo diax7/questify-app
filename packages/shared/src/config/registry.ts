@@ -207,6 +207,8 @@ export const TUNING: TuningRegistry = {
   flagBurstCount: { default: 10, min: 3, max: 100, serverOnly: true },
   /** The window, in minutes, in which `flagBurstCount` scans raise a burst flag (T-209). */
   flagBurstMinutes: { default: 5, min: 1, max: 60, serverOnly: true },
+  /** Days an event's guest list stays after the event ended (ADR-859, `guest_list_days()`); then the server empties it. */
+  guestListDays: { default: 30, min: 1, max: 180, serverOnly: true },
   /** Seconds between the app's reads of what is live in an event (T-306, ADR-221), while an event screen is open. */
   livePollSeconds: { default: 10, min: 5, max: 60 },
   /** Days between two username changes (FR-705); sign-up does not count. */

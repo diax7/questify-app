@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 import { AppLink, type AppLinkProps } from "#src/ui/AppLink.tsx";
 import styles from "#src/ui/form.module.css";
 
@@ -34,7 +34,9 @@ export function Button({
   type = "button",
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & Look) {
+}: ButtonHTMLAttributes<HTMLButtonElement> &
+  Look &
+  Readonly<{ ref?: Ref<HTMLButtonElement> | undefined }>) {
   return (
     <button
       type={type}

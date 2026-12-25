@@ -4,34 +4,95 @@
   box-sizing: border-box;
 }
 
+/* What takes the focus or is jumped to comes to a stop under the top bar and over what stands at the bottom edge: a form's
+   Save; on a phone the page's main action and the bar of the live event. */
 html {
   -webkit-text-size-adjust: 100%;
+  scroll-padding-block: calc(var(--header-height) + var(--space-md)) 6rem;
+}
+
+@media (max-width: 40rem) {
+  html {
+    scroll-padding-block-end: calc(9rem + env(safe-area-inset-bottom));
+  }
 }
 
 body {
   margin: 0;
-  min-height: 100dvh;
+  min-block-size: 100dvh;
   background: var(--color-background);
   color: var(--color-text);
   font-family: var(--font-body), system-ui, sans-serif;
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+  font-variant-numeric: lining-nums;
   overflow-wrap: anywhere;
 }
 
 h1,
 h2 {
   font-family: var(--font-display), var(--font-body), system-ui, sans-serif;
-  line-height: 1.3;
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
   margin: 0;
 }
 
+/* Only a page's large title has its letters drawn closer, and its words keep their gap: small headings ran together. */
+h1:lang(en) {
+  letter-spacing: -0.03em;
+  word-spacing: 0.08em;
+}
+
 a {
-  color: var(--color-text);
+  color: var(--pine);
   text-underline-offset: 3px;
 }
 
 :focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+/* A title takes the focus when a page, a step or a drawer opens, so a screen reader reads on from there. There is nothing to
+   press, so it draws no frame. */
+:is(h1, h2, h3, h4)[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+/* A search field empties itself with a cross in the color of its words, drawn from two strokes: the browser's is blue. */
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+  inline-size: 24px;
+  block-size: 24px;
+  cursor: pointer;
+  background-image:
+    linear-gradient(45deg, transparent 45%, currentColor 45% 55%, transparent 55%),
+    linear-gradient(-45deg, transparent 45%, currentColor 45% 55%, transparent 55%);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 11px 11px;
+}
+
+/* An empty field has nothing to clear, and its example words need the room the cross would take. */
+input[type="search"]:placeholder-shown::-webkit-search-cancel-button {
+  display: none;
+}
+
+::selection {
+  color: var(--color-on-primary-action);
+  background-color: var(--color-primary-action);
+}
+
+:lang(ar) {
+  letter-spacing: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -4,6 +4,7 @@ import { withRequestContext } from "#src/db/context";
 import type { ObjectStore } from "#src/storage/client";
 import { StorageError } from "#src/storage/client";
 import { ReconcileAborted, reconcileMedia, type ReconcileResult } from "#src/storage/reconcile";
+import { watchMediaDbSize } from "#src/telemetry/pool";
 import { trackRun } from "#src/telemetry/runs";
 
 /**
@@ -19,6 +20,8 @@ const JITTER = 0.2;
 export type MediaWorkerDeps = Readonly<{
   /** The main database (the API's pool): the queue, the sweeps and the reconcile's verdicts. */
   pool: Pool;
+  /** The media pool, only for the size gauge when telemetry is enabled. */
+  mediaPool?: Pool | undefined;
   store: ObjectStore;
   intervalMs: number;
   log: (level: "info" | "error", fields: Record<string, unknown>) => void;
@@ -127,6 +130,14 @@ async function dailyReconcile(deps: MediaWorkerDeps): Promise<void> {
  */
 export function startMediaWorker(deps: MediaWorkerDeps): MediaWorker {
   const random = deps.random ?? Math.random;
+  const size =
+    deps.mediaPool === undefined
+      ? undefined
+      : watchMediaDbSize(
+          deps.mediaPool,
+          () => deps.log("error", { event: "media.size_failed" }),
+          deps.now,
+        );
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<unknown> | undefined;
   let stopped = false;
@@ -147,6 +158,7 @@ export function startMediaWorker(deps: MediaWorkerDeps): MediaWorker {
       if (!result.more) break;
     }
     if (!halted()) await dailyReconcile(deps);
+    if (!halted()) await size?.refresh();
     return { swept, purged, deleted, failed };
   };
 
@@ -180,6 +192,7 @@ export function startMediaWorker(deps: MediaWorkerDeps): MediaWorker {
     stop: async () => {
       stopped = true;
       clearTimeout(timer);
+      size?.stop();
       await running;
     },
     runOnce: run,

@@ -1,22 +1,16 @@
-import type { Avatar as AvatarName, Theme, Equipment } from "@questify/shared";
-import { Image, View, type ImageSourcePropType } from "react-native";
+import { EXPEDITION as c, type Equipment } from "@questify/shared";
+import { StyleSheet, View } from "react-native";
+import { Art } from "#src/art/Art.tsx";
 import { AppText } from "#src/components/AppText.tsx";
-import { avatarLook } from "#src/components/avatar-look.ts";
-import { useThemedStyles } from "#src/theme/theme.tsx";
+import { avatarLook, type AvatarLook } from "#src/components/avatar-look.ts";
+import { OnTone } from "#src/components/Tone.tsx";
 
-/** The six default avatars (FR-117), from the brand set, trimmed and reduced to 128 px (T-116). */
-const IMAGES: Readonly<Record<AvatarName, ImageSourcePropType>> = {
-  falcon: require("#assets/avatars/falcon.webp"),
-  fox: require("#assets/avatars/fox.webp"),
-  camel: require("#assets/avatars/camel.webp"),
-  owl: require("#assets/avatars/owl.webp"),
-  lantern: require("#assets/avatars/lantern.webp"),
-  "explorer-hat": require("#assets/avatars/explorer-hat.webp"),
-};
+/** Wide enough for the widest picture; what stands out of the round is cut by its edge. */
+const BOX = 1.5;
 
 /**
- * A player's avatar in a circle, whole (never cropped). An avatar this app version does not know shows the username's
- * first letter instead (F-282). Decorative: the row around it names the player.
+ * A player's character in a round, inside the frame it wears. One that this version does not know shows the first letter
+ * of the username instead. Decorative: the row around it names the player.
  */
 export function Avatar({
   name,
@@ -24,55 +18,48 @@ export function Avatar({
   size,
   equipment,
 }: Readonly<{ name: string; username: string; size: number; equipment?: Equipment | undefined }>) {
-  const styles = useThemedStyles(makeStyles);
-  const { chosen, face, radius, border, borderColor, ring, motif } = avatarLook(
-    name,
-    username,
-    size,
-    equipment,
-  );
+  const look = avatarLook(name, username, size, equipment);
+  const { frame, round } = look;
   return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[
-        styles.circle,
-        {
-          width: size,
-          height: size,
-          borderRadius: radius,
-          borderWidth: border,
-          borderColor: borderColor ?? styles.circle.borderColor,
-        },
-      ]}
-    >
-      {ring === null ? null : <View pointerEvents="none" style={ring} />}
-      {motif === null ? null : <View pointerEvents="none" style={motif} />}
-      {chosen === "chest" ? (
-        <Image
-          source={require("#assets/games/cards/chest.webp")}
-          resizeMode="contain"
-          style={{ width: size * 0.72, height: size * 0.72 }}
-        />
-      ) : face.kind === "letter" ? (
-        <AppText variant="label">{face.letter}</AppText>
-      ) : (
-        <Image
-          source={IMAGES[face.avatar]}
-          resizeMode="contain"
-          style={{ width: size * 0.86, height: size * 0.86 }}
-        />
-      )}
+    <View aria-hidden style={[s.middle, { width: size, height: size }]}>
+      <View
+        style={[
+          s.middle,
+          s.round,
+          { width: round, height: round, borderRadius: round / 2 },
+          frame === null && s.edge,
+        ]}
+      >
+        <Figure look={look} />
+      </View>
+      {frame === null ? null : <Art name={frame} size={size} style={s.frame} />}
     </View>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  circle: {
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
+function Figure({ look: { face, letter, round, tall, drop } }: Readonly<{ look: AvatarLook }>) {
+  if (face !== null)
+    return (
+      <Art
+        name={face}
+        size={tall * BOX}
+        aspect={BOX}
+        style={{ transform: [{ translateY: drop }] }}
+      />
+    );
+  const fontSize = Math.max(12, Math.round(round * 0.42));
+  return (
+    <OnTone tone="paper">
+      <AppText variant="label" style={{ fontSize, lineHeight: Math.round(fontSize * 1.4) }}>
+        {letter}
+      </AppText>
+    </OnTone>
+  );
+}
+
+const s = StyleSheet.create({
+  middle: { alignItems: "center", justifyContent: "center" },
+  round: { overflow: "hidden", backgroundColor: c.ivory },
+  edge: { borderWidth: 1, borderColor: c.rule },
+  frame: { position: "absolute", top: 0, start: 0 },
 });

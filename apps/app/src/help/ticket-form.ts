@@ -3,16 +3,6 @@ import { canSendTicket, type SendAnswer, type SendingOff } from "#src/event/help
 import { cardNeedsEvent, usernameOf, type CenterCard } from "#src/help/center.ts";
 import { deviceLine, type DeviceFacts } from "#src/help/device.ts";
 
-/** The kind a card sends, from its choice; null until the player picks one of the event card's three. */
-export const kindOf = (card: CenterCard, chosen: EventTicketKind | null) =>
-  card === "report"
-    ? "report_player"
-    : card === "app"
-      ? "app_problem"
-      : card === "suggestion"
-        ? "suggestion"
-        : chosen;
-
 // A Map, so a kind such as "constructor" never reads an inherited property of a plain object.
 const PLACEHOLDERS: ReadonlyMap<string, MessageKey> = new Map([
   ["report_player", "help.placeholder.report"],
@@ -27,6 +17,10 @@ const PLACEHOLDERS: ReadonlyMap<string, MessageKey> = new Map([
 export const placeholderKey = (kind: string): MessageKey =>
   PLACEHOLDERS.get(kind) ?? "help.placeholder.question";
 
+/** When the platform cannot supply the required native facts, the player explicitly submits feedback instead. */
+export const ticketChannel = (kind: string | null, facts: DeviceFacts | null | undefined) =>
+  kind === "app_problem" && facts === null ? "suggestion" : kind;
+
 /** A report names a member of at least three characters; an app problem waits for the phone's facts. */
 export function isReady(
   kind: string | null,
@@ -38,7 +32,7 @@ export function isReady(
     kind !== null &&
     canSendTicket(text) &&
     (kind !== "report_player" || usernameOf(username).length >= 3) &&
-    (kind !== "app_problem" || facts !== null)
+    (kind !== "app_problem" || (facts !== null && facts !== undefined))
   );
 }
 
@@ -77,16 +71,15 @@ export const deviceNoteOf = (kind: string, facts: DeviceFacts | null | undefined
 /** The sending state of the event a center is in: none from the profile; `undefined` while Home has not said. */
 export type CenterSending = Readonly<{ id: string; sendingOff: SendingOff | null | undefined }>;
 
-/** What the card for an event shows below its title once opened. */
-export type CardBody =
-  | Readonly<{ kind: "closed" | "picker" | "loading" }>
+/** What a way to ask shows once it is opened. */
+export type AskBody =
+  | Readonly<{ kind: "picker" | "loading" }>
   | Readonly<{ kind: "off"; why: SendingOff }>
   | Readonly<{
       kind: "form";
       eventId: string | null;
       questId: string | null;
       questTitle: string | null;
-      initialKind: EventTicketKind | null;
     }>;
 
 /** The card the center opened with, and the quest and kind it carries. */
@@ -97,36 +90,27 @@ export type CenterInitial = Readonly<{
   questTitle: string | null;
 }>;
 
-/** Decides a card's body: closed, the event picker, the reason sending is off, a wait, or the form. */
-export function cardBodyOf(
+/** Decides what a card's form shows: the event picker, the reason sending is off, a wait, or the form. */
+export function askBodyOf(
   card: CenterCard,
-  open: CenterCard | null,
   event: CenterSending | null,
   initial: CenterInitial | undefined,
-): CardBody {
-  if (open !== card) {
-    return { kind: "closed" };
-  }
+): AskBody {
   const needsEvent = cardNeedsEvent(card);
-  if (needsEvent && event === null) {
-    return { kind: "picker" };
-  }
+  if (needsEvent && event === null) return { kind: "picker" };
   const off = sendingOffIn(needsEvent, event);
-  if (off === undefined) {
-    return { kind: "loading" };
-  }
-  if (off !== null) {
-    return { kind: "off", why: off };
-  }
-  const mine = initialFor(card, initial);
-  return {
-    kind: "form",
-    eventId: eventIdOf(needsEvent, event),
-    questId: mine.questId,
-    questTitle: mine.questTitle,
-    initialKind: mine.kind,
-  };
+  if (off === undefined) return { kind: "loading" };
+  if (off !== null) return { kind: "off", why: off };
+  return { kind: "form", eventId: eventIdOf(needsEvent, event), ...questOf(card, initial) };
 }
+
+/** The quest the page was opened with, for the card it was meant for only. */
+const questOf = (card: CenterCard, initial: CenterInitial | undefined) => {
+  const { questId, questTitle } = initial?.card === card ? initial : NO_QUEST;
+  return { questId, questTitle };
+};
+
+const NO_QUEST = { questId: null, questTitle: null };
 
 /** Only an event card is held back by the event's switch; a Questify card is always on. */
 const sendingOffIn = (needsEvent: boolean, event: CenterSending | null) =>
@@ -134,9 +118,3 @@ const sendingOffIn = (needsEvent: boolean, event: CenterSending | null) =>
 
 const eventIdOf = (needsEvent: boolean, event: CenterSending | null): string | null =>
   needsEvent ? (event?.id ?? null) : null;
-
-const NO_INITIAL: CenterInitial = { card: "event", kind: null, questId: null, questTitle: null };
-
-/** The quest and kind the center opened with, for the card they were meant for only. */
-const initialFor = (card: CenterCard, initial: CenterInitial | undefined): CenterInitial =>
-  initial?.card === card ? initial : NO_INITIAL;

@@ -8,6 +8,7 @@ import {
   withSession,
   type TestApp,
 } from "#test/support/auth-app";
+import { exactly } from "#test/support/exact";
 import { pushFixture, type PushFixture } from "#test/support/push";
 import { TEST_DATABASE_URL } from "#test/support/test-db";
 
@@ -141,7 +142,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event topic defaults over HTTP
         ...(payload === undefined ? {} : { payload }),
       });
     await team("PUT", path(event), { rank: false, community: false });
-    expect(ownPushTopicsSchema.parse((await mine("GET")).json())).toEqual({
+    expect(exactly(ownPushTopicsSchema, (await mine("GET")).json())).toEqual({
       ...ALL_ON,
       rank: false,
       community: false,

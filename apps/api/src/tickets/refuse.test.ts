@@ -28,7 +28,13 @@ const CASES: readonly Case[] = [
       retryAt: "2026-01-01T00:00:00.000Z",
     },
     {
-      answer: { status: 404, code: "not_found", message: "Not found.", details: {}, denied: false },
+      answer: {
+        status: 404,
+        code: "not_found",
+        message: "We couldn't find that.",
+        details: {},
+        denied: false,
+      },
       logged: [{ event: "ticket.refused", reason: "not_found" }],
       headers: {},
     },
@@ -133,7 +139,7 @@ const CASES: readonly Case[] = [
       answer: {
         status: 404,
         code: "unknown_quest",
-        message: "We couldn't find this quest in the event.",
+        message: "We couldn't find that in this event.",
         details: {},
         denied: false,
       },
@@ -160,7 +166,7 @@ const CASES: readonly Case[] = [
       answer: {
         status: 400,
         code: "invalid_request",
-        message: "The request is not valid.",
+        message: "Check what you entered and try again.",
         details: {},
         denied: false,
       },
@@ -187,7 +193,7 @@ const CASES: readonly Case[] = [
       answer: {
         status: 422,
         code: "invalid_text",
-        message: "Write 1 to 1000 characters, with no hidden characters.",
+        message: "Write 1 to 1,000 characters, with no hidden characters.",
         details: { problem: "what" },
         denied: false,
       },
@@ -268,7 +274,7 @@ const CASES: readonly Case[] = [
       answer: {
         status: 422,
         code: "idempotency_key_reused",
-        message: "This key was already used with a different request.",
+        message: "That didn't go through. Refresh the page and try again.",
         details: {},
         denied: false,
       },
@@ -376,7 +382,7 @@ const CASES: readonly Case[] = [
       answer: {
         status: 403,
         code: "outside_quests",
-        message: "This quest isn't one of yours.",
+        message: "This isn't assigned to you.",
         details: {},
         denied: false,
       },
@@ -403,7 +409,7 @@ const CASES: readonly Case[] = [
       answer: {
         status: 403,
         code: "not_operator",
-        message: "You are no longer an operator at this event.",
+        message: "You're no longer on this event's team.",
         details: {},
         denied: false,
       },
@@ -430,7 +436,7 @@ const CASES: readonly Case[] = [
       answer: {
         status: 403,
         code: "ability_off",
-        message: "The owner turned this off for you.",
+        message: "The organizer turned this off for you.",
         details: {},
         denied: false,
       },
@@ -457,7 +463,7 @@ const CASES: readonly Case[] = [
       answer: {
         status: 404,
         code: "unknown_player",
-        message: "No player with this username in this event.",
+        message: "No one in this event has this username.",
         details: {},
         denied: false,
       },
@@ -511,7 +517,7 @@ const CASES: readonly Case[] = [
       answer: {
         status: 409,
         code: "already_reported",
-        message: "You already reported this player. The event team will look at it.",
+        message: "You already sent this report. The event team will look at it.",
         details: {},
         denied: false,
       },
@@ -538,7 +544,7 @@ const CASES: readonly Case[] = [
       answer: {
         status: 422,
         code: "username_required",
-        message: "Write the player's username.",
+        message: "Write the username.",
         details: {},
         denied: false,
       },

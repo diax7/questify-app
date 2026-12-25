@@ -4,7 +4,12 @@ import { loggerOptions } from "#src/app";
 import { createMyCodeKey, myCode } from "#src/quests/qr";
 import type { RankingStore } from "#src/ranking/store";
 import { startApp, testConfig, type TestApp } from "#test/support/auth-app";
-import { TEST_DATABASE_URL, createTestDatabase, type TestDatabase } from "#test/support/test-db";
+import {
+  TEST_DATABASE_URL,
+  connectAsOwner,
+  createTestDatabase,
+  type TestDatabase,
+} from "#test/support/test-db";
 
 type Row = Record<string, unknown>;
 
@@ -218,6 +223,35 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operator tools over HTTP", () 
         payload: { questId: quest, code: "x", practice: false },
       });
       expect(bad.statusCode).toBe(400);
+    });
+
+    it("answers busy, not a fault, while another transaction holds the player's row", async () => {
+      const event = await newEvent();
+      const quest = await newQuest(event);
+      const operator = await newOperator(event);
+      const player = await newPlayer(event);
+      // The API waits 2 s for a lock; a quarter of a second does here.
+      const appUrl = `${db.appUrl}?options=-c%20lock_timeout%3D250`;
+      const impatient = await startApp({ ...db, appUrl });
+      const other = await connectAsOwner(db);
+      const practise = () =>
+        call("POST", "/v1/operator/scan/practice", operator.token, {
+          app: impatient,
+          payload: { questId: quest, code: myCode(MY_KEY, player.id, 1) },
+        });
+      try {
+        await other.query("BEGIN");
+        await other.query("SELECT 1 FROM enrollment WHERE player_id = $1 FOR UPDATE", [player.id]);
+        const held = await practise();
+        expect(held.statusCode).toBe(503);
+        expect(held.json()).toMatchObject({ code: "busy" });
+        expect(held.headers["retry-after"]).toBe("2");
+        await other.query("ROLLBACK");
+        expect((await practise()).json()).toMatchObject({ result: "completed", points: 25 });
+      } finally {
+        await other.end();
+        await impatient.close();
+      }
     });
 
     it("logs the practice scan by quest and result, never the player or the code", async () => {

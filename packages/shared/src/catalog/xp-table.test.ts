@@ -48,9 +48,9 @@ describe("the shipped art of each item kind", () => {
     expect(FRAME_VISUALS[19]).toBe("frame-20");
   });
 
-  it("gives a frame the frames, a character the chest, and a title no art", () => {
+  it("gives a frame the frames, a character the chest and the three animals, and a title no art", () => {
     expect(visualsOf("frame")).toEqual(FRAME_VISUALS);
-    expect(visualsOf("character")).toEqual(["chest"]);
+    expect(visualsOf("character")).toEqual(["chest", "sand-cat", "oryx", "horse"]);
     expect(visualsOf("title")).toEqual([null]);
   });
 });

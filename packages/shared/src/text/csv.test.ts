@@ -33,6 +33,31 @@ describe("csvCell", () => {
     expect(csvCell("\n=1+1")).toBe('"\'\n=1+1"');
     expect(csvCell("a =1")).toBe("a =1");
   });
+
+  it.each([
+    ["a full-width equals sign", "\uFF1D1+1"],
+    ["a full-width plus sign", "\uFF0B1"],
+    ["a full-width minus sign", "\uFF0D1"],
+    ["a full-width at sign", "\uFF20SUM(A1)"],
+    ["a zero-width space before the sign", "\u200B=1+1"],
+    ["a right-to-left mark before the sign", "\u200F+1"],
+    ["a word joiner and a zero-width space before a full-width sign", "\u2060\u200B\uFF1D1"],
+    ["a soft hyphen before the sign", "\u00AD@x"],
+    ["a zero-width space and a space before the sign", "\u200B =1"],
+    ["a byte-order mark before the sign", "\uFEFF-1"],
+  ])("makes a text with %s inert, and keeps what was typed after the apostrophe", (_name, text) => {
+    expect(csvCell(text)).toBe(`'${text}`);
+  });
+
+  it.each([
+    ["starts with an unseen mark and then a letter", "\u200Fنورة"],
+    ["holds a sign later on", "نورة\u200B=1"],
+    ["holds a full-width sign later on", "a\uFF1Db"],
+    ["is empty", ""],
+    ["is one unseen mark", "\u200B"],
+  ])("leaves a text alone that %s", (_name, text) => {
+    expect(csvCell(text)).toBe(text);
+  });
 });
 
 describe("csvFile", () => {

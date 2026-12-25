@@ -4,7 +4,6 @@ import {
   hasOfficialRules,
   named,
   nextRank,
-  nextStep,
   prizeSettingsOf,
   prizeStatusKey,
   rankLabel,
@@ -93,7 +92,7 @@ describe("prizes", () => {
     expect(prizeStatusKey("other")).toBeNull();
   });
 
-  it("names the flagged players", () => {
+  it("names the flagged players, each kept whole inside a sentence", () => {
     expect(
       flaggedNames(
         [
@@ -103,15 +102,7 @@ describe("prizes", () => {
         ],
         "en",
       ),
-    ).toEqual(["@omar", "Deleted player"]);
-  });
-
-  it("offers the owner the next step only", () => {
-    expect(nextStep(RESULTS, true)).toBe("confirm");
-    expect(nextStep({ ...RESULTS, state: "confirmed" }, true)).toBe("reveal");
-    expect(nextStep({ ...RESULTS, state: "revealed" }, true)).toBeNull();
-    expect(nextStep({ ...RESULTS, state: "not_ended" }, true)).toBeNull();
-    expect(nextStep(RESULTS, false)).toBeNull();
+    ).toEqual(["\u2068@omar\u2069", "\u2068Deleted account\u2069"]);
   });
 
   it("offers the rank after the last prize, up to 100", () => {

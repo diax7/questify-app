@@ -1,0 +1,41 @@
+/* The page that deletes an account: what goes and what stays, short enough to stand over the first button on a phone. */
+.facts {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-xs) var(--space-md);
+}
+
+.fact > svg {
+  color: var(--brass-ink);
+}
+
+.fact > :is(h2, p) {
+  grid-column: 2;
+  margin: 0;
+}
+
+.fact > h2 {
+  grid-row: 1;
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  line-height: 1.5rem;
+}
+
+.fact > p {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+/* The two ways to be reached stand on one line, on a phone too. */
+.channels {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-xl);
+}

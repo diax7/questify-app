@@ -5,14 +5,15 @@ export type RequestKey = ReturnType<typeof createRequestKey>;
 
 /**
  * One Idempotency-Key per distinct request: a retry of the same one after a dropped answer replays the first answer
- * (nothing is made twice), a changed request takes a new key, and a finished one forgets its key.
+ * (nothing is made twice), a changed request takes a new key, and a finished one forgets its key. With `lifeMs` a key
+ * that is older than that is forgotten too.
  */
-export function createRequestKey() {
-  let last: { signature: string; key: string } | null = null;
+export function createRequestKey(lifeMs = Number.POSITIVE_INFINITY) {
+  let last: { signature: string; key: string; at: number } | null = null;
   return {
     keyFor: (signature: string): string => {
-      if (last?.signature !== signature) {
-        last = { signature, key: crypto.randomUUID() };
+      if (last?.signature !== signature || Date.now() - last.at > lifeMs) {
+        last = { signature, key: crypto.randomUUID(), at: Date.now() };
       }
       return last.key;
     },
@@ -26,6 +27,21 @@ export function useRequestKey(): RequestKey {
   const keys = useRef<RequestKey | null>(null);
   keys.current ??= createRequestKey();
   return keys.current;
+}
+
+/** How long something that got no answer is still the same request when it is sent once more. */
+const LASTING_MS = 10 * 60_000;
+const lasting = new Map<string, RequestKey>();
+
+/**
+ * The key slot of an address, for what is made there and stays made (a gift, an announcement). It outlives the form it
+ * is sent from: a form that got no answer, was closed and is filled in the same way again still sends the same request.
+ * Not for what is switched there and back: the second "on" within that time would only get the first one's answer.
+ */
+export function lastingKey(address: string): RequestKey {
+  const keys = lasting.get(address) ?? createRequestKey(LASTING_MS);
+  lasting.set(address, keys);
+  return keys;
 }
 
 /**
@@ -81,7 +97,7 @@ export async function keyedRequest(
   keys: RequestKey,
   signature: string,
   call: Readonly<{
-    method: "POST" | "PUT";
+    method: "POST" | "PUT" | "PATCH";
     path: string;
     payload: unknown;
     options?: RequestOptions;

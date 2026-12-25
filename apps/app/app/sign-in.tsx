@@ -1,399 +1,245 @@
-import { AVATARS, MESSAGES, type Avatar, type MessageKey, type Theme } from "@questify/shared";
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useReducer, useRef, useState } from "react";
-import { Linking, Platform, Pressable, ScrollView, View } from "react-native";
-import { deviceLabelOf } from "#src/account/device-label.ts";
-import { webPageUrl, type WebPage } from "#src/legal/web-pages.ts";
-import { loadExpoDevice } from "#src/help/device.ts";
-import { api, keyValueStore } from "#src/api/app-session.ts";
-import { AppText } from "#src/components/AppText.tsx";
-import { Button, Field, Problem } from "#src/components/Controls.tsx";
-import { Screen } from "#src/components/Screen.tsx";
-import { consentVersions } from "#src/config/remote.ts";
-import {
-  isolatedLtr,
-  requestCode,
-  resendCode,
-  signUp,
-  verifyCode,
-  westernDigits,
-  type SignInDeps,
-} from "#src/auth/sign-in-api.ts";
-import {
-  signInStep,
-  startSignIn,
-  type PendingJoin,
-  type SignInState,
-} from "#src/auth/sign-in-flow.ts";
+import { Stack, router, useLocalSearchParams } from "expo-router";
+import { useCallback, useRef, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 import { BannedNotice } from "#src/auth/BannedNotice.tsx";
-import { usePlayer } from "#src/auth/player.tsx";
+import { CodeBoxes } from "#src/auth/CodeBoxes.tsx";
+import { clockText } from "#src/auth/code-entry.ts";
+import { ContactAnswer, ContactStep } from "#src/auth/ContactStep.tsx";
+import { LastTry } from "#src/auth/LastTry.tsx";
+import { PlayerAnswer, PlayerStep } from "#src/auth/PlayerStep.tsx";
+import { STEP_GAP } from "#src/auth/Said.tsx";
+import { isolatedLtr } from "#src/auth/sign-in-api.ts";
+import type { SignInState } from "#src/auth/sign-in-flow.ts";
+import { useForgets, useGoOn } from "#src/auth/use-go-on.ts";
+import {
+  useCodeEntry,
+  useContactEntry,
+  usePlayerEntry,
+  useSignIn,
+  type CodeEntry,
+  type SignIn,
+} from "#src/auth/use-sign-in.ts";
+import { AppText } from "#src/components/AppText.tsx";
+import { Arrival } from "#src/components/Arrival.tsx";
+import { Button } from "#src/components/Controls.tsx";
+import { useSceneRoom } from "#src/components/arrival-room.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { pendingInviteOf } from "#src/operator/station.ts";
-import { forgetAnswers, heldAnswers } from "#src/join/answers.ts";
-import { joinEvent } from "#src/join/join-api.ts";
-import { refusalParams } from "#src/join/pointed.ts";
-import { useThemedStyles } from "#src/theme/theme.tsx";
+import { GateScene } from "#src/join/GateScene.tsx";
+import { Enter } from "#src/motion/Enter.tsx";
+import { Fold } from "#src/motion/Fold.tsx";
+import { useAndroidBack } from "#src/platform/use-android-back.ts";
+import { useTyping } from "#src/platform/use-typing.ts";
 
-/** Each avatar's name in the message table. */
-const AVATAR_NAMES: Readonly<Record<Avatar, MessageKey>> = {
-  falcon: "avatar.falcon",
-  fox: "avatar.fox",
-  camel: "avatar.camel",
-  owl: "avatar.owl",
-  lantern: "avatar.lantern",
-  "explorer-hat": "avatar.explorerHat",
-};
+type Live = Exclude<SignInState, { step: "done" | "banned" }>;
 
-const deps: SignInDeps = {
-  client: api.client,
-  session: api.session,
-  now: Date.now,
-  device: () => deviceLabelOf(Platform.OS, loadExpoDevice),
-};
+/** Each step has a lantern, which is lit when a person comes to it. */
+const LANTERNS: Readonly<Record<Live["step"], number>> = { contact: 1, code: 2, profile: 3 };
+const ALL = 3;
 
-const SAVE_FAILED = MESSAGES["signIn.saveFailed"];
-
-/** The join the person tapped before signing in, from the route (memory only, ADR-089). */
-function pendingFrom(
-  params: Record<string, string | string[] | undefined>,
-): PendingJoin | undefined {
-  const { code, via, card, notice } = params;
-  const ways = ["code", "qr", "link", "public_list"] as const;
-  if (
-    typeof code !== "string" ||
-    typeof card !== "string" ||
-    !ways.includes(via as (typeof ways)[number])
-  ) {
-    return undefined;
-  }
-  // The card's answers wait in memory, never in the route (they are personal data).
-  const answers = heldAnswers(code);
-  return {
-    code,
-    via: via as PendingJoin["via"],
-    cardVersion: card,
-    ...(notice === "staff" || notice === "everyone" ? { nameNotice: notice } : {}),
-    ...(answers === undefined ? {} : { answers }),
-  };
-}
-
-/** A sign-in step that saves the tokens may fail at the secure store: that is a problem to show, not a sign-in. */
-async function safely<T>(work: () => Promise<T>, fallback: (error: unknown) => T): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    return fallback(error);
-  }
-}
-
-function useSecondsUntil(at: number | null): number {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return at === null ? 0 : Math.max(0, Math.ceil((at - Date.now()) / 1000));
-}
-
-function ConsentStep({ state, dispatch, close }: StepProps<"consent">) {
-  const { t, language } = useI18n();
-  const open = (id: WebPage) => void Linking.openURL(webPageUrl(language, id));
-  return (
-    <>
-      <AppText variant="title">{t("signIn.consentTitle")}</AppText>
-      <AppText>{t("signIn.consentBody")}</AppText>
-      <Button kind="quiet" label={t("signIn.terms")} onPress={() => open("terms_of_use")} />
-      <Button kind="quiet" label={t("signIn.privacy")} onPress={() => open("privacy_policy")} />
-      <Problem problem={state.problem} />
-      {state.versions === undefined ? <AppText muted>{t("signIn.versionsMissing")}</AppText> : null}
-      <Button
-        label={t("signIn.accept")}
-        disabled={state.versions === undefined}
-        onPress={() => dispatch({ type: "accepted" })}
-      />
-      <Button kind="quiet" label={t("signIn.notNow")} onPress={close} />
-    </>
-  );
-}
-
-function ContactStep({ state, dispatch }: StepProps<"contact">) {
-  const { t, language } = useI18n();
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
-  const send = async () => {
-    setBusy(true);
-    dispatch(
-      await requestCode(deps, {
-        channel: state.channel,
-        value: value.trim(),
-        lang: language,
-        versions: state.versions,
-        ...(state.previous === undefined ? {} : { previous: state.previous }),
-      }),
-    );
-    setBusy(false);
-  };
+/** Where the code went, and the way back for a number that was typed wrong (AS-07). */
+function SentTo({ state, onChange }: Readonly<{ state: CodeState; onChange: () => void }>) {
+  const { t } = useI18n();
   const phone = state.channel === "phone";
   return (
-    <>
-      <Field
-        label={t(phone ? "signIn.phone" : "signIn.email")}
-        value={value}
-        onChangeText={setValue}
-        keyboardType={phone ? "phone-pad" : "email-address"}
-        autoComplete={phone ? "tel" : "email"}
-        autoCapitalize="none"
-        style={{ writingDirection: "ltr", textAlign: "left" }}
-      />
-      <Problem problem={state.problem} />
+    <View style={s.sent}>
+      <AppText variant="label" style={s.contact}>
+        {isolatedLtr(state.contact)}
+      </AppText>
       <Button
-        label={t("signIn.sendCode")}
-        disabled={busy || value.trim() === ""}
-        onPress={() => void send()}
+        kind="text"
+        label={t("account.change")}
+        accessibilityLabel={t(phone ? "account.changePhone" : "account.changeEmail")}
+        onPress={onChange}
       />
-      <Button
-        kind="quiet"
-        label={t(phone ? "signIn.useEmail" : "signIn.usePhone")}
-        onPress={() => dispatch({ type: "channel_chosen", channel: phone ? "email" : "phone" })}
-      />
-    </>
+    </View>
   );
 }
 
-function CodeStep({ state, dispatch }: StepProps<"code">) {
-  const { t, language } = useI18n();
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const resendIn = useSecondsUntil(state.resendAt);
-  const emailIn = useSecondsUntil(state.emailOfferAt);
-  const verify = async () => {
-    setBusy(true);
-    dispatch(
-      await safely(
-        () => verifyCode(deps, { challengeToken: state.challengeToken, code: westernDigits(code) }),
-        () => ({ type: "refused", problem: SAVE_FAILED }) as const,
-      ),
-    );
-    setBusy(false);
-  };
-  return (
-    <>
-      <AppText variant="title">{t("signIn.codeTitle")}</AppText>
-      <AppText>{t("signIn.codeSentTo", { contact: isolatedLtr(state.contact) })}</AppText>
-      <Field
-        label={t("signIn.code")}
-        value={code}
-        onChangeText={setCode}
-        keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="sms-otp"
-        maxLength={6}
-        style={{ writingDirection: "ltr", textAlign: "left" }}
-      />
-      <AppText muted>{t("signIn.codeNeverShare")}</AppText>
-      {state.attemptsLeft === null ? null : (
-        <AppText muted>{t("signIn.attemptsLeft", { count: state.attemptsLeft })}</AppText>
-      )}
-      <Problem problem={state.problem} />
-      <Button
-        label={t("signIn.verify")}
-        disabled={busy || westernDigits(code).length < 6}
-        onPress={() => void verify()}
-      />
-      <Button
-        kind="quiet"
-        label={resendIn > 0 ? t("signIn.resendIn", { seconds: resendIn }) : t("signIn.resend")}
-        disabled={resendIn > 0}
-        onPress={() =>
-          void resendCode(deps, { challengeToken: state.challengeToken, lang: language }).then(
-            dispatch,
-          )
-        }
-      />
-      {state.emailOfferAt !== null && emailIn === 0 ? (
-        <Button
-          kind="quiet"
-          label={t("signIn.emailOffer")}
-          onPress={() => dispatch({ type: "channel_chosen", channel: "email" })}
-        />
-      ) : null}
-    </>
-  );
-}
+type CodeState = Extract<SignInState, { step: "code" }>;
 
-function ProfileStep({ state, dispatch }: StepProps<"profile">) {
+/** The second step: the code goes out by itself with its sixth digit. "Confirm" is there only after a try. */
+function CodeStep({
+  entry,
+  state,
+  onChange,
+  done,
+}: Readonly<{ entry: CodeEntry; state: CodeState; onChange: () => void; done: boolean }>) {
   const { t } = useI18n();
-  const styles = useThemedStyles(makeStyles);
-  const [username, setUsername] = useState("");
-  const [year, setYear] = useState("");
-  const [avatar, setAvatar] = useState<Avatar>(AVATARS[0]);
-  const [busy, setBusy] = useState(false);
-  const create = async () => {
-    setBusy(true);
-    dispatch(
-      await safely(
-        () =>
-          signUp(deps, {
-            signupToken: state.signupToken,
-            username: username.trim(),
-            birthYear: Number(westernDigits(year)),
-            avatar,
-          }),
-        () => ({ type: "refused", problem: SAVE_FAILED }) as const,
-      ),
-    );
-    setBusy(false);
-  };
+  const checking = entry.busy || done;
   return (
     <>
-      <AppText variant="title">{t("signIn.profileTitle")}</AppText>
-      <Field
-        label={t("signIn.username")}
-        value={username}
-        onChangeText={setUsername}
-        autoCapitalize="none"
+      <SentTo state={state} onChange={onChange} />
+      <CodeBoxes
+        label={t("signIn.code")}
+        digits={entry.digits}
+        onType={entry.type}
+        onSubmit={() => (entry.complete ? entry.confirm() : undefined)}
+        tone={checking ? "checking" : entry.stands ? "wrong" : "typing"}
       />
-      <Field
-        label={t("signIn.birthYear")}
-        value={year}
-        onChangeText={setYear}
-        keyboardType="number-pad"
-        maxLength={4}
-      />
-      <AppText variant="label">{t("signIn.avatar")}</AppText>
-      <View style={styles.avatars}>
-        {AVATARS.map((choice) => (
-          <Pressable
-            key={choice}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: choice === avatar }}
-            onPress={() => setAvatar(choice)}
-            style={[styles.avatar, choice === avatar && styles.chosen]}
-          >
-            <AppText variant="label">{t(AVATAR_NAMES[choice])}</AppText>
-          </Pressable>
-        ))}
-      </View>
-      <Problem problem={state.problem} />
-      <Button
-        label={t("signIn.create")}
-        disabled={busy || username.trim() === "" || !/^[0-9]{4}$/.test(westernDigits(year))}
-        onPress={() => void create()}
-      />
+      <LastTry count={state.attemptsLeft} problem={state.problem} />
+      <AppText muted style={s.centre}>
+        {t("signIn.codeNeverShare")}
+      </AppText>
     </>
   );
 }
 
-type StepProps<S extends SignInState["step"]> = Readonly<{
-  state: Extract<SignInState, { step: S }>;
-  dispatch: (event: Parameters<typeof signInStep>[1]) => void;
-  close: () => void;
-}>;
+/** The button for another code, with the time until there is one: in seconds, or as a clock beyond a minute. */
+function anotherIn(t: ReturnType<typeof useI18n>["t"], seconds: number): string {
+  if (seconds > 60) return t("arrival.newCodeIn", { time: clockText(seconds) });
+  return seconds > 0 ? t("signIn.resendIn", { seconds }) : t("signIn.resend");
+}
+
+function CodeAnswer({
+  entry,
+  onEmail,
+  done,
+}: Readonly<{ entry: CodeEntry; onEmail: () => void; done: boolean }>) {
+  const { t } = useI18n();
+  return (
+    <>
+      <View style={s.later}>
+        <Fold open={entry.tried}>
+          <View style={s.confirm}>
+            <Button
+              label={t("signIn.verify")}
+              disabled={!entry.complete}
+              busy={entry.busy || done}
+              onPress={entry.confirm}
+            />
+          </View>
+        </Fold>
+      </View>
+      <View style={s.others}>
+        <Button
+          kind="text"
+          label={anotherIn(t, entry.resendIn)}
+          disabled={entry.resendIn > 0 || done}
+          busy={entry.resending}
+          onPress={entry.resend}
+        />
+        {entry.emailOffered ? (
+          <Button kind="text" label={t("signIn.emailOffer")} onPress={onEmail} />
+        ) : null}
+      </View>
+    </>
+  );
+}
+
+/** Out of the sign-in. Opened from a link at a cold start, there may be nothing behind it. */
+function leave(): void {
+  if (router.canGoBack()) router.back();
+  else router.replace("/");
+}
+
+type StepView = Readonly<{ title: string; body: ReactNode; answer: ReactNode }>;
+
+/** What the step puts on the page. What a person typed lives above it, so it is still there after Back. */
+function useStep(signIn: SignIn, shown: Live, done: boolean): StepView {
+  const { t, language } = useI18n();
+  const { dispatch, terms } = signIn;
+  const contact = useContactEntry(signIn, language);
+  const code = useCodeEntry(signIn, language);
+  const player = usePlayerEntry(signIn);
+  if (shown.step === "contact") {
+    const title = t(contact.channel === "phone" ? "signIn.phone" : "signIn.email");
+    return {
+      title,
+      body: <ContactStep entry={contact} state={shown} title={title} />,
+      answer: <ContactAnswer entry={contact} terms={terms} />,
+    };
+  }
+  if (shown.step === "code") {
+    const change = (channel: CodeState["channel"]) => dispatch({ type: "channel_chosen", channel });
+    return {
+      title: t("signIn.codeTitle"),
+      body: (
+        <CodeStep entry={code} state={shown} onChange={() => change(shown.channel)} done={done} />
+      ),
+      answer: <CodeAnswer entry={code} onEmail={() => change("email")} done={done} />,
+    };
+  }
+  return {
+    title: t("signIn.profileTitle"),
+    body: <PlayerStep entry={player} state={shown} />,
+    answer: <PlayerAnswer entry={player} busy={done} />,
+  };
+}
+
+/** The step on the page. After the last one it stays until the next screen is there, so nobody sees an empty page. */
+function useShown(state: SignInState): Live {
+  const last = useRef<SignInState>(state);
+  if (state.step === "contact" || state.step === "code" || state.step === "profile")
+    last.current = state;
+  return last.current as Live;
+}
 
 /**
- * Sign-in (FR-106 to FR-110, FR-1705): consent, a phone or email, the code, and for a new player the profile step. A
- * join tapped before signing in waits in memory and goes through once, after success; closing joins nothing.
+ * Sign-in (FR-106 to FR-110, FR-1705): a phone or an email with the terms, the code, and for a new player the
+ * character. One lantern catches light with every step, before the gate that opens at the end. After it the card it was
+ * opened from is there again.
  */
 export default function SignInScreen() {
-  const { t } = useI18n();
-  const { reload } = usePlayer();
   const params = useLocalSearchParams();
-  const [state, dispatch] = useReducer(signInStep, pendingFrom(params), startSignIn);
-  // An operator invite opened before sign-in opens again after it (FR-903).
-  const invite = pendingInviteOf(params);
-  const finished = useRef(false);
+  const signIn = useSignIn();
+  const { state, dispatch } = signIn;
+  const shown = useShown(state);
+  const done = state.step === "done";
+  const step = useStep(signIn, shown, done);
+  const room = useSceneRoom("steps");
+  const typing = useTyping();
+  useGoOn(done, params);
+  useForgets(params["ticket"]);
 
-  useEffect(() => {
-    void consentVersions({ client: api.client, store: keyValueStore }).then((versions) =>
-      dispatch({ type: "versions_loaded", versions }),
-    );
-  }, []);
+  const first = shown.step === "contact";
+  const goBack = useCallback(() => {
+    if (first) return false;
+    dispatch({ type: "back" });
+    return true;
+  }, [first, dispatch]);
+  useAndroidBack(goBack);
 
-  useEffect(() => {
-    if (state.step !== "done" || finished.current) {
-      return;
-    }
-    finished.current = true;
-    void reload().then(async () => {
-      if (state.join === undefined) {
-        router.replace(invite === undefined ? "/" : `/operator-invite/${invite}`);
-        return;
-      }
-      const outcome = await joinEvent(api.session, state.join);
-      forgetAnswers(state.join.code);
-      // The card screen shows how it went.
-      const shown =
-        outcome.kind === "joined"
-          ? outcome.alreadyMember
-            ? "already"
-            : outcome.status
-          : outcome.kind === "stale" || outcome.kind === "network"
-            ? outcome.kind
-            : undefined;
-      // A refusal (ended, way turned off, not allowed, an answer missing or refused) is shown at once, in the API's own
-      // words, under the field it points at when it names one.
-      const welcome = outcome.kind === "joined" && outcome.welcome > 0 ? outcome.welcome : 0;
-      router.replace({
-        pathname: "/join/[code]",
-        params: {
-          code: state.join.code,
-          via: state.join.via,
-          ...(shown === undefined ? {} : { outcome: shown }),
-          ...refusalParams(outcome),
-          ...(welcome === 0 ? {} : { welcome: String(welcome) }),
-        },
-      });
-    });
-  }, [state, reload, invite]);
-
-  const close = () => {
-    const join = pendingFrom(params);
-    if (join !== undefined) {
-      forgetAnswers(join.code);
-    }
-    dispatch({ type: "closed" });
-    // Opened from a link at a cold start, there may be nothing behind sign-in.
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/");
-    }
-  };
-
+  if (state.step === "banned") return <BannedNotice notice={state.notice} onLeave={leave} />;
   return (
-    <Screen title={t("signIn.start")}>
-      <ScrollView contentContainerStyle={{ gap: 16 }} keyboardShouldPersistTaps="handled">
-        {state.step === "consent" ? (
-          <ConsentStep state={state} dispatch={dispatch} close={close} />
-        ) : null}
-        {state.step === "contact" ? (
-          <ContactStep state={state} dispatch={dispatch} close={close} />
-        ) : null}
-        {state.step === "code" ? (
-          <CodeStep state={state} dispatch={dispatch} close={close} />
-        ) : null}
-        {state.step === "profile" ? (
-          <ProfileStep state={state} dispatch={dispatch} close={close} />
-        ) : null}
-        {state.step === "banned" ? <BannedNotice notice={state.notice} /> : null}
-        {state.step === "consent" ? null : (
-          <Button kind="quiet" label={t("signIn.close")} onPress={close} />
-        )}
-      </ScrollView>
-    </Screen>
+    <>
+      <Stack.Screen options={{ gestureEnabled: first }} />
+      <Arrival
+        title={step.title}
+        back={first ? leave : () => void goBack()}
+        scene={{
+          room,
+          picture: <GateScene room={room} />,
+          folded: typing || shown.step === "profile",
+          steps: { at: done ? ALL : LANTERNS[shown.step], of: ALL },
+        }}
+        footer={step.answer}
+      >
+        <Enter key={shown.step} style={s.body}>
+          {step.body}
+        </Enter>
+      </Arrival>
+    </>
   );
 }
 
-const makeStyles = (theme: Theme) => ({
-  avatars: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: theme.spacing.sm },
-  avatar: {
-    minHeight: 44,
-    justifyContent: "center" as const,
-    paddingVertical: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
+/** The gap in the answer of a step, and the room for the shadow of a button inside a part that folds. */
+const [GAP, AIR] = [10, 12];
+
+const s = StyleSheet.create({
+  body: { gap: STEP_GAP },
+  // A button that comes later brings its own gap, so nothing moves before it opens.
+  later: { marginBottom: -GAP, marginHorizontal: -AIR },
+  confirm: { paddingBottom: GAP, paddingHorizontal: AIR },
+  // The room a thumb needs reaches into the gaps over and under the line, so the line stands as close as its words.
+  sent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    columnGap: 6,
+    marginVertical: -11,
   },
-  chosen: { borderColor: theme.colors.primaryAction },
+  // A long email takes a second line, so the way to change it stays on the page.
+  contact: { fontSize: 17, lineHeight: 26, flexShrink: 1, minWidth: 0, textAlign: "center" },
+  centre: { textAlign: "center" },
+  others: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 12 },
 });

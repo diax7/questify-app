@@ -25,18 +25,31 @@ type Response = Readonly<{
   body: string;
   json: <T = Row>() => T;
 }>;
-type Photo = { mediaId?: string; submissionId?: string; url: string; expiresAt: string };
+type Photo = {
+  mediaId?: string;
+  submissionId?: string;
+  url: string;
+  smallUrl?: string;
+  expiresAt: string;
+};
 
 const GUIDELINES = "0.1";
 const cookieOf = (response: Response): string => {
   const header = response.headers["set-cookie"];
   return String(Array.isArray(header) ? header[0] : header).split(";")[0] ?? "";
 };
-/** A wall photo's link: the media route for its own key, lasting one to two minutes. */
-const onMediaRoute = (photo: Photo, mediaKey: string) => {
+/** A wall photo's link: the media route for its own key, lasting one to two minutes; in a list its small copy's too. */
+const onMediaRoute = (photo: Photo, mediaKey: string, listed = false) => {
   const url = new URL(photo.url);
   expect(url.origin).toBe(TEST_MEDIA_ORIGIN);
   expect(url.pathname).toBe(`/v1/media/${mediaKey}`);
+  if (listed) {
+    const small = new URL(String(photo.smallUrl));
+    expect(small.pathname).toBe(
+      `/v1/media/${mediaKey.replace("/submission/", "/submissionsmall/")}`,
+    );
+    expect(small.searchParams.get("e")).toBe(url.searchParams.get("e"));
+  }
   const left = new Date(photo.expiresAt).getTime() - Date.now();
   expect(left).toBeGreaterThan(55_000);
   expect(left).toBeLessThanOrEqual(120_000);
@@ -76,7 +89,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the photo wall over HTTP", () 
     );
     ownerCookie = await signInFully(test, "owner@wall.test");
     offCookie = await signInFully(off, "owner@wall.test");
-    jpeg = await sharp({ create: { width: 320, height: 240, channels: 3, background: "#a62" } })
+    jpeg = await sharp({ create: { width: 640, height: 480, channels: 3, background: "#a62" } })
       .jpeg()
       .toBuffer();
   });
@@ -231,7 +244,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the photo wall over HTTP", () 
     expect(picker.headers["cache-control"]).toBe("private, no-store");
     const candidates = picker.json<{ candidates: Photo[] }>().candidates;
     expect(candidates.map((one) => one.submissionId)).toEqual([yes.submissionId]);
-    onMediaRoute(candidates[0] as Photo, key);
+    onMediaRoute(candidates[0] as Photo, key, true);
     expect(picker.body).not.toContain('"key"');
     expect(picker.body).not.toContain(sara.username);
 
@@ -259,9 +272,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the photo wall over HTTP", () 
     const wall = await asPlayer("GET", `/v1/events/${event}/photo-wall`, viewer.token);
     expect(wall.statusCode, wall.body).toBe(200);
     expect(wall.headers["cache-control"]).toBe("no-store");
-    expect(wall.json<{ photos: Row[] }>().photos).toEqual([
-      expect.objectContaining({ mediaId: yes.mediaId, username: sara.username }),
-    ]);
+    const [inApp, ...rest] = wall.json<{ photos: Photo[] }>().photos;
+    expect([inApp, rest]).toMatchObject([{ mediaId: yes.mediaId, username: sara.username }, []]);
+    onMediaRoute(inApp as Photo, key, true);
+    const small = await test.app.inject({ method: "GET", url: linkPath(String(inApp?.smallUrl)) });
+    expect((await sharp(small.rawPayload).metadata()).width).toBe(400);
     expect(wall.body).not.toContain('"key"');
     const home = await asPlayer("GET", `/v1/events/${event}/home`, viewer.token);
     expect(home.json()).toMatchObject({ photos: true, photoWall: true });

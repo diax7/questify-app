@@ -1,12 +1,29 @@
-import type { ChangeSetApplied, ChangeSetItem, MessageKey } from "@questify/shared";
+import {
+  changeSetListSchema,
+  changeSetReadSchema,
+  type ChangeSetApplied,
+  type ChangeSetItem,
+  type ChangeSetSummary,
+  type ChangeSetView,
+  type MessageKey,
+} from "@questify/shared";
 import type { Translate } from "#src/lib/language.ts";
 
 type Target = ChangeSetItem["target"];
 
-/**
- * The words for each field of an item's before and after, by target (the fields are the change log's own). A field
- * with no entry shows its own name.
- */
+/** The event's sets of prepared changes, the newest first; undefined when the answer is not the expected shape. */
+export function readChangeSets(body: unknown): readonly ChangeSetSummary[] | undefined {
+  const parsed = changeSetListSchema.safeParse(body);
+  return parsed.success ? parsed.data.changeSets : undefined;
+}
+
+/** One set with each of its items checked now. */
+export function readChangeSet(body: unknown): ChangeSetView | undefined {
+  const parsed = changeSetReadSchema.safeParse(body);
+  return parsed.success ? parsed.data.changeSet : undefined;
+}
+
+/** The words for each field of an item's before and after, by target (the fields are the change log's own). */
 export const FIELD_LABELS: Readonly<Record<Target, Readonly<Record<string, MessageKey>>>> = {
   quest: {
     categoryId: "quests.field.category",
@@ -23,7 +40,14 @@ export const FIELD_LABELS: Readonly<Record<Target, Readonly<Record<string, Messa
     config: "changeSets.field.config",
     verification: "changeSets.field.verification",
     itemId: "changeSets.field.itemId",
+    entryCode: "quests.field.code",
+    placeNameAr: "quests.field.placeNameAr",
+    placeNameEn: "quests.field.placeNameEn",
     place: "quests.place.title",
+    minutes: "quests.field.minutes",
+    difficulty: "quests.field.difficulty",
+    tipAr: "quests.field.tipAr",
+    tipEn: "quests.field.tipEn",
     flash: "changeSets.field.flash",
     steps: "quests.passport.steps",
   },
@@ -48,14 +72,14 @@ export const FIELD_LABELS: Readonly<Record<Target, Readonly<Record<string, Messa
     opensAt: "rewards.opensAt",
     closesAt: "rewards.closesAt",
     section: "rewards.section",
+    image: "rewards.image",
     tags: "changeSets.field.tags",
   },
 };
 
-export const fieldLabel = (target: Target, field: string, t: Translate): string => {
-  const key = FIELD_LABELS[target][field];
-  return key === undefined ? field : t(key);
-};
+/** A field in words; one this page does not know yet is a setting like any other, never its name in the code. */
+export const fieldLabel = (target: Target, field: string, t: Translate): string =>
+  t(FIELD_LABELS[target][field] ?? "changeSets.field.config");
 
 const isBilingual = (value: unknown): value is { ar?: unknown; en?: unknown } =>
   typeof value === "object" && value !== null && ("ar" in value || "en" in value);

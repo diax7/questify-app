@@ -43,6 +43,11 @@ function build(
 }
 
 const asked = (seen: Seen[], name: string) => seen.filter((one) => one.sql.includes(name));
+const TIERS = [
+  { tier: "bronze", target: 1 },
+  { tier: "silver", target: 5 },
+  { tier: "gold", target: 20 },
+];
 const call = (method: "GET" | "POST", url: string, headers: Record<string, string> = SIGNED_IN) =>
   app.inject({ method, url, headers });
 afterEach(async () => {
@@ -50,14 +55,25 @@ afterEach(async () => {
 });
 
 describe("GET /v1/me/achievements", () => {
-  it("answers the caller's achievements, never cached", async () => {
-    const list = [{ id: "regular", tier: "bronze" }];
-    const { seen } = build(() => ({ rows: [{ list }] }));
+  it("answers the caller's achievements with their three targets, never cached", async () => {
+    const list = [
+      { id: "regular", tier: "bronze" },
+      { id: "not-in-the-catalog", tier: null },
+    ];
+    const { seen } = build(() => ({ rows: [{ list, tiers: { regular: TIERS } }] }));
     const response = await call("GET", "/v1/me/achievements");
     expect(response.statusCode).toBe(200);
     expect(response.headers["cache-control"]).toBe(NO_STORE);
-    expect(response.json()).toEqual({ achievements: list });
+    expect(response.json()).toEqual({
+      achievements: [{ id: "regular", tier: "bronze", tiers: TIERS }, list[1]],
+    });
     expect(asked(seen, "own_achievements")).toHaveLength(1);
+  });
+
+  it("answers the achievements alone when the targets are missing", async () => {
+    const list = [{ id: "regular", tier: "bronze" }];
+    build(() => ({ rows: [{ list, tiers: null }] }));
+    expect((await call("GET", "/v1/me/achievements")).json()).toEqual({ achievements: list });
   });
 
   it("answers 401 for an inactive caller, never cached", async () => {
@@ -174,6 +190,25 @@ describe("GET /v1/me/rewards", () => {
     expect(asked(seen, "own_level_rewards()")).toHaveLength(1);
   });
 
+  it("answers each achievement item with its three targets", async () => {
+    const achievement = {
+      id: "regular",
+      name: { ar: "ا", en: "A" },
+      visualKey: "regular",
+      tier: "gold",
+      item,
+      owned: false,
+      earned: false,
+    };
+    build(() => ({
+      rows: [{ r: { ...rewards, achievements: [achievement] }, tiers: { regular: TIERS } }],
+    }));
+    expect((await call("GET", "/v1/me/rewards")).json()).toEqual({
+      ...rewards,
+      achievements: [{ ...achievement, tiers: TIERS }],
+    });
+  });
+
   it("refuses a caller the door refuses, and a request with no player", async () => {
     build(() => {
       throw Object.assign(new Error("refused"), { code: "PI401" });
@@ -184,8 +219,13 @@ describe("GET /v1/me/rewards", () => {
     expect((await call("GET", "/v1/me/rewards", {})).statusCode).toBe(401);
   });
 
-  it("fails as a server fault on a field the schema does not know, and any other database error", async () => {
+  it("never sends a field the schema does not know, and fails on a damaged answer or a database error", async () => {
     build(() => ({ rows: [{ r: { ...rewards, price: 5 } }] }));
+    const response = await call("GET", "/v1/me/rewards");
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(rewards);
+    await app.close();
+    build(() => ({ rows: [{ r: { ...rewards, level: null } }] }));
     expect((await call("GET", "/v1/me/rewards")).statusCode).toBe(500);
     await app.close();
     build(() => {

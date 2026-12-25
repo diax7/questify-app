@@ -204,13 +204,31 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("support view grants (database)
     await closeAll();
   });
 
-  it("refuses another admin's grant, an edit grant, a bad route, a query string and bad ids", async () => {
+  it("logs an edit grant's reads too, and the one read that needs a body", async () => {
+    const grant = await open("edit");
+    const preview = "POST /events/:eventId/bulk-awards/preview";
+    expect(await log(grant, "GET /events/:eventId/codes", {})).toEqual([{ logged: true }]);
+    expect(await log(grant, preview, {})).toEqual([{ logged: true }]);
+    expect((await viewed(grant)).map((row) => row["after"])).toEqual([
+      { route: "GET /events/:eventId/codes", ids: {} },
+      { route: preview, ids: {} },
+    ]);
+    await expect(log(grant, "GET /events", {}, otherAdmin)).rejects.toMatchObject({
+      code: "SG404",
+    });
+    await closeAll();
+    await expect(log(grant, "GET /events", {})).rejects.toMatchObject({ code: "SG404" });
+  });
+
+  it("refuses another admin's grant, a bad route, a write, a query string and bad ids", async () => {
     const grant = await open("view");
     await expect(log(grant, "GET /events", {}, otherAdmin)).rejects.toMatchObject({
       code: "SG404",
     });
     for (const route of [
       "POST /events",
+      "POST /events/:eventId/bulk-awards",
+      "POST /events/:eventId/bulk-awards/preview/x",
       "GET /events?q=0555",
       "GET events",
       "GET /events/../x",
@@ -231,9 +249,6 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("support view grants (database)
         code: "QA422",
       });
     }
-    await closeAll();
-    const edit = await open("edit");
-    await expect(log(edit, "GET /events", {})).rejects.toMatchObject({ code: "SG404" });
     await closeAll();
   });
 

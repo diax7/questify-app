@@ -323,18 +323,16 @@ describe("quiz steps", () => {
 });
 
 describe("finishDueQuizzes", () => {
-  it("finishes one at a time until none is due", async () => {
-    let left = 3;
-    const { deps } = fakePool(() => {
-      left -= 1;
-      return left >= 0 ? [{ outcome: "paid" }] : [{ outcome: null }];
-    });
-    expect(await finishDueQuizzes(deps)).toBe(3);
-    expect(await finishDueQuizzes(fakePool(() => []).deps)).toBe(0);
-  });
-
-  it("stops at 50 a tick, and at a refusal", async () => {
-    expect(await finishDueQuizzes(fakePool(() => [{ outcome: "void" }]).deps)).toBe(50);
-    expect(await finishDueQuizzes(fakePool(() => pgError("QC404")).deps)).toBe(0);
+  it("finishes each quiz the database lists as due", async () => {
+    const { deps, statements } = fakePool((sql) =>
+      sql.includes("due_quizzes") ? [{ id: "7" }, { id: "9" }] : [{ outcome: "paid" }],
+    );
+    const thisRun = { failed: () => undefined, stopping: () => false };
+    expect(await finishDueQuizzes(deps.pool, thisRun)).toBe(2);
+    expect(statements).toEqual([
+      "SELECT due_quizzes($1) AS id",
+      "SELECT finish_due_quiz($1) AS outcome",
+      "SELECT finish_due_quiz($1) AS outcome",
+    ]);
   });
 });

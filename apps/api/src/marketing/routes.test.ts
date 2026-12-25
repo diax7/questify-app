@@ -315,7 +315,7 @@ describe("POST /v1/public/marketing/opt-out", () => {
   });
 
   it("throttles forged tokens too: at the limit the answer is 429, not 400", async () => {
-    build(() => ({ rows: [{ r: "opted_out" }] }), { count: 30, retry_after: 40 });
+    build(() => ({ rows: [{ r: "opted_out" }] }), { count: 1200, retry_after: 40 });
     expect((await optOut({ token: forgedToken() })).statusCode).toBe(429);
   });
 
@@ -334,8 +334,17 @@ describe("POST /v1/public/marketing/opt-out", () => {
     },
   );
 
-  it("answers 429 with Retry-After after 30 attempts an hour from one address", async () => {
-    const { seen } = build(() => ({ rows: [{ r: "opted_out" }] }), { count: 30, retry_after: 40 });
+  it("lets a whole campaign out through one carrier's address: the 1,200th in a minute too (ADR-850)", async () => {
+    build(() => ({ rows: [{ r: "opted_out" }] }), { count: 1199, retry_after: 40 });
+    const token = optOutToken(keys, { playerId: OTHER, channel: "sms" });
+    expect((await optOut({ token })).statusCode).toBe(204);
+  });
+
+  it("answers 429 with Retry-After after 1,200 attempts a minute from one address", async () => {
+    const { seen } = build(() => ({ rows: [{ r: "opted_out" }] }), {
+      count: 1200,
+      retry_after: 40,
+    });
     const token = optOutToken(keys, { playerId: OTHER, channel: "sms" });
     const response = await optOut({ token });
     expect(response.statusCode).toBe(429);

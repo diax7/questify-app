@@ -278,24 +278,73 @@ describe("the web session (cookie mode)", () => {
         1,
       );
     });
+
+    it("asks nothing when a player was signed in here last time, and asks when nobody was", async () => {
+      const known = fakeClient({});
+      const back = createCookieSession({ client: known.client, remembered: async () => true });
+      expect(await back.signedIn()).toBe(true);
+      expect(known.paths()).toEqual([]);
+      const { client, paths } = fakeClient({ "/v1/me": [ok()] });
+      const fresh = createCookieSession({ client, remembered: async () => false });
+      expect(await fresh.signedIn()).toBe(true);
+      expect(paths()).toEqual(["/v1/me"]);
+    });
+
+    it("asks nothing after a sign-in of this visit, and asks again once it is over", async () => {
+      const { client, paths } = fakeClient({
+        "/v1/auth/logout": [ok()],
+        "/v1/me": [
+          unauthorized,
+          unauthorized,
+          unauthorized,
+          unauthorized,
+          unauthorized,
+          unauthorized,
+        ],
+        "/v1/auth/refresh": [unauthorized, unauthorized, unauthorized],
+      });
+      const session = createCookieSession({ client });
+      await session.start({ signedIn: true, expiresInSeconds: 3600 });
+      expect(await session.signedIn()).toBe(true);
+      expect(paths()).toEqual([]);
+      await session.signOut();
+      expect(await session.signedIn()).toBe(false);
+      await session.start({ signedIn: true, expiresInSeconds: 3600 });
+      expect(await session.request(ME)).toEqual({ kind: "signed_out" });
+      expect(await session.signedIn()).toBe(false);
+    });
   });
 
-  it("signs out with a logout and drops My QR, even when the logout fails", async () => {
+  it("signs out with a logout, drops My QR and then asks who is signed in", async () => {
     let dropped = 0;
-    const { client, calls } = fakeClient({ "/v1/auth/logout": [ok(), NETWORK] });
-    const session = createCookieSession({
-      client,
-      dropAccountItems: () => {
-        dropped += 1;
-      },
+    const { client, calls } = fakeClient({
+      "/v1/auth/logout": [ok()],
+      "/v1/me": [fail(401, "unauthenticated"), fail(401, "unauthenticated")],
+      "/v1/auth/refresh": [fail(401, "unauthenticated")],
     });
-    await session.signOut();
-    await session.signOut();
-    expect(calls).toEqual([
-      { method: "POST", path: "/v1/auth/logout", body: {} },
-      { method: "POST", path: "/v1/auth/logout", body: {} },
-    ]);
-    expect(dropped).toBe(2);
+    const session = createCookieSession({ client, dropAccountItems: () => (dropped += 1) });
+    expect(await session.signOut()).toBe(true);
+    expect(calls).toEqual([{ method: "POST", path: "/v1/auth/logout", body: {} }]);
+    expect(dropped).toBe(1);
+    expect(await session.signedIn()).toBe(false);
+  });
+
+  it.each([
+    ["no connection", NETWORK],
+    ["a server that is down", fail(503, "api_unavailable")],
+    ["a refusal", fail(403, "forbidden")],
+  ])("is still signed in after %s: the cookie is still there", async (_, answer) => {
+    let dropped = 0;
+    const { client, paths } = fakeClient({ "/v1/auth/logout": [answer, ok()] });
+    const session = createCookieSession({ client, dropAccountItems: () => (dropped += 1) });
+    await session.start({ signedIn: true, expiresInSeconds: 3600 });
+    dropped = 0;
+    expect(await session.signOut()).toBe(false);
+    expect(dropped).toBe(0);
+    expect(await session.signedIn()).toBe(true);
+    expect(await session.signOut()).toBe(true);
+    expect(dropped).toBe(1);
+    expect(paths()).toEqual(["/v1/auth/logout", "/v1/auth/logout"]);
   });
 
   it("tells the app about a legal hold", async () => {

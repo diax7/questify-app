@@ -116,7 +116,7 @@ export function registerRehearsalPlayerRoutes(app: FastifyInstance, rehearsal: R
     if (code === null) {
       throw rehearsalClosed();
     }
-    const event = await rehearsal.eventByCode(me.id, request.ip, code);
+    const event = await rehearsal.eventByCode(me.id, code);
     if (isThrottled(event)) {
       return throttled(reply, event.retryAfterSeconds);
     }
@@ -140,6 +140,6 @@ export function registerRehearsalPlayerRoutes(app: FastifyInstance, rehearsal: R
     if (code === null) {
       throw rehearsalClosed();
     }
-    return joinAnswer(await rehearsal.join(me.id, request.ip, code, body.cardVersion), reply);
+    return joinAnswer(await rehearsal.join(me.id, code, body.cardVersion), reply);
   });
 }

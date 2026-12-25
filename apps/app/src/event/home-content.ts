@@ -52,11 +52,6 @@ export function tapOutcome(
   }
 }
 
-/** The slide after a step, wrapping round; a single slide stays where it is. */
-export function nextSlide(index: number, count: number, step: 1 | -1): number {
-  return count <= 1 ? 0 : (index + step + count) % count;
-}
-
 /** The step a horizontal drag asks for: forward is a drag towards the start of the line (left in English, right in Arabic). */
 export function swipeStep(dx: number, rtl: boolean): 0 | 1 | -1 {
   if (Math.abs(dx) < SWIPE_PX) {
@@ -113,10 +108,17 @@ type Words = Readonly<{ ar: string | null; en: string | null }>;
 
 /** The featured quest or reward as the card draws it; a quest that cannot be played now carries the words that say why. */
 export type FeaturedView =
-  | Readonly<{ kind: "quest"; id: string; title: Words; points: number; note: MessageKey | null }>
+  | Readonly<{
+      kind: "quest";
+      id: string;
+      type: string;
+      title: Words;
+      points: number;
+      note: MessageKey | null;
+    }>
   | Readonly<{ kind: "reward"; id: string; title: Words; points: number }>;
 
-/** What a featured quest says while it is not open; an open quest, and a state this build does not know, say nothing. */
+/** What a featured quest says while it cannot be done; an open one, and a state this build does not know, say nothing. */
 const QUEST_NOTES: Readonly<Record<string, MessageKey | undefined>> = {
   paused: "questsTab.paused",
   locked: "questsTab.locked",
@@ -133,9 +135,10 @@ const featuredQuest = (quest: QuestEntry | undefined): FeaturedView | null =>
     : {
         kind: "quest",
         id: quest.id,
+        type: quest.type,
         title: quest.title,
         points: quest.points,
-        note: QUEST_NOTES[quest.state] ?? null,
+        note: quest.waiting > 0 ? "town.inReview" : (QUEST_NOTES[quest.state] ?? null),
       };
 
 /**

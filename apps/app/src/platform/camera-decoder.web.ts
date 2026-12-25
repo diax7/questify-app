@@ -6,7 +6,7 @@ import { setZXingModuleOverrides } from "barcode-detector";
  * with `barcode-detector`, whose default is `fastly.jsdelivr.net`; the page's CSP (`connect-src 'self'`) would block that,
  * and a player's camera must not depend on a third party.
  */
-export const ZXING_WASM_PATH = "/zxing/zxing_reader-3.1.6.wasm";
+export const ZXING_WASM_PATH = "/zxing/zxing_reader-3.1.9.wasm";
 
 /** Points `barcode-detector` (the one `expo-camera` loads) at our wasm. Called once, before any camera opens. */
 export function prepareCameraDecoder(): void {

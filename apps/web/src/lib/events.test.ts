@@ -6,7 +6,6 @@ import {
   editBodyOf,
   hasUnsavedEdits,
   nameFor,
-  venueIsValid,
   type EventView,
 } from "#src/lib/events.ts";
 
@@ -147,25 +146,6 @@ describe("interests in the bodies", () => {
   });
 });
 
-describe("venueIsValid", () => {
-  it("accepts no pin, or a whole pin in range, with a radius from 100 to 20000", () => {
-    expect(venueIsValid(BLANK_DRAFT)).toBe(true);
-    expect(venueIsValid({ ...BLANK_DRAFT, venueLat: "24.7", venueLng: "46.6" })).toBe(true);
-    expect(venueIsValid({ ...BLANK_DRAFT, venueRadius: "100" })).toBe(true);
-    expect(venueIsValid({ ...BLANK_DRAFT, venueRadius: "20000" })).toBe(true);
-  });
-
-  it("refuses half a pin, a pin out of range and a radius out of bounds", () => {
-    expect(venueIsValid({ ...BLANK_DRAFT, venueLat: "24.7" })).toBe(false);
-    expect(venueIsValid({ ...BLANK_DRAFT, venueLng: "46.6" })).toBe(false);
-    expect(venueIsValid({ ...BLANK_DRAFT, venueLat: "91", venueLng: "46.6" })).toBe(false);
-    expect(venueIsValid({ ...BLANK_DRAFT, venueRadius: "99" })).toBe(false);
-    expect(venueIsValid({ ...BLANK_DRAFT, venueRadius: "20001" })).toBe(false);
-    expect(venueIsValid({ ...BLANK_DRAFT, venueRadius: "" })).toBe(false);
-    expect(venueIsValid({ ...BLANK_DRAFT, venueRadius: "500.5" })).toBe(false);
-  });
-});
-
 describe("editBodyOf", () => {
   const before = draftOf(EVENT);
 
@@ -244,5 +224,12 @@ describe("hasUnsavedEdits", () => {
   it("is false again once the edit is typed back", () => {
     const typed = { ...saved, nameEn: "Najd Meetup" };
     expect(hasUnsavedEdits({ ...typed, nameEn: "" }, EVENT)).toBe(false);
+  });
+
+  it("is false once a way to join or an interest was taken off and put back", () => {
+    const liked: EventView = { ...EVENT, interests: ["sport", "music"] };
+    const again = { ...draftOf(liked), joinMethods: ["qr", "code"] as const };
+    expect(hasUnsavedEdits({ ...again, interests: ["music", "sport"] }, liked)).toBe(false);
+    expect(hasUnsavedEdits({ ...again, joinMethods: ["qr"] }, liked)).toBe(true);
   });
 });

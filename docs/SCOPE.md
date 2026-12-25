@@ -6,7 +6,8 @@
 ## The v1 rule
 
 **Everything prioritized in `FEATURES.md` ships in v1** (Must, Should and Could), with one
-exception: **video submissions (F-89) move to a later update.**
+exception: **video submissions (F-89) move to a later update.** ADR-882 proposes more; the lists stand
+under "Deferred" and wait for the owner's word.
 
 Inside v1, the priority sets the **build order**: Musts first, then Shoulds, then Coulds. If time
 ever forces a cut, the cut starts from the bottom of that order. The user decides whether to make
@@ -67,6 +68,27 @@ review point after the Musts. If the build runs long, nothing is cut unless the 
 | Other themes and color branding | ADR-061 |
 | A send-when-back queue for scans during signal drops | ADR-029 |
 | Every other item on the per-area "Won't (v1)" lists in `FEATURES.md` | `FEATURES.md` |
+
+### After launch, waiting for an account
+
+ADR-882 (proposed) moves these out of version 1. ADR-069 leaves every cut to the owner, so the owner has to confirm it. Each waits for an account that only the owner can open.
+
+| What | Requirements | Account | Open question | Task |
+|---|---|---|---|---|
+| Wallet passes | FR-1758 to FR-1763, the wallet half of FR-1791 | Apple's pass certificate, a Google issuer account | Q-076, Q-207 | T-801 |
+| Promotional SMS and email | FR-737, FR-1111, FR-1112, FR-1114, FR-1404, FR-1738 | The registered "-AD" sender name, an email provider in Saudi Arabia | Q-034 | T-706c |
+| An organizer's alerts by email | FR-1110 | An email provider in Saudi Arabia | Q-034 | T-826 |
+
+### After launch, waiting for nothing but time
+
+Also part of ADR-882, in this order:
+
+| What | Requirement | Task |
+|---|---|---|
+| Email as the first way to sign in at an event; it saves the organizer the cost of text messages | FR-1813 | T-825 |
+| Usage also counts sign-in SMS, promotional email, push and storage (Q-361) | FR-1730 | T-827 |
+| Pictures on the slides of Questify Home (Q-472) | FR-1838 | T-828 |
+| The app sends the check of the phone; it needs keys and a new build (ADR-835) | FR-334 | T-812 |
 
 ## Out of scope (never, unless a decision is reversed)
 

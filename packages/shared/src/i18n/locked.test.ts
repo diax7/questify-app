@@ -10,6 +10,8 @@ describe("locked texts", () => {
       "signIn.terms",
       "signIn.privacy",
       "signIn.accept",
+      "arrival.acceptAndSend",
+      "arrival.fullNameStaff",
       "signIn.versionsChanged",
       "submission.guidelinesBody",
       "staff.accept.dpa",

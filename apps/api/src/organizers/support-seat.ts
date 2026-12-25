@@ -85,16 +85,24 @@ export function routeKeyOf(method: string, routeUrl: string): string {
 }
 
 /**
- * The `view` grant this request runs under (T-712, ADR-521), or undefined: the grant of the request's event when it is a
- * view; without an event, the first view grant held in this organizer (an event-less read under a view is read-only).
+ * The support grant this request runs under, of either kind, or undefined for a member: the request's event's grant;
+ * without an event, any grant held in this organizer. Where several fit, a `view` wins, the one that allows less.
  */
+export function grantOf(
+  params: Readonly<{ eventId?: string }>,
+  principal: OrganizerPrincipal,
+): SupportGrant | undefined {
+  const fitting = (principal.support ?? []).filter(
+    (grant) => params.eventId === undefined || grant.eventId === params.eventId,
+  );
+  return fitting.find((grant) => grant.kind === "view") ?? fitting[0];
+}
+
+/** That grant when it is a `view` (T-712, ADR-521), which makes the request read-only; undefined otherwise. */
 export function viewGrantOf(
   params: Readonly<{ eventId?: string }>,
   principal: OrganizerPrincipal,
 ): SupportGrant | undefined {
-  const grants = principal.support ?? [];
-  if (params.eventId !== undefined) {
-    return grants.find((grant) => grant.eventId === params.eventId && grant.kind === "view");
-  }
-  return grants.find((grant) => grant.kind === "view");
+  const grant = grantOf(params, principal);
+  return grant?.kind === "view" ? grant : undefined;
 }

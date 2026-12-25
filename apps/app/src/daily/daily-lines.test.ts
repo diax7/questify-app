@@ -6,10 +6,12 @@ import {
 } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
-  challengeCardLine,
-  nextLine,
-  questifyDayOf,
-  wordCardLine,
+  challengeLine,
+  gameTitle,
+  nextAt,
+  nextText,
+  wayOn,
+  wordLine,
 } from "#src/daily/daily-lines.ts";
 
 const translate = createTranslator(MESSAGES);
@@ -21,54 +23,57 @@ const ar = (key: Parameters<typeof translate>[0], params?: Record<string, string
 // 2026-10-27 is a Tuesday.
 const at = (iso: string) => new Date(iso);
 
-describe("the Questify day", () => {
-  it("starts at 04:00 Riyadh, which is 01:00 UTC", () => {
-    expect(questifyDayOf(at("2026-10-27T00:59:00Z"))).toBe("2026-10-26");
-    expect(questifyDayOf(at("2026-10-27T01:00:00Z"))).toBe("2026-10-27");
-    expect(questifyDayOf(at("2026-10-27T20:59:00Z"))).toBe("2026-10-27");
+describe("a game's name", () => {
+  const day = { startsOn: "2026-10-27", endsOn: "2026-10-27" };
+  const week = { startsOn: "2026-10-25", endsOn: "2026-10-31" };
+
+  it("says today for a day and this week for a week", () => {
+    expect(gameTitle("challenge", day, ar)).toBe("تحدي اليوم");
+    expect(gameTitle("challenge", week, ar)).toBe("تحدي الأسبوع");
+    expect(gameTitle("challenge", week, en)).toBe("This week's challenge");
+    expect(gameTitle("word", day, en)).toBe("Daily word");
+    expect(gameTitle("word", week, en)).toBe("This week's word");
+    expect(gameTitle("word", week, ar)).toBe("كلمة الأسبوع");
+  });
+
+  it("is the usual one while the game is not known", () => {
+    expect(gameTitle("word", undefined, ar)).toBe("كلمة اليوم");
   });
 });
 
-describe("when the next one comes", () => {
-  const daily = { endsOn: "2026-10-27" };
+describe("when the next one opens", () => {
+  const RIYADH = "Asia/Riyadh";
+  const day = { endsOn: "2026-10-27" };
+  const week = { endsOn: "2026-10-31" };
 
-  it("says tomorrow when the period ends today", () => {
+  it("is 04:00 in Riyadh on the day after the last one of the period", () => {
+    expect(nextAt(day).toISOString()).toBe("2026-10-28T01:00:00.000Z");
+    expect(nextAt(week).toISOString()).toBe("2026-11-01T01:00:00.000Z");
+  });
+
+  it("names tomorrow with its hour", () => {
     const now = at("2026-10-27T09:00:00Z");
-    expect(nextLine("challenge", daily, now, en)).toBe("The next challenge is tomorrow.");
-    expect(nextLine("word", daily, now, ar)).toBe("الكلمة التالية غدًا.");
+    expect(nextText(day, now, RIYADH, "en", en)).toBe("Tomorrow, 04:00");
+    expect(nextText(day, now, RIYADH, "ar", ar)).toBe("غدًا، 04:00");
   });
 
-  it("says tomorrow late at night before the 04:00 change too", () => {
-    expect(nextLine("challenge", daily, at("2026-10-27T22:30:00Z"), en)).toBe(
-      "The next challenge is tomorrow.",
-    );
+  it("says today after midnight, when it opens the same morning", () => {
+    expect(nextText(day, at("2026-10-27T22:30:00Z"), RIYADH, "en", en)).toBe("Today, 04:00");
+    expect(nextText(day, at("2026-10-27T22:30:00Z"), RIYADH, "ar", ar)).toBe("اليوم، 04:00");
   });
 
-  it("names the weekday of the next week's start for a weekly period", () => {
-    // Weeks run Sunday to Saturday: Tuesday's week ends Saturday 2026-10-31, the next starts Sunday.
-    const weekly = { endsOn: "2026-10-31" };
+  it("follows the phone's own clock when it is set to another zone", () => {
     const now = at("2026-10-27T09:00:00Z");
-    expect(nextLine("challenge", weekly, now, en)).toBe("The next challenge is on Sunday.");
-    expect(nextLine("word", weekly, now, ar)).toBe("الكلمة التالية يوم الأحد.");
+    expect(nextText(day, now, "Europe/London", "en", en)).toBe("Tomorrow, 01:00");
+    expect(nextText(day, now, "America/New_York", "en", en)).toBe("Today, 21:00");
   });
 
-  it("says tomorrow on the last day of a weekly period", () => {
-    expect(nextLine("word", { endsOn: "2026-10-31" }, at("2026-10-31T09:00:00Z"), en)).toBe(
-      "The next word is tomorrow.",
-    );
-  });
-
-  it("says next Sunday when today is the Sunday a week starts", () => {
-    // Sunday 25th: the next start is Sunday 1 November, 7 days away, so "on Sunday" would mean today.
-    const now = at("2026-10-25T09:00:00Z");
-    const weekly = { endsOn: "2026-10-31" };
-    expect(nextLine("challenge", weekly, now, en)).toBe("The next challenge is next Sunday.");
-    expect(nextLine("challenge", weekly, now, ar)).toBe("التحدي التالي يوم الأحد القادم.");
-  });
-
-  it("never counts down", () => {
-    const line = nextLine("challenge", { endsOn: "2026-10-31" }, at("2026-10-27T09:00:00Z"), en);
-    expect(line).not.toMatch(/\d|hour|minute|left|remaining/i);
+  it("gives the day of a weekly one, and never counts down", () => {
+    const now = at("2026-10-27T09:00:00Z");
+    const line = nextText(week, now, RIYADH, "en", en);
+    expect(line).toMatch(/^Sun.*1 Nov.*04:00$/);
+    expect(line).not.toMatch(/hour|minute|left|remaining/i);
+    expect(nextText(week, at("2026-10-31T09:00:00Z"), RIYADH, "en", en)).toBe("Tomorrow, 04:00");
   });
 });
 
@@ -91,18 +96,18 @@ const challengeOf = (answered: number, finished: DailyChallenge["finished"] = nu
   finished,
 });
 
-describe("the challenge card", () => {
-  it("invites a new player without naming an XP amount", () => {
-    expect(challengeCardLine(challengeOf(0), en)).toBe("Answer three questions to earn XP.");
+describe("the challenge's tile", () => {
+  it("says no more than its name while nobody has begun it", () => {
+    expect(challengeLine(challengeOf(0), en)).toBeNull();
   });
 
   it("counts the answers so far", () => {
-    expect(challengeCardLine(challengeOf(2), en)).toBe("2 of 3 answered");
-    expect(challengeCardLine(challengeOf(1), ar)).toBe("أجبت عن 1 من 3");
+    expect(challengeLine(challengeOf(2), en)).toBe("2 of 3 answered");
+    expect(challengeLine(challengeOf(1), ar)).toBe("أجبت عن 1 من 3");
   });
 
   it("says the score and the XP when done", () => {
-    const line = challengeCardLine(challengeOf(3, { correct: 2, xp: 40 }), en);
+    const line = challengeLine(challengeOf(3, { correct: 2, xp: 40 }), en);
     expect(line).toBe("Done: 2 of 3 right. +40 XP");
   });
 });
@@ -124,13 +129,41 @@ const played = (
   finished,
 });
 
-describe("the word card", () => {
-  it("invites, counts tries, and says how it ended", () => {
-    expect(wordCardLine(wordOf(null), en)).toBe("Guess the five-letter word to earn XP.");
-    expect(wordCardLine(wordOf(played(2)), en)).toBe("2 of 6 tries used");
+describe("the word's tile", () => {
+  it("counts tries once it is begun, and says how it ended", () => {
+    expect(wordLine(wordOf(null), en)).toBeNull();
+    expect(wordLine(wordOf(played(2)), en)).toBe("2 of 6 tries used");
     const solved = { solved: true, attempts: 4, xp: 50, word: "slate" };
-    expect(wordCardLine(wordOf(played(4, solved)), en)).toBe("Solved on try 4. +50 XP");
+    expect(wordLine(wordOf(played(4, solved)), en)).toBe("Solved on try 4. +50 XP");
     const missed = { solved: false, attempts: 6, xp: 0, word: "slate" };
-    expect(wordCardLine(wordOf(played(6, missed)), en)).toBe("You didn't get it this time.");
+    expect(wordLine(wordOf(played(6, missed)), en)).toBe("You didn't get it this time.");
+  });
+});
+
+describe("the way on after a game", () => {
+  const open = challengeOf(1);
+  const over = challengeOf(3, { correct: 2, xp: 40 });
+  const found = wordOf(played(4, { solved: true, attempts: 4, xp: 50, word: "slate" }));
+
+  it("is the other game while that one can still be played", () => {
+    expect(wayOn("word", { challenge: open, word: found }, en)).toEqual({
+      label: "Daily challenge",
+      to: "/daily-challenge",
+    });
+    for (const word of [wordOf(null), wordOf(played(2))]) {
+      expect(wayOn("challenge", { challenge: over, word }, ar)).toEqual({
+        label: "كلمة اليوم",
+        to: "/daily-word",
+      });
+    }
+  });
+
+  it("is Questify's quests once both are played, and when there is no other one", () => {
+    const quests = { label: "Questify quests", to: "/questify-quests" };
+    expect(wayOn("word", { challenge: over, word: found }, en)).toEqual(quests);
+    expect(wayOn("challenge", { challenge: over, word: found }, en)).toEqual(quests);
+    expect(wayOn("word", { challenge: null, word: found }, en)).toEqual(quests);
+    expect(wayOn("challenge", { challenge: over, word: null }, en)).toEqual(quests);
+    expect(wayOn("challenge", null, en)).toEqual(quests);
   });
 });

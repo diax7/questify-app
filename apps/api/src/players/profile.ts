@@ -47,7 +47,8 @@ export type MyProfile = Readonly<{
   username: string;
   avatar: Avatar;
   equipment: Equipment;
-  usernameChange: Readonly<{ allowed: boolean; nextChangeAt: string | null }>;
+  /** `days`: how long a new name stays before the next change (FR-705). */
+  usernameChange: Readonly<{ allowed: boolean; nextChangeAt: string | null; days: number }>;
   /**
    * The sign-up documents (terms, privacy) whose version in force the player has not accepted (the app asks on launch),
    * and whether they accepted the guidelines in force (the first submission needs it, FR-1706).
@@ -163,6 +164,7 @@ export async function readMe(deps: ProfileDeps, playerId: string): Promise<MyPro
       usernameChange: {
         allowed: rules.on && row.next === null,
         nextChangeAt: row.next?.toISOString() ?? null,
+        days: rules.days,
       },
       legal: legalOf(await readInForce(client), row.accepted ?? {}),
       identifiers: {

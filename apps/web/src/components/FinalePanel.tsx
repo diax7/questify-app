@@ -1,259 +1,185 @@
 "use client";
 
 import { formatEventTime, zoneLabel, type Language } from "@questify/shared";
-import { useCallback, useEffect, useState } from "react";
-import { Notes } from "#src/components/PrizesPanel.tsx";
-import { useConfirmation } from "#src/components/useConfirmation.tsx";
+import { useAnswered } from "#src/components/inbox/use-answered.ts";
+import { FinaleDrawer } from "#src/components/onsite/FinaleDrawer.tsx";
+import { Awaited } from "#src/components/organizer/Awaited.tsx";
+import { eventApi, eventPages } from "#src/components/organizer/EventScope.tsx";
+import { useChange } from "#src/components/organizer/use-change.ts";
+import { useEventRead } from "#src/components/organizer/use-event-read.ts";
+import { useEventZone } from "#src/components/organizer/use-event-zone.ts";
 import { useTranslator } from "#src/components/TermsScope.tsx";
-import { goalsOf, type Goal } from "#src/lib/community.ts";
+import { useConfirmation } from "#src/components/useConfirmation.tsx";
+import { dateTime } from "#src/lib/clock.ts";
 import {
-  finaleBodyOf,
-  finaleDraftOf,
+  finaleInTime,
   finaleReadingOf,
-  invalidKeyOf,
-  pushGoalsOf,
   resultsKeyOf,
-  type FinaleDraft,
   type FinaleReading,
 } from "#src/lib/finale.ts";
-import { requestJson } from "#src/lib/post-json.ts";
 import { textFor } from "#src/lib/quests.ts";
-import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
+import { useNow } from "#src/lib/use-now.ts";
+import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Button, ButtonLink } from "#src/ui/Button.tsx";
-import { Muted, Notice } from "#src/ui/Feedback.tsx";
-import { Field, Form, Input, Select } from "#src/ui/Field.tsx";
-import { Section, Toolbar } from "#src/ui/Section.tsx";
+import { Badge } from "#src/ui/Feedback.tsx";
+import { InfoTip } from "#src/ui/InfoTip.tsx";
 import { infoTip } from "#src/ui/info.tsx";
+import { List, ListRow } from "#src/ui/ListRow.tsx";
+import type { MenuItems } from "#src/ui/Menu.tsx";
+import { Section } from "#src/ui/Section.tsx";
+import { StateView } from "#src/ui/StateView.tsx";
+import { useToast } from "#src/ui/Toast.tsx";
 
 type Props = Readonly<{ language: Language; organizerId: string; eventId: string; owner: boolean }>;
-type Translate = ReturnType<typeof useTranslator>;
-type Loaded = Readonly<{ reading: FinaleReading; timeZone: string; goals: readonly Goal[] }>;
+type Finale = NonNullable<FinaleReading["finale"]>;
 
-const SESSION_LOST = new Set(["unauthenticated", "session_expired"]);
-export const DEFAULT_ZONE = "Asia/Riyadh";
+/** What the address names while the finale's form is open. */
+const FORM = "finale";
 
-export const zoneOf = (event: Readonly<{ ok: boolean; body: unknown }>): string =>
-  (event.ok ? (event.body as { event?: { timezone?: string } }).event?.timezone : undefined) ??
-  DEFAULT_ZONE;
-
-/** The finale, the event's zone and the event's goals in one go; why not, when the session is gone or it cannot be read. */
-async function loadFinale(eventApi: string): Promise<Loaded | "session_lost" | "failed"> {
-  const [finale, event, found] = await Promise.all([
-    requestJson("GET", `${eventApi}/finale`),
-    requestJson("GET", eventApi),
-    requestJson("GET", `${eventApi}/community-goals`),
-  ]);
-  const code = errorCodeOf(finale.body);
-  if (code !== undefined && SESSION_LOST.has(code)) {
-    return "session_lost";
-  }
-  const reading = finale.ok ? finaleReadingOf(finale.body) : undefined;
-  if (reading === undefined) {
-    return "failed";
-  }
-  return {
-    reading,
-    timeZone: zoneOf(event),
-    goals: (found.ok ? goalsOf(found.body) : undefined) ?? [],
-  };
-}
-
-/** What the section reads and the form's draft; a lost session goes back to sign-in. */
-function useFinale({ language, organizerId, eventId }: Props) {
+/** Clears the finale: it asks first, and `done` hears what to say once the screens stop showing it. */
+function useClear(language: Language, api: string, done: (says: string) => void) {
   const t = useTranslator(language);
-  const eventApi = `/v1/organizers/${organizerId}/events/${eventId}`;
-  const [reading, setReading] = useState<FinaleReading | null>(null);
-  const [timeZone, setTimeZone] = useState(DEFAULT_ZONE);
-  const [goals, setGoals] = useState<readonly Goal[]>([]);
-  const [draft, setDraft] = useState<FinaleDraft>({ startsAt: "", goalId: "" });
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const adopt = useCallback((next: FinaleReading, zone: string) => {
-    setReading(next);
-    setDraft(finaleDraftOf(next, zone, Date.now()));
-  }, []);
-  useEffect(() => {
-    void loadFinale(eventApi).then((loaded) => {
-      if (loaded === "session_lost") {
-        window.location.assign(`/${language}/sign-in?ended=1`);
-      } else if (loaded === "failed") {
-        setProblem(t("finale.loadFailed"));
-      } else {
-        setTimeZone(loaded.timeZone);
-        setGoals(loaded.goals);
-        adopt(loaded.reading, loaded.timeZone);
-      }
+  const { send } = useChange(language, api);
+  const { ask, dialog } = useConfirmation(language);
+  const clear = () =>
+    ask({
+      title: t("finale.clearTitle"),
+      body: t("finale.clearBody"),
+      confirmLabel: t("finale.clear"),
+      tone: "danger",
+      run: async () => {
+        if ((await send({ method: "DELETE", path: "/finale" })) !== null) {
+          done(t("finale.cleared"));
+        }
+      },
     });
-  }, [eventApi, language, t, adopt]);
-  return { eventApi, reading, timeZone, goals, draft, setDraft, problem, setProblem, adopt };
+  return { clear, dialog };
 }
 
-/** The line about the winners: where the results stand, and the way to the page that confirms and reveals them. */
-function ResultsLine({
+/** The finale's time with its last push, and where the winners stand with the way to their page. */
+function FinaleRows({
   language,
-  reading,
-  timeZone,
-  resultsHref,
+  reading: { state, endsAt },
+  finale: { startsAt, started, goalTitle },
+  resultsPage,
+  edit,
+  menu,
 }: Readonly<{
   language: Language;
   reading: FinaleReading;
-  timeZone: string;
-  resultsHref: string;
+  finale: Finale;
+  resultsPage: string;
+  /** Left out where nothing can be changed any more. */
+  edit: (() => void) | undefined;
+  menu: MenuItems;
 }>) {
   const t = useTranslator(language);
-  const end =
-    reading.endsAt === null ? "—" : formatEventTime(new Date(reading.endsAt), timeZone, language);
+  const zone = useEventZone();
+  const at = (iso: string) => formatEventTime(new Date(iso), zone, language);
   return (
-    <>
-      <Muted>{t(resultsKeyOf(reading.state), { end })}</Muted>
-      <Toolbar>
-        <ButtonLink href={resultsHref}>{t("finale.results.link")}</ButtonLink>
-      </Toolbar>
-    </>
+    <List flat label={t("finale.title")}>
+      <ListRow
+        language={language}
+        icon="clock"
+        title={dateTime(new Date(startsAt), zone, language)}
+        state={
+          started ? (
+            <>
+              <Badge tone="success">{t("liveOps.finaleStarted")}</Badge>
+              {infoTip(t, "finale.started")}
+            </>
+          ) : undefined
+        }
+        facts={[
+          zoneLabel(zone, language),
+          goalTitle === null ? null : t("liveOps.lastPush", { goal: textFor(goalTitle, language) }),
+        ]}
+        action={
+          edit === undefined ? undefined : (
+            <Button size="sm" onClick={edit}>
+              {t("studio.row.edit")}
+            </Button>
+          )
+        }
+        menu={menu}
+      />
+      <ListRow
+        language={language}
+        art="trophy"
+        title={t("results.title")}
+        state={
+          <InfoTip label={t("common.info")} subject={t("results.title")}>
+            {t(resultsKeyOf(state), { end: endsAt === null ? "—" : at(endsAt) })}
+          </InfoTip>
+        }
+        action={
+          <ButtonLink size="sm" href={resultsPage}>
+            {t("finale.results.link")}
+          </ButtonLink>
+        }
+      />
+    </List>
   );
 }
 
-/** One goal as an option: its title and its window in the event's zone. */
-function goalLabel(goal: Goal, t: Translate, language: Language, timeZone: string): string {
-  return t("finale.goalOption", {
-    title: textFor(goal.title, language),
-    start: formatEventTime(new Date(goal.startsAt), timeZone, language),
-    end: formatEventTime(new Date(goal.closesAt), timeZone, language),
-  });
-}
-
-/** The time, the last push and the buttons. */
-function FinaleForm({
+/** No finale is set, and the owner's way to set one. */
+function NoFinale({
   language,
-  timeZone,
-  reading,
-  offered,
-  draft,
-  locked,
-  busy,
-  owner,
-  change,
-  save,
-  clear,
-}: Readonly<{
-  language: Language;
-  timeZone: string;
-  reading: FinaleReading;
-  offered: readonly Goal[];
-  draft: FinaleDraft;
-  locked: boolean;
-  busy: boolean;
-  owner: boolean;
-  change: (draft: FinaleDraft) => void;
-  save: () => void;
-  clear: () => void;
-}>) {
+  add,
+}: Readonly<{ language: Language; add: (() => void) | undefined }>) {
   const t = useTranslator(language);
   return (
-    <Form
-      onSubmit={(event) => {
-        event.preventDefault();
-        save();
-      }}
-    >
-      <Field label={t("finale.startsAt")}>
-        <Input
-          type="datetime-local"
-          dir="ltr"
-          value={draft.startsAt}
-          disabled={locked}
-          onChange={(event) => change({ ...draft, startsAt: event.target.value })}
-        />
-      </Field>
-      <Muted>{zoneLabel(timeZone, language)}</Muted>
-      <Field label={t("finale.goal")}>
-        <Select
-          value={draft.goalId}
-          disabled={locked}
-          onChange={(event) => change({ ...draft, goalId: event.target.value })}
-        >
-          <option value="">{t("finale.noGoal")}</option>
-          {offered.map((goal) => (
-            <option key={goal.id} value={goal.id}>
-              {goalLabel(goal, t, language, timeZone)}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Toolbar>
-        <Button variant="primary" type="submit" disabled={locked}>
-          {t("finale.save")}
-        </Button>
-        {reading.finale === null ? null : (
-          <Button variant="quiet" disabled={busy || !owner} onClick={clear}>
-            {t("finale.clear")}
-          </Button>
-        )}
-      </Toolbar>
-    </Form>
+    <StateView
+      art="trophy"
+      title={t("liveOps.noFinale")}
+      action={
+        add === undefined ? undefined : <Button onClick={add}>{t("liveOps.setFinale")}</Button>
+      }
+    />
   );
 }
 
-/** Whether the form is read-only: saving, the add-on off, the finale started, or a member who is not the owner. */
-const formLocked = (reading: FinaleReading, busy: boolean, owner: boolean): boolean =>
-  busy || !reading.enabled || reading.finale?.started === true || !owner;
-
-/** Once the finale is read: the started note, the form, and the line about the winners while a finale is set. */
+/** What stands in the section once it is read: the finale with the winners' place, or that there is none. */
 function FinaleBody({
   language,
-  timeZone,
   reading,
-  goals,
-  draft,
-  busy,
-  owner,
-  change,
-  save,
-  clear,
-  resultsHref,
+  resultsPage,
+  edit,
+  menu,
 }: Readonly<{
   language: Language;
-  timeZone: string;
-  reading: FinaleReading;
-  goals: readonly Goal[];
-  draft: FinaleDraft;
-  busy: boolean;
-  owner: boolean;
-  change: (draft: FinaleDraft) => void;
-  save: () => void;
-  clear: () => void;
-  resultsHref: string;
+  reading: FinaleReading | null;
+  resultsPage: string;
+  edit: (() => void) | undefined;
+  menu: MenuItems;
 }>) {
-  const t = useTranslator(language);
-  const finale = reading.finale;
-  const started = finale?.started === true;
-  return (
-    <>
-      {started ? <Notice tone="warning">{t("finale.started")}</Notice> : null}
-      {owner ? null : <Muted>{t("finale.ownerOnly")}</Muted>}
-      <FinaleForm
-        language={language}
-        timeZone={timeZone}
-        reading={reading}
-        offered={pushGoalsOf(goals, finale?.goalId ?? null)}
-        draft={draft}
-        locked={formLocked(reading, busy, owner)}
-        busy={busy}
-        owner={owner}
-        change={change}
-        save={save}
-        clear={clear}
-      />
-      {finale === null ? null : (
-        <ResultsLine
-          language={language}
-          reading={reading}
-          timeZone={timeZone}
-          resultsHref={resultsHref}
-        />
-      )}
-    </>
+  if (reading === null) {
+    return null;
+  }
+  return reading.finale === null ? (
+    <NoFinale language={language} add={edit} />
+  ) : (
+    <FinaleRows
+      language={language}
+      reading={reading}
+      finale={reading.finale}
+      resultsPage={resultsPage}
+      edit={edit}
+      menu={menu}
+    />
   );
+}
+
+/** What the owner can still do with the finale: once it has started, or its time has passed, only clear it. */
+function mayOf(reading: FinaleReading | null, owner: boolean, now: number | null) {
+  if (reading === null || !owner) {
+    return { change: false, clear: false };
+  }
+  const { finale } = reading;
+  return {
+    change: finale?.started !== true && finaleInTime(reading, now ?? 0),
+    clear: finale !== null,
+  };
 }
 
 /**
@@ -261,74 +187,49 @@ function FinaleBody({
  * community goal as the last push, and where the winners stand. Only the owner sets or clears it; the winners are
  * confirmed and revealed on the Prizes and results page, never here.
  */
-export function FinalePanel(props: Props) {
-  const { language, organizerId, eventId, owner } = props;
+export function FinalePanel({ owner, ...place }: Props) {
+  const { language } = place;
   const t = useTranslator(language);
-  const { eventApi, reading, timeZone, goals, draft, setDraft, problem, setProblem, adopt } =
-    useFinale(props);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const confirmation = useConfirmation(language);
-
-  const send = async (method: "PUT" | "DELETE", body: object | undefined, done: string) => {
-    setBusy(true);
-    setProblem(null);
-    setNotice(null);
-    const result = await requestJson(method, `${eventApi}/finale`, body, {
-      "idempotency-key": crypto.randomUUID(),
-    });
-    setBusy(false);
-    const next = result.ok ? finaleReadingOf(result.body) : undefined;
-    if (next !== undefined) {
-      adopt(next, timeZone);
-      setNotice(done);
-    } else if (errorCodeOf(result.body) === "invalid_finale") {
-      const details = (result.body as { details?: { field?: string } }).details;
-      setProblem(t(invalidKeyOf(details?.field)));
-    } else {
-      setProblem(describeProblem(result.body, language, t).text);
-    }
-  };
-  const save = () => {
-    const body = finaleBodyOf(draft, timeZone);
-    if (body === undefined) {
-      setProblem(t("finale.invalid.startsAt"));
-    } else {
-      void send("PUT", body, t("finale.saved"));
-    }
-  };
-
+  const api = eventApi(place);
+  const read = useEventRead(`${api}/finale`, finaleReadingOf, api);
+  const { editing, edit, close } = useDrawerAddress();
+  const { say } = useToast();
+  const reading = read.state.kind === "ready" ? read.state.value : null;
+  const may = mayOf(reading, owner, useNow());
+  const open = may.change && editing === FORM;
+  const answered = useAnswered(open, close);
+  const { clear, dialog } = useClear(language, api, (says) =>
+    open ? answered({ says }) : say(says),
+  );
+  const menu: MenuItems = [
+    may.clear && { label: t("finale.clear"), icon: "trash", danger: true, select: clear },
+  ];
   return (
-    <Section title={t("finale.title")} info={infoTip(t, "finale.intro")}>
-      <Notes
-        problem={problem}
-        notice={notice}
-        loading={reading === null && problem === null}
-        language={language}
-      />
-      {reading === null ? null : (
+    <Section
+      title={t("finale.title")}
+      info={infoTip(t, "finale.intro")}
+      actions={owner ? undefined : <Badge>{t("studio.state.ownerOnly")}</Badge>}
+    >
+      <Awaited language={language} read={read}>
         <FinaleBody
           language={language}
-          timeZone={timeZone}
           reading={reading}
-          goals={goals}
-          draft={draft}
-          busy={busy}
-          owner={owner}
-          change={setDraft}
-          save={save}
-          clear={() =>
-            confirmation.ask({
-              title: t("finale.clearTitle"),
-              body: t("finale.clearBody"),
-              confirmLabel: t("finale.clear"),
-              run: () => send("DELETE", undefined, t("finale.cleared")),
-            })
-          }
-          resultsHref={`/${language}/organizers/${organizerId}/events/${eventId}/prizes`}
+          resultsPage={`${eventPages(place)}/prizes`}
+          edit={may.change ? () => edit(FORM) : undefined}
+          menu={menu}
         />
-      )}
-      {confirmation.dialog}
+      </Awaited>
+      {open && reading !== null ? (
+        <FinaleDrawer
+          language={language}
+          api={api}
+          reading={reading}
+          menu={menu}
+          close={close}
+          done={(says) => answered({ says })}
+        />
+      ) : null}
+      {dialog}
     </Section>
   );
 }

@@ -22,6 +22,7 @@ import { withRequestContext } from "#src/db/context";
 import type { HttpError } from "#src/http-error";
 import { StorageError, type ObjectStore } from "#src/storage/client";
 import { ImageError, reencode, sniff, type ImageGate, type Reencoded } from "#src/storage/images";
+import { smallKeyOf } from "#src/storage/small";
 
 export type PhotoDeps = Readonly<{
   pool: Pool;
@@ -128,6 +129,15 @@ async function putFailed<S extends Slot>(steps: UploadSteps<S>, slot: S, error: 
   return new PhotoRefused(storageUnavailable());
 }
 
+/** The small copy first, then the image itself: once the slot is stored, both are there. */
+async function putImage(storage: ObjectStore, key: string, image: Reencoded): Promise<void> {
+  const small = smallKeyOf(key);
+  if (small !== undefined && image.small !== undefined) {
+    await storage.put(small, image.small);
+  }
+  await storage.put(key, image.body);
+}
+
 /**
  * One upload after its bytes were sniffed (shared by the photo and organizer image doors): a slot is reserved under the
  * caller's seat, the image re-encoded (a refused image gives its slot back, so it does not count toward the cap), put in
@@ -151,7 +161,7 @@ export async function storeUpload<S extends Slot>(
     throw imageRefusal(error);
   }
   try {
-    await steps.storage.put(slot.key, image.body);
+    await putImage(steps.storage, slot.key, image);
   } catch (error) {
     throw await putFailed(steps, slot, error);
   }
@@ -159,7 +169,10 @@ export async function storeUpload<S extends Slot>(
   return { slot, image };
 }
 
-/** One photo upload (T-301b): 503 without a bucket, 415 before any slot for bytes that are no image, then `storeUpload`. */
+/**
+ * One photo upload (T-301b): 503 without a bucket, 415 before any slot for bytes that are no image, then `storeUpload`.
+ * A quest's photo stands in lists, so it gets a small copy; a help request's is only ever opened by itself.
+ */
 export async function uploadPhoto(
   deps: PhotoDeps,
   upload: PhotoUpload,
@@ -171,7 +184,11 @@ export async function uploadPhoto(
     storage,
     reserve: () => reserveSlot(deps, upload),
     release: (taken) => releaseSlot(deps, upload.playerId, taken),
-    encode: () => reencode(upload.body, deps.gate),
+    encode: () =>
+      reencode(upload.body, {
+        small: upload.purpose === "submission",
+        ...(deps.gate ? { gate: deps.gate } : {}),
+      }),
     stored: (taken, image) =>
       asPlayer(deps, upload.playerId, async (client) => {
         const { rows } = await client.query<{ ok: boolean }>(

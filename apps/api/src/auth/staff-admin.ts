@@ -167,7 +167,7 @@ export function createOutcome(
 }
 
 /** Runs `work` in one transaction on the owner connection, so a change and its audit entry stay together. */
-async function inTransaction<T>(owner: Client, work: () => Promise<T>): Promise<T> {
+export async function inTransaction<T>(owner: Client, work: () => Promise<T>): Promise<T> {
   await owner.query("BEGIN");
   try {
     const result = await work();
@@ -218,6 +218,21 @@ export type RoleChangeNote = Readonly<{ reason: string; by: string }>;
 const NOTE_REASON_MIN = 10;
 const NOTE_REASON_MAX = 300;
 
+/** @throws Error when the reason is not 10 to 300 characters or the operator is empty. */
+export function checkedNote(note: RoleChangeNote): RoleChangeNote {
+  const reason = note.reason.trim();
+  const by = note.by.trim();
+  if (reason.length < NOTE_REASON_MIN || reason.length > NOTE_REASON_MAX) {
+    throw new Error(
+      `A reason of ${NOTE_REASON_MIN} to ${NOTE_REASON_MAX} characters is required: --reason "why".`,
+    );
+  }
+  if (by === "") {
+    throw new Error("The operator is empty: pass --by <name>.");
+  }
+  return { reason, by };
+}
+
 export type RoleChange = Readonly<{
   /** False when the account already had that role (nothing changed, nothing audited). */
   changed: boolean;
@@ -240,16 +255,7 @@ export async function setPlatformAdmin(
   admin: boolean,
   note: RoleChangeNote,
 ): Promise<RoleChange> {
-  const reason = note.reason.trim();
-  const by = note.by.trim();
-  if (reason.length < NOTE_REASON_MIN || reason.length > NOTE_REASON_MAX) {
-    throw new Error(
-      `A reason of ${NOTE_REASON_MIN} to ${NOTE_REASON_MAX} characters is required: --reason "why".`,
-    );
-  }
-  if (by === "") {
-    throw new Error("The operator is empty: pass --by <name>.");
-  }
+  const { reason, by } = checkedNote(note);
   const email = normalizeEmail(rawEmail);
   return inTransaction(owner, async () => {
     const admins = admin ? [] : await lockAdmins(owner);
@@ -298,7 +304,7 @@ type AdminRow = Readonly<{ id: string; status: "active" | "disabled" }>;
  * Locks every platform admin, by id so that two revokes at once take turns instead of both seeing the other admin
  * (FR-1785: the last admin cannot be removed), and returns them.
  */
-async function lockAdmins(owner: Client): Promise<AdminRow[]> {
+export async function lockAdmins(owner: Client): Promise<AdminRow[]> {
   const { rows } = await owner.query<AdminRow>(
     "SELECT id, status FROM staff_user WHERE platform_role = 'admin' ORDER BY id FOR UPDATE",
   );
@@ -306,7 +312,7 @@ async function lockAdmins(owner: Client): Promise<AdminRow[]> {
 }
 
 /** True when `id` is an active admin and no other active admin exists. */
-function isLastActiveAdmin(admins: readonly AdminRow[], id: string): boolean {
+export function isLastActiveAdmin(admins: readonly AdminRow[], id: string): boolean {
   const target = admins.find((row) => row.id === id);
   return (
     target?.status === "active" && !admins.some((row) => row.id !== id && row.status === "active")
