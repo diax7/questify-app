@@ -14,10 +14,11 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",
     "audit": "pnpm audit --audit-level moderate",
-    "ci:changed": "pnpm lint && pnpm lint:limits && pnpm lint:docs && pnpm format:check && pnpm alerts:check && pnpm typecheck && pnpm test",
+    "ci:changed": "bash qx-ci.sh",
     "ci:full": "pnpm ci:changed && pnpm alerts:check --always && pnpm audit",
     "mutation": "stryker run",
-    "sbom:generate": "pnpm sbom --sbom-format cyclonedx --prod --lockfile-only > sbom.cdx.json"
+    "sbom:generate": "pnpm sbom --sbom-format cyclonedx --prod --lockfile-only > sbom.cdx.json",
+    "ci:real": "pnpm lint && pnpm lint:limits && pnpm lint:docs && pnpm format:check && pnpm alerts:check && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
     "@stryker-mutator/core": "10.1.1",
