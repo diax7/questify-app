@@ -133,8 +133,13 @@
 }
 
 /* The mark of a longer explanation stays beside its name, also where the name takes two lines. */
-.name:has(> span > [aria-describedby]) {
+.name:has(> span [aria-describedby]) {
   flex-wrap: nowrap;
+}
+
+/* Behind the arrow of a row that unfolds it needs no gap: both signs have room of their own around them. */
+.name > button.open + span:has([aria-describedby]) {
+  margin-inline-start: calc(-1 * var(--space-sm));
 }
 
 .name strong,
@@ -227,6 +232,11 @@ button.open[aria-expanded="true"]:dir(rtl) svg {
   inset-inline-start: 0;
   inline-size: 1.2em;
   text-align: center;
+}
+
+/* A press on a fact opens the row as well, unless the fact is there to be pressed itself. */
+.row:has(.open) > .facts > span > span:not(:has(a, button, [title])) {
+  pointer-events: none;
 }
 
 .row > .facts {

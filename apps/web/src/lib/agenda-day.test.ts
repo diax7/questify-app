@@ -88,6 +88,10 @@ describe("the days of an agenda", () => {
   });
 });
 
+/** The hours that are drawn of an empty day of an event that runs from one moment to another. */
+const usual = (from: string, to: string) =>
+  hoursOf([], "2026-12-24", { ...CLOCK, startsAt: at(from), endsAt: at(to) });
+
 describe("the hours of a day", () => {
   const EVENING = "2026-12-24";
   const talk = session("talk", "2026-12-24T18:30", "2026-12-24T19:15");
@@ -112,9 +116,20 @@ describe("the hours of a day", () => {
     expect(hoursOf(timedOf([early], EVENING, CLOCK), EVENING, CLOCK).from).toBe(10 * 60);
   });
 
+  it("draws every hour of an event that is open from the morning until after midnight", () => {
+    const long = { from: 10 * 60, to: 25 * 60 };
+    expect(usual("2026-12-23T10:00", "2026-12-26T01:00")).toEqual(long);
+    const longest = { from: 4 * 60, to: 27 * 60 };
+    expect(usual("2026-12-23T04:00", "2026-12-26T03:00")).toEqual(longest);
+  });
+
   it("draws fourteen hours from eight of a day that never closes", () => {
-    const whole = { ...CLOCK, startsAt: at("2026-12-23T00:00"), endsAt: at("2026-12-25T23:59") };
-    expect(hoursOf([], EVENING, whole)).toEqual({ from: 8 * 60, to: 22 * 60 });
+    const day = { from: 8 * 60, to: 22 * 60 };
+    expect(usual("2026-12-23T00:00", "2026-12-25T23:59")).toEqual(day);
+    expect(usual("2026-12-23T00:00", "2026-12-25T18:00")).toEqual(day);
+    // It ends at the hour it began with, two days later.
+    expect(usual("2026-12-23T10:00", "2026-12-25T10:00")).toEqual(day);
+    expect(usual("2026-12-23T04:00", "2026-12-26T04:00")).toEqual(day);
   });
 
   it("draws the sessions' own hours of a day the event no longer has", () => {

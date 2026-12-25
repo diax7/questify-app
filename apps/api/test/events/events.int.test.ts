@@ -726,14 +726,34 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the event builder (T-102)", ()
       expect((await auditOf(elsewhere.id, "event.terms.update")).length).toBe(0);
     });
 
+    it("takes a word in one language only, form for form, and keeps it for both", async () => {
+      const org = await newOrganizer();
+      const event = await created(org.id, org.cookie);
+      const saved = await save(org.id, event.id, org.cookie, {
+        currency: { ar: GEMS.ar },
+        player: { ar: STUDENTS.ar, en: { one: "student", many: " " } },
+        category: { en: GEMS.en },
+      });
+      expect(saved.statusCode).toBe(200);
+      const kept = {
+        currency: { ar: GEMS.ar, en: GEMS.ar },
+        player: { ar: STUDENTS.ar, en: { one: "student", many: STUDENTS.ar.many } },
+        category: { ar: GEMS.en, en: GEMS.en },
+      };
+      expect(saved.json()).toMatchObject({ terms: kept });
+      const [row] = await owner<{ terms: unknown }>(
+        "SELECT config -> 'terms' AS terms FROM event WHERE id = $1",
+        [event.id],
+      );
+      expect(row?.terms).toStrictEqual(kept);
+    });
+
     it.each([
-      [{ player: { ar: STUDENTS.ar, en: { one: "student" } } }, "player.en.many"],
-      [{ currency: { ar: GEMS.ar } }, "currency.en"],
+      [{ player: { ar: { one: "طالب" }, en: { one: "student" } } }, "player.ar.many"],
       [{ currency: { icon: "trophy" } }, "currency.icon"],
       [{ player: { ...STUDENTS, en: { one: "student1", many: "students" } } }, "player.en.one"],
       [{ prize: GEMS }, ""],
       [{ quest: { ar: GEMS.ar, en: { one: "mission", many: "mission {1}" } } }, "quest.en.many"],
-      [{ category: { en: GEMS.en } }, "category.ar"],
     ])("names the field it refuses (%j)", async (payload, field) => {
       const org = await newOrganizer();
       const event = await created(org.id, org.cookie);

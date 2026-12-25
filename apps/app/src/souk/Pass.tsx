@@ -1,19 +1,20 @@
 import { EXPEDITION as c, formatNumber, joinList, type MessageKey } from "@questify/shared";
 import { router } from "expo-router";
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import { AppText } from "#src/components/AppText.tsx";
 import { Button } from "#src/components/Controls.tsx";
 import { PopIn } from "#src/components/motion.tsx";
 import type { LineIcon } from "#src/components/Row.tsx";
+import { useSmallPhone } from "#src/components/small-phone.ts";
 import { Tag } from "#src/components/Tag.tsx";
 import { leftText } from "#src/event/countdown.ts";
 import { useEvent } from "#src/event/EventContext.tsx";
 import { isCollecting } from "#src/event/held-prizes.ts";
 import { heldUntil, pickupNeedsCheck } from "#src/event/PickupPassClock.ts";
 import type { MyRedemption, ShopView } from "#src/event/shop-api.ts";
-import { whenText } from "#src/event/when.ts";
+import { dateText, whenText } from "#src/event/when.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import { useAloud } from "#src/souk/aloud.ts";
@@ -22,13 +23,15 @@ import { useShowcase } from "#src/souk/Offer.tsx";
 import { picturedOf } from "#src/souk/pictured.ts";
 import { PrizePicture } from "#src/souk/PrizePicture.tsx";
 import type { Tear } from "#src/souk/tear.ts";
-import { Ticket } from "#src/souk/Ticket.tsx";
+import { SEAL_ROOM, Ticket } from "#src/souk/Ticket.tsx";
 import { endOf, useSmallPiece } from "#src/souk/use-ticket-words.ts";
 
 type Shown = Readonly<{ mine: MyRedemption; view: ShopView; now: number }>;
 
 /** The air around the picture on a ticket. */
-const MARGIN = 12;
+const MARGIN = 13;
+/** The least room the words beside it need. */
+const WORDS = 132;
 
 /** Where a prize that was not bought comes from: a place in the ranking, or a quest. */
 function useSource({ rank, source }: MyRedemption): string | null {
@@ -72,8 +75,8 @@ const ENDS: Readonly<Partial<Record<string, LineIcon>>> = {
 const cameBack = ({ source, status }: MyRedemption): boolean =>
   source === "shop" && (status === "cancelled" || status === "expired");
 
-/** What became of a ticket that no longer waits, what came back for it, and when. */
-function Ended({ mine, view, now }: Shown) {
+/** What became of a ticket that no longer waits, what came back for it, and when. The date stands clear of the seal. */
+function Ended({ mine, view }: Omit<Shown, "now">) {
   const { t, language } = useI18n();
   const { endedAt, status, price } = mine;
   const amount = formatNumber(price, language);
@@ -84,42 +87,67 @@ function Ended({ mine, view, now }: Shown) {
         <Line icon="wallet-outline" words={t("souk.returned", { amount })} />
       ) : null}
       {endedAt === null ? null : (
-        <Line
-          icon="calendar-outline"
-          words={whenText(endedAt, now, view.shop.desk.timeZone, language)}
-        />
+        <View style={status === "handed_over" && s.clear}>
+          <Line
+            fine
+            icon="calendar-outline"
+            words={dateText(endedAt, view.shop.desk.timeZone, language)}
+          />
+        </View>
       )}
     </View>
   );
 }
 
-/** The piece the player keeps: the prize, and the desk it waits at or what became of it. */
-function Kept({ used, landed, ...shown }: Shown & Readonly<{ used: boolean; landed: boolean }>) {
+type Face = Shown & Readonly<{ used: boolean; landed: boolean }>;
+
+/** The desk a ticket waits at, or what became of it. A code waits nowhere. */
+function After({ used, mine, view, now }: Omit<Face, "landed">) {
+  if (used) return <Ended mine={mine} view={view} />;
+  return mine.status === "delivered" ? null : <DeskLines desk={view.shop.desk} now={now} />;
+}
+
+/** The prize itself: whole, in a square, with its name beside it, or under it where the words are too large for that. */
+function Subject({
+  used,
+  landed,
+  mine,
+  view,
+  children,
+}: Omit<Face, "now"> & { children: ReactNode }) {
   const { t, language } = useI18n();
   const { eventId } = useEvent();
-  const { width, height } = useShowcase();
-  const { mine, view, now } = shown;
+  const { fontScale } = useWindowDimensions();
+  const small = useSmallPhone();
+  const { wide } = useShowcase();
   const source = useSource(mine);
   const mark = used ? null : markOf(mine);
+  const side = small ? 96 : wide ? 160 : 144;
   return (
-    <View style={s.kept}>
+    <View style={s.subject}>
       <View style={[s.photo, used && s.old]}>
-        <PrizePicture
-          eventId={eventId}
-          prize={picturedOf(mine, view)}
-          width={width - MARGIN * 2 - 4}
-          height={height - 36}
-        />
+        <PrizePicture eventId={eventId} prize={picturedOf(mine, view)} width={side} height={side} />
       </View>
-      <View style={s.words}>
+      <View style={[s.words, { flexBasis: WORDS * fontScale }]}>
         {mark === null ? null : <Mark label={t(mark)} landed={landed} />}
         <AppText variant="title" accessibilityRole="header" style={s.name}>
           {textIn(mine.name, language)}
         </AppText>
         {source === null ? null : <AppText muted>{source}</AppText>}
-        {used ? <Ended {...shown} /> : null}
-        {used || mine.status === "delivered" ? null : <DeskLines desk={view.shop.desk} now={now} />}
+        {children}
       </View>
+    </View>
+  );
+}
+
+/** The piece the player keeps: the prize, and under it, or beside it on a wide page, what there is to know. */
+function Kept({ now, ...face }: Face) {
+  const { wide } = useShowcase();
+  const after = <After {...face} now={now} />;
+  return (
+    <View style={s.kept}>
+      <Subject {...face}>{wide ? after : null}</Subject>
+      {wide ? null : <View style={s.after}>{after}</View>}
     </View>
   );
 }
@@ -172,33 +200,35 @@ function Left({ mine, view, now }: Shown) {
 const canGoBack = (mine: MyRedemption, now: number): boolean =>
   mine.status === "reserved" && mine.source === "shop" && !pickupNeedsCheck(mine, now);
 
-/** What a player may still want of a ticket: to give it back, or to say that something is wrong with it. */
+/**
+ * What a player may still want of a ticket: to say that something is wrong with it, and last, in quiet ink, to give it
+ * back. From the help page Back leads to this ticket again.
+ */
 function Quietly({
   mine,
   now,
   onCancel,
-  onClose,
-}: Omit<Shown, "view"> & Readonly<{ onCancel: (() => void) | undefined; onClose: () => void }>) {
+}: Omit<Shown, "view"> & Readonly<{ onCancel: (() => void) | undefined }>) {
   const { t } = useI18n();
   const { eventId, helpOn } = useEvent();
   return (
     <View style={s.quietly}>
-      {canGoBack(mine, now) ? (
-        <Button
-          kind="text"
-          label={t("shop.cancel")}
-          disabled={onCancel === undefined}
-          onPress={() => onCancel?.()}
-        />
-      ) : null}
       {helpOn ? (
         <Button
           kind="text"
           label={t("help.prizeProblem")}
-          onPress={() => {
-            onClose();
-            router.push({ pathname: "/event/[eventId]/help", params: { eventId, kind: "prize" } });
-          }}
+          onPress={() =>
+            router.push({ pathname: "/event/[eventId]/help", params: { eventId, kind: "prize" } })
+          }
+        />
+      ) : null}
+      {canGoBack(mine, now) ? (
+        <Button
+          kind="text"
+          muted
+          label={t("shop.cancel")}
+          disabled={onCancel === undefined}
+          onPress={() => onCancel?.()}
         />
       ) : null}
     </View>
@@ -213,7 +243,6 @@ export function Pass({
   tear,
   landed,
   onCancel,
-  onClose,
 }: Shown &
   Readonly<{
     tear: Tear;
@@ -221,7 +250,6 @@ export function Pass({
     landed: boolean;
     /** Undefined while a call runs. */
     onCancel: (() => void) | undefined;
-    onClose: () => void;
   }>) {
   const { t, language } = useI18n();
   const shown = { mine, view, now };
@@ -236,17 +264,20 @@ export function Pass({
       >
         {mine.status === "delivered" ? <Code {...mine} /> : <Left {...shown} />}
       </Ticket>
-      <Quietly mine={mine} now={now} onCancel={onCancel} onClose={onClose} />
+      <Quietly mine={mine} now={now} onCancel={onCancel} />
     </View>
   );
 }
 
 const s = StyleSheet.create({
   pass: { gap: 12 },
-  kept: { padding: MARGIN, paddingBottom: 16, gap: 12 },
+  kept: { padding: MARGIN, paddingBottom: 16, gap: 10 },
+  subject: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14 },
   photo: { overflow: "hidden", borderRadius: 12, borderWidth: 1, borderColor: "#E8BC7080" },
   old: { opacity: 0.75, borderColor: c.rule },
-  words: { gap: 6, paddingHorizontal: 4 },
+  words: { flexGrow: 1, flexShrink: 1, gap: 6 },
+  after: { gap: 4, paddingHorizontal: 4 },
+  clear: { marginEnd: SEAL_ROOM - MARGIN },
   mark: { alignSelf: "flex-start" },
   hidden: { opacity: 0 },
   name: { fontSize: 23, lineHeight: 32 },

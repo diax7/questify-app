@@ -1,3 +1,4 @@
+import type { AppConfig } from "#src/config";
 import type { ObjectStore } from "#src/storage/client";
 import { startApp } from "#test/support/auth-app";
 import type { TestDatabase } from "#test/support/test-db";
@@ -41,6 +42,13 @@ import { writeTrailPast } from "#test/expedition/trail-past";
 /** The app the seed calls runs in this process and answers nobody else; only its origin has to match its callers'. */
 const ORIGIN = "https://seed.lantern.test";
 
+/** The secrets of the server that will show this world: its printed codes, reward codes and links are made with them. */
+export type WorldSecrets = Readonly<{
+  auth: Pick<AppConfig["auth"], "secret" | "keyId">;
+  qrSecret: string;
+  rewardCodes: AppConfig["rewardCodes"];
+}>;
+
 /** Keeps the first call's answer for each name: one sign-in per person. */
 function once<Name extends string>(make: (name: Name) => Promise<Caller>) {
   const kept = new Map<Name, Promise<Caller>>();
@@ -68,9 +76,18 @@ export type World = Readonly<{ trail: Trail; events: SideEvents }>;
  * routes; what already happened is written with its own time, since the app dates everything "now". `storage` keeps the
  * pictures its team and its players upload.
  */
-export async function seedWorld(db: TestDatabase, storage: ObjectStore): Promise<World> {
+export async function seedWorld(
+  db: TestDatabase,
+  storage: ObjectStore,
+  { auth, ...secrets }: Partial<WorldSecrets> = {},
+): Promise<World> {
   const owner = inTurn(db.owner);
-  const test = await startApp(db, false, { dashboardOrigin: ORIGIN }, { storage });
+  const test = await startApp(
+    db,
+    false,
+    { ...auth, dashboardOrigin: ORIGIN },
+    { storage, ...secrets },
+  );
   try {
     const clock = clockAt(new Date());
     const players = await seedPlayers(db.owner, clock);

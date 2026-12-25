@@ -66,6 +66,9 @@ Database and routes (foundation review, 2026-10-19):
   `test/db/admin-recheck-catalog.int.test.ts` (migration 0191).
 - A column that holds money, standing or power (points, balances, statuses, roles) gets a column grant or a guard
   trigger in the same migration that creates it, with a test from the API role's seat.
+- A migration that takes something away, renames it or makes a rule stricter starts with a line `-- one-way: <why>`, because a version that does not know it cannot work with the tables it leaves. Check it against every version that may still run or come back,
+  not only the last one: production may skip some. Without the line `questify rollback` believes that going back is harmless; with it, going back costs all data since. So when only a few rare calls of the team would fail, leave it out
+  and name them in the runbook's deploy steps, as 0242 does (docs/RELEASE.md, "Going back").
 - Every route declares `config.access`. A public route never takes idempotency keys.
 - Services open the transaction; store functions take the client and never open their own.
 - A check run once per row of a large set (the push fan-out and claim, a trigger, a per-member rule) never calls a SQL

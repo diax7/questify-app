@@ -159,11 +159,12 @@ function Times({ language, form: { typed, checked, set, problem }, busy }: Part)
   const t = useTranslator(language);
   return (
     <FieldGroup layout="columns">
-      <Field label={t("rewards.opensAt")}>
+      <Field label={t("rewards.opensAt")} error={problem("opensAt")}>
         <DateTimeInput
           language={language}
           value={typed.opensAt}
           disabled={busy}
+          onBlur={checked.leave("opensAt")}
           onChange={({ target }) => set({ opensAt: target.value })}
         />
       </Field>
@@ -205,7 +206,7 @@ function More(part: Part) {
   return (
     <Fold
       title={t("tickets.more")}
-      open={usesMore(form.before) || problem("closesAt") !== undefined}
+      open={usesMore(form.before) || (problem("opensAt") ?? problem("closesAt")) !== undefined}
     >
       <TwoLanguages
         language={language}

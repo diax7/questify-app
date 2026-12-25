@@ -154,8 +154,8 @@ test("moving between the dashboard's pages never loads the document again", asyn
   await expectSameDocument(page, "after opening the console");
 });
 
-/** The groups of an event's menu, in the order of its life. */
-const GROUPS = ["Build", "Invite", "Run", "Rewards", "Reports"];
+/** The groups of an event's menu, in the order of its life. Inviting is one page, so it is a link of its own. */
+const GROUPS = ["Build", "Run", "Rewards", "Reports"];
 
 test("an event's menu opens the groups that matter now, keeps what someone folded, and needs no scroll bar", async ({
   page,
@@ -170,15 +170,16 @@ test("an event's menu opens the groups that matter now, keeps what someone folde
       await expect(group(name), name).toHaveAttribute("aria-expanded", `${open.includes(name)}`);
     }
     expect(await menuOf(page).getByRole("link").count(), "links in sight").toBeLessThanOrEqual(18);
+    await expect(menuOf(page).getByRole("link", { name: lineNamed("Invite") })).toBeVisible();
     const over = await menuOf(page).evaluate((menu) => menu.scrollHeight - menu.clientHeight);
     expect(over, "the menu fits the window").toBeLessThanOrEqual(0);
   };
 
-  await expectOpen(["Build", "Invite", "Rewards"]);
+  await expectOpen(["Build", "Rewards"]);
   await group("Rewards").click();
-  await expectOpen(["Build", "Invite"]);
+  await expectOpen(["Build"]);
   await page.reload();
-  await expectOpen(["Build", "Invite"]);
+  await expectOpen(["Build"]);
 
   await control(page, "/event-status", { eventId, status: "live" });
   await page.reload();
@@ -337,7 +338,7 @@ test("while the event is live, what waits is counted in the menu, and a phone ge
   await openMenu(page);
   await expect(menuOf(page)).toBeVisible();
   // The button is the last thing on the page, so the menu takes the focus, by its name, and the next Tab goes on inside.
-  await expect(page.getByRole("group", { name: "Menu", exact: true })).toBeFocused();
+  await expect(page.getByRole("region", { name: "Menu", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.locator("#shell-drawer :focus")).toHaveCount(1);
   await closeMenu(page);
@@ -368,6 +369,8 @@ test("a phone's top bar says which event is open and how it stands, also over a 
   test.skip(info.project.name !== "phone", "A wide window says it over the menu");
   test.setTimeout(150_000);
   const { eventId, at } = await openEvent(page, info.project.name);
+  await markDocument(page);
+  await markShell(page);
   const here = eventInBar(page);
   await expect(here).toContainText("Layout Fest");
   await expect(here).toContainText("Not activated yet");
@@ -378,9 +381,13 @@ test("a phone's top bar says which event is open and how it stands, also over a 
   await expect(here).toContainText("Not activated yet");
   await expect(chip).toHaveCount(0);
 
-  await here.click();
+  await here.press("Enter");
   const events = page.getByRole("menu", { name: "Switch event" });
-  await expect(events.getByRole("menuitem", { name: "New event" })).toBeVisible();
+  // The events are read once it is open: when the line that says so goes, the focus stays in the menu.
+  await expect(events.getByRole("menuitem", { name: "Loading…" })).toHaveCount(0);
+  await expect(events.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(events.getByRole("menuitem", { name: "New event" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(events).toBeHidden();
   await expect(here).toBeFocused();

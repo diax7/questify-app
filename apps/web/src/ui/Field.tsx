@@ -12,6 +12,8 @@ import {
 import styles from "#src/ui/form.module.css";
 import { given } from "#src/ui/given.ts";
 import { nameInfo } from "#src/ui/name-info.ts";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
+import { InfoTail } from "#src/ui/Titled.tsx";
 
 type FieldWiring = Readonly<{ id: string; describedBy: string | undefined; invalid: boolean }>;
 
@@ -29,6 +31,7 @@ export function Field({
   label,
   help,
   info,
+  mark,
   error,
   children,
 }: Readonly<{
@@ -39,6 +42,8 @@ export function Field({
   help?: ReactNode;
   /** An `InfoTip` beside the label, for a field that truly needs explaining (ADR-370). */
   info?: ReactNode;
+  /** A quiet word at the end of the label's line, with a picture before it: a fact about the field, never a fault. */
+  mark?: ReactNode;
   error?: ReactNode;
   children: ReactNode;
 }>) {
@@ -46,10 +51,12 @@ export function Field({
   const id = fixedId ?? ownId;
   const hasHelp = given(help);
   const hasError = given(error);
-  const describedBy = join(hasHelp && `${id}-help`, hasError && `${id}-error`) || undefined;
+  const describedBy =
+    join(given(mark) && `${id}-mark`, hasHelp && `${id}-help`, hasError && `${id}-error`) ||
+    undefined;
   return (
     <div className={styles.field}>
-      <FieldLabel id={id} label={label} info={info} />
+      <FieldLabel id={id} label={label} info={info} mark={mark} />
       <FieldContext.Provider value={{ id, describedBy, invalid: hasError }}>
         {children}
       </FieldContext.Provider>
@@ -59,21 +66,27 @@ export function Field({
   );
 }
 
-/** A field's label, with its info button beside it when it has one. */
+/** A field's label, with its info button beside it and its mark at the end of the line when it has them. */
 function FieldLabel({
   id,
   label,
   info,
-}: Readonly<{ id: string; label: ReactNode; info: ReactNode }>) {
+  mark,
+}: Readonly<{ id: string; label: ReactNode; info: ReactNode; mark: ReactNode }>) {
   const text = (
     <label className={styles.label} htmlFor={id}>
       {label}
     </label>
   );
-  return given(info) ? (
+  return given(info) || given(mark) ? (
     <div className={styles.labelRow}>
       {text}
-      {nameInfo(info, label)}
+      {given(info) ? nameInfo(info, label) : null}
+      {given(mark) ? (
+        <span id={`${id}-mark`} className={styles.mark}>
+          {mark}
+        </span>
+      ) : null}
     </div>
   ) : (
     text
@@ -182,8 +195,9 @@ export function Radio(props: ChoiceProps) {
 }
 
 /** An on/off setting that saves at once. Drawn as a toggle; still a checkbox to a screen reader. */
-export function Switch(props: ChoiceProps) {
-  return <Choice type="checkbox" look={styles.switch} {...props} />;
+export function Switch({ disabled = false, ...props }: ChoiceProps) {
+  const readOnly = useReadOnly();
+  return <Choice type="checkbox" look={styles.switch} {...props} disabled={disabled || readOnly} />;
 }
 
 /**
@@ -212,7 +226,7 @@ function GroupFieldset({
       {legend === undefined ? null : (
         <legend className={styles.legend}>
           {named ? <span id={legendId}>{legend}</span> : legend}
-          {nameInfo(info, legend)}
+          {named ? <InfoTail info={info} title={legend} /> : null}
         </legend>
       )}
       {children}

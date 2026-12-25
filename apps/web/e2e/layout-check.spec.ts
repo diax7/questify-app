@@ -104,12 +104,15 @@ test("the layout check reports a box inside a box and text crammed into a narrow
       <p style="${box};border-inline-start-width:4px">A notice may sit in a card or on its own.</p>
       <div style="inline-size:100px">Words crammed into a column that is far too narrow</div>
       <a href="#x" style="display:inline-block;inline-size:70px">Open this page</a>
+      <button style="inline-size:100px"><span style="display:block">Oud Fest</span><span style="display:block">Now live</span></button>
     </body>`);
   const problems = await readLayout(page);
   expect(problems.nestedBoxes).toHaveLength(1);
   expect(problems.nestedBoxes[0]).toContain("<article>");
   expect(problems.cramped.join(" ")).toContain("squeezed into 100px");
   expect(problems.cramped.join(" ")).toContain("wraps word by word");
+  // Two texts of one line each, one under the other, are no text that wraps.
+  expect(problems.cramped.join(" ")).not.toContain("Oud Fest");
 });
 
 test("the layout check reports text without enough contrast, also in a hovered state", async ({

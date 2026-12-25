@@ -1,14 +1,21 @@
 "use client";
 
-import { formatNumber, type AnnouncementField, type Language } from "@questify/shared";
-import type { ChangeEvent, FocusEvent } from "react";
+import type { AnnouncementField, Language } from "@questify/shared";
+import type { FocusEvent } from "react";
+import { TwoLanguages } from "#src/components/organizer/TwoLanguages.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
-import { announcementMax, announcementOrder } from "#src/lib/announcements.ts";
-import { Field, FieldGroup, Input, Textarea } from "#src/ui/Field.tsx";
+import { announcementMax } from "#src/lib/announcements.ts";
+import { onlyIn } from "#src/lib/two-languages.ts";
+import { FieldGroup } from "#src/ui/Field.tsx";
 
 type Texts = Readonly<Record<AnnouncementField, string>>;
 
-/** The four texts of a message: a title and a text in each language, the dashboard's own language first. */
+const PAIRS = [
+  { ar: "titleAr", en: "titleEn" },
+  { ar: "bodyAr", en: "bodyEn" },
+] as const satisfies readonly Readonly<Record<Language, AnnouncementField>>[];
+
+/** What a message says: its title and its text, each in both languages, of which one is enough. */
 export function AnnouncementFields<Draft extends Texts>({
   language,
   draft,
@@ -25,44 +32,38 @@ export function AnnouncementFields<Draft extends Texts>({
   /** The most characters a field takes, when that is not an announcement's. */
   max?: (field: AnnouncementField) => number;
   /** What is wrong with a field, once the form may say it. */
-  problem?: (field: AnnouncementField) => string | undefined;
+  problem: (field: AnnouncementField) => string | undefined;
   /** A field's `onBlur`. */
-  leave?: (field: AnnouncementField) => (blur: FocusEvent) => void;
+  leave: (field: AnnouncementField) => (blur: FocusEvent) => void;
 }>) {
   const t = useTranslator(language);
-  const text = (field: AnnouncementField) => {
-    const props = {
-      value: draft[field],
-      disabled,
-      dir: field.endsWith("Ar") ? ("rtl" as const) : ("ltr" as const),
-      lang: field.endsWith("Ar") ? "ar" : "en",
-      required: true,
-      onChange: (typed: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-        change({ ...draft, [field]: typed.target.value }),
-      ...(leave === undefined ? {} : { onBlur: leave(field) }),
-    };
-    return (
-      <Field
-        id={field}
-        label={t(`announcements.page.${field}`)}
-        help={t("announcements.page.counter", {
-          count: formatNumber(Array.from(draft[field]).length, language),
-          max: max(field),
-        })}
-        error={problem?.(field)}
-      >
-        {field.startsWith("title") ? <Input {...props} /> : <Textarea {...props} rows={3} />}
-      </Field>
-    );
-  };
   return (
-    <FieldGroup layout="columns">
-      {announcementOrder(language).map(([title, body]) => (
-        <FieldGroup key={title}>
-          {text(title)}
-          {text(body)}
-        </FieldGroup>
-      ))}
+    <FieldGroup>
+      {PAIRS.map((pair) => {
+        const texts = { ar: draft[pair.ar], en: draft[pair.en] };
+        const errors = { ar: problem(pair.ar), en: problem(pair.en) };
+        return (
+          <TwoLanguages
+            key={pair.ar}
+            language={language}
+            labels={{
+              ar: t(`announcements.page.${pair.ar}`),
+              en: t(`announcements.page.${pair.en}`),
+            }}
+            texts={texts}
+            {...(onlyIn(texts) === "none" ? { error: errors.ar ?? errors.en } : { errors })}
+            limit={max(pair.ar)}
+            counts
+            {...(pair.ar === "bodyAr" ? { rows: 3 } : {})}
+            disabled={disabled}
+            change={(lang, text) => change({ ...draft, [pair[lang]]: text })}
+            leave={(blur) => {
+              leave(pair.ar)(blur);
+              leave(pair.en)(blur);
+            }}
+          />
+        );
+      })}
     </FieldGroup>
   );
 }

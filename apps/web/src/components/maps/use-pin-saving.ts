@@ -1,24 +1,21 @@
 "use client";
 
-import type { Language, TeamMap, TeamMapPin } from "@questify/shared";
+import type { Language, TeamMap } from "@questify/shared";
 import { useEffect, useRef, useState } from "react";
 import { useLiveChange } from "#src/components/organizer/use-live-change.tsx";
+import { useReadNow } from "#src/components/organizer/use-read-now.ts";
 import { sameSpot, type Spot } from "#src/lib/map-board.ts";
 import { mapInAnswer } from "#src/lib/map-form.ts";
+import { madePin, movedPin } from "#src/lib/map-pins.ts";
 import type { Unplaced } from "#src/lib/map-unplaced.ts";
-import { pinBody, pinTyped } from "#src/lib/pin-form.ts";
+import { readMaps } from "#src/lib/maps.ts";
+import { pinBody } from "#src/lib/pin-form.ts";
 import type { PostResult } from "#src/lib/post-json.ts";
 
 type Places = Readonly<Record<string, Spot>>;
 
 const without = (places: Places, key: string): Places =>
   Object.fromEntries(Object.entries(places).filter(([other]) => other !== key));
-
-/** The pin that was not on the map before. */
-const added = (answer: PostResult | null, before: readonly TeamMapPin[]): string | undefined =>
-  answer === null
-    ? undefined
-    : mapInAnswer(answer.body)?.pins.find(({ id }) => before.every((pin) => pin.id !== id))?.id;
 
 /** The map somebody works on, and how it is read again. */
 export type Saves = Readonly<{
@@ -34,6 +31,7 @@ export type Saves = Readonly<{
  */
 export function usePinSaving({ language, api, map, refresh }: Saves) {
   const { apply, dialog } = useLiveChange(language, api);
+  const mapsNow = useReadNow(language, `${api}/maps`, readMaps);
   const [put, setPut] = useState<Places>({});
   const latest = useRef(put);
   const draw = (places: Places) => {
@@ -51,8 +49,10 @@ export function usePinSaving({ language, api, map, refresh }: Saves) {
   const settling = (key: string, at: Spot) => {
     draw({ ...latest.current, [key]: at });
     return async (answer: PostResult | null): Promise<void> => {
+      // They are read again after a refusal too: somebody else may have taken the pin away.
+      const read = refresh();
       if (answer !== null) {
-        await refresh();
+        await read;
       }
       // It may have been moved once more meanwhile.
       if (latest.current[key] === at) {
@@ -68,7 +68,12 @@ export function usePinSaving({ language, api, map, refresh }: Saves) {
     }
     const settled = settling(id, { x, y });
     apply({
-      asked: { method: "PUT", path: `${path}/${id}`, payload: pinBody({ ...pinTyped(pin), x, y }) },
+      asked: async () => {
+        const maps = await mapsNow();
+        return (
+          maps && { method: "PUT", path: `${path}/${id}`, payload: movedPin(maps, pin, { x, y }) }
+        );
+      },
       // Taken back, it stands where it was at once.
       back: () => void move(id, from),
       settled: (answer) => void settled(answer),
@@ -79,12 +84,18 @@ export function usePinSaving({ language, api, map, refresh }: Saves) {
     { x, y }: Spot,
     ended: (id: string | undefined) => void,
   ) => {
-    const before = pins.current;
+    const known = pins.current;
     const settled = settling(key, { x, y });
+    const payload = pinBody({ ...pin, x, y });
+    const madeIn = (answer: PostResult | null): string | undefined =>
+      madePin((answer && mapInAnswer(answer.body)?.pins) ?? [], known, payload)?.id;
     apply({
-      asked: { method: "POST", path, payload: pinBody({ ...pin, x, y }) },
-      back: (answer) => ({ method: "DELETE", path: `${path}/${added(answer, before)}` }),
-      settled: (answer) => void settled(answer).then(() => ended(added(answer, before))),
+      asked: { method: "POST", path, payload },
+      back: (answer) => {
+        const id = madeIn(answer);
+        return id === undefined ? undefined : { method: "DELETE", path: `${path}/${id}` };
+      },
+      settled: (answer) => void settled(answer).then(() => ended(madeIn(answer))),
     });
   };
   return { put, move, place, dialog };

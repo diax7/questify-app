@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { PASSWORD, account, codeFor, freshAddress } from "#e2e/mail.ts";
+import { PASSWORD, account, codeFor, freshAddress, lastCodeFor } from "#e2e/mail.ts";
 import { openAccount } from "#e2e/nav.ts";
 
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
@@ -73,9 +73,11 @@ test("in English: a wrong password, a wrong code with attempts left, then in, an
     page.getByRole("alert").filter({ hasText: "The email or password isn't correct." }),
   ).toBeVisible();
 
+  // Another file signs in with the same account, so an older code may lie in its mail.
+  const before = lastCodeFor(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Email sign-in code" }).click();
-  const code = await codeFor(email);
+  const code = await codeFor(email, before);
   await expect(page.getByRole("textbox", { name: "Sign-in code" })).toHaveAccessibleDescription(
     "Never share this code. Questify will never ask you for it.",
   );
@@ -88,9 +90,10 @@ test("in English: a wrong password, a wrong code with attempts left, then in, an
   await page.getByRole("textbox", { name: "Sign-in code" }).fill(code);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/en$/);
-  await expect(page.getByText(`Signed in as`)).toContainText(email);
+  const mine = await openAccount(page);
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
 
-  await (await openAccount(page)).getByRole("menuitem", { name: "Switch to العربية" }).click();
+  await mine.getByRole("menuitem", { name: "Switch to العربية" }).click();
   await expect(page).toHaveURL(/\/ar$/);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("main").getByText("Najd Events")).toBeVisible();
@@ -139,7 +142,11 @@ test("tells a member without an organizer how to get one", async ({ page }, info
   await page.getByRole("button", { name: "Email sign-in code" }).click();
   await page.getByRole("textbox", { name: "Sign-in code" }).fill(await codeFor(email));
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("You aren't part of an organizer yet.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("No organizer yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "New organizer" })).toHaveAttribute(
+    "href",
+    "/en/organizers/new",
+  );
 });
 
 test("a page without a language gets one", async ({ page }) => {

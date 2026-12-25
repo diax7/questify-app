@@ -20,7 +20,6 @@ import {
   changedParts,
   firstFault,
   heldFrom,
-  languageOf,
   refusedWord,
   saveAtOnce,
   sendParts,
@@ -136,15 +135,12 @@ function useStay(on: boolean): void {
   }, [on]);
 }
 
-/** How this center saves, and how it brings up the language of a box that is wrong. */
-type Manner = Readonly<{ atOnce: boolean; speak: (language: Language) => void }>;
-
 /**
  * Changing and saving. A press on Save shows what is wrong where it is, before anything is sent; then the changed parts go
  * one after another. A page that saves `atOnce` has no words on it to put right: what the server refuses is said, and taken
  * back.
  */
-function useSave(place: Place, { now, turn }: Held, { atOnce, speak }: Manner) {
+function useSave(place: Place, { now, turn }: Held, atOnce: boolean) {
   const t = useTranslator(place.language);
   const toast = useToast();
   const router = useRouter();
@@ -158,13 +154,11 @@ function useSave(place: Place, { now, turn }: Held, { atOnce, speak }: Manner) {
 
   const point = (fault: DesignFault, draft: DesignDraft) => {
     setFound({ fault, draft });
-    const spoken = languageOf(fault);
-    if (spoken !== null) speak(spoken);
     const tab = tabOf(fault);
     if (tab !== segment) router.push(`${eventPages(place)}/${tab}`);
   };
   const report = (back: DesignSaved, sent: DesignDraft, before: DesignDraft) => {
-    const word = atOnce ? null : refusedWord(back);
+    const word = atOnce ? null : refusedWord(back, sent);
     if (back.refused.length === 0) {
       setFound(null);
       setSavedAt(new Date());
@@ -210,8 +204,13 @@ function useSave(place: Place, { now, turn }: Held, { atOnce, speak }: Manner) {
 }
 
 /** The draft with everything a panel does to it; null until the event is read. */
-function useDesignValue(place: Place, source: PhoneSource | undefined, held: Held, manner: Manner) {
-  const { saving, savedAt, found, pointed, save, change } = useSave(place, held, manner);
+function useDesignValue(
+  place: Place,
+  source: PhoneSource | undefined,
+  held: Held,
+  atOnce: boolean,
+) {
+  const { saving, savedAt, found, pointed, save, change } = useSave(place, held, atOnce);
   const [told, tell] = useState("");
   const now = held.held;
   const base =
@@ -255,10 +254,7 @@ export function DesignCenter({
   );
   const phone = usePhone({ ...place, team });
   const [sheet, showSheet] = useState(useSelectedLayoutSegment() === "preview");
-  const { base, told, change } = useDesignValue(place, source, held, {
-    atOnce,
-    speak: phone.setLanguage,
-  });
+  const { base, told, change } = useDesignValue(place, source, held, atOnce);
   const design: Design | null = base && {
     ...base,
     phone,

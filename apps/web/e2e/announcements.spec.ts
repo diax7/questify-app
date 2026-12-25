@@ -87,13 +87,16 @@ test("shows an announcement as a phone will, schedules it in the event's zone, c
   await page.goto(announcements);
   await expect(page.getByRole("heading", { level: 1, name: "Announcements" })).toBeVisible();
   await expect(page.getByText("No announcements yet")).toBeVisible();
-  const announce = page.getByRole("main").getByRole("button", { name: "Announce" }).first();
+  const announce = page
+    .getByRole("main")
+    .getByRole("button", { name: "Announce", exact: true })
+    .first();
   await announce.click();
   const drawer = page.getByRole("dialog", { name: "New announcement" });
   // Nobody could receive it now, so only a time can be chosen; an empty form says what is missing when it is sent.
   await expect(drawer.getByRole("radio", { name: "Now" })).toBeDisabled();
   await drawer.getByRole("button", { name: "Schedule the announcement" }).click();
-  await expect(drawer.getByText("This field is required.")).toHaveCount(4);
+  await expect(drawer.getByText("Write it in Arabic or English.")).toHaveCount(2);
   await expect(drawer.getByText("Choose a time.")).toBeVisible();
   await expect(drawer.getByLabel("Title in English")).toBeFocused();
   await drawer.getByLabel("Title in English").fill("Lunch is ready");

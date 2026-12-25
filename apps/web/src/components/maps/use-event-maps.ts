@@ -17,6 +17,9 @@ import { readTrail } from "#src/lib/quest-trail.ts";
 import { textFor, type QuestView } from "#src/lib/quests.ts";
 import { readSessions } from "#src/lib/sessions.ts";
 
+/** Others may work on the same maps: they are read again this often. */
+const EVERY_MS = 15_000;
+
 const NO_MAPS: readonly TeamMap[] = [];
 const NO_QUESTS: readonly QuestView[] = [];
 const NO_SPONSORS: readonly TeamSponsor[] = [];
@@ -26,7 +29,7 @@ export function useEventMaps(place: Place) {
   const { language } = place;
   const t = useTranslator(language);
   const api = eventApi(place);
-  const read = useEventRead(`${api}/maps`, readMaps, api);
+  const read = useEventRead(`${api}/maps`, readMaps, api, EVERY_MS);
   const trail = useEventRead(`${api}/quests`, readTrail, api);
   // The page stands without these: they only bring more signs, and more that can be put on a map.
   const { state: agenda } = useEventRead(`${api}/sessions`, readSessions, api);

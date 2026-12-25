@@ -53,11 +53,7 @@ test("in English a feature is switched off with a message the apps read, then on
   await maps.click();
   const asked = page.getByRole("alertdialog", { name: "Switch off Maps?" });
   await asked.getByLabel("Message in English (optional)").fill("Maps are resting.");
-  await asked.getByRole("button", { name: "Switch off", exact: true }).click();
-  const arabic = asked.getByLabel("Message in Arabic (optional)");
-  await expect(arabic).toBeFocused();
-  await expect(arabic).toHaveAttribute("aria-invalid", "true");
-  await arabic.fill("الخرائط في استراحة.");
+  await expect(asked.getByText("Only in English")).toBeVisible();
   await asked.getByRole("button", { name: "Switch off", exact: true }).click();
   await expect(asked).toBeHidden();
   await expect(maps).not.toBeChecked();
@@ -68,13 +64,14 @@ test("in English a feature is switched off with a message the apps read, then on
 
   await expect
     .poll(async () => ((await configOf(page)).features["maps"] ?? {}).message)
-    .toEqual({ ar: "الخرائط في استراحة.", en: "Maps are resting." });
+    .toEqual({ ar: "Maps are resting.", en: "Maps are resting." });
   expect((await configOf(page)).features["maps"]?.enabled).toBe(false);
 
   // Its words are changed from its menu; switching it on again asks nothing.
   await (await openMore(page, "Maps")).getByRole("menuitem", { name: "Edit the message" }).click();
   const words = page.getByRole("dialog", { name: "Message for players: Maps" });
   await expect(words.getByLabel("Message in English (optional)")).toHaveValue("Maps are resting.");
+  await expect(words.getByLabel("Message in Arabic (optional)")).toHaveValue("");
   await words.getByRole("button", { name: "Cancel" }).click();
   await maps.click();
   await expect(maps).toBeChecked();
@@ -122,7 +119,7 @@ test("in English a number is saved inside its range and put back to the default"
   await expect(row).toContainText("Changed");
 
   await row.getByRole("link", { name }).click();
-  await drawer.getByRole("button", { name: `More actions: ${name}` }).click();
+  await drawer.getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Back to 25" }).click();
   await expect(drawer).toBeHidden();
   await expect(row).toContainText("25");

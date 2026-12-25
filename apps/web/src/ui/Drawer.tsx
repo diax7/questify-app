@@ -8,6 +8,7 @@ import { useLeaveGuard } from "#src/lib/use-leave-guard.ts";
 import { UnsavedHost, useUnsavedReports } from "#src/lib/use-unsaved.ts";
 import { given } from "#src/ui/given.ts";
 import { IconButton } from "#src/ui/IconControl.tsx";
+import { landsIn } from "#src/ui/lands-in.ts";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
 import styles from "#src/ui/overlay.module.css";
@@ -36,22 +37,13 @@ type PanelProps = Readonly<{
 
 /** Whether a press landed beside the panel, on the dimmed page. */
 function besidePanel(pressed: PointerEvent<HTMLDialogElement>): boolean {
-  if (pressed.target !== pressed.currentTarget) {
-    return false;
-  }
-  const box = pressed.currentTarget.getBoundingClientRect();
-  return (
-    pressed.clientX < box.left ||
-    pressed.clientX > box.right ||
-    pressed.clientY < box.top ||
-    pressed.clientY > box.bottom
-  );
+  return pressed.target === pressed.currentTarget && !landsIn(pressed.currentTarget, pressed);
 }
 
 /** Closing asks first while a form inside holds unsaved edits, whichever way it is closed, the Back button included. */
 function useAskedClose(language: Language, close: () => void) {
   const t = translatorFor(language);
-  const { unsaved, report } = useUnsavedReports();
+  const { unsaved, holds, report } = useUnsavedReports();
   const { ask, dialog } = useConfirmation(language);
   const discard = (leave: () => void) =>
     ask({
@@ -61,9 +53,9 @@ function useAskedClose(language: Language, close: () => void) {
       tone: "danger",
       run: leave,
     });
-  const release = useLeaveGuard(unsaved, discard, "drawer");
+  const release = useLeaveGuard(unsaved, discard, "drawer", undefined, holds);
   const leave = () => {
-    if (!unsaved) {
+    if (!holds()) {
       close();
       return;
     }
@@ -127,7 +119,7 @@ function Panel({
       {...keys}
     >
       <header className={styles.panelHead}>
-        {picture}
+        {given(picture) ? <div className={styles.panelPicture}>{picture}</div> : null}
         <div className={styles.panelTitle}>
           <h2 id={id} ref={heading} tabIndex={-1}>
             {title}

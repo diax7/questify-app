@@ -1,10 +1,11 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import {
   PASSWORD,
   acceptDocuments,
   account,
   codeFor,
   freshAddress,
+  lastCodeFor,
   linkFor,
   signIn,
   signUp,
@@ -36,11 +37,29 @@ const onTeam = (page: Page, email: string): Locator =>
 const doWith = async (page: Page, email: string, action: string): Promise<void> =>
   (await openMore(page, email)).getByRole("menuitem", { name: action, exact: true }).click();
 
+/** Answers the first request for this part of an organizer as the API does once the sign-in is no longer fresh. */
+async function asLaterThatDay(page: Page, part: string): Promise<void> {
+  const body = { code: "reauth_required", message: "", correlationId: "e2e" };
+  const refuse = (route: Route) => route.fulfill({ status: 403, json: body });
+  await page.route(`**/v1/organizers/*/${part}`, refuse, { times: 1 });
+}
+
+/** The code from the email that makes the sign-in fresh again (ADR-859); what was refused then goes out by itself. */
+async function confirmByEmail(page: Page, email: string): Promise<void> {
+  const before = lastCodeFor(email);
+  const asking = page.getByRole("dialog", { name: "Confirm it's you" });
+  await asking.getByRole("button", { name: "Send the code" }).click();
+  await asking
+    .getByRole("textbox", { name: "Code", exact: true })
+    .fill(await codeFor(email, before));
+  await asking.getByRole("button", { name: "Confirm", exact: true }).click();
+}
+
 /** Sends the owner's invite to an address that is not on the team: from the owner's own line. */
 async function handOver(page: Page, owner: string, heir: string): Promise<Locator> {
   await doWith(page, owner, "Transfer ownership");
   const transfer = page.getByRole("dialog", { name: "Transfer ownership" });
-  await transfer.getByLabel("Email").fill(heir);
+  await transfer.getByRole("textbox", { name: "Email" }).fill(heir);
   await transfer.getByRole("button", { name: "Send the owner invite" }).click();
   return page.getByRole("alertdialog");
 }
@@ -108,7 +127,7 @@ test("an owner invites an editor, who joins with a new password and the emailed 
   const editorEmail = uniqueEmail("editor", info.project.name);
   await page.getByRole("button", { name: "Invite an editor" }).click();
   const invite = page.getByRole("dialog", { name: "Invite an editor" });
-  await invite.getByLabel("Email").fill(editorEmail);
+  await invite.getByRole("textbox", { name: "Email" }).fill(editorEmail);
   await invite.getByRole("radio", { name: "Chosen events" }).check();
   // Nothing chosen is never sent as "all events": the form says what is missing.
   await invite.getByRole("button", { name: "Send the invite" }).click();
@@ -168,8 +187,9 @@ test("an owner invites an editor, who joins with a new password and the emailed 
     const list = editor.url();
     await editor.goto(`${list}/new`);
     await expect(editor.getByText("Ask the owner to create the event")).toBeVisible();
+    // The events an editor may open are the button that changes them.
     await openTeam(page);
-    await page.getByRole("link", { name: editorEmail }).click();
+    await page.getByRole("button", { name: `Team Rally: ${editorEmail}` }).click();
     const access = page.getByRole("dialog", { name: editorEmail });
     await expect(access.getByRole("checkbox", { name: "Team Rally" })).toBeChecked();
     await access.getByRole("radio", { name: "All events" }).check();
@@ -241,8 +261,11 @@ test("an owner invites an editor, who joins with a new password and the emailed 
     await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
     await expect(onTeam(page, heir)).toHaveCount(0);
 
+    // Whoever has owned the organizer is removed only after a fresh sign-in: the code comes in between.
+    await asLaterThatDay(page, "members/*");
     await doWith(page, editorEmail, "Remove");
     await removing.getByRole("button", { name: "Remove" }).click();
+    await confirmByEmail(page, ownerEmail);
     await expect(onTeam(page, editorEmail)).toHaveCount(0);
   } finally {
     await guest.close();
@@ -261,9 +284,10 @@ test("an owner hands over to someone new, who owns the organizer after the email
   await signUp(page, "Handover Co", former, NEW_PASSWORD);
   // On Home the account menu names no team: the card of the only organizer leads to it.
   await page.getByRole("link", { name: "Team", exact: true }).click();
+  await asLaterThatDay(page, "ownership");
   const handing = await handOver(page, former, heir);
-  // The sign-up a moment ago is fresh enough, so no code is asked for here.
   await handing.getByRole("button", { name: "Send the owner invite" }).click();
+  await confirmByEmail(page, former);
   await expect(page.getByText("We sent the invite.")).toBeVisible();
   await expect(onTeam(page, heir)).toContainText("Invited");
 
@@ -292,10 +316,12 @@ test("an owner hands over to someone new, who owns the organizer after the email
   await expect(page.getByText("Editor", { exact: true })).toBeVisible();
 });
 
-test("someone with an account creates a second organizer from home", async ({ page }, info) => {
+test("someone with an account creates a second organizer from the account menu", async ({
+  page,
+}, info) => {
   await freshAddress(page);
   await signIn(page, account("creator", info), PASSWORD);
-  await page.getByRole("link", { name: "New organizer" }).click();
+  await (await openAccount(page)).getByRole("menuitem", { name: "New organizer" }).click();
   await page.getByLabel("Organizer name").fill(`Second Venture ${info.project.name}`);
   await acceptDocuments(page);
   await page.getByRole("button", { name: "Create" }).click();

@@ -25,7 +25,6 @@ import { Segments } from "#src/components/event/Choices.tsx";
 import { actionId } from "#src/components/inbox/use-answered.ts";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
-import { dayOf } from "#src/lib/console-organizers.ts";
 import {
   ALLOW_API,
   RELEASE_API,
@@ -40,6 +39,7 @@ import {
   wordsPath,
 } from "#src/lib/console-words.ts";
 import { isolate, translatorFor } from "#src/lib/language.ts";
+import { dayOf } from "#src/lib/saudi-time.ts";
 import { errorCodeOf } from "#src/lib/sign-in-errors.ts";
 import { useConsolePages, type GrowingList, type RowsPage } from "#src/lib/use-console-pages.ts";
 import { Button } from "#src/ui/Button.tsx";

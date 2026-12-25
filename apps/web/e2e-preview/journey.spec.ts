@@ -110,7 +110,7 @@ async function collectsThePrize(page: Page, language: Language, event: string, u
     .first()
     .click();
   await press("shop.collect");
-  // Collect opens My QR, which names what is being collected until the desk is done.
+  // The ticket's button opens My QR, which names what is being collected until the desk is done.
   await expect(page).toHaveURL(/\/play\/my-qr/u);
   await expect(
     page.getByText(new RegExp(trail.prize, "u")).filter({ visible: true }).last(),
@@ -120,11 +120,12 @@ async function collectsThePrize(page: Page, language: Language, event: string, u
   await expect(shown(page, text("souk.pickedUp"))).toBeVisible();
   await page.goto(`${event}/rewards`);
   await purse(25);
+  // The only used ticket lies at the end of the lane as its torn slip, and opens from there.
   await page
-    .getByRole("button", { name: text("market.history", { count: "1" }) })
+    .getByRole("button", { name: new RegExp(`^${trail.prize}.*${text("souk.pickedUp")}`, "u") })
     .last()
     .click();
-  await expect(page.getByText(text("souk.pickedUp")).last()).toBeVisible();
+  await expect(sheet(page).getByText(text("souk.pickedUp"), { exact: true })).toBeVisible();
 }
 
 for (const language of ["en", "ar"] as const) {

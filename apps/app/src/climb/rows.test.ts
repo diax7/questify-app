@@ -83,11 +83,12 @@ describe("a player in a browser, which reads what stands in a row", () => {
 const wide = (width: number) => () =>
   Dimensions.set({ window: { width, height: 844, scale: 1, fontScale: 1 } } as never);
 
+const next = { place: 7, points: 86 };
+
 describe("the player's own row while the event runs", () => {
   beforeAll(wide(390));
   afterAll(wide(0));
   const own = player(8, { isMe: true });
-  const next = { place: 7, points: 86 };
 
   it("says what is missing to the next place, in the event's points", () => {
     expect(calledIn(rowIn(own, {}, next))).toBe(
@@ -139,11 +140,63 @@ describe("a player's name", () => {
   });
 });
 
-describe("the podium of an event that shows places only", () => {
+describe("an event that shows places only", () => {
   const places = [player(1, { score: null }), player(2, { score: null, isMe: true })];
 
-  it("still says how far the player came up", () => {
+  it("still says on the podium how far the player came up", () => {
     expect(podiumIn(places, 4)).toContain('data-testid="climbed"');
     expect(podiumIn(places)).not.toContain('data-testid="climbed"');
+  });
+
+  it("has the level on the picture, where no one takes it for a score", () => {
+    const html = rowIn(player(4, { score: null }));
+    expect(html).toContain('data-testid="face-level"');
+    expect(html).not.toContain('data-testid="level-badge"');
+    expect(calledIn(html)).toBe("Rank 4 Level 3 @player_4");
+    expect(rowIn(player(4))).not.toContain('data-testid="face-level"');
+  });
+});
+
+const both = { names: "both", fullName: "Sara Ali" } as const;
+const ownCalled = (fullName: string): string =>
+  rowIn(player(8, { ...both, fullName, isMe: true }), {}, next);
+
+describe("a row of an event that shows both names", () => {
+  beforeAll(wide(390));
+  afterAll(wide(0));
+
+  it("has the username under the name, on a low step too", () => {
+    const html = rowIn(player(5, both));
+    expect(calledIn(html)).toBe("Rank 5 Sara Ali @player_5 Level 3 495");
+  });
+
+  it("has them in one line, which runs the page's way, where the next place stands under them", () => {
+    const html = ownCalled("سارة");
+    expect(calledIn(html)).toBe("Rank 8, you سارة · @player_8 Points 86 to place 7 Level 3 492");
+    expect(stylesIn(html).map(({ direction }) => direction)).not.toContain("rtl");
+  });
+
+  it("has the name alone where one line does not hold both, so that none ends in a dot", () => {
+    const html = ownCalled("Abdulrahman bin Mohammed Alqahtani");
+    expect(calledIn(html)).toContain("Alqahtani Points 86 to place 7");
+  });
+});
+
+describe("the podium of an event that shows both names", () => {
+  beforeAll(wide(390));
+  afterAll(wide(0));
+  const top = [player(1, both), player(2, both), player(3, { ...both, fullName: null })];
+
+  it("has each on a line of its own, without a dot between them", () => {
+    const html = podiumIn(top);
+    expect(html).not.toContain("·");
+    expect(calledIn(html)).toBe(
+      "Rank 2 Sara Ali @player_2 498 Rank 1 Sara Ali @player_1 499 Rank 3 @player_3 497",
+    );
+  });
+
+  it("shows the number of each place, which a screen reader has from the medal", () => {
+    const numbers = [...podiumIn(top).matchAll(/>([123])</gu)].map(([, number]) => number);
+    expect(numbers).toEqual(["2", "1", "3"]);
   });
 });

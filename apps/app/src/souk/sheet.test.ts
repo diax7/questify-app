@@ -2,6 +2,7 @@ import { draw, stylesIn } from "#src/testing/draw.ts";
 import { buttonsOf, hasArt, papersOf, wordsOf } from "#src/testing/souk.ts";
 import { DEFAULT_TERMS, MESSAGES, type Language, type MessageKey } from "@questify/shared";
 import { createElement as h } from "react";
+import { Dimensions } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { reach } from "#src/api/reach.ts";
 import { readShop, type ShopView } from "#src/event/shop-api.ts";
@@ -133,7 +134,19 @@ const pass = (ticket: object = {}, given: Shown = {}) =>
 const canPress = (html: string, name: string) => buttonsOf(html).find(([one]) => one === name)?.[1];
 const word = (key: MessageKey, language: Language = "en") => MESSAGES[key][language];
 
-beforeEach(() => vi.useRealTimers());
+/** The width of the phone, or of the page in a browser. */
+const page = (width: number) =>
+  Dimensions.set({ window: { width, height: 844, scale: 1, fontScale: 1 } } as never);
+/** Whether something of this size is drawn. */
+const hasSize = (html: string, width: number, height: number): boolean =>
+  stylesIn(html).some(
+    (style) => style["width"] === `${width}px` && style["height"] === `${height}px`,
+  );
+
+beforeEach(() => {
+  vi.useRealTimers();
+  page(390);
+});
 
 describe.each(LANGUAGES)("a prize on the sheet in %s", (language) => {
   it("says what it costs, what stays, and how long it waits at the desk", () => {
@@ -234,6 +247,7 @@ describe("what stands in the way of a prize", () => {
     expect(words).toContain(word("heldPrizes.openMyQr"));
     expect(words).not.toContain(word("souk.reserve"));
     expect(words).not.toContain("to pick up");
+    expect(offer({ shop: { reservation: false } })).toContain('data-icon="qr-code-outline"');
   });
 
   it("shows the ticket first when one is reserved, and lets a second one be had", () => {
@@ -261,6 +275,67 @@ describe("what stands in the way of a prize", () => {
   });
 });
 
+/** The flag over the picture, that makes a prize the player's goal or no longer: what it says and whether it stands. */
+const flagOn = (html: string) => {
+  const icon = /data-icon="(flag(?:-outline)?)"/u.exec(html)?.[1];
+  const said = (["souk.goal", "goal.pin"] as const).filter((key) => canPress(html, word(key)));
+  return { icon, said: said.map((key) => word(key)) };
+};
+const LOCKED = {
+  goalId: "together",
+  title: { en: "Light the town", ar: "أضيئوا البلدة" },
+  measure: "points",
+  threshold: 1000,
+  state: "waiting",
+  startsAt: inMinutes(-60),
+};
+
+describe("the flag that makes a prize the player's goal", () => {
+  it("says so in words on a prize that can be paid, and that it is the goal once it is", () => {
+    expect(flagOn(offer())).toEqual({ icon: "flag-outline", said: ["Pin as goal"] });
+    expect(flagOn(offer({ goalRewardId: PRIZE.id }))).toEqual({ icon: "flag", said: ["Goal"] });
+  });
+
+  it("is only the button at the foot while the prize is too dear, and stands above once it is the goal", () => {
+    const dear = offer({ balance: 50 });
+    expect(flagOn(dear)).toEqual({ icon: undefined, said: ["Pin as goal"] });
+    expect(buttonsOf(dear).filter(([name]) => name === "Pin as goal")).toHaveLength(1);
+    // Nothing else takes a goal back that is still far away.
+    const goal = offer({ balance: 50, goalRewardId: PRIZE.id });
+    expect(flagOn(goal)).toEqual({ icon: "flag", said: ["Goal"] });
+    expect(canPress(goal, word("souk.earn"))).toBe(true);
+  });
+
+  it("stands on a prize that cannot be had yet, because one can save for it", () => {
+    for (const given of [
+      { prize: { opensAt: inMinutes(60) } },
+      { prize: { opensAt: inMinutes(60) }, balance: 50 },
+      { prize: { communityLock: LOCKED } },
+      { shop: { state: "not_open" } },
+    ])
+      expect(flagOn(offer(given))).toEqual({ icon: "flag-outline", said: ["Pin as goal"] });
+  });
+
+  it("is not offered where there is nothing to save for, but always there to take a goal back", () => {
+    for (const given of [
+      { prize: { stockLeft: 0 } },
+      { prize: { perPlayerLimit: 1, heldByMe: 1 } },
+      { prize: { closesAt: inMinutes(-1) } },
+      { desk: { state: "finished" } },
+      { ended: true },
+      { ended: true, balance: 50 },
+    ]) {
+      expect(flagOn(offer(given))).toEqual({ icon: undefined, said: [] });
+      const goal = offer({ ...given, goalRewardId: PRIZE.id });
+      expect(flagOn(goal)).toEqual({ icon: "flag", said: ["Goal"] });
+    }
+  });
+});
+
+/** The one button of a ticket that waits: with it the player shows their code at the desk. */
+const SHOW = { en: "Show my QR", ar: "اعرض رمزي" } as const;
+const SIGN = 'data-icon="qr-code-outline"';
+
 describe.each(LANGUAGES)("a ticket on the sheet in %s", (language) => {
   it("waits at the desk: how long, where, and how to get the prize or to give it back", () => {
     const html = pass({}, { language });
@@ -268,8 +343,25 @@ describe.each(LANGUAGES)("a ticket on the sheet in %s", (language) => {
     expect(papersOf(html)).toEqual(["waiting", "waiting"]);
     expect(words).toContain(word("market.reserved", language));
     expect(words).toContain(DESK.location[language]);
-    expect(words).toContain(word("shop.collect", language));
     expect(words).toContain(word("shop.cancel", language));
+  });
+
+  it("has the same button however the desk works: to show the code there", () => {
+    for (const html of [
+      pass({}, { language }),
+      pass({}, { language, desk: { confirm: "desk_offer" } }),
+      // The desk has it ready for some minutes.
+      pass({ collectUntil: inMinutes(4) }, { language }),
+    ]) {
+      expect(html).toContain(SIGN);
+      expect(canPress(html, SHOW[language])).toBe(true);
+    }
+  });
+
+  it("says without an end that it waits, not what to press", () => {
+    const words = wordsOf(pass({ source: "quest", reservedUntil: null }, { language }));
+    expect(words).toContain(word("town.waiting", language));
+    expect(words.split(SHOW[language])).toHaveLength(2);
   });
 
   it("is of another kind once it was used, and offers nothing more", () => {
@@ -279,8 +371,11 @@ describe.each(LANGUAGES)("a ticket on the sheet in %s", (language) => {
     // The desk's seal is on it.
     expect(hasArt(html, "check")).toBe(true);
     expect(words).toContain(word("souk.pickedUp", language));
-    for (const key of ["market.reserved", "shop.collect", "shop.cancel"] as const)
+    // With its date: a weekday on a receipt could be any week's.
+    expect(words).toContain({ en: "1 Jan · 12:55", ar: "1 يناير · 12:55" }[language]);
+    for (const key of ["market.reserved", "shop.cancel"] as const)
       expect(words).not.toContain(word(key, language));
+    expect(words).not.toContain(SHOW[language]);
   });
 
   it("has no seal when the time ran out or it was given back, and says what came back for it", () => {
@@ -316,7 +411,38 @@ describe.each(LANGUAGES)("a ticket on the sheet in %s", (language) => {
   });
 });
 
+describe("the picture of a prize", () => {
+  it("is whole on its ticket: a square that leaves the name its room", () => {
+    for (const [width, side] of [
+      [320, 96],
+      [390, 144],
+      [1280, 160],
+    ] as const) {
+      page(width);
+      expect(hasSize(pass(), side, side)).toBe(true);
+      const used = pass({ status: "handed_over", endedAt: inMinutes(-5) });
+      expect(hasSize(used, side, side)).toBe(true);
+    }
+  });
+
+  it("is as wide as the sheet on a phone, and stands beside the words on a wide page", () => {
+    expect(hasSize(offer(), 354, 196)).toBe(true);
+    page(1280);
+    expect(hasSize(offer(), 264, 198)).toBe(true);
+  });
+});
+
 describe("what a ticket offers", () => {
+  it("is help first, and to cancel last, in quiet ink", () => {
+    const html = pass();
+    const [help, cancel] = [word("help.prizeProblem"), word("shop.cancel")];
+    const names = buttonsOf(html).map(([name]) => name);
+    expect(names.filter((name) => name === help || name === cancel)).toEqual([help, cancel]);
+    const inkOf = (name: string) =>
+      stylesIn(html.slice(0, html.indexOf(`>${name}<`))).at(-1)?.["color"];
+    expect(inkOf(cancel)).not.toBe(inkOf(help));
+  });
+
   it("is to cancel only when the player bought it, also after the shop has closed", () => {
     expect(wordsOf(pass({}, { shop: { state: "closed" } }))).toContain(word("shop.cancel"));
     const ranked = wordsOf(pass({ source: "rank", rank: 2 }));
@@ -332,24 +458,14 @@ describe("what a ticket offers", () => {
       const words = wordsOf(pass({ reservedUntil }));
       expect(words).toContain(word("market.expiring"));
       expect(words).not.toContain(word("shop.cancel"));
-      expect(words).not.toContain(word("shop.collect"));
+      expect(words).not.toContain(SHOW.en);
     }
   });
 
-  it("is My QR where the desk begins, and while the desk has it ready", () => {
-    for (const html of [
-      pass({}, { desk: { confirm: "desk_offer" } }),
-      pass({ collectUntil: inMinutes(4) }),
-    ]) {
-      expect(wordsOf(html)).toContain(word("heldPrizes.openMyQr"));
-      expect(canPress(html, word("shop.collect"))).toBeUndefined();
-    }
-  });
-
-  it("is My QR also past the pickup time, as long as the desk has it ready (ADR-151)", () => {
+  it("is to show also past the pickup time, as long as the desk has it ready (ADR-151)", () => {
     const late = { reservedUntil: inMinutes(-1), collectUntil: inMinutes(4) };
     const html = pass(late);
-    expect(canPress(html, word("heldPrizes.openMyQr"))).toBe(true);
+    expect(canPress(html, SHOW.en)).toBe(true);
     const words = wordsOf(html);
     expect(words).toContain(word("shop.collecting"));
     expect(words).not.toContain(word("market.expiring"));
@@ -367,9 +483,12 @@ describe("what a ticket offers", () => {
     expect(wordsOf(waits)).toMatch(/06:00/u);
   });
 
-  it("is not to collect while nobody is at the desk", () => {
-    expect(canPress(pass(), word("shop.collect"))).toBe(true);
-    expect(canPress(pass({}, { desk: { state: "closed" } }), word("shop.collect"))).toBe(false);
+  it("is not to show while nobody is at the desk, unless the desk begins by itself or has it ready", () => {
+    const closed = { desk: { state: "closed" } };
+    expect(canPress(pass({}, closed), SHOW.en)).toBe(false);
+    const begins = { desk: { state: "closed", confirm: "desk_offer" } };
+    expect(canPress(pass({}, begins), SHOW.en)).toBe(true);
+    expect(canPress(pass({ collectUntil: inMinutes(4) }, closed), SHOW.en)).toBe(true);
   });
 
   it("is nothing when the shop no longer knows it", () => {

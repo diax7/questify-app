@@ -31,16 +31,10 @@ type Props = Readonly<{
   phone: LivePhone;
   /** The event could not be read, so there is nothing to show; `retry` reads it again. */
   broken?: Readonly<{ retry: () => void }> | undefined;
-  /** False on a page that switches its own fields and the phone together: it has the one pair of keys for both. */
-  languageKeys?: boolean;
 }>;
 
 /** What stands over the phone: the moment of the event it shows, and its language. */
-function PhoneTools({
-  language,
-  phone,
-  languageKeys,
-}: Pick<Props, "language" | "phone"> & Readonly<{ languageKeys: boolean }>) {
+function PhoneTools({ language, phone }: Pick<Props, "language" | "phone">) {
   const t = useTranslator(language);
   return (
     <div className={styles.tools}>
@@ -55,13 +49,11 @@ function PhoneTools({
           </option>
         ))}
       </Select>
-      {languageKeys ? (
-        <LanguageKeys
-          label={t("preview.language")}
-          value={phone.language}
-          choose={phone.setLanguage}
-        />
-      ) : null}
+      <LanguageKeys
+        label={t("preview.language")}
+        value={phone.language}
+        choose={phone.setLanguage}
+      />
     </div>
   );
 }
@@ -114,13 +106,13 @@ function Start({ standing, loading }: Readonly<{ standing: PreviewStanding; load
  * The live phone beside a form: the player app as players will see it, with what is on the page, saved or not. It is a
  * phone and not a picture of one: it can be used, and nothing done in it happens.
  */
-export function PhoneFrame({ language, phone, broken, languageKeys = true }: Props) {
+export function PhoneFrame({ language, phone, broken }: Props) {
   const t = useTranslator(language);
   const title = t("design.phone.title");
   const line = broken === undefined ? phone.line : "failed";
   return (
     <section className={styles.stand} aria-label={title}>
-      <PhoneTools language={language} phone={phone} languageKeys={languageKeys} />
+      <PhoneTools language={language} phone={phone} />
       <div className={styles.phone} data-line={line} aria-busy={line === "starting"}>
         <div className={styles.glass} dir="ltr">
           {broken === undefined ? <App title={title} phone={phone} /> : null}

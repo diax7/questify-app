@@ -89,12 +89,37 @@ describe("checkAnnouncement", () => {
   });
 
   it("names the first field that fails, in the order of the form", () => {
-    expect(failure({ titleAr: "  ", bodyEn: "" })).toEqual({ field: "titleAr", issue: "required" });
-    expect(failure({ bodyAr: "​", titleEn: "" })).toEqual({
-      field: "titleEn",
-      issue: "required",
+    const required = { issue: "required" };
+    expect(failure({ titleAr: "  ", titleEn: "" })).toEqual({ field: "titleAr", ...required });
+    expect(failure({ bodyAr: "​", bodyEn: "" })).toEqual({ field: "bodyAr", ...required });
+  });
+
+  it("takes a title and a text in one language each, which then stand in both (ADR-898)", () => {
+    const checked = checkAnnouncement({
+      titleAr: "بدأت الجولة",
+      titleEn: " ",
+      bodyAr: "",
+      bodyEn: "Come to the main hall.",
     });
-    expect(failure({ bodyEn: "" })).toEqual({ field: "bodyEn", issue: "required" });
+    expect(checked).toEqual({
+      ok: true,
+      draft: {
+        titleAr: "بدأت الجولة",
+        titleEn: "بدأت الجولة",
+        bodyAr: "Come to the main hall.",
+        bodyEn: "Come to the main hall.",
+        pushBodyAr: "Come to the main hall.",
+        pushBodyEn: "Come to the main hall.",
+      },
+    });
+  });
+
+  it("names the language that was written when a text in one language cannot be sent", () => {
+    const long = "a".repeat(ANNOUNCEMENT_TITLE_MAX + 1);
+    expect(failure({ titleAr: "", titleEn: long })).toEqual({
+      field: "titleEn",
+      issue: "too_long",
+    });
   });
 
   it("limits the title to 60 and the text to 500 code points, in both languages", () => {

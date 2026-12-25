@@ -155,7 +155,7 @@ describe("what publishing a campaign does", () => {
 describe("what saving a quest does", () => {
   it("says nothing while nothing changed, or while a number is not one yet", () => {
     expect(saves(quest(), {})).toEqual([]);
-    expect(saves(quest(), { xp: "", position: "x", titleEn: " " })).toEqual([]);
+    expect(saves(quest(), { xp: "", position: "x", titleAr: "", titleEn: " " })).toEqual([]);
   });
 
   it("reaches every player at once where the quest is live, and leaves what was paid", () => {

@@ -9,6 +9,7 @@ import {
   type PreviewScreen,
 } from "@questify/shared";
 import { createClient } from "#src/api/client.ts";
+import { oneAtATime } from "#src/api/one-at-a-time.ts";
 import { DIRECTION_KEY, LANGUAGE_KEY } from "#src/i18n/preference.ts";
 import type { Page } from "#src/preview/page.ts";
 import { startPreview, type LivePhone } from "#src/preview/phone.ts";
@@ -224,6 +225,57 @@ describe("a call from a live phone", () => {
     await expect(window.fetch(`${SITE}${HOME}`, { signal: limit.signal })).rejects.toThrow(
       "given up",
     );
+  });
+});
+
+describe("an edit on a live phone", () => {
+  const SHOP = "/v1/events/e/shop";
+  /** A phone whose screen has read its two answers, and reads both again when the app comes back, as every screen does. */
+  async function standingPhone() {
+    const { window, tell } = previewAt();
+    const drawn: string[] = [];
+    const read = async (path: string) => {
+      const { body } = await bodyOf(await window.fetch(`${SITE}${path}`));
+      drawn.push(body as string);
+    };
+    const edit = async (home: string, shop: string) => {
+      tell({ type: "answers", answers: { [HOME]: home, [SHOP]: shop } });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    await edit("home", "shop");
+    await Promise.all([read(HOME), read(SHOP)]);
+    for (const path of [SHOP, HOME]) {
+      const again = oneAtATime(() => read(path));
+      const { document } = window as unknown as { document: EventTarget };
+      document.addEventListener("visibilitychange", () => void again());
+    }
+    drawn.length = 0;
+    return { drawn, read, edit };
+  }
+
+  it("is drawn first; what it has not changed follows a moment later", async () => {
+    const { drawn, edit } = await standingPhone();
+    await edit("new home", "shop");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(drawn).toEqual(["new home"]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(drawn).toEqual(["new home", "shop"]);
+  });
+
+  it("waits for nothing that an edit before it has left behind", async () => {
+    const { drawn, edit } = await standingPhone();
+    await edit("new home", "shop");
+    await vi.advanceTimersByTimeAsync(100);
+    await edit("new home", "new shop");
+    expect(drawn).toEqual(["new home", "new shop"]);
+  });
+
+  it("holds up no screen that somebody opens meanwhile", async () => {
+    const { drawn, read, edit } = await standingPhone();
+    await edit("new home", "shop");
+    void read(SHOP);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(drawn).toEqual(["new home", "shop"]);
   });
 });
 

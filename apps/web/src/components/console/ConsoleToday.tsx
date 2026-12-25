@@ -12,7 +12,6 @@ import styles from "#src/components/console/today.module.css";
 import { agoText, minutesSince } from "#src/lib/ago.ts";
 import { clockIn } from "#src/lib/clock.ts";
 import { QUEUE_PLACES } from "#src/lib/console-nav.ts";
-import { SAUDI_ZONE } from "#src/lib/console-questify.ts";
 import { dueText } from "#src/lib/console-reports.ts";
 import {
   QUEUE_NAMES,
@@ -24,6 +23,7 @@ import {
   type TodayAnswer,
 } from "#src/lib/console-today.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { SAUDI_ZONE } from "#src/lib/saudi-time.ts";
 import { useNow } from "#src/lib/use-now.ts";
 import { AppLink } from "#src/ui/AppLink.tsx";
 import { Failed } from "#src/ui/Failed.tsx";

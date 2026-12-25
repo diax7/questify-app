@@ -40,6 +40,7 @@ import { Badge } from "#src/ui/Feedback.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import { Stack, SubHeading, Toolbar } from "#src/ui/Section.tsx";
 import { Skeleton } from "#src/ui/Skeleton.tsx";
 import { TextLink } from "#src/ui/Text.tsx";
@@ -182,6 +183,7 @@ function Totals({
 function TakeAway({ info, report }: Readonly<{ info: EventInfo; report: boolean }>) {
   const { language, organizerId, eventId, canCreate } = info;
   const t = useTranslator(language);
+  const copies = canCreate && !useReadOnly();
   const pages = eventPages(info);
   return (
     <Toolbar>
@@ -195,7 +197,7 @@ function TakeAway({ info, report }: Readonly<{ info: EventInfo; report: boolean 
         <Icon name="arrowDown" />
         {t("analytics.export.title")}
       </ButtonLink>
-      {canCreate ? (
+      {copies ? (
         <ButtonLink
           href={`/${language}/organizers/${organizerId}/events/new?step=basics&copy=${eventId}`}
         >
@@ -209,12 +211,13 @@ function TakeAway({ info, report }: Readonly<{ info: EventInfo; report: boolean 
 
 /**
  * The event's page after its end: who won, what is left to close, and what to take away. The main button is the next
- * thing to close, and the report once nothing is.
+ * thing to close, and the report once nothing is, or nothing can be closed by this person any more.
  */
 export function WrapUp({ info, facts }: Own) {
   const { language, owner } = info;
   const { statusNow } = facts;
   const t = useTranslator(language);
+  const readOnly = useReadOnly();
   const api = eventApi(info);
   const { state, reload } = useEventRead(`${api}/results`, resultsOf, api);
   const inbox = valueOf(useEventRead(`${api}/inbox`, inboxOf, api).state);
@@ -222,12 +225,13 @@ export function WrapUp({ info, facts }: Own) {
   const { items, dialog } = useEventMenu({ info, facts });
   const results = valueOf(state);
   const closing = closingOf(results, figures, inbox);
-  const step = closingStep(closing.results, { owner, statusNow });
+  const step = readOnly ? REPORT : closingStep(closing.results, { owner, statusNow });
   return (
     <Stack as="section" aria-labelledby="event-title">
       <EventHead
         info={info}
         facts={facts}
+        primaryReads={step === REPORT}
         primary={
           // Until the results are read, nobody knows which of its three steps it is.
           state.kind === "loading" ? undefined : (

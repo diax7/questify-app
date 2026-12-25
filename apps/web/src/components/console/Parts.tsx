@@ -14,14 +14,27 @@ import { StateView } from "#src/ui/StateView.tsx";
  */
 export function Split({
   side,
+  sideLast = false,
   under,
   children,
-}: Readonly<{ side: ReactNode; under?: ReactNode; children: ReactNode }>) {
+}: Readonly<{
+  side: ReactNode;
+  /** The side only draws what the rest says: it stands at the end, so it is read after it at every width. */
+  sideLast?: boolean;
+  under?: ReactNode;
+  children: ReactNode;
+}>) {
+  const aside = <div className={styles.column}>{side}</div>;
   return (
     <div className={styles.page}>
-      <div className={styles.split} data-under={given(under) ? "" : undefined}>
-        <div className={styles.column}>{side}</div>
+      <div
+        className={styles.split}
+        data-under={given(under) ? "" : undefined}
+        data-last={sideLast ? "" : undefined}
+      >
+        {sideLast ? null : aside}
         <div className={styles.column}>{children}</div>
+        {sideLast ? aside : null}
         {given(under) ? <div className={styles.column}>{under}</div> : null}
       </div>
     </div>

@@ -1,0 +1,14 @@
+/* A text in both languages, and one line under the two for what is wrong with it as a whole. */
+.pair {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+}
+
+/* The field of a name that is a sentence: two lines high, and higher as the name needs it. */
+textarea.grows {
+  field-sizing: content;
+  min-block-size: calc(2lh + 2 * var(--space-sm) + 2px);
+  resize: none;
+}

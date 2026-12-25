@@ -224,13 +224,16 @@ services:
     image: ${QUESTIFY_DATABASE_IMAGE}
     command: ["database-run", "-c", "max_wal_size=1GB", "-c", "min_wal_size=80MB"]
     restart: "no"
+    # For `keeper lists` on a new machine, as for the keeper itself: how far back whoever was erased has to be known.
+    environment: { BACKUP_LIST_DAYS: "${QUESTIFY_BACKUP_LIST_DAYS}" }
     volumes:
       - "restored:/var/lib/postgresql/data"
       - "restored-socket:/run/postgresql"
       - "restored-spool:/var/spool/pgbackrest"
       - "${QUESTIFY_BACKUPS}:/backups"
       - "${QUESTIFY_STATE}/database:/etc/questify:ro"
-    tmpfs: ["/tmp:size=256m"]
+    # The keeper's words take their turn in /run/keeper.
+    tmpfs: ["/tmp:size=256m", "/run/keeper:size=1m,uid=70,gid=70"]
     shm_size: ${QUESTIFY_DATABASE_SHARED_MEMORY}
     networks: [data, outside]
     mem_limit: ${QUESTIFY_DATABASE_MEMORY}

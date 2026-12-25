@@ -9,11 +9,11 @@ export const SCORE_SIZE = 15;
 export const scoreColumn = (rows: readonly ShownRow[], language: Language): number =>
   Math.max(
     0,
-    // Every digit is as wide as an 8.
+    // Every digit counts as a 0, the widest: this font has none of one width.
     ...rows.map(({ score }) =>
       score === null
         ? 0
-        : Math.ceil(widthOf(formatNumber(score, language).replaceAll(/\d/g, "8")) * SCORE_SIZE),
+        : Math.ceil(widthOf(formatNumber(score, language).replaceAll(/\d/g, "0")) * SCORE_SIZE),
     ),
   );
 

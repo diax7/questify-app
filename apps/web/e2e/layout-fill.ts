@@ -127,15 +127,20 @@ export async function startAndFill(page: Page, ids: Event): Promise<LayoutIds> {
   });
 
   await control(page, "/make-admin", { eventId });
+  // The admin log waits for something that was done: in a new database this is the first of it.
+  await send(page, "PUT", `/v1/admin/organizers/${organizerId}/features/maps`, { enabled: true });
   await control(page, "/invitations-switch");
-  // Also what puts the event on the console's readiness list: scheduled, starting tomorrow, ending in ten days.
+  // Players are invited to an event that is still to come: scheduled, starting tomorrow, ending in ten days. That is also
+  // what puts an event on the console's readiness list, where a second one stays when this one runs.
+  const later = await makeEvent(page, { ar: "مهرجان التخطيط", en: "Layout Fest" });
+  await control(page, "/invitation-event", { eventId: later.eventId, days: 10 });
   await control(page, "/invitation-event", { eventId, days: 10 });
   const soon = await page.request.get("/v1/admin/readiness");
   expect(soon.status(), await soon.text()).toBe(200);
   const listed = ((await soon.json()) as { events: { id: string }[] }).events;
   expect(
-    listed.some((one) => one.id === eventId),
-    "the run's event is on the readiness list (a draft or scheduled event that starts within 14 days)",
+    listed.some((one) => one.id === later.eventId),
+    "the run's second event is on the readiness list (a draft or scheduled event that starts within 14 days)",
   ).toBe(true);
   await send(page, "POST", `${base}/invitation-campaigns`, {
     cityId: null,
@@ -146,6 +151,7 @@ export async function startAndFill(page: Page, ids: Event): Promise<LayoutIds> {
   });
   const campaigns = await page.request.get(`${base}/invitation-campaigns`);
   const campaignId = ((await campaigns.json()) as { campaigns: { id: string }[] }).campaigns[0]?.id;
+  await control(page, "/event-status", { eventId, status: "live" });
   const event = await page.request.get(base);
   const joinCode = ((await event.json()) as { event: { joinCode: string } }).event.joinCode;
   const found = await send(page, "POST", "/v1/admin/players/search", {

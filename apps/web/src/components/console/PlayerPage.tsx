@@ -26,9 +26,9 @@ import { EraseDialog, ExportDialog } from "#src/components/console/PlayerLegal.t
 import { PlayerPoints } from "#src/components/console/PlayerPoints.tsx";
 import { PlayerProfile } from "#src/components/console/PlayerProfile.tsx";
 import { useTab } from "#src/components/console/use-tab.ts";
-import { dayOf } from "#src/lib/console-organizers.ts";
 import { playerPath, readRecord } from "#src/lib/console-players.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { dayOf } from "#src/lib/saudi-time.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { Avatar } from "#src/ui/Avatar.tsx";
 import { Button } from "#src/ui/Button.tsx";

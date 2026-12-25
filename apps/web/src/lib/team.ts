@@ -1,4 +1,4 @@
-import { formatNumber, joinList, type Language } from "@questify/shared";
+import { formatNumber, type Language } from "@questify/shared";
 import { nameFor, type EventView } from "#src/lib/events.ts";
 import { isRecord } from "#src/lib/is-record.ts";
 import type { Translate } from "#src/lib/language.ts";
@@ -62,7 +62,7 @@ export function readTeam(body: unknown): Team | undefined {
       };
 }
 
-/** The events somebody may open, in words: all of them, one or two by name, more of them by their number. */
+/** The events somebody may open, in words short enough for a column: all of them, a single one by name, more by their number. */
 export function scopeWords(
   scope: EventScope,
   events: readonly EventView[],
@@ -73,15 +73,13 @@ export function scopeWords(
     return t("staff.allEvents");
   }
   const theirs = events.filter(({ id }) => scope.includes(id));
-  if (theirs.length === 0) {
+  const [first] = theirs;
+  if (first === undefined) {
     return t("staff.chosenEvents");
   }
-  return theirs.length > 2
-    ? t("office.eventsCount", { count: formatNumber(theirs.length, language) })
-    : joinList(
-        theirs.map((event) => nameFor(event, language)),
-        language,
-      );
+  return theirs.length === 1
+    ? nameFor(first, language)
+    : t("office.eventsCount", { count: formatNumber(theirs.length, language) });
 }
 
 /** The events to choose from; two of the same name are told apart by their join code. */

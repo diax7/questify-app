@@ -91,7 +91,7 @@ export function SeasonViews({
       wide
       view={(code) => (
         <div className={styles.season}>
-          <Name>{name[code]}</Name>
+          <Name>{textIn(name, code)}</Name>
           <Phase language={code} phase={phase} />
           {runs(code)}
         </div>

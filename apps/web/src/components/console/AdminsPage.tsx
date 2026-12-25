@@ -14,7 +14,6 @@ import { EndSessionsDialog, type SignedIn } from "#src/components/console/EndSes
 import { useRowsFocus } from "#src/components/console/use-rows-focus.ts";
 import { actionId } from "#src/components/inbox/use-answered.ts";
 import { useChange } from "#src/components/organizer/use-change.ts";
-import { clockOf } from "#src/lib/console-organizers.ts";
 import {
   ADMINS_API,
   adminSessionsPath,
@@ -23,6 +22,7 @@ import {
   readAdminSessions,
 } from "#src/lib/console-platform.ts";
 import { isolate, translatorFor } from "#src/lib/language.ts";
+import { clockOf } from "#src/lib/saudi-time.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";

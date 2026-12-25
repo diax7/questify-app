@@ -551,6 +551,38 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operators (database)", () => {
       ).toMatchObject({ code: "OP403" });
     });
 
+    it("leaves out a quest its organizer deleted, played or not, and keeps a hidden one", async () => {
+      const event = await newEvent();
+      const [kept, played, fresh, hidden] = [
+        await newQuest(event),
+        await newQuest(event),
+        await newQuest(event),
+        await newQuest(event),
+      ];
+      const { player: operator } = await newOperator(event);
+      const player = await newPlayer();
+      await enroll(event, player);
+      await scan(operator, played, player);
+      await owner("UPDATE quest SET visible = false WHERE id = $1", [hidden]);
+      const stations = async () =>
+        (
+          await as<{ quest_id: string }>(
+            { playerId: operator },
+            "SELECT quest_id FROM operator_stations($1)",
+            [event],
+          )
+        ).map((row) => row.quest_id);
+      expect((await stations()).toSorted()).toEqual([kept, played, fresh, hidden].toSorted());
+      for (const quest of [played, fresh]) {
+        await as(seatA(), "SELECT * FROM delete_played_quest($1, $2, false, NULL, $3)", [
+          event,
+          quest,
+          randomUUID(),
+        ]);
+      }
+      expect((await stations()).toSorted()).toEqual([kept, hidden].toSorted());
+    });
+
     it("says when a station opens and closes, and a scan judges by the same times", async () => {
       const event = await newEvent();
       const { player: operator } = await newOperator(event);

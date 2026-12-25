@@ -89,6 +89,76 @@ describe("conditionsOf", () => {
     ]);
   });
 
+  it("keeps a condition's number with it", () => {
+    expect(
+      conditionsOf("1. You must be 18 or older. 2. One prize for each person. (3). Be kind.", "en"),
+    ).toEqual(["1. You must be 18 or older.", "2. One prize for each person.", "(3). Be kind."]);
+    expect(conditionsOf("1. يجب أن يكون عمرك 18 أو أكثر. 2. جائزة واحدة لكل شخص.", "ar")).toEqual([
+      "1. يجب أن يكون عمرك 18 أو أكثر.",
+      "2. جائزة واحدة لكل شخص.",
+    ]);
+  });
+
+  it("does not break a line after an initial or a title", () => {
+    expect(conditionsOf("Meet at the St. Regis. Eng. Sara and Dr. Omar decide.", "en")).toEqual([
+      "Meet at the St. Regis.",
+      "Eng. Sara and Dr. Omar decide.",
+    ]);
+    expect(conditionsOf("يحكم بينكم د. أحمد وم. سارة. قرارهما نهائي.", "ar")).toEqual([
+      "يحكم بينكم د. أحمد وم. سارة.",
+      "قرارهما نهائي.",
+    ]);
+    expect(conditionsOf("Prizes are handed over by Omar B.", "en")).toEqual([
+      "Prizes are handed over by Omar B.",
+    ]);
+  });
+
+  it("keeps a date, a time and an amount whole", () => {
+    expect(
+      conditionsOf(
+        "The draw is on Sat. 27 Dec. at 8 p.m. sharp. It is worth approx. SAR 500.",
+        "en",
+      ),
+    ).toEqual(["The draw is on Sat. 27 Dec. at 8 p.m. sharp.", "It is worth approx. SAR 500."]);
+    expect(conditionsOf("Collect your prize by Dec. 29. Bring your ID.", "en")).toEqual([
+      "Collect your prize by Dec. 29.",
+      "Bring your ID.",
+    ]);
+    const span = "المكتب مفتوح من 5 م. إلى 9 م. يوميًا.";
+    expect(conditionsOf(span, "ar")).toEqual([span]);
+  });
+
+  it("breaks it after a number that ends a condition, before the number of the next", () => {
+    expect(
+      conditionsOf(
+        "1. You must be over 18. 2. Teams of 3. 3. The prize is SAR 500. 4. Be kind.",
+        "en",
+      ),
+    ).toEqual([
+      "1. You must be over 18.",
+      "2. Teams of 3.",
+      "3. The prize is SAR 500.",
+      "4. Be kind.",
+    ]);
+  });
+
+  it("breaks it after a short last word", () => {
+    expect(conditionsOf("Bring your ID. Meet us in hall 3B. We can't wait.", "en")).toEqual([
+      "Bring your ID.",
+      "Meet us in hall 3B.",
+      "We can't wait.",
+    ]);
+    // The mark over a letter does not make a word of the letter after it.
+    expect(conditionsOf("يُمنع أي تصرّف. الجائزة لك.", "ar")).toEqual([
+      "يُمنع أي تصرّف.",
+      "الجائزة لك.",
+    ]);
+  });
+
+  it("has no conditions in an empty text", () => {
+    expect(conditionsOf("  ", "en")).toEqual([]);
+  });
+
   it("keeps a text with line breaks of its own as it was typed", () => {
     expect(conditionsOf("First. Second.\n\nThird.", "en")).toEqual(["First. Second.\n\nThird."]);
   });

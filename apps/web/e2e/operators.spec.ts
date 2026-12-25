@@ -29,7 +29,7 @@ test("the owner invites operators and prints their codes", async ({ page }, info
 
   const eventPage = page.url().replace(/\/quests$/, "");
   await page.goto(eventPage);
-  await openFromMenu(page, "المشغّلون");
+  await openFromMenu(page, "في الموقع");
   await expect(page.getByRole("heading", { name: "المشغّلون", level: 1 })).toBeVisible();
   await expect(page.getByText("لا يوجد مشغّلون بعد")).toBeVisible();
   const main = page.getByRole("main");

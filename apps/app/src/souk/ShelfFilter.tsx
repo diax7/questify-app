@@ -13,7 +13,7 @@ const SECTIONS: Readonly<Record<string, MessageKey>> = {
 export function useShelfName(): (section: string) => string {
   const { t } = useI18n();
   return (section) => {
-    const key = SECTIONS[section];
+    const key = Object.hasOwn(SECTIONS, section) ? SECTIONS[section] : undefined;
     return key === undefined ? section : t(key);
   };
 }

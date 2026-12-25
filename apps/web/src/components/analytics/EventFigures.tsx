@@ -76,7 +76,7 @@ function Sources({ language, data: { joined, sources } }: Of<Participation>) {
       {rows.length === 1 && only !== undefined ? (
         // The whole of it needs no bar to compare it with.
         <p className={styles.only}>
-          <bdi>{only.label}</bdi> · <bdi>{only.value}</bdi>
+          <bdi>{only.label}</bdi> · {only.value}
         </p>
       ) : (
         <BarRows rows={rows} />

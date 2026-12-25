@@ -31,8 +31,6 @@ import { useSharePicture } from "#src/story/use-share-picture.ts";
 import { useTurning } from "#src/story/use-turning.ts";
 import type { Won } from "#src/story/won.ts";
 
-/** In units of the painting: where the sky ends over the stall, because the painted lanterns climb higher there. */
-const OVER_STALL = 412;
 /** The page's own air on both sides. */
 const SIDES = 48;
 
@@ -87,14 +85,13 @@ function useNight({ view, quests, pages }: Told, index: number, sealed: boolean)
   return useMemo(() => {
     const stage = nightStage({ width, height });
     const { night, on, framed } = storyViews(stage, pages, { top, bottom });
-    const ends = pages[index] === "souvenirs" ? OVER_STALL : HILLS;
     const letters = (heading: string) => headingIn(stage.frame.width, heading, scale);
     const words = letters("").lineHeight * scale;
     return {
       stage,
       views: [night, ...on],
       room: {
-        sky: heightOf(stage, on[index] ?? night, ends) - top - BEGINS,
+        sky: heightOf(stage, on[index] ?? night, HILLS) - top - BEGINS,
         width: stage.frame.width - SIDES,
       },
       lies: liesAt(stage, framed),

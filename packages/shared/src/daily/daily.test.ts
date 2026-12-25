@@ -145,7 +145,7 @@ describe("the console's bodies", () => {
     answer: 3,
   };
 
-  it("takes a question in both languages with 2 to 4 options and the right one among them", () => {
+  it("takes a question with 2 to 4 options and the right one among them", () => {
     expect(dailyQuestionBodySchema.parse(question)).toEqual(question);
     expect(ok(dailyQuestionBodySchema, { ...question, answer: 4 })).toBe(false);
     expect(
@@ -154,7 +154,21 @@ describe("the console's bodies", () => {
     expect(ok(dailyQuestionBodySchema, { ...question, prompt: { ar: `س${RLO}`, en: "Q" } })).toBe(
       false,
     );
-    expect(ok(dailyQuestionBodySchema, { ...question, prompt: { ar: " ", en: "Q" } })).toBe(false);
+    expect(ok(dailyQuestionBodySchema, { ...question, prompt: { ar: " ", en: "" } })).toBe(false);
+  });
+
+  it("takes each text of a question in one language, which then stands in both (ADR-898)", () => {
+    const [first, ...others] = question.options;
+    const body = {
+      ...question,
+      prompt: { ar: " ", en: "Q" },
+      options: [{ ar: first?.ar, en: "" }, ...others],
+    };
+    expect(dailyQuestionBodySchema.parse(body)).toEqual({
+      ...question,
+      prompt: { ar: "Q", en: "Q" },
+      options: [{ ar: first?.ar, en: first?.ar }, ...others],
+    });
   });
 
   it("takes three different questions and an optional sponsor name", () => {

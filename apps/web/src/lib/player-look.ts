@@ -71,20 +71,6 @@ function figureOf({ name, photo }: Worn, lost: readonly string[]): Figure | null
   return figures.find((figure) => figure !== null && !lost.includes(figure.src)) ?? null;
 }
 
-/** Every frame leaves two thirds of its width open; the round reaches a little under its edge. */
-const OPENING = 0.71;
-
-/** In pixels: how wide the round of a character is, and in it how tall the character stands and how far it hangs. */
-export function faceLook(
-  character: WebArtName,
-  size: number,
-  framed: boolean,
-): Readonly<{ round: number; tall: number; drop: number }> {
-  const round = framed ? size * OPENING : size;
-  const { tall, drop } = STANDS[character] ?? MIDDLE;
-  return { round, tall: round * tall, drop: round * drop };
-}
-
 /** In pixels: a crest's height, and where on it the number of the level stands. */
 export function crestLook(
   width: number,

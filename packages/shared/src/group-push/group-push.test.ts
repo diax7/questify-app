@@ -36,13 +36,30 @@ describe("the text of a group push", () => {
     });
   });
 
-  it("refuses an empty field, naming it", () => {
-    expect(issuesOf({ ...GOOD, title: { ar: "", en: GOOD.title.en } })).toEqual([
+  it("refuses a text that is in neither language, naming both fields", () => {
+    expect(issuesOf({ ...GOOD, title: { ar: "", en: " " } })).toEqual([
       "title.ar:required",
+      "title.en:required",
     ]);
-    expect(issuesOf({ ...GOOD, body: { ar: GOOD.body.ar, en: "   " } })).toEqual([
+    expect(issuesOf({ ...GOOD, body: { ar: "", en: "   " } })).toEqual([
+      "body.ar:required",
       "body.en:required",
     ]);
+  });
+
+  it("takes a title and a text in one language each, which then stand in both (ADR-898)", () => {
+    const checked = checkGroupPushText({
+      title: { ar: "", en: GOOD.title.en },
+      body: { ar: GOOD.body.ar, en: "  " },
+    });
+    expect(checked).toEqual({
+      ok: true,
+      text: {
+        title: { ar: GOOD.title.en, en: GOOD.title.en },
+        body: { ar: GOOD.body.ar, en: GOOD.body.ar },
+      },
+    });
+    expect(issuesOf({ ...GOOD, title: { ar: "", en: "عرض" } })).toEqual(["title.en:language"]);
   });
 
   it("holds the title to 60 and the text to 140 characters", () => {

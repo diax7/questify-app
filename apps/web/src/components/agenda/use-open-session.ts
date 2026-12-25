@@ -3,7 +3,7 @@
 import type { TeamSession } from "@questify/shared";
 import type { Agenda } from "#src/components/agenda/use-agenda.ts";
 import { useDropDeadLink, useOpened } from "#src/components/inbox/use-opened.ts";
-import { placeKey, type Lane } from "#src/lib/agenda-lanes.ts";
+import { placeOfLane, type Lane } from "#src/lib/agenda-lanes.ts";
 import {
   newSession,
   sessionAgain,
@@ -43,12 +43,11 @@ function askedOf(read: (name: (typeof ADDRESS)[number]) => string | null): Asked
 function newStart(
   { at, in: key }: Asked,
   like: TeamSession | null,
-  { clock, places }: Agenda,
+  { clock, sessions, places }: Agenda,
   usual: string,
 ): SessionTyped {
-  const place = places.find((one) => placeKey(one) === key);
   return like === null
-    ? newSession(isTime(at) ? at : usual, clock, place)
+    ? newSession(isTime(at) ? at : usual, clock, placeOfLane(key, sessions, places))
     : sessionAgain(like, clock);
 }
 

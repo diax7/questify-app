@@ -13,6 +13,7 @@ import {
   sponsorTyped,
   tagCalls,
   tagOf,
+  withPicked,
 } from "#src/lib/sponsor-form.ts";
 
 const QUEST = "33333333-3333-4333-8333-333333333333";
@@ -78,6 +79,14 @@ describe("what a sponsor presents", () => {
       { kind: "reward", targetId: REWARD, sponsorId: acme.id },
     ]);
     expect(tagCalls(before, before, acme.id)).toEqual([]);
+  });
+
+  it("has what is chosen in the list too, before anybody adds it, and has it once", () => {
+    const typed = sponsorTyped(acme);
+    const reward = givenOf("reward", REWARD);
+    expect(withPicked(typed, reward).presents).toEqual([givenOf("quest", QUEST), reward]);
+    expect(withPicked(typed, givenOf("quest", QUEST))).toBe(typed);
+    expect(withPicked(typed, null)).toBe(typed);
   });
 
   it("knows who has an item now, unless it is the sponsor in the form", () => {

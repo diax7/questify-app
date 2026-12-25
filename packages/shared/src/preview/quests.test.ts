@@ -153,6 +153,7 @@ describe("where a quest stands", () => {
       ),
     ];
     expect(states(list, "first")["turn"]).toBe("open");
+    expect(read(list, "first").quests.map(({ skipped }) => skipped)).toEqual([true, false, false]);
   });
 });
 

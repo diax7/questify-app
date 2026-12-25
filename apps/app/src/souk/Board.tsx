@@ -2,10 +2,10 @@ import { EXPEDITION as c, type MemberSponsor } from "@questify/shared";
 import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "#src/components/AppText.tsx";
-import { Meter } from "#src/components/Meter.tsx";
 import { Tag } from "#src/components/Tag.tsx";
 import { PresentedBy } from "#src/event/PresentedBy.tsx";
 import type { ShopReward } from "#src/event/shop-api.ts";
+import { ToGo } from "#src/event/ToGo.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { boardOf, pushOf } from "#src/souk/board-light.ts";
 import { Framed } from "#src/souk/Framed.tsx";
@@ -27,7 +27,7 @@ type Clock = Readonly<{ now: number; zone: string }>;
 /** Under its name (`children`) the price of a prize and how it stands, in cream on the wall. */
 function Words({
   prize,
-  words: { state, stock, left },
+  words: { state, stock, ahead },
   sponsor,
   large,
   children,
@@ -48,9 +48,7 @@ function Words({
           {stock}
         </AppText>
       </View>
-      {left === null ? null : (
-        <Meter settled height={6} value={reward.price - missing} goal={reward.price} label={left} />
-      )}
+      {ahead ? <ToGo slim price={reward.price} missing={missing} /> : null}
       {state === null ? null : <Tag {...state} />}
       <PresentedBy small sponsor={sponsor} />
     </View>

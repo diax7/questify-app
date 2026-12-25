@@ -37,7 +37,53 @@ const FIELD_KEYS = {
   nameEn: "eventChanges.nameEn",
 } as const satisfies Record<Changed["field"], MessageKey>;
 
-const ITEM_ACTIONS = new Map<string, MessageKey>([
+/** What the console sums up ("Maps changed") and the event's own team wants to know exactly. */
+const EXACT = [
+  "category.create",
+  "category.update",
+  "category.delete",
+  "category.reorder",
+  "quest.update",
+  "quest.reorder",
+  "reward.create",
+  "reward.update",
+  "reward.remove",
+  "reward.codes.add",
+  "rank_prize.create",
+  "rank_prize.update",
+  "rank_prize.remove",
+  "map.create",
+  "map.save",
+  "map.order",
+  "map.pin_create",
+  "map.pin_save",
+  "map.pin_delete",
+  "session.create",
+  "session.save",
+  "session.import",
+  "session.delete",
+  "session.registration",
+  "sponsor.create",
+  "sponsor.save",
+  "sponsor.delete",
+  "sponsor.tag",
+  "announcement.send",
+  "announcement.schedule",
+  "boost.create",
+  "boost.update",
+  "boost.delete",
+  "community.goal_create",
+  "community.goal_update",
+  "community.goal_delete",
+  "souvenir.create",
+  "souvenir.update",
+  "souvenir.activate",
+  "souvenir.stop",
+  "souvenir.delete",
+] as const;
+
+const WORDS = new Map<string, MessageKey>([
+  ...EXACT.map((action) => [action, `office.log.${action}`] as const),
   ["quest_item.create", "eventChanges.itemAdded"],
   ["quest_item.update", "eventChanges.itemEdited"],
   ["quest_item.remove", "eventChanges.itemRemoved"],
@@ -45,7 +91,7 @@ const ITEM_ACTIONS = new Map<string, MessageKey>([
 
 /** What happened, in the past. */
 export const historyWords = (action: string): MessageKey =>
-  ITEM_ACTIONS.get(action) ?? historyKeyOf(action) ?? "console.history.eventEdit";
+  WORDS.get(action) ?? historyKeyOf(action) ?? "console.history.eventEdit";
 
 /** By how an action begins, the exact ones first: the picture its page has in the menu, so like things look alike. */
 const ICONS: readonly (readonly [start: string, icon: IconName])[] = [
@@ -100,3 +146,45 @@ export const historyDetail = (
 /** Who did it: their email, or that it was Questify. */
 export const historyWho = ({ actor, email }: EventHistoryEntry, t: Translate): string =>
   actor === "support" ? t("support.questify") : (email ?? t("eventChanges.team"));
+
+/** One line of the list: what happened, to what, by whom, when it did (`at`), and how many times. */
+export type HistoryLine = Readonly<{
+  id: string;
+  icon: IconName;
+  title: string;
+  detail: string | undefined;
+  who: string;
+  at: string;
+  times: number;
+}>;
+
+/**
+ * The entries as lines, the newest first. What one person did several times within a minute and would read the same every
+ * time stands once, where the newest of them is, with its number.
+ */
+export function historyLines(
+  entries: readonly EventHistoryEntry[],
+  language: Language,
+  t: Translate,
+): readonly HistoryLine[] {
+  const lines = new Map<string, HistoryLine>();
+  for (const entry of entries) {
+    const { id, action, at } = entry;
+    const title = t(historyWords(action));
+    const detail = historyDetail(entry, language, t);
+    const who = historyWho(entry, t);
+    const minute = at.slice(0, "2026-12-24T18:57".length);
+    const reads = JSON.stringify([title, detail, who, minute]);
+    const line = lines.get(reads) ?? {
+      id,
+      icon: historyIcon(action),
+      title,
+      detail,
+      who,
+      at,
+      times: 0,
+    };
+    lines.set(reads, { ...line, times: line.times + 1 });
+  }
+  return [...lines.values()];
+}

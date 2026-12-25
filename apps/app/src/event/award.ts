@@ -195,14 +195,20 @@ export function awardAfter(
 export type PurseSteps = Readonly<{ before: number; sealed: number; after: number }>;
 
 /** An answer in review moves no purse, and nor does one that nobody knows yet to be this event's. */
-const balanceAfter = ({ mode, paidIn, balance }: Award, before: number): number =>
-  paidIn === "here" && mode !== "waiting" ? (balance ?? before) : before;
+const balanceAfter = (
+  { mode, paidIn, balance }: Award,
+  before: number,
+  now: number | null,
+): number => (paidIn === "here" && mode !== "waiting" ? (balance ?? now ?? before) : before);
 
-/** The steps of the purse, or null where this event shows none, or did not pay. */
-export function purseSteps(award: Award): PurseSteps | null {
+/**
+ * The steps of the purse, or null where this event shows none, or did not pay. `now` is what the phone knows by now: that
+ * is where the purse goes when the award itself names no balance.
+ */
+export function purseSteps(award: Award, now: number | null = null): PurseSteps | null {
   const before = award.before.balance;
   if (before === null || award.paidIn === "elsewhere") return null;
-  const after = balanceAfter(award, before);
+  const after = balanceAfter(award, before, now);
   const bonus = after === before ? 0 : (award.stage?.points ?? 0);
   return { before, sealed: after - bonus, after };
 }

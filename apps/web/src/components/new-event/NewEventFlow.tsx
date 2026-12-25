@@ -2,6 +2,7 @@
 
 import type { Language } from "@questify/shared";
 import { useSearchParams } from "next/navigation";
+import { DraftGuard } from "#src/components/DraftGuard.tsx";
 import { BasicsStep } from "#src/components/new-event/BasicsStep.tsx";
 import { CopyStep } from "#src/components/new-event/CopyStep.tsx";
 import { StartStep } from "#src/components/new-event/StartStep.tsx";
@@ -61,12 +62,9 @@ const canCopy = ({ state }: Events): boolean | null =>
   state.kind === "loading" ? null : state.kind === "ready" && state.value.length > 0;
 
 /** The step the address asks for: `?step=basics` with `template=` or `copy=`, `?step=copy` to choose which, or the start. */
-function Step(flow: FlowProps) {
+function Step({ step, typedFor, ...flow }: FlowProps & Asks & Readonly<{ step: string }>) {
   const asked = useSearchParams();
   const events = useConsoleRead(`/v1/organizers/${flow.organizerId}/events`, readEvents);
-  const typedFor = useTyped();
-  const step = asked.get("step") ?? "start";
-  useStepFocus(step);
   if (step === "copy" || asked.has("copy")) {
     return <Copying {...flow} typedFor={typedFor} events={events} />;
   }
@@ -74,6 +72,20 @@ function Step(flow: FlowProps) {
     <Basics {...flow} typedFor={typedFor} source={startOf(asked.get("template"))} />
   ) : (
     <StartStep {...flow} copies={canCopy(events)} />
+  );
+}
+
+/** The steps, and what was typed in them: step 2 asks before it is left, and the others on its behalf. */
+function Making(flow: FlowProps) {
+  const step = useSearchParams().get("step") ?? "start";
+  const { typedFor, unsaved } = useTyped();
+  useStepFocus(step);
+  return (
+    <>
+      <Steps language={flow.language} step={step === "basics" ? "basics" : "start"} />
+      <Step {...flow} step={step} typedFor={typedFor} />
+      <DraftGuard language={flow.language} dirty={unsaved && step !== "basics"} />
+    </>
   );
 }
 
@@ -117,10 +129,7 @@ export function NewEventFlow({
         }
       />
       {canCreate ? (
-        <>
-          <Steps language={language} step={asked.get("step") === "basics" ? "basics" : "start"} />
-          <Step language={language} organizerId={organizerId} />
-        </>
+        <Making language={language} organizerId={organizerId} />
       ) : (
         <NotYours language={language} all={all} />
       )}

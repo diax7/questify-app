@@ -1,5 +1,6 @@
 import { toLocalInput } from "@questify/shared";
 import { pinIsValid, pinTyped } from "#src/lib/coordinates.ts";
+import { isTime } from "#src/lib/wall-clock.ts";
 
 type Bilingual = Readonly<{ ar: string | null; en: string | null }>;
 
@@ -155,7 +156,7 @@ export function editRewardBody(draft: RewardDraft, before: RewardDraft): Record<
 export const needsPrizeDesk = (kind: RewardKind, editing: boolean, deskSet: boolean): boolean =>
   !editing && kind === "item" && !deskSet;
 
-export type RewardField = "name" | "price" | "stock" | "perPlayerLimit" | "closesAt";
+export type RewardField = "name" | "price" | "stock" | "perPlayerLimit" | "opensAt" | "closesAt";
 
 const between = (value: number, low: number, high: number) =>
   Number.isInteger(value) && value >= low && value <= high;
@@ -176,8 +177,10 @@ const stockRefused = (draft: RewardDraft, unitsOut: number): boolean =>
 
 const limitRefused = (limit: string): boolean => limit !== "" && !between(Number(limit), 1, 100);
 
-const windowRefused = (draft: RewardDraft): boolean =>
-  draft.opensAt !== "" && draft.closesAt !== "" && draft.closesAt <= draft.opensAt;
+const timeRefused = (typed: string): boolean => typed !== "" && !isTime(typed);
+
+const endRefused = ({ opensAt, closesAt }: RewardDraft): boolean =>
+  timeRefused(closesAt) || (opensAt !== "" && closesAt !== "" && closesAt <= opensAt);
 
 /** The refusals in the order the API checks them; the first one that holds is the field to fix. */
 const REFUSALS: readonly (readonly [
@@ -188,7 +191,8 @@ const REFUSALS: readonly (readonly [
   ["price", (draft) => !between(draft.price, 1, 1_000_000)],
   ["stock", stockRefused],
   ["perPlayerLimit", (draft) => limitRefused(draft.perPlayerLimit)],
-  ["closesAt", windowRefused],
+  ["opensAt", (draft) => timeRefused(draft.opensAt)],
+  ["closesAt", endRefused],
 ];
 
 export type ShopField = "pickupMinutes" | "daysAfter" | "daysAfterShorter";
@@ -252,8 +256,10 @@ const shopBody = ({
 });
 
 /**
- * The body of `PUT …/shop`: only what is different from `saved`, the settings as they were last read. The API keeps what
- * is left out, so what a co-editor changed meanwhile stays, and the days of a closed shop are never sent (ADR-336).
+ * The body of `PUT …/shop`: only what is different from `saved`, the settings as they were last read. The API keeps a
+ * setting that is left out, so what a co-editor changed meanwhile stays, and the days of a closed shop are never sent
+ * (ADR-336). The rules are one setting: both languages go as soon as one is different, since the API reads a language
+ * left out of them as empty.
  */
 export function shopRequest(settings: ShopSettings, saved: ShopSettings): Record<string, unknown> {
   const before: Readonly<Record<string, unknown>> = shopBody(saved);
@@ -403,8 +409,8 @@ export function deskProblem(draft: DeskDraft): DeskField | undefined {
   return windowsAreValid(draft.windows) ? undefined : "deskHours";
 }
 
-const windowIsBroken = (window: WindowDraft): boolean =>
-  window.opensAt === "" || window.closesAt === "" || window.closesAt <= window.opensAt;
+const windowIsBroken = ({ opensAt, closesAt }: WindowDraft): boolean =>
+  !isTime(opensAt) || !isTime(closesAt) || closesAt <= opensAt;
 
 /** 1 to 14 windows, each filled and closing after it opens, in order and not overlapping. */
 function windowsAreValid(windows: readonly WindowDraft[]): boolean {

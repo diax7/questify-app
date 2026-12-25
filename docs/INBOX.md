@@ -985,3 +985,18 @@ The selected reference combines historic architecture and playful feedback, most
 
 > I think previously I told you for the mobile bar for the Arabic, do not flip from the right to left. I change my mind. Please remove this rule. If you needed to reverse the order of them. Yes, please do it. It's fine for me.
 
+## 2026-12-25 — Owner: use the new version now, on CranL -> processed (tag `release-20261225-1`)
+
+> I would like to use it and keep working on it. If it's possible, I want to use it as soon as I can, even though some of the pages are not complete yet. Please provide a version of it for admin, for event organizer, and as an APK Android application. [...] For hosting, you can use the current hosting in Cramul.
+
+> Don't take backup for the current one, no need
+
+> Yes upload to github that's fine
+
+## 2026-12-25 — Owner: notes from the test, passwords -> processed (ADR-897)
+
+> Let's try to make it a little simpler. No need to have those rules, and also no need to ask for at least 12 letters or 12 characters. 10 characters is fine. I don't really want to complicate the password selection, so please do fix this. Not now, it's fine, but for the future releases.
+
+## 2026-12-25 — Owner: notes from the test, two languages -> processed (ADR-898)
+
+> Let's say that both of them are showing all the time, like Arabic and English, but one of them are mandatory. Doesn't require which one, like he can have it in Arabic only or English only, and if you have both, then in the English version it will show the English version, and the Arabic version it will show the Arabic version. But if he has only one of them filled, then it will show for the both language versions. I think this is a better thinking for all the options that require dual language.

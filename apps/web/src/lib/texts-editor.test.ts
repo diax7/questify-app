@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_TEXT_KEYS, EVENT_TEXT_MAX, readEventTexts } from "@questify/shared";
-import { bodyOf, differs, draftOf, isRenamed, problemOf, withText } from "#src/lib/texts-editor.ts";
+import {
+  bodyOf,
+  differs,
+  draftOf,
+  isRenamed,
+  nameInBoth,
+  problemOf,
+  withText,
+} from "#src/lib/texts-editor.ts";
 
 const PRIZES = readEventTexts({
   ar: { "nav.rewards": "الهدايا" },
@@ -17,12 +25,21 @@ describe("the labels draft", () => {
     expect(draftOf(PRIZES).en["nav.rewards"]).toBe("Prizes");
   });
 
-  it("saves only what is typed, trimmed, and leaves a blank to the platform's text", () => {
+  it("opens a label that is the same in both in the language it was written in", () => {
+    const draft = draftOf(
+      readEventTexts({ en: { "nav.map": "Atlas" }, ar: { "nav.scan": "امسح" } }),
+    );
+    expect([draft.en["nav.map"], draft.ar["nav.map"]]).toEqual(["Atlas", ""]);
+    expect([draft.en["nav.scan"], draft.ar["nav.scan"]]).toEqual(["", "امسح"]);
+  });
+
+  it("saves what is typed, trimmed and in both languages, and leaves a blank to the platform's text", () => {
     const draft = withText(draftOf(PRIZES), "en", "nav.scan", "  Go  ");
     expect(bodyOf(draft)).toEqual({
-      ar: { "nav.rewards": "الهدايا" },
+      ar: { "nav.rewards": "الهدايا", "nav.scan": "Go" },
       en: { "nav.rewards": "Prizes", "nav.scan": "Go" },
     });
+    expect(nameInBoth(draft, "nav.scan")).toEqual({ ar: "Go", en: "Go" });
     expect(bodyOf(withText(draft, "en", "nav.scan", "   ")).en).toEqual({
       "nav.rewards": "Prizes",
     });
@@ -41,6 +58,11 @@ describe("the labels draft", () => {
     expect(differs(withText(saved, "en", "nav.rewards", " Prizes "), saved)).toBe(false);
     expect(differs(withText(saved, "en", "nav.rewards", "Gifts"), saved)).toBe(true);
     expect(differs(withText(saved, "en", "nav.rewards", ""), saved)).toBe(true);
+  });
+
+  it("names the field of a label in one language only, whichever the server's check meets first", () => {
+    const wrong = withText(draftOf(readEventTexts(undefined)), "en", "nav.map", "{x}");
+    expect(problemOf(wrong)).toEqual({ key: "nav.map", language: "en" });
   });
 
   it("names the label and language the server would refuse, and nothing for good text", () => {

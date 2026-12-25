@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   previewBodies,
+  previewRefusalOf,
   readBranding,
   readEventLayout,
   readEventTerms,
@@ -138,15 +139,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the preview beside a player's 
     expect(answer.statusCode, `${method} ${path}: ${answer.body}`).toBeLessThan(300);
     return answer.json<T>();
   };
+  const askedByPlayer = async (path: string) => {
+    const headers = { authorization: `Bearer ${player}` };
+    const answer = await test.app.inject({ method: "GET", url: path, headers });
+    return { status: answer.statusCode, body: answer.json<Record<string, unknown>>() };
+  };
   /** The body a player gets, as the app reads it. */
   const asPlayer = async (path: string) => {
-    const answer = await test.app.inject({
-      method: "GET",
-      url: path,
-      headers: { authorization: `Bearer ${player}` },
-    });
-    expect(answer.statusCode, `${path}: ${answer.body}`).toBe(200);
-    return answer.json<Record<string, unknown>>();
+    const { status, body } = await askedByPlayer(path);
+    expect(status, `${path}: ${JSON.stringify(body)}`).toBe(200);
+    return body;
   };
 
   const addContent = async () => {
@@ -361,5 +363,17 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the preview beside a player's 
 
   it("holds none of the team's secrets", () => {
     expect(JSON.stringify(preview)).not.toContain("HIDDEN");
+  });
+
+  it("has no answer for what the team switched off, and the server's reason for it", async () => {
+    for (const door of ["/ranking", "/features/shop", "/features/maps", "/features/agenda"]) {
+      await asOwner("PUT", door, { enabled: false });
+    }
+    const closed = previewBodies(await readTeam(), "first", new Date()) ?? {};
+    for (const part of ["ranking", "shop", "maps", "sessions"]) {
+      const path = `/v1/events/${event}/${part}`;
+      expect(Object.keys(closed), part).not.toContain(path);
+      expect(previewRefusalOf(path), part).toEqual(await askedByPlayer(path));
+    }
   });
 });

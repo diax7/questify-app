@@ -1,33 +1,59 @@
-import type { ProfileItem } from "@questify/shared";
 import type { Souvenir } from "#src/story/story-view.ts";
 
-/** The page has room for so many; the picture at the end says how many more there were. */
+/** The page has room for so many. */
 const MOST = 6;
 export const GAP = 14;
 
-/** The souvenirs a page shows. What has a picture stands before the plates, so no row begins with a gap. */
+/** What the player takes home, as it hangs together: what has a picture, and under it the titles on their plates. */
+export type Collection<One> = Readonly<{ rounds: readonly One[]; plates: readonly One[] }>;
+
 export function onPage<One extends Pick<Souvenir, "item">>(
   souvenirs: readonly One[],
-): readonly One[] {
+): Collection<One> {
   const shown = souvenirs.slice(0, MOST);
-  const plates = shown.filter(({ item }) => item.kind === "title");
-  return [...shown.filter((one) => !plates.includes(one)), ...plates];
+  const isPlate = ({ item }: One) => item.kind === "title";
+  return { rounds: shown.filter((one) => !isPlate(one)), plates: shown.filter(isPlate) };
 }
 
-export type Grid = Readonly<{
-  /** How large a face is that wears one. */
-  size: number;
-  column: number;
-  /** A title says its name on a plate, and gets the room of two for it. */
-  plate: number;
-}>;
+/** Two and two for four, which three beside each other would leave with a gap. */
+const besideEachOther = (count: number): number => {
+  if (count <= 1) return 1;
+  return count === 2 || count === 4 ? 2 : 3;
+};
 
-/** One stands alone and large, two and three beside each other, and more in rows. */
-export function souvenirGrid(kinds: readonly ProfileItem["kind"][], width: number): Grid {
-  const alone = Math.min(width, 260);
-  if (kinds.length <= 1) return { size: 148, column: alone, plate: alone };
-  const cells = kinds.reduce((sum, kind) => sum + (kind === "title" ? 2 : 1), 0);
-  const across = cells === 2 || cells === 4 ? 2 : 3;
-  const column = Math.min(150, Math.floor((width - (across - 1) * GAP) / across));
-  return { size: Math.min(cells > 3 ? 84 : 104, column), column, plate: 2 * column + GAP };
+/** How high the name under a round is with the air over it, and who gave it. */
+const NAME = 25;
+const GIVEN = 23;
+/** How large a round is on a phone: one alone, those in one row, those in two; and the least that shows a frame's work. */
+const LARGEST = [148, 104, 92] as const;
+const LEAST = 64;
+const COLUMN = 164;
+/** On a page wider than a phone's they grow with it, up to this. */
+const WIDE = 400;
+const GROWS = 1.25;
+
+export type Grid = Readonly<{ size: number; column: number }>;
+
+/**
+ * The rounds alone make the rows, so none has a gap, and are as large as the sky lets them be with the words under them.
+ * `high` is that sky. The plates in the middle below may hang before the town.
+ */
+export function souvenirGrid(
+  rounds: readonly Pick<Souvenir, "presentedBy">[],
+  { width, high }: Readonly<{ width: number; high: number }>,
+): Grid {
+  const across = besideEachOther(rounds.length);
+  const grown = Math.min(GROWS, Math.max(1, width / WIDE));
+  const most = Math.floor((width - (across - 1) * GAP) / across);
+  const column = Math.min(across === 1 ? width : Math.round(COLUMN * grown), most);
+  const rows = Math.max(1, Math.ceil(rounds.length / across));
+  const given = new Set(
+    rounds.flatMap(({ presentedBy }, index) =>
+      presentedBy === null ? [] : [Math.floor(index / across)],
+    ),
+  );
+  const words = rows * NAME + given.size * GIVEN + (rows - 1) * GAP;
+  const largest = grown * (LARGEST[across === 1 ? 0 : Math.min(rows, 2)] ?? LEAST);
+  const fits = Math.min(Math.round(largest), column, Math.floor((high - words) / rows));
+  return { size: Math.max(LEAST, fits), column };
 }

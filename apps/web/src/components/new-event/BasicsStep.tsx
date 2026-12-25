@@ -7,7 +7,6 @@ import {
   KindField,
   NAME_ID,
   NameFields,
-  OTHER_NAME_ID,
   PlaceFields,
   TimeField,
   ZoneField,
@@ -23,7 +22,6 @@ import {
   freshBasics,
   isTyped,
   problemsOf,
-  writtenIn,
   type Basics,
   type Checked,
   type Problems,
@@ -34,10 +32,8 @@ import { saysEnded } from "#src/lib/session-ended.ts";
 import { shownProblems } from "#src/lib/shown-problems.ts";
 import { describeProblem } from "#src/lib/sign-in-errors.ts";
 import { keyedRequest, lastingKey } from "#src/lib/use-request-key.ts";
-import { Button } from "#src/ui/Button.tsx";
 import { FieldGroup, Form } from "#src/ui/Field.tsx";
 import { focusFirst } from "#src/ui/focus-first.ts";
-import { Icon } from "#src/ui/Icon.tsx";
 import { SaveBar } from "#src/ui/SaveBar.tsx";
 import { useToast } from "#src/ui/Toast.tsx";
 
@@ -78,39 +74,15 @@ function useCreate(language: Language, organizerId: string, source: Source) {
   return { busy, create };
 }
 
-const OTHER = { ar: "en", en: "ar" } as const;
-
-/**
- * The fields of the other language: there from the start when something is written in it, or once they are asked for. The
- * focus goes to where the person types first: this step takes the place of the card that was pressed, and those fields
- * the place of their button.
- */
-function useBoth(written: boolean) {
-  const [there] = useState(written);
-  const [added, setAdded] = useState(false);
+/** Puts the focus where the person types first: this step takes the place of the card that was pressed. */
+function useNameFocus(): void {
   useEffect(() => {
-    const field = document.getElementById(added ? OTHER_NAME_ID : NAME_ID);
-    field?.focus({ preventScroll: !added });
-  }, [added]);
-  return { both: there || added, add: () => setAdded(true) };
+    document.getElementById(NAME_ID)?.focus({ preventScroll: true });
+  }, []);
 }
 
 const ALL: ReadonlySet<Checked> = new Set(CHECKED);
 const NONE: ReadonlySet<Checked> = new Set();
-
-/** Adds the fields of the other language. */
-function OtherLanguage({ language, add }: Readonly<{ language: Language; add: () => void }>) {
-  return (
-    <div className={styles.languages}>
-      <Button size="sm" onClick={add}>
-        <Icon name="plus" />
-        {translatorFor(language)(
-          language === "ar" ? "studio.new.addEnglish" : "studio.new.addArabic",
-        )}
-      </Button>
-    </div>
-  );
-}
 
 /**
  * Step 2 of a new event (OD-22, OD-23): its name, its times, its kind and its place. A field is checked when it is left
@@ -129,7 +101,7 @@ export function BasicsStep({
   const basics = typed ?? first;
   const [seen, setSeen] = useState(NONE);
   const [refused, setRefused] = useState<Problems>({});
-  const { both, add } = useBoth(writtenIn(basics, OTHER[language], source));
+  useNameFocus();
   const { busy, create } = useCreate(language, organizerId, source);
   const copy = source.kind === "copy";
 
@@ -150,14 +122,14 @@ export function BasicsStep({
     problems: { ...refused, ...shownProblems(problemsOf(basics), seen) },
     disabled: busy,
     change: (patch: Partial<Basics>) => {
-      type((before = first) => ({ ...before, ...patch }));
+      type(first, patch);
       setRefused({});
     },
     left: (field: Checked) => setSeen((before) => new Set([...before, field])),
   };
   return (
     <Form noValidate className={styles.form} onSubmit={(submitted) => void submit(submitted)}>
-      <NameFields {...fields} both={both} />
+      <NameFields {...fields} />
       <FieldGroup layout="columns">
         <TimeField {...fields} at="startsAt" />
         <TimeField {...fields} at="endsAt" />
@@ -168,8 +140,7 @@ export function BasicsStep({
           <KindField {...fields} />
         </FieldGroup>
       )}
-      {copy || basics.kind === "virtual" ? null : <PlaceFields {...fields} both={both} />}
-      {both ? null : <OtherLanguage language={language} add={add} />}
+      {copy || basics.kind === "virtual" ? null : <PlaceFields {...fields} />}
       <SaveBar
         always
         language={language}

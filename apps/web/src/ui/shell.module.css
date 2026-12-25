@@ -344,7 +344,7 @@ html:has(.shell .offline) {
 @media (max-width: 40rem) {
   /* The logo and the Menu button show their picture alone: the line belongs to the event's name. */
   .shell:has([data-event-bar]) .brand {
-    min-inline-size: var(--control-height);
+    min-inline-size: max(var(--control-height), 2rem);
   }
 
   .shell:has([data-event-bar]) .name > bdi {

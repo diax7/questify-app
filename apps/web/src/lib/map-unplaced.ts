@@ -1,7 +1,7 @@
 import { MAP_AMENITIES, type TeamMap, type TeamSponsor } from "@questify/shared";
 import type { PlaceNames } from "#src/lib/agenda-lanes.ts";
 import { pinNamed } from "#src/lib/map-pins.ts";
-import { PRIZE_DESK, sponsorNames } from "#src/lib/map-signs.ts";
+import { prizeDesk, sponsorNames } from "#src/lib/map-signs.ts";
 import { pinnedQuestIds } from "#src/lib/maps.ts";
 import { newPin, type PinTyped } from "#src/lib/pin-form.ts";
 
@@ -46,9 +46,10 @@ const placed = (kind: "section" | "booth", { ar, en }: PlaceNames): Unplaced => 
 export function unplacedOf({ maps, quests, places, sponsors, prizes }: Event): readonly Unplaced[] {
   const missing = (place: PlaceNames): boolean => pinNamed(maps, place) === undefined;
   const pinned = pinnedQuestIds(maps);
+  const desk = prizeDesk();
   return [
     ...places.filter(missing).map((place) => placed("section", place)),
-    ...(prizes && missing(PRIZE_DESK) ? [placed("booth", PRIZE_DESK)] : []),
+    ...(prizes && missing(desk) ? [placed("booth", desk)] : []),
     ...sponsors
       .filter((sponsor) => sponsor.booth !== null && missing(sponsorNames(sponsor)))
       .map((sponsor) => ({ ...placed("booth", sponsorNames(sponsor)), sponsorId: sponsor.id })),

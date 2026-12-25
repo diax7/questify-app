@@ -38,6 +38,17 @@ export function startText(instant: string, zone: string, language: Language): st
   return withArabicComma(`${day}, ${toLocalInput(at, zone).slice(11)}`, language);
 }
 
+/** The day and the time of something that is over: "24 Dec · 13:28". It is one word, so no line breaks inside it. */
+export function dateText(instant: string, zone: string, language: Language): string {
+  const at = new Date(instant);
+  const day = new Intl.DateTimeFormat(LOCALES[language], {
+    timeZone: zone,
+    day: "numeric",
+    month: "short",
+  }).format(at);
+  return `${day} · ${toLocalInput(at, zone).slice(11)}`.replaceAll(" ", "\u00a0");
+}
+
 type Days = Readonly<{ startsAt: string | null; endsAt: string | null; timezone: string }>;
 
 /** The days an event runs: "Thu 24 Dec – Sat 26 Dec", one day alone, or nothing for an event without dates. */

@@ -5,6 +5,7 @@ import {
   BLANK_QUESTION,
   canPick,
   challengeBodyOf,
+  challengeDraftOf,
   chunkWords,
   parseWordLines,
   questionBodyOf,
@@ -33,14 +34,16 @@ const draft: QuestionDraft = {
 };
 
 describe("questionGaps", () => {
-  it("names every text that is still missing, an answer by its place and language", () => {
+  it("names every text that is in neither language, an answer by its place", () => {
     expect(questionGaps(draft)).toEqual([]);
     const half = {
       ...draft,
       promptEn: "  ",
       options: [{ ar: "", en: "Riyadh" }, draft.options[1]!],
     };
-    expect(questionGaps(half)).toEqual(["promptEn", "0-ar"]);
+    expect(questionGaps(half)).toEqual([]);
+    const blank = { ...half, promptAr: "", options: [draft.options[0]!, { ar: " ", en: "" }] };
+    expect(questionGaps(blank)).toEqual(["prompt", 1]);
   });
 });
 
@@ -64,7 +67,7 @@ describe("questionBodyOf", () => {
   });
 
   it.each([
-    ["no Arabic prompt", { promptAr: " " }, "prompt"],
+    ["no prompt", { promptAr: " ", promptEn: "" }, "prompt"],
     ["a prompt past 300 characters", { promptEn: "x".repeat(301) }, "prompt"],
     ["a direction-override character", { promptEn: "What‮?" }, "prompt"],
     ["a blank option", { options: [draft.options[0]!, { ar: "", en: "" }] }, "options"],
@@ -120,6 +123,13 @@ describe("challengeBodyOf", () => {
     });
   });
 
+  it("sends a sponsor named in one language for both, and opens it as it was written", () => {
+    const checked = challengeBodyOf({ ...ready, sponsorEn: "Palm Co" });
+    const name = { ar: "Palm Co", en: "Palm Co" };
+    expect(checked.ok && checked.body.sponsor).toEqual({ name });
+    expect(challengeDraftOf([...IDS], name)).toMatchObject({ sponsorAr: "", sponsorEn: "Palm Co" });
+  });
+
   it("sends a sponsor named in both languages, trimmed", () => {
     const checked = challengeBodyOf({
       ...ready,
@@ -134,7 +144,6 @@ describe("challengeBodyOf", () => {
   it.each([
     ["a question not chosen", { questionIds: [IDS[0], IDS[1], ""] as const }, "questions"],
     ["the same question twice", { questionIds: [IDS[0], IDS[0], IDS[1]] as const }, "questions"],
-    ["a sponsor in one language only", { sponsorEn: "Palm Co" }, "sponsor"],
     [
       "a sponsor name past 60 characters",
       { sponsorAr: "ا".repeat(61), sponsorEn: "Palm" },

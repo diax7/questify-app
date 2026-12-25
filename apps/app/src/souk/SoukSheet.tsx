@@ -98,6 +98,7 @@ function useOffered({ view, now, actions, ended }: Open, step: OfferStep | undef
       prize={prize}
       view={view}
       now={now}
+      ended={ended}
       back={step.back === true}
       onPin={actions.pending === null ? pin : undefined}
     />
@@ -133,7 +134,6 @@ function useTicket(
         tear={live ? "whole" : tear}
         landed={landed}
         onCancel={actions.pending === null ? () => actions.cancel(mine, view) : undefined}
-        onClose={actions.close}
       />
     ),
     foot: live ? <PassFoot {...{ mine, view, now, again, actions }} /> : null,

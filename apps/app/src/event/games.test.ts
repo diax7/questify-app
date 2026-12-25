@@ -179,6 +179,7 @@ const short = (
   result,
   target,
   attemptsLeft,
+  closed: attemptsLeft === 0,
   ...paidExtrasOf({}),
 });
 
@@ -310,9 +311,18 @@ describe("a round's result", () => {
   it("or it is over without points: done before, short of its target, not counted, or too late", () => {
     const target = { game: "memory_match" };
     expect(resultAnswerOf(answered({ verdict: "done" }))).toEqual({ kind: "done" });
-    expect(
-      resultAnswerOf(answered({ verdict: "short", result: { pairs: 3 }, target, attemptsLeft: 1 })),
-    ).toMatchObject({ kind: "short", attemptsLeft: 1, bonus: null, balance: null });
+    const fell = { verdict: "short", result: { pairs: 3 }, target };
+    expect(resultAnswerOf(answered({ ...fell, attemptsLeft: 1, closed: false }))).toMatchObject({
+      kind: "short",
+      attemptsLeft: 1,
+      closed: false,
+      bonus: null,
+      balance: null,
+    });
+    expect(resultAnswerOf(answered({ ...fell, attemptsLeft: 0, closed: true }))).toMatchObject({
+      attemptsLeft: 0,
+      closed: true,
+    });
     expect(resultAnswerOf(refused(422, "game_refused", { reason: "impossible" }))).toEqual({
       kind: "refused",
     });
@@ -361,6 +371,20 @@ describe("a round's result", () => {
     expect(await wasLast(sheet({ attemptsLeft: 1 }), "q1", expired)).toBe(false);
     expect(await wasLast(sheet({ attemptsLeft: 0, passed: true }), "q1", expired)).toBe(false);
     expect(await wasLast(nobody.session, "q1", expired)).toBe(false);
+  });
+
+  it("was not the last while the last round is still played, on another phone", async () => {
+    // An earlier round's result that comes late: the round that runs has used the last try, and can still be won.
+    const target = { game: "memory_match" };
+    const early = { verdict: "short", result: {}, target, attemptsLeft: 0, closed: false };
+    const nobody = writing({ kind: "network" }).session;
+    expect(await wasLast(nobody, "q1", resultAnswerOf(answered(early)))).toBe(false);
+  });
+
+  it("was the last when it was left too long before its start, although the server still holds it open", async () => {
+    const open = { roundId: ROUND.roundId, deadlineAt: ROUND.deadlineAt };
+    const { session } = writing(answered({ ...SHEET_BODY, attemptsLeft: 0, open }));
+    expect(await wasLast(session, "q1", { kind: "expired" })).toBe(true);
   });
 
   it("is sent with the inputs and the claim under the round's own key", async () => {

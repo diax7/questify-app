@@ -25,9 +25,9 @@ the step in `.github/workflows/ci.yml`. A doc reference names the section. "Note
 
 | Status | L1 | L2 | Total |
 |---|---|---|---|
-| Met | 59 | 108 | 167 |
+| Met | 59 | 106 | 165 |
 | Partly | 2 | 18 | 20 |
-| Not met | 0 | 0 | 0 |
+| Not met | 0 | 2 | 2 |
 | N/A | 9 | 57 | 66 |
 | **Total** | **70** | **183** | **253** |
 
@@ -66,6 +66,7 @@ Gaps 23 to 26 were added on 2026-11-13: the photo bucket's location and keys (cl
 | 24 | V5.4.3 | Partly (accepted in writing, ADR-836; T-809 probes it) | Uploaded photos and organizer images are not scanned for malware; they are decoded and re-encoded to pixels only, which drops any payload outside the image data, but that is not a scan | Accepted (ADR-836): the re-encode is the compensating control; the tester tries polyglot and malformed files at both upload doors | T-809, ADR-828, ADR-836 |
 | 25 | V14.2.1 | Partly (accepted in writing, ADR-837) | A photo is read through a signed URL whose query string holds the signature (120 seconds on the photo wall, 5 minutes for the team); a withdrawn photo's already-issued link can load for up to two minutes. The URL names no person and only the bucket takes it | Accepted (ADR-837): short life, no personal data in the URL, no referrer | `docs/SECURITY.md` "The photo wall (T-504b, ADR-830)", ADR-837 |
 | 26 | V11.6.1, V11.1.1 | Met offline, live proof owed (outside fact: Q-781) | The device-integrity check (T-812) is proven against a local fake of Google and an App Attest chain built under a test root; the Play Console and Google Cloud project, the App Attest capability and ids, and the native module and build are not in place (ADR-835), so no real phone has been checked and the check is off without its settings | Dhia's setup (Q-781), then one iPhone, one Android phone and one rooted or emulated phone; the tester also probes the two device-integrity doors | Q-781, T-812, T-809 |
+| 27 | V6.1.2, V6.2.11 | Not met (accepted in writing by the owner, ADR-897, 2026-12-25) | A new password is not compared with words of our own (product names, the name in the person's address). It needs 10 characters and must not be in the breached list | Accepted: every sign-in also needs the code sent to the person's mailbox, and wrong tries are paused | ADR-897 |
 
 ## V1 Encoding and Sanitization
 
@@ -179,19 +180,19 @@ identity provider.
 | ID | L | Control | Status | Evidence | Gap |
 |---|---|---|---|---|---|
 | V6.1.1 | 1 | Brute-force and stuffing defences documented | Met | `docs/SECURITY.md` "Staff sign-in controls (T-006)" (V6 row) and "Top abuse cases" #4; `docs/RUNBOOK.md` "Staff sign-in", "Player sign-in and SMS (T-107)" | |
-| V6.1.2 | 2 | Context-specific password words documented | Met | `docs/SECURITY.md` "Authentication" (the passwords bullet: product names and the email's name part) | |
+| V6.1.2 | 2 | Context-specific password words documented | Not met | Left out on purpose (ADR-897, owner, 2026-12-25): there is no such list | Gap 27: accepted in writing |
 | V6.1.3 | 2 | All pathways documented with their strength | Met | `docs/SECURITY.md` "Sign-in pathways and their strength" (23 pathways, each with its limits and test, and the access-kind rule that enforces them alike); `apps/api/src/route-access.test.ts`; `apps/api/test/security/routes.int.test.ts` | |
-| V6.2.1 | 1 | Passwords of at least 8 (15 advised) | Met | `apps/api/src/auth/password.test.ts` "refuses 11 characters and accepts 12" | |
+| V6.2.1 | 1 | Passwords of at least 8 (15 advised) | Met | `apps/api/src/auth/password.test.ts` "refuses 9 characters and accepts 10" | |
 | V6.2.2 | 1 | Users can change their password | Met | `apps/api/test/auth/password-reset.int.test.ts` "keeps the current session, ends the others, and swaps the passwords" | |
 | V6.2.3 | 1 | Change needs the current password | Met | `apps/api/test/auth/password-reset.int.test.ts` "refuses a wrong current password with 403 and counts it toward the sign-in lockout" | |
 | V6.2.4 | 1 | Checked against the top 3,000 passwords | Met | The breached list covers it: `apps/api/test/auth/password-reset.int.test.ts` "refuses a breached new password and keeps the old one" | |
-| V6.2.5 | 1 | No composition rules | Met | `apps/api/src/auth/password.test.ts` "asks for no mix of letters, digits or symbols" | |
+| V6.2.5 | 1 | No composition rules | Met | `apps/api/src/auth/password.test.ts` "asks for nothing but the length: no mix of signs, and any words (ADR-897)" | |
 | V6.2.6 | 1 | `type=password` fields | Met | Note: `apps/web/src/components/PasswordStep.tsx`, `apps/web/src/components/EmailChangeForms.tsx` | |
 | V6.2.7 | 1 | Paste and password managers allowed | Met | Note: no `onPaste` handler in `apps/web/src` or `apps/app/src` | |
 | V6.2.8 | 1 | Verified as typed, no truncation or case change | Met | `apps/api/src/auth/password.test.ts` "treats Arabic and emoji passwords as typed, and NFKC-equal forms as the same" (NFKC only, as NIST SP 800-63B allows); `apps/api/test/auth/sign-in.int.test.ts` "answers 401 for a password over 128 characters without touching the throttle" (refused, never cut) | |
 | V6.2.9 | 2 | At least 64 characters allowed | Met | `apps/api/src/auth/password.test.ts` "accepts 128 characters and refuses 129" | |
 | V6.2.10 | 2 | No forced periodic rotation | Met | Note: no password age is stored or checked (`staff_user`, migration 0002) | |
-| V6.2.11 | 2 | Context words refused | Met | `apps/api/src/auth/password.test.ts` "refuses a password that contains the product or company name, in any letter case", "refuses a password that contains the email's name part once it has four characters" | |
+| V6.2.11 | 2 | Context words refused | Not met | Left out on purpose (ADR-897). What stands in front instead: the breached list (V6.2.12), the emailed code at every sign-in (V6.3.3) and the pauses after wrong tries (V6.3.1) | Gap 27: accepted in writing |
 | V6.2.12 | 2 | Breached passwords refused | Met | `apps/api/test/auth/password-reset.int.test.ts` "refuses a breached new password and keeps the old one"; `apps/api/src/auth/breached.test.ts` "sends only the first five hex characters of the SHA-1, with padding asked for" | |
 | V6.3.1 | 1 | Stuffing and brute-force controls in place | Met | `apps/api/test/auth/sign-in.int.test.ts` "blocks the ninth password attempt for an email, for an unknown email just the same", "blocks a whole address after 30 failures, whatever emails it tries"; `apps/api/test/players/sign-in.int.test.ts` "stops wrong codes for a contact after 10 in 15 minutes, across codes" | |
 | V6.3.2 | 1 | No default accounts | Met | Accounts come only from sign-up, invites and `staff.cjs create` (`docs/RUNBOOK.md` "Staff sign-in"); `apps/api/test/auth/staff-admin.int.test.ts` "create grants no role" | |

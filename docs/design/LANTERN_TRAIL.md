@@ -34,7 +34,7 @@ trail; the Questify team keeps the lanterns lit. This guide is the design source
 | The trail (Quests) | A winding path of lantern stops. Finished stops glow and carry their seal, the next one breathes with the fennec beside it, locked ones are dim. Categories are stages. A plain list is one tap away |
 | The seal (quest done) | Stamp, light, points fly to the wallet, the rank change, the next stop |
 | The climb (Ranking) | The podium rises, rows settle, your own row is always in sight |
-| The souk (Rewards) | Shelves by kind, how close you are, reserve, a pass that slides out like a ticket |
+| The souk (Rewards) | A stall for each kind of prize under its own painted cloth, how close you are, reserve, a pass that slides out like a ticket |
 | The map | Pins drop in, the chosen one lifts. A reference without routes (FR-825) |
 | The story (after the event) | A short swipeable recap made to be shared |
 

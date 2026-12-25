@@ -110,10 +110,6 @@ html:has(.top) {
 }
 
 @media (max-width: 79.98rem) {
-  .phoneKeys {
-    display: none;
-  }
-
   .tools {
     --control-height: 3rem;
   }
@@ -142,38 +138,10 @@ html:has(.top) {
   }
 }
 
-/* With the page's menu at its end the title's line has no room on a narrow phone for the word as well: the picture of a phone
-   says it, and the word stays the button's name. */
-@media (max-width: 24.25rem) {
-  .full > .preview {
-    min-inline-size: var(--control-height);
-    justify-content: center;
-  }
-
-  .full > .preview > span {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: clip;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
 @media (max-width: 22rem) {
   /* The smallest phone has room for the words on one line, and for no picture beside them. */
-  .preview:not(.full > *) > svg {
+  .preview > svg {
     display: none;
-  }
-
-  /* With all four there the title keeps its word whole: less air between them, and the menu's own air goes over the edge. */
-  .top:has(.full) {
-    gap: var(--space-xs);
-  }
-
-  .full {
-    gap: var(--space-xs);
-    margin-inline-end: calc(-1 * var(--space-sm));
   }
 }
 
@@ -620,21 +588,6 @@ html:has(.top) {
   margin: 0;
   font-size: var(--text-lg);
   font-weight: var(--weight-strong);
-}
-
-/* ---------------------------------------------------------------- the words */
-/* One of it, and more of it: side by side on a phone too. */
-.forms {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: var(--space-md) var(--space-lg);
-}
-
-@media (max-width: 40rem) {
-  .forms {
-    column-gap: var(--space-sm);
-  }
 }
 
 /* ---------------------------------------------------------------- things in an order */

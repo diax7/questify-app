@@ -19,6 +19,7 @@ import { Badge, ScreenReaderOnly } from "#src/ui/Feedback.tsx";
 import { Switch } from "#src/ui/Field.tsx";
 import { infoTip } from "#src/ui/info.tsx";
 import { ListRow } from "#src/ui/ListRow.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 
 const Asking = createContext<((question: Confirmation) => void) | null>(null);
 
@@ -49,7 +50,7 @@ export function useBoard(info: EventInfo) {
 export const isLive = ({ facts }: EventInfo): boolean =>
   facts === null || facts.statusNow === "live";
 
-/** Whether something is on: the owner has the switch, an editor reads how it stands. */
+/** Whether something is on: the owner has the switch; an editor, and who can only look, reads how it stands. */
 export function OnOff({
   language,
   label,
@@ -67,7 +68,8 @@ export function OnOff({
   flip: (next: boolean) => void;
 }>) {
   const t = useTranslator(language);
-  return owner ? (
+  const readOnly = useReadOnly();
+  return owner && !readOnly ? (
     <Switch
       label={<ScreenReaderOnly>{label}</ScreenReaderOnly>}
       checked={on}

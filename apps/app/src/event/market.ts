@@ -27,6 +27,10 @@ export function reservationOf(reward: ShopReward, view: ShopView): MyRedemption 
   return reward.heldByMe === 0 ? undefined : groupPrizes(reservedOf(view, reward.id)).pickup[0];
 }
 
+/** What the shop leaves a player to spend: a closed one nothing, so its number stands on no page. */
+export const spendableIn = ({ shop, balance }: ShopView): number | null =>
+  shop.state === "closed" ? null : balance;
+
 /** Whether a ticket still brings something: it waits at the desk, or holds a code. */
 export const isLive = ({ status }: Pick<MyRedemption, "status">): boolean =>
   status === "reserved" || status === "delivered";

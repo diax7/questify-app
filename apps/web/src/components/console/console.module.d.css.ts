@@ -14,7 +14,6 @@ declare const styles: {
   readonly fields: string;
   readonly filters: string;
   readonly finder: string;
-  readonly grows: string;
   readonly late: string;
   readonly lit: string;
   readonly moment: string;

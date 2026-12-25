@@ -61,6 +61,19 @@ export function lanesOf(
   return lanes.length === 0 || today.some(isNowhere) ? [...lanes, NOWHERE] : lanes;
 }
 
+/**
+ * The place a lane stands for, with every name that is known of it: `places` may have one more than the sessions its key was
+ * made of, from a pin on a map.
+ */
+export function placeOfLane(
+  key: string,
+  sessions: readonly TeamSession[],
+  places: readonly PlaceNames[],
+): PlaceNames | undefined {
+  const lane = placesOf(sessions.map(placeOf)).find((place) => placeKey(place) === key);
+  return lane && (places.find((place) => samePlace(place, lane)) ?? lane);
+}
+
 /** The lane a session stands in. */
 export const laneOf = (lanes: readonly Lane[], session: TeamSession): number => {
   const place = placeOf(session);

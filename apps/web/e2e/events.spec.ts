@@ -40,7 +40,9 @@ test("an owner has an event after one press and five fields, renames it, and del
   await page.getByRole("link", { name: "Start blank" }).click();
   await expect(page).toHaveURL(/\/events\/new\?step=basics$/);
 
-  const name = page.getByLabel("Event name", { exact: true });
+  // Both languages stand there from the start, and one is enough (ADR-898).
+  await expect(page.getByLabel("Name in Arabic", { exact: true })).toBeVisible();
+  const name = page.getByLabel("Name in English", { exact: true });
   await expect(name).toBeFocused();
   await name.fill("Najd Meetup");
   await page.getByRole("button", { name: /^Time zone: / }).click();
@@ -48,7 +50,7 @@ test("an owner has an event after one press and five fields, renames it, and del
   await page.getByLabel("Starts", { exact: true }).fill("2030-11-01T09:00");
   await page.getByLabel("Ends", { exact: true }).fill("2030-11-01T17:00");
   await page.getByRole("radio", { name: "Workplace" }).check();
-  await page.getByLabel("Place", { exact: true }).fill("Hall B");
+  await page.getByLabel("Venue in English", { exact: true }).fill("Hall B");
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Create event" }).click();
 
@@ -99,7 +101,9 @@ test("an owner renames the organizer from Home; an address is no name, and the f
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(drawer).toHaveCount(0);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByText("Najd Society", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("main").getByText("Najd Society", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
   await page.goto("/ar");
   await expect(page.getByRole("button", { name: "إجراءات أخرى: Najd Society" })).toBeVisible();
 });
@@ -113,11 +117,11 @@ test("says under each field what to do, in Arabic, and Back never leads to a sec
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.getByRole("link", { name: "البدء من الصفر" }).click();
 
-  const name = page.getByLabel("اسم الفعالية", { exact: true });
+  const name = page.getByLabel("الاسم بالعربية", { exact: true });
   await page.getByLabel("تبدأ", { exact: true }).fill("2030-11-01T17:00");
   await page.getByLabel("تنتهي", { exact: true }).fill("2030-11-01T09:00");
   await page.getByRole("button", { name: "إنشاء الفعالية" }).click();
-  await expect(page.getByText("اكتب اسم الفعالية", { exact: true })).toBeVisible();
+  await expect(page.getByText("اكتبه بالعربية أو الإنجليزية.", { exact: true })).toBeVisible();
   await expect(page.getByText("اجعل وقت النهاية بعد وقت البداية.")).toBeVisible();
   await expect(name).toBeFocused();
 
@@ -139,14 +143,12 @@ test("keeps what was typed while another start is looked at, and asks before the
   await signUpOwner(page, info.project.name);
   const blank = page.getByRole("link", { name: "Start blank" });
   await blank.click();
-  await page.getByLabel("Event name", { exact: true }).fill("Najd Meetup");
-  await page.getByRole("button", { name: "Add Arabic" }).click();
+  const english = page.getByLabel("Name in English", { exact: true });
+  await english.fill("Najd Meetup");
   const arabic = page.getByLabel("Name in Arabic", { exact: true });
-  await expect(arabic).toBeFocused();
   await arabic.fill("ملتقى نجد");
 
   // The way back to the first step, by the page's own link and by the browser.
-  const english = page.getByLabel("Name in English", { exact: true });
   await page.getByRole("main").getByRole("link", { name: "Start", exact: true }).click();
   await blank.click();
   await expect(english).toHaveValue("Najd Meetup");
@@ -155,8 +157,15 @@ test("keeps what was typed while another start is looked at, and asks before the
   await expect(english).toHaveValue("Najd Meetup");
   await expect(arabic).toHaveValue("ملتقى نجد");
 
-  await openFromMenu(page, "Team");
+  // From the first step it is asked about as well, though nothing of it is to be seen there.
   const question = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
+  await page.getByRole("main").getByRole("link", { name: "Start", exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: "All events", exact: true }).click();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await blank.click();
+  await expect(english).toHaveValue("Najd Meetup");
+
+  await openFromMenu(page, "Team");
   await question.getByRole("button", { name: "Cancel" }).click();
   await closeMenu(page);
   await expect(english).toHaveValue("Najd Meetup");

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { itemSchema } from "#src/players/items";
 import { achievementTierSchema } from "#src/questify/achievements";
 import { syncDailyStreakSchema } from "#src/streaks/streaks";
+import { eitherLanguage } from "#src/text/one-language";
 
 const bilingual = z.object({ ar: z.string(), en: z.string() });
 
@@ -83,7 +84,7 @@ const label = z
   .min(1)
   .max(80)
   .refine((value) => !FORBIDDEN.test(value), "must hold no control or direction characters");
-const labels = z.strictObject({ ar: label, en: label });
+const labels = eitherLanguage(label, label);
 const instant = z.iso.datetime({ offset: true });
 
 /** A campaign as the console writes it: the window entered in Saudi time and sent with its offset. */

@@ -34,6 +34,7 @@ import { Field, FieldGroup, Form, Input } from "#src/ui/Field.tsx";
 import { focusFirst } from "#src/ui/focus-first.ts";
 import { IconButton } from "#src/ui/IconControl.tsx";
 import { infoTip } from "#src/ui/info.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import { SaveBar } from "#src/ui/SaveBar.tsx";
 
 type Props = Readonly<{
@@ -277,5 +278,6 @@ function Read({ info, settings, close }: Props) {
 
 /** The day streak's own settings (FR-418): its daily bonus from the second day, and the days that do not count. */
 export function StreakDrawer(props: Props) {
-  return props.info.owner ? <Edit {...props} /> : <Read {...props} />;
+  const readOnly = useReadOnly();
+  return props.info.owner && !readOnly ? <Edit {...props} /> : <Read {...props} />;
 }

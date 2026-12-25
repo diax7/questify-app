@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { copyFile, cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +7,7 @@ import { MIGRATIONS, templateName } from "#test/support/template-db";
 import {
   TEST_DATABASE_URL,
   createTestDatabase,
+  keepTestDatabases,
   reopenTestDatabase,
   type TestDatabase,
 } from "#test/support/test-db";
@@ -68,6 +70,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("a copied test database", () =>
   });
 });
 
+/** The name of a test database that a run of long ago left behind. */
+const oldName = () => `questify_test_1000000000_${randomBytes(6).toString("hex")}`;
+
 describe.skipIf(TEST_DATABASE_URL === undefined)("a test database opened again by its name", () => {
   it("goes on with its rows, runs what came since, and is still there after closing", async () => {
     const first = await createTestDatabase();
@@ -85,6 +90,34 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("a test database opened again b
       expect(await read(first, "SELECT name FROM organizer")).toEqual([{ name: "Kept" }]);
     } finally {
       await first.close();
+    }
+  });
+
+  it("goes with the next sweep once it is old and nobody uses it, but not while it is kept", async () => {
+    const [kept, left] = [oldName(), oldName()];
+    const { owner, close } = await createTestDatabase();
+    // Every new test database sweeps some of what older runs left.
+    const afterSweep = async () => {
+      await (await createTestDatabase()).close();
+      const { rows } = await owner.query<{ datname: string }>(
+        "SELECT datname FROM pg_database WHERE datname = ANY($1)",
+        [[kept, left]],
+      );
+      return rows.map((row) => row.datname);
+    };
+    try {
+      for (const name of [kept, left]) {
+        await owner.query(`CREATE DATABASE ${name} TEMPLATE template0`);
+      }
+      await keepTestDatabases([kept], true);
+      await expect.poll(afterSweep, { timeout: 60_000 }).toEqual([kept]);
+      await keepTestDatabases([kept, left], false);
+      await expect.poll(afterSweep, { timeout: 60_000 }).toEqual([]);
+    } finally {
+      for (const name of [kept, left]) {
+        await owner.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      }
+      await close();
     }
   });
 

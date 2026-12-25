@@ -107,12 +107,24 @@
   min-inline-size: 0;
 }
 
+/* The button beside it is near enough: no more room behind the info button, so most names stay on one line of a phone. */
+.kindHead > div > :first-child {
+  --behind: 0px;
+}
+
 .kindHead strong {
   font-family: var(--font-display);
   font-size: var(--text-lg);
   font-weight: var(--weight-display);
   line-height: var(--leading-tight);
   color: var(--ink);
+}
+
+@media (max-width: 22.5rem) {
+  /* The smallest phones: the longest last word of a kind and its info button just fit a line. */
+  .kindHead {
+    gap: var(--space-sm);
+  }
 }
 
 /* A few fields of the form that are found together. */

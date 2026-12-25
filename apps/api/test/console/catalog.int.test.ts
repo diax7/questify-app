@@ -164,18 +164,18 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console catalog editors over H
 
     it("saves an edit, audits who changed what, and reverts it and the revert", async () => {
       const original = (await templates()).find((row) => row.key === "festival") as TemplateAdmin;
-      const edited = { ...docOf(original), name: { ar: "مهرجان", en: "Festival Plus" } };
+      const edited = { ...docOf(original), name: { ar: "", en: "Festival Plus" } };
       const saved = await admin("PUT", "/v1/admin/catalog/templates/festival", edited);
       expect(saved.statusCode).toBe(200);
       expect((saved.json() as { template: TemplateAdmin }).template).toMatchObject({
         key: "festival",
-        name: { en: "Festival Plus" },
+        name: { ar: "Festival Plus", en: "Festival Plus" },
         revertible: true,
       });
       const [entry] = await audits("catalog.template.update", "festival");
       expect(entry?.actor_id).toBe(adminId);
       expect(entry?.before?.["name"]).toEqual(original.name);
-      expect(entry?.after["name"]).toEqual({ ar: "مهرجان", en: "Festival Plus" });
+      expect(entry?.after["name"]).toEqual({ ar: "Festival Plus", en: "Festival Plus" });
 
       const reverted = await admin("POST", "/v1/admin/catalog/templates/festival/revert", {});
       expect(reverted.statusCode).toBe(200);
@@ -196,7 +196,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console catalog editors over H
       expect(firstQuest).toBeDefined();
       (firstQuest as Json)["type"] = "quiz";
       const bidi = { ...base, name: { ar: "اسم", en: `Na${String.fromCharCode(0x202e)}me` } };
-      const swapped = { ...base, name: { ar: "Name", en: "Name" } };
+      const swapped = { ...base, name: { ar: "Name", en: "اسم" } };
       for (const payload of [
         { ...base, body: quiz },
         { ...base, body: { config: {} } },

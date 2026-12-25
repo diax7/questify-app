@@ -218,6 +218,30 @@ class BringBack(Machine):
         self.state["ready"], self.alive = OLD, False
         self.refused(f'questify restore "{BEFORE}"', f"git -C /opt/questify checkout {NEW['version']}", time="latest")
 
+    def test_a_new_machine_first_reads_from_the_copies_who_was_erased_and_what_was_counted(self):
+        """They lie beside the copies on the machine that is gone. The newest copy holds them, whatever moment is asked for."""
+        del self.state["live"], self.state["pairs"]
+        self.state["ready"], self.alive, did = OLD, False, []
+        self.did.copies.kept.return_value = ""
+        self.did.docker.inside.side_effect = lambda *words, **_: did.append(words) or "{}"
+
+        def start(settings, state, moment, *words):
+            did.append(restore.base.typed(moment) if moment else "latest")
+            self.start(settings, state, moment, *words)
+
+        def throw_away(_, state):
+            did.append("thrown away")
+            state["restored"] = None
+
+        lists, counts = ("restored", "keeper", "lists"), ("restored", "keeper", "counts")
+        with mock.patch.multiple(restore, _start_beside=start, _throw_away=throw_away):
+            for time, wanted in (("latest", ["latest", lists, counts]),
+                                 (AFTER, ["latest", lists, "thrown away", AFTER + ":00", counts])):
+                with self.subTest(time):
+                    did.clear()
+                    self.assertTrue(self.bring_back(time)["ready"])
+                    self.assertEqual(wanted, did)
+
     def test_the_version_before_only_with_data_it_can_read(self):
         with self.assertRaisesRegex(Stop, "knows no version before"):
             self.bring_back(version_before=True)

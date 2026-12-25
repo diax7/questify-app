@@ -5,8 +5,8 @@ import { Art } from "#src/art/Art.tsx";
 import { rankArt } from "#src/art/meaning.ts";
 import { Painted } from "#src/art/Painted.tsx";
 import { Climbed } from "#src/climb/Climbed.tsx";
-import { nameLook, type NameRoom } from "#src/climb/name-look.ts";
 import { useRowPress } from "#src/climb/player-row.ts";
+import { HANDLE, NAME, podiumNames } from "#src/climb/podium-names.ts";
 import { RowName } from "#src/climb/RowName.tsx";
 import { Stone } from "#src/climb/Stone.tsx";
 import { useLanding, type Landing } from "#src/climb/use-landing.ts";
@@ -14,7 +14,16 @@ import { AppText } from "#src/components/AppText.tsx";
 import { Avatar } from "#src/components/Avatar.tsx";
 import { TextRoom } from "#src/components/TextRoom.tsx";
 import { OnTone, useTone } from "#src/components/Tone.tsx";
-import { MEDAL, podiumMetrics, podiumPlaces, rowNames, type ShownRow } from "#src/event/ranking.ts";
+import { isolatedName } from "#src/event/full-name.ts";
+import {
+  MEDAL,
+  MEDAL_OVER,
+  podiumMetrics,
+  podiumPlaces,
+  rowNames,
+  type PodiumMetrics,
+  type ShownRow,
+} from "#src/event/ranking.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 
 /** The words on a block grow with the phone's text size up to here, and the block with them. */
@@ -23,8 +32,10 @@ const LARGEST = 1.3;
 /** How much of the top of a block one sees at night. */
 const TREAD = 11;
 
-/** The size of a name, the air at its sides, and between two blocks. */
-const NAME = 14;
+/** The edge of a block on a card, which its words begin under. */
+const EDGE = 5;
+
+/** The air at the sides of the words on a block, and between two blocks. */
 const AIR = 6;
 const BETWEEN = 5;
 
@@ -32,22 +43,60 @@ const BETWEEN = 5;
 const wordsAcross = (width: number, scale: number): number =>
   ((width - 2 * BETWEEN) / 3 - 2 * AIR) / scale;
 
-/** Whether one of the first three has a name that is not read in one line. */
-const isLong = (top: readonly ShownRow[], width: number): boolean =>
-  top.some((row) => {
-    const { whole, lines } = nameLook(rowNames(row)?.first ?? "", { width, height: 20 }, NAME);
-    return !whole || lines > 1;
-  });
+/** The room for a name holds the username under it as well. */
+const fitsTwo = ({ name }: PodiumMetrics, scale: number): boolean =>
+  name / scale >= 2 * HANDLE.line;
 
-type Part = Readonly<{ row: ShownRow; block: number; room: NameRoom; climbed: number }>;
+/** What all three blocks have in common: how high the words on them are, and how wide. */
+type Laid = Readonly<{
+  parts: PodiumMetrics;
+  width: number;
+  /** The username has a line of its own under the name. */
+  handles: boolean;
+  scale: number;
+}>;
+type Part = Readonly<{ row: ShownRow; block: number; laid: Laid; climbed: number }>;
 
-/** What stands on the block: the player's name, their score, and how far they came up. */
-function Words({ row, room, climbed }: Omit<Part, "block">) {
-  const { language } = useI18n();
+/** The heading font's digits stand high in their line: with this above them, in shares of it, they stand in its middle. */
+const HIGH_DIGITS = 0.25;
+
+/** The number of the place, cut into the stone under its medal, which says the same to a screen reader. */
+const Numeral = ({ rank, high }: Readonly<{ rank: number; high: number }>) => (
+  <View aria-hidden style={[s.numeral, { height: high }]}>
+    <AppText
+      variant="title"
+      maxFontSizeMultiplier={1}
+      style={{ fontSize: high * 0.88, lineHeight: high * 1.2, paddingTop: high * HIGH_DIGITS }}
+    >
+      {String(rank)}
+    </AppText>
+  </View>
+);
+
+/** The username under a name; a player without one keeps the line, so that the names stand beside each other. */
+function Handle({ row }: Readonly<{ row: ShownRow }>) {
+  const second = rowNames(row)?.second ?? null;
   return (
-    <View style={s.words}>
-      <RowName row={row} room={room} largest={NAME} style={s.name} />
-      <View style={s.score}>
+    <AppText variant="label" muted={!row.isMe} numberOfLines={1} style={s.handle}>
+      {second === null ? " " : isolatedName(second)}
+    </AppText>
+  );
+}
+
+/** What stands on the block: the place's number, the player's name, and at its foot the score and how far they came up. */
+function Words({ row, laid, climbed, edge }: Omit<Part, "block"> & Readonly<{ edge: number }>) {
+  const { language } = useI18n();
+  const { parts, width, handles, scale } = laid;
+  const { place, name, score, foot } = parts;
+  const height = name / scale - (handles ? HANDLE.line : 0);
+  return (
+    <View style={[s.words, { top: MEDAL_OVER - edge, paddingBottom: foot }]}>
+      {place === 0 ? null : <Numeral rank={row.rank} high={place} />}
+      <View style={s.names}>
+        <RowName row={row} room={{ width, height }} largest={NAME} apart style={s.name} />
+        {handles ? <Handle row={row} /> : null}
+      </View>
+      <View style={[s.score, { height: score }]}>
         {row.score === null ? null : (
           <AppText variant="label" numberOfLines={1} style={s.number}>
             {formatNumber(row.score, language)}
@@ -77,7 +126,7 @@ function Block({ row, block, ...words }: Part) {
     <View style={[s.block, { height: block }, night ? s.atNight : [s.sand, lit && s.mine]]}>
       {night ? <LitStone height={block} own={lit} /> : null}
       <OnTone tone={night && !lit ? "night" : "paper"}>
-        <Words row={row} {...words} />
+        <Words row={row} edge={night ? 0 : EDGE} {...words} />
       </OnTone>
     </View>
   );
@@ -122,7 +171,7 @@ function Place({
           aria-label={said?.place}
           style={[
             s.medal,
-            { bottom: block - MEDAL / 2, opacity: shown, transform: [{ translateY: drop }] },
+            { bottom: block - MEDAL_OVER, opacity: shown, transform: [{ translateY: drop }] },
           ]}
         >
           <Art name={medal} size={MEDAL} />
@@ -164,13 +213,13 @@ export function Podium({
   // The first guess is a page of a phone; it is known as soon as the podium stands.
   const [wide, setWide] = useState(Math.min(560, window - 28));
   const across = wordsAcross(wide, scale);
-  const long = isLong(top, across);
+  const { lines, handles } = podiumNames(top, across);
   const up = top.some((row) => row.isMe) ? climbed : 0;
   // How far the player came up stands where the scores do, also in an event that shows places only.
-  const { first, beside, blocks, name } = podiumMetrics(height, withScores || up > 0, {
-    scale,
-    long,
-  });
+  const parts = podiumMetrics(height, withScores || up > 0, { scale, lines });
+  const { first, beside, blocks } = parts;
+  // Without room for two lines the names stand alone.
+  const laid = { parts, width: across, handles: handles && fitsTwo(parts, scale), scale };
   const landing = useLanding(rises);
   return (
     <TextRoom most={LARGEST}>
@@ -190,7 +239,7 @@ export function Podium({
               row={row}
               face={slot === 1 ? first : beside}
               block={blocks[slot] ?? 0}
-              room={{ width: across, height: name / scale }}
+              laid={laid}
               landing={own}
               climbed={row.isMe ? up : 0}
             />
@@ -213,16 +262,18 @@ const s = StyleSheet.create({
   ground: { alignSelf: "stretch", overflow: "hidden" },
   block: { borderTopLeftRadius: 7, borderTopRightRadius: 7, overflow: "hidden" },
   atNight: { backgroundColor: c.coffee },
-  sand: { backgroundColor: c.sand, borderTopWidth: 5, borderColor: c.edge },
+  sand: { backgroundColor: c.sand, borderTopWidth: EDGE, borderColor: c.edge },
   mine: { backgroundColor: c.gleam, borderColor: c.gold },
   words: {
     ...StyleSheet.absoluteFill,
-    top: MEDAL / 2,
     alignItems: "center",
-    justifyContent: "center",
     paddingHorizontal: AIR,
   },
+  numeral: { justifyContent: "center", overflow: "visible" },
+  // The names and the scores of all three stand on the same lines, over the foot they share.
+  names: { flex: 1, alignSelf: "stretch", justifyContent: "flex-end" },
   name: { textAlign: "center" },
+  handle: { textAlign: "center", fontSize: HANDLE.size, lineHeight: HANDLE.line },
   score: { flexDirection: "row", alignItems: "center", gap: 5 },
   number: { fontSize: 15, lineHeight: 20, fontVariant: ["tabular-nums"] },
   medal: { position: "absolute", zIndex: 1 },

@@ -8,11 +8,10 @@ import {
 } from "@questify/shared";
 
 import { isRecord } from "#src/lib/is-record.ts";
+import { isText, type Text } from "#src/lib/is-text.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { askDoor, eventDoor, isEventCode, type EventRequest } from "#src/lib/public-door.ts";
 import { waitOf } from "#src/lib/retry-after.ts";
-
-type Text = Readonly<{ ar: string | null; en: string | null }>;
 
 /** An event as its join card shows it (`GET /v1/public/events/{joinCode}`, T-111). */
 export type CardEvent = Readonly<{
@@ -63,11 +62,6 @@ export type CardResult =
 const STATUSES = new Set(["scheduled", "live", "ended"]);
 const ACCESS = new Set(["public", "unlisted", "private"]);
 
-const isText = (value: unknown): value is Text =>
-  isRecord(value) &&
-  (value["ar"] === null || typeof value["ar"] === "string") &&
-  (value["en"] === null || typeof value["en"] === "string");
-
 const isLocalized = (value: unknown): value is LocalizedText =>
   isRecord(value) && typeof value["ar"] === "string" && typeof value["en"] === "string";
 
@@ -105,16 +99,12 @@ const FULL_NAME = {
   everyone: "arrival.fullNameEveryone",
 } as const satisfies Record<NameAudience, string>;
 
-/**
- * What the organizer will see, line by line and in the app's order: the full name first (ADR-894). What the event asks is
- * answered on the app's card, so a page without fields names the answers and points at none.
- */
+/** What the organizer will see, line by line and in the app's order: the full name first (ADR-894). */
 export function seenByOrganizer(card: JoinCard, language: Language): readonly string[] {
-  const t = translatorFor(language);
-  const lines = card.receives.map((item) =>
-    item[language] === t("joinCard.answers") ? t("visit.answers") : item[language],
-  );
-  return card.fullNameFor === null ? lines : [t(FULL_NAME[card.fullNameFor]), ...lines];
+  const lines = card.receives.map((item) => item[language]);
+  return card.fullNameFor === null
+    ? lines
+    : [translatorFor(language)(FULL_NAME[card.fullNameFor]), ...lines];
 }
 
 /** The points a player gets for joining; null for none. */

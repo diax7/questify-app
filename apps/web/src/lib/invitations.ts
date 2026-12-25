@@ -20,10 +20,10 @@ import {
   type MessageKey,
 } from "@questify/shared";
 import { cityName } from "#src/lib/cities.ts";
-import { SAUDI_ZONE } from "#src/lib/console-questify.ts";
 import { interestName } from "#src/lib/interests.ts";
 import type { Translate } from "#src/lib/language.ts";
 import type { PostResult } from "#src/lib/post-json.ts";
+import { SAUDI_ZONE } from "#src/lib/saudi-time.ts";
 import { errorCodeOf } from "#src/lib/sign-in-errors.ts";
 
 /** Where an event's requests are asked for, read and taken back, after the event's own address (T-409). */
@@ -96,7 +96,9 @@ export type RequestField = "size" | "sendAfter";
 
 /** The fields the API would refuse; it checks the same bounds. */
 export const requestProblems = ({ size, sendAfter }: RequestTyped): readonly RequestField[] => [
-  ...(size >= INVITATION_MIN_SIZE && size <= INVITATION_MAX_SIZE ? [] : (["size"] as const)),
+  ...(Number.isInteger(size) && size >= INVITATION_MIN_SIZE && size <= INVITATION_MAX_SIZE
+    ? []
+    : (["size"] as const)),
   ...(sendAfterOf(sendAfter) === undefined ? (["sendAfter"] as const) : []),
 ];
 

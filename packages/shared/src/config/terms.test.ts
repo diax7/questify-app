@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TERMS, readEventTerms, termFor, validateEventTerms, wordParams } from "./terms";
+import { DEFAULT_TERMS, termFor, wordParams } from "./terms";
+import { readEventTerms, validateEventTerms } from "./terms-input";
 
 const GEMS = { ar: { one: "جوهرة", many: "جواهر" }, en: { one: "gem", many: "gems" } };
 const MISSIONS = {

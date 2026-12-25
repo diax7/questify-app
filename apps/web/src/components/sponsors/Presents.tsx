@@ -7,7 +7,6 @@ import {
   type SponsorTagKind,
   type TeamSponsor,
 } from "@questify/shared";
-import { useState } from "react";
 import type { SponsorForm } from "#src/components/sponsors/use-sponsor-form.ts";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { givenOf, heldElsewhere, type Given } from "#src/lib/sponsor-form.ts";
@@ -33,31 +32,34 @@ const itemsOf = (choices: TagChoices): readonly Item[] =>
     choices[kind].map(({ id, label }) => ({ given: givenOf(kind, id), kind, label })),
   );
 
-/** Everything of the event that is still to give, under the name of its kind, and the button that gives it. */
+/**
+ * Everything of the event that is still to give, under the name of its kind, and the button that gives it. What is chosen
+ * is saved without that button too.
+ */
 function Give({
   language,
   items,
   nowWith,
   busy,
-  give,
+  form: { picked, pick, add },
 }: Readonly<{
   language: Language;
   items: readonly Item[];
   nowWith: (given: Given) => string | null;
   busy: boolean;
-  give: (given: Given) => void;
+  form: SponsorForm;
 }>) {
   const t = useTranslator(language);
-  const [picked, setPicked] = useState("");
-  const chosen = items.find(({ given }) => given === picked);
+  const itemAt = (value: string): Given | null =>
+    items.find(({ given }) => given === value)?.given ?? null;
   const kinds = SPONSOR_TAG_KINDS.filter((kind) => items.some((item) => item.kind === kind));
   return (
     <Field label={t("program.sponsor.give")}>
       <InlineControls>
         <Select
-          value={chosen?.given ?? ""}
+          value={picked ?? ""}
           disabled={busy || items.length === 0}
-          onChange={({ target }) => setPicked(target.value)}
+          onChange={({ target }) => pick(itemAt(target.value))}
         >
           <option value="">
             {items.length === 0 ? t("sponsors.tags.none") : t("maps.pin.questNone")}
@@ -77,15 +79,7 @@ function Give({
             </optgroup>
           ))}
         </Select>
-        <Button
-          disabled={busy || chosen === undefined}
-          onClick={() => {
-            if (chosen !== undefined) {
-              give(chosen.given);
-              setPicked("");
-            }
-          }}
-        >
+        <Button disabled={busy || picked === null} onClick={add}>
           {t("studio.row.add")}
         </Button>
       </InlineControls>
@@ -111,7 +105,7 @@ export function Presents({
   busy: boolean;
 }>) {
   const t = useTranslator(language);
-  const { typed, id, set } = form;
+  const { presents, id, set } = form;
   const items = itemsOf(choices);
   const nowWith = (given: Given): string | null => {
     const holder = heldElsewhere(sponsors, given, id);
@@ -119,15 +113,12 @@ export function Presents({
       ? null
       : t("sponsors.tags.current", { sponsor: sponsorName(holder, language) });
   };
-  const chosen = typed.presents.flatMap(
-    (given) => items.find((item) => item.given === given) ?? [],
-  );
-  const presents = (next: readonly Given[]) => set({ presents: next });
+  const listed = presents.flatMap((given) => items.find((item) => item.given === given) ?? []);
   return (
     <FieldGroup legend={t("program.sponsor.presents")}>
-      {chosen.length === 0 ? null : (
+      {listed.length === 0 ? null : (
         <List flat label={t("program.sponsor.presents")}>
-          {chosen.map(({ given, kind, label }) => (
+          {listed.map(({ given, kind, label }) => (
             <ListRow
               key={given}
               language={language}
@@ -140,7 +131,7 @@ export function Presents({
                   icon="close"
                   label={t("program.sponsor.take", { name: label })}
                   disabled={busy}
-                  onClick={() => presents(typed.presents.filter((one) => one !== given))}
+                  onClick={() => set({ presents: presents.filter((one) => one !== given) })}
                 />
               }
             />
@@ -149,10 +140,10 @@ export function Presents({
       )}
       <Give
         language={language}
-        items={items.filter(({ given }) => !typed.presents.includes(given))}
+        items={items.filter(({ given }) => !presents.includes(given))}
         nowWith={nowWith}
         busy={busy}
-        give={(given) => presents([...typed.presents, given])}
+        form={form}
       />
     </FieldGroup>
   );

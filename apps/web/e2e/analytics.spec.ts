@@ -8,6 +8,7 @@ import {
   watchRequests,
 } from "#e2e/layout.ts";
 import { openFromMenu, openTab } from "#e2e/nav.ts";
+import { makeEvent } from "#e2e/new-event.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
 /**
@@ -18,14 +19,21 @@ import { CONTROL_PORT } from "#e2e/paths.ts";
  * English headings.
  */
 /** The filled page read as the layout check reads every page: no overflow, overlap, small text or nested box. */
-async function checkLayout(page: Page, project: string, where: string): Promise<void> {
+async function checkLayout(
+  page: Page,
+  project: string,
+  where: string,
+  minText?: number,
+): Promise<void> {
   await page.evaluate(() => window.scrollTo(0, 0));
   await waitUntilSettled(page, where);
-  await expectCleanLayout(page, where);
+  await expectCleanLayout(page, where, minText);
   if (project === "desktop") {
     await expectStateContrast(page, where, "body");
   }
 }
+/** The report is a sheet of A4, measured in points: nothing on it is under 8 pt. */
+const PAPER_TEXT_PX = (8 * 96) / 72 - 0.01;
 const BOM = String.fromCharCode(0xfeff);
 /** Nobody sees it: in an Arabic line it keeps a percent sign at its number. */
 const LTR = "\u200e";
@@ -82,10 +90,8 @@ test("shows the event's analytics from nothing to a played event", async ({
   // The quest page reads its quests and items after it draws; leaving before they arrive leaves requests the settle check would wait for.
   await page.waitForLoadState("networkidle");
   watchRequests(page);
-  const event = page.url().replace(/\/quests$/, "");
-  const eventId = /\/events\/([0-9a-f-]{36})/.exec(event)?.[1];
-
-  await page.goto(event);
+  const empty = page.url().replace(/\/quests$/, "");
+  await page.goto(empty);
   await openFromMenu(page, "التحليلات");
   await expect(page.getByRole("heading", { name: "التحليلات", level: 1 })).toBeVisible();
   // Nobody has joined: no row of zeros, but the page that brings people in.
@@ -95,11 +101,14 @@ test("shows the event's analytics from nothing to a played event", async ({
     page.getByRole("main").getByRole("link", { name: "الدعوة والانضمام", exact: true }),
   ).toHaveAttribute("href", /\/joining$/);
 
+  // The figures of an event are kept for 30 seconds, so another event that nobody has looked at yet is the played one.
+  const { organizerId, eventId } = await makeEvent(page, { ar: "ملتقى نجد", en: "Najd Meetup" });
+  const event = `/ar/organizers/${organizerId}/events/${eventId}`;
   const seeded = await request.post(`http://127.0.0.1:${CONTROL_PORT}/analytics-seed`, {
     data: { eventId },
   });
   expect(seeded.status()).toBe(204);
-  await page.reload();
+  await page.goto(`${event}/analytics`);
   const totals = "إجمالي الفعالية";
   await expect(numberIn(page, totals, "انضموا")).toContainText("10");
   await expect(numberIn(page, totals, "شاركوا")).toContainText(/8\s*80%/);
@@ -251,7 +260,7 @@ test("shows the event's analytics from nothing to a played event", async ({
   await expect(thanked.filter({ hasText: "الإنجازات: 8" })).toContainText("الخطوة 1");
   await expect(thanked.filter({ hasText: "الإنجازات: أقل من 5" })).toHaveCount(1);
   await expect(sheet).not.toContainText(/@|an\d+_/);
-  await checkLayout(page, info.project.name, "ar report");
+  await checkLayout(page, info.project.name, "ar report", PAPER_TEXT_PX);
   // The button records the print (204) and only then opens the print dialog.
   await page.evaluate(() => {
     const counted = window as unknown as { printed: number };
@@ -280,7 +289,7 @@ test("shows the event's analytics from nothing to a played event", async ({
   // The tables behind it are a second sheet, only when they are asked for.
   await page.getByRole("checkbox", { name: "مع الجداول" }).check();
   await expect(sheet).toHaveCount(2);
-  await checkLayout(page, info.project.name, "ar report with tables");
+  await checkLayout(page, info.project.name, "ar report with tables", PAPER_TEXT_PX);
   await page.emulateMedia({ media: "print" });
   expect(await pages()).toBe(2);
   await page.emulateMedia({ media: "screen" });

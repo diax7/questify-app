@@ -37,6 +37,7 @@ function Head({
   return (
     <PageHeader
       title={t("studio.menu.codes")}
+      primaryReads
       primary={
         print && (
           <Button variant="primary" onClick={print}>

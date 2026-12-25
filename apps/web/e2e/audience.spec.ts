@@ -19,7 +19,7 @@ test("the invitation speaks both languages, and its link and code are ready to s
 }, info) => {
   test.setTimeout(90_000);
   await openJoining(page, info.project.name);
-  const invitation = page.getByRole("region", { name: "Invitation", exact: true });
+  const invitation = page.getByRole("region", { name: "Join poster", exact: true });
   await expect(invitation).toContainText("Opens after activation");
   const code = await invitation.getByRole("group", { name: "Join code" }).innerText();
   await expect(invitation.getByRole("img", { name: "QR code" })).toBeVisible();
@@ -44,7 +44,7 @@ test("the owner keeps a category for an answer, then for a guest tag", async ({ 
   await asked.getByRole("radio", { name: "Your own question" }).check();
   await asked.getByLabel("The answer is chosen from a list", { exact: true }).check();
   await asked.getByRole("button", { name: "Add a question" }).click();
-  await expect(asked.getByText("Write the question")).toBeVisible();
+  await expect(asked.getByText("Write it in Arabic or English.")).toBeVisible();
   await asked.getByLabel("Question in English").fill("Section");
   const choice = (number: number) =>
     asked.getByRole("group", { name: `Option ${number} in English` }).getByLabel("English");

@@ -13,6 +13,7 @@ import {
   placeSize,
   placeWidth,
 } from "#src/climb/columns.ts";
+import { FaceLevel } from "#src/climb/FaceLevel.tsx";
 import { UNDER_LINE, nameLook, type NameRoom } from "#src/climb/name-look.ts";
 import { nextLook, type NextLook, type NextPlace } from "#src/climb/next-place.ts";
 import { useRowPress } from "#src/climb/player-row.ts";
@@ -27,8 +28,11 @@ import { rowNames, type ShownRow } from "#src/event/ranking.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { LevelBadge } from "#src/questify/LevelBadge.tsx";
 
-/** From this height a step has room for a second line under the name. */
-const TWO_LINES = 46;
+/** From this height the words on a step have room for the title under the name, and for the username there from this one. */
+const TITLE_FROM = 43;
+const HANDLE_FROM = 31;
+/** How high the line under a name is. */
+const UNDER = 15;
 
 /** How large a face is on a seat of this height. The player's own is a little larger. */
 export const faceOn = (seat: number, own: boolean): number =>
@@ -120,26 +124,32 @@ export function ClimbRow({
         style={({ pressed }) => [onSeat(seat + higher), pressed && !row.hidden && s.pressed]}
       >
         <PlaceMark rank={place} seat={seat} column={columns.places} said={said?.place} />
-        <Avatar
-          name={row.avatar}
-          username={row.username}
-          size={faceOn(seat, row.isMe)}
-          equipment={row.equipment}
-        />
+        <Face row={row} size={faceOn(seat, row.isMe)} said={said?.level} />
         <Who {...beside} way={way}>
           <Climbed places={climbed} />
         </Who>
-        {row.level === undefined ? null : <Level level={row.level} said={said?.level} />}
-        <Score score={row.score} column={columns.scores} />
+        <Score row={row} column={columns.scores} said={said?.level} />
       </Pressable>
     </OnTone>
   );
 }
 
-/** What a second line says: the username where the event shows both names, else the title the player wears. */
-function underName(row: ShownRow, language: Language): string | null {
+/** What may stand under a name, and from which room on: the username where the event shows both names, else the title worn. */
+function secondOf(
+  row: ShownRow,
+  language: Language,
+): Readonly<{ said: string; from: number }> | null {
   const second = rowNames(row)?.second ?? null;
-  return second === null ? (row.equipment?.title?.name[language] ?? null) : isolatedName(second);
+  if (second !== null) return { said: isolatedName(second), from: HANDLE_FROM };
+  const title = row.equipment?.title?.name[language];
+  return title === undefined ? null : { said: title, from: TITLE_FROM };
+}
+
+/** It stands there where the step is high enough, and the name itself needs one line only. */
+function underName(row: ShownRow, language: Language, room: NameRoom): string | null {
+  const second = secondOf(row, language);
+  if (second === null || room.height < second.from) return null;
+  return nameLook(nameOf(row), room).lines === 1 ? second.said : null;
 }
 
 function useTextScale(): number {
@@ -158,7 +168,7 @@ type Beside = Readonly<{
 function useNameRoom({ row, seat, higher, columns: { places, scores }, chip }: Beside): NameRoom {
   const { width } = useWindowDimensions();
   const scale = useTextScale();
-  const level = row.level === undefined ? 0 : LEVEL;
+  const level = row.level === undefined || row.score === null ? 0 : LEVEL;
   const [mark, face] = [markWidth(places, scale), faceOn(seat, row.isMe)];
   const beside = [mark, face, level, scores * scale, chip].filter((wide) => wide > 0);
   const taken = beside.reduce((sum, wide) => sum + wide + LINE.gap, 2 * LINE.paddingHorizontal);
@@ -181,55 +191,70 @@ function useNext(
   return look === null ? null : { words, look };
 }
 
-/** The name, and a second line under it where the step is high enough and the name leaves it free. */
+/** The name, and a second line under it: for the player's own what is missing to the next place, else the username or the title. */
 function Who({ children, way, ...beside }: Beside & Readonly<{ children: ReactNode; way: Way }>) {
-  const { row, seat, higher } = beside;
+  const { row } = beside;
+  const { language } = useI18n();
   const room = useNameRoom(beside);
   const next = useNext({ row, room }, way.next);
-  const high = seat + higher >= TWO_LINES;
-  const left = next === null ? room : { ...room, height: room.height - next.look.line };
+  const under = next === null ? underName(row, language, room) : null;
+  const second = next?.look.line ?? (under === null ? 0 : UNDER);
+  const left = { ...room, height: room.height - second };
   return (
     <View style={s.who}>
       <View style={s.name}>
-        <RowName row={row} room={left} apart={high && next === null} style={s.shrinks} />
+        <RowName row={row} room={left} apart={under !== null} style={s.shrinks} />
         {children}
       </View>
-      {next === null ? (
-        <Second row={row} fits={high && nameLook(nameOf(row), room).lines === 1} />
-      ) : (
-        <ToNext {...next} there={way.there} />
+      {next === null ? null : <ToNext {...next} there={way.there} />}
+      {under === null ? null : (
+        <AppText variant="label" muted={!row.isMe} numberOfLines={1} style={s.under}>
+          {under}
+        </AppText>
       )}
     </View>
   );
 }
 
-/** The username or the title under a name. */
-function Second({ row, fits }: Readonly<{ row: ShownRow; fits: boolean }>) {
-  const { language } = useI18n();
-  const under = fits ? underName(row, language) : null;
-  return under === null ? null : (
-    <AppText variant="label" muted={!row.isMe} numberOfLines={1} style={s.under}>
-      {under}
-    </AppText>
-  );
-}
-
-/** The level on its crest, which is decorative by itself. */
-const Level = ({ level, said }: Readonly<{ level: number; said: string | undefined }>) => (
+/** The level is a picture, which is decorative by itself. */
+const Level = ({ said, children }: Readonly<{ said: string | undefined; children: ReactNode }>) => (
   <View role={said === undefined ? undefined : "img"} aria-label={said}>
-    <LevelBadge level={level} />
+    {children}
   </View>
 );
 
-function Score({ score, column }: Readonly<{ score: number | null; column: number }>) {
+type Told = Readonly<{ row: ShownRow; said: string | undefined }>;
+
+/** The player's picture. In a row without a score the level lies on it: at the end of the row it would be read as one. */
+const Face = ({ row, size, said }: Told & Readonly<{ size: number }>) => (
+  <View>
+    <Avatar name={row.avatar} username={row.username} size={size} equipment={row.equipment} />
+    {row.level === undefined || row.score !== null ? null : (
+      <Level said={said}>
+        <FaceLevel level={row.level} />
+      </Level>
+    )}
+  </View>
+);
+
+/** What a row ends with where the event shows scores: the level on its crest, and the score. */
+function Score({ row: { level, score }, column, said }: Told & Readonly<{ column: number }>) {
   const { language } = useI18n();
   const width = column * useTextScale();
-  return score === null ? null : (
-    <View style={[s.score, { width }]}>
-      <AppText variant="label" numberOfLines={1} style={s.number}>
-        {formatNumber(score, language)}
-      </AppText>
-    </View>
+  if (score === null) return null;
+  return (
+    <>
+      {level === undefined ? null : (
+        <Level said={said}>
+          <LevelBadge level={level} />
+        </Level>
+      )}
+      <View style={[s.score, { width }]}>
+        <AppText variant="label" numberOfLines={1} style={s.number}>
+          {formatNumber(score, language)}
+        </AppText>
+      </View>
+    </>
   );
 }
 
@@ -256,7 +281,7 @@ const s = StyleSheet.create({
   who: { flex: 1, justifyContent: "center" },
   name: { flexDirection: "row", alignItems: "center", gap: 6 },
   shrinks: { flexShrink: 1 },
-  under: { fontSize: 12, lineHeight: 15, ...UNDER_LINE },
+  under: { fontSize: 12, lineHeight: UNDER, ...UNDER_LINE },
   // The numbers end in one line, whatever the direction.
   score: { alignItems: "flex-end" },
   number: { fontSize: SCORE_SIZE, lineHeight: 20, fontVariant: ["tabular-nums"] },

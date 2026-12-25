@@ -1,6 +1,6 @@
 "use client";
 
-import { CURRENCY_ICONS, type CurrencyIcon } from "@questify/shared";
+import { CURRENCY_ICONS, termsInBoth, type CurrencyIcon } from "@questify/shared";
 import { useId } from "react";
 import { Chosen } from "#src/components/design/Chosen.tsx";
 import { useDesign, useDesignFrame } from "#src/components/design/DesignDraft.tsx";
@@ -21,7 +21,7 @@ function PointsName() {
   const t = useTranslator(language);
   return (
     <p className={styles.coinName}>
-      <bdi>{draft.terms.currency[language].many}</bdi>
+      <bdi>{termsInBoth(draft.terms).currency[language].many}</bdi>
       <ButtonLink href={`${eventPages(useDesignFrame())}/texts#${POINTS}`}>
         <Icon name="edit" />
         {t("design.editName")}

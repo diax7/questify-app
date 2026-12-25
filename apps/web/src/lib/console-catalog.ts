@@ -1,4 +1,5 @@
 import {
+  asWritten,
   XP_AMOUNTS,
   achievementDocSchema,
   achievementsAdminListSchema,
@@ -32,6 +33,15 @@ export const AMOUNTS_API = `${CATALOG_API}/amounts`;
 
 export const CATALOG_TABS = ["achievements", "levels", "items", "templates", "amounts"] as const;
 export type CatalogTab = (typeof CATALOG_TABS)[number];
+
+/** What each tab is called, also over what a search finds in it. */
+export const CATALOG_LABEL = {
+  achievements: "console.catalog.tab.achievements",
+  levels: "hq.catalog.levels",
+  items: "console.catalog.tab.items",
+  templates: "console.catalog.tab.templates",
+  amounts: "hq.catalog.awards",
+} as const satisfies Readonly<Record<CatalogTab, MessageKey>>;
 
 /** The API path of one row of a catalog; every id is checked by the API's own pattern, and escaped all the same. */
 export const rowPath = (base: string, id: string): string => `${base}/${encodeURIComponent(id)}`;
@@ -124,6 +134,12 @@ export const wholeNumber = (text: string): number =>
 
 export type Pair = Readonly<{ ar: string; en: string }>;
 
+/** Whether a typed text is the stored one: the language that is not written holds the other's words (ADR-898). */
+export const sameTexts = (typed: Pair, stored: Pair): boolean => {
+  const { ar, en } = asWritten(stored);
+  return typed.ar.trim() === ar && typed.en.trim() === en;
+};
+
 /** What the boxes of a template hold while an admin types. The setup is JSON text. */
 export type TemplateDraft = Readonly<{
   name: Pair;
@@ -135,8 +151,8 @@ export type TemplateDraft = Readonly<{
 export const bodyText = (body: unknown): string => JSON.stringify(body, null, 2);
 
 export const templateDraftOf = (row: TemplateAdmin): TemplateDraft => ({
-  name: row.name,
-  description: row.description,
+  name: asWritten(row.name),
+  description: asWritten(row.description),
   enabled: row.enabled,
   body: bodyText(row.body),
 });
@@ -179,10 +195,8 @@ export const storedBodyIssues = (row: TemplateAdmin): string[] => templateBodyIs
 export const isTemplateDirty = (row: TemplateAdmin, draft: TemplateDraft): boolean => {
   const stored = templateDraftOf(row);
   return (
-    draft.name.ar.trim() !== stored.name.ar ||
-    draft.name.en.trim() !== stored.name.en ||
-    draft.description.ar.trim() !== stored.description.ar ||
-    draft.description.en.trim() !== stored.description.en ||
+    !sameTexts(draft.name, row.name) ||
+    !sameTexts(draft.description, row.description) ||
     draft.enabled !== stored.enabled ||
     draft.body.trim() !== stored.body
   );
@@ -217,7 +231,7 @@ export type AchievementDraft = Readonly<
 >;
 
 export const achievementDraftOf = (row: AchievementAdmin): AchievementDraft => ({
-  name: row.name,
+  name: asWritten(row.name),
   bronze: String(row.bronze),
   silver: String(row.silver),
   gold: String(row.gold),
@@ -241,18 +255,27 @@ function itemChange(
   return same ? {} : { item: { tier: draft.itemTier, itemId: draft.itemId } };
 }
 
-export const checkAchievement = (row: AchievementAdmin, draft: AchievementDraft) =>
-  checked(achievementDocSchema, {
+/** Everything that is wrong at once: the schema ends its check at a name in neither language, before its rule of the numbers. */
+export function checkAchievement(row: AchievementAdmin, draft: AchievementDraft) {
+  const bronze = wholeNumber(draft.bronze);
+  const silver = wholeNumber(draft.silver);
+  const gold = wholeNumber(draft.gold);
+  const change = itemChange(row, draft);
+  const result = checked(achievementDocSchema, {
     name: draft.name,
-    bronze: wholeNumber(draft.bronze),
-    silver: wholeNumber(draft.silver),
-    gold: wholeNumber(draft.gold),
-    ...itemChange(row, draft),
+    bronze,
+    silver,
+    gold,
+    ...change,
   });
+  const rises = bronze < silver && silver < gold;
+  return result.ok || rises
+    ? result
+    : { ...result, fields: new Set([...result.fields, "thresholds"]) };
+}
 
 export const isAchievementDirty = (row: AchievementAdmin, draft: AchievementDraft): boolean =>
-  draft.name.ar.trim() !== row.name.ar ||
-  draft.name.en.trim() !== row.name.en ||
+  !sameTexts(draft.name, row.name) ||
   TIERS.some((tier) => draft[tier].trim() !== String(row[tier])) ||
   Object.keys(itemChange(row, draft)).length > 0;
 
@@ -327,7 +350,7 @@ export const revertChanges = (row: AmountsAdmin): AmountChange[] =>
 export type LevelTitleDraft = Readonly<{ levelFrom: string; name: Pair }>;
 
 export const levelTitlesDraftOf = (set: LevelTitlesAdmin): LevelTitleDraft[] =>
-  set.titles.map((title) => ({ levelFrom: String(title.levelFrom), name: title.name }));
+  set.titles.map((title) => ({ levelFrom: String(title.levelFrom), name: asWritten(title.name) }));
 
 /** The titles in level order, so the list reads the way players climb it. */
 export const byLevel = (titles: readonly LevelTitleDraft[]): LevelTitleDraft[] =>

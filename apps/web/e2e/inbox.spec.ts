@@ -126,8 +126,7 @@ test("the Inbox says nothing is waiting for a quiet event, and a link opens the 
   await expect(page.getByLabel("النوع")).toHaveValue("");
   await page.getByRole("button", { name: "إزالة عوامل التصفية" }).click();
   await expect(page).toHaveURL(/\/help$/);
-  await expect(page.getByRole("button", { name: /^مفتوحة/ })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  // Back at the open requests: there are none, and nobody has asked so far, so nothing is left to filter.
+  await expect(page.getByText("لا شيء بانتظارك")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(مفتوحة|مغلقة)/ })).toHaveCount(0);
 });

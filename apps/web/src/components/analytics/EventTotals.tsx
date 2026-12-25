@@ -12,9 +12,10 @@ import { eventPages, type EventInfo } from "#src/components/organizer/EventScope
 import { PagePart } from "#src/components/organizer/PagePart.tsx";
 import { NumberStrip } from "#src/components/run/NumberStrip.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
+import { collectedInAll } from "#src/lib/collected.ts";
 import { queuesOf, type Queue, type QueueKey } from "#src/lib/prize-queues.ts";
 import type { Results } from "#src/lib/prizes.ts";
-import { collectedInAll } from "#src/lib/report-sheet.ts";
+import type { QuestItem } from "#src/lib/quest-items.ts";
 import type { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Drawer } from "#src/ui/Drawer.tsx";
@@ -71,11 +72,13 @@ function Totals({
   participation: { joined, active, activation },
   economy,
   results,
+  items,
 }: Readonly<{
   info: EventInfo;
   participation: Participation;
   economy: Economy;
   results: Results;
+  items: readonly QuestItem[];
 }>) {
   const { language } = info;
   const t = useTranslator(language);
@@ -102,7 +105,7 @@ function Totals({
           },
           {
             label: t("office.prizesCollected"),
-            value: number(collectedInAll(economy, results)),
+            value: number(collectedInAll({ economy, results, items })),
           },
           {
             label: t("office.waiting"),
@@ -127,25 +130,33 @@ export function EventTotals({
   participation,
   economy,
   results,
+  items,
 }: Readonly<{
   info: EventInfo;
   participation: Read<Participation>;
   economy: Read<Economy>;
   results: Read<Results>;
+  items: Read<readonly QuestItem[]>;
 }>) {
   const { language } = info;
   const t = useTranslator(language);
   return (
     <PagePart title={t("office.totals")}>
-      <Awaited language={language} read={allOf(participation, economy, results)} shape="figures">
+      <Awaited
+        language={language}
+        read={allOf(participation, economy, results, items)}
+        shape="figures"
+      >
         {participation.state.kind === "ready" &&
         economy.state.kind === "ready" &&
-        results.state.kind === "ready" ? (
+        results.state.kind === "ready" &&
+        items.state.kind === "ready" ? (
           <Totals
             info={info}
             participation={participation.state.value}
             economy={economy.state.value}
             results={results.state.value}
+            items={items.state.value}
           />
         ) : null}
       </Awaited>

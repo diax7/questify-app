@@ -431,7 +431,6 @@ export const CONSOLE_WORDS = {
   "hq.daily.untilIn": { ar: "{language}: جاهزة حتى {date}", en: "{language}: ready until {date}" },
   "hq.daily.nothing": { ar: "لا شيء في الجدول", en: "Nothing scheduled" },
   "hq.daily.nothingIn": { ar: "{language}: لا كلمات", en: "{language}: no words" },
-  "hq.daily.both": { ar: "اكتبه بالعربية والإنجليزية.", en: "Write it in Arabic and English." },
   "hq.daily.editQuestion": { ar: "تعديل السؤال", en: "Edit question" },
   "hq.daily.options": {
     ar: "الإجابات، والصحيحة عليها علامة",
@@ -692,8 +691,12 @@ export const CONSOLE_WORDS = {
   "hq.asSeen": { ar: "في التطبيق", en: "In the app" },
 
   // The catalog: achievements, the levels and what they give, Questify's items, event templates and the XP that is paid.
+  "hq.catalog.search": { ar: "بحث في الكتالوج", en: "Search catalog" },
+  "hq.catalog.found": { ar: "النتائج: {count}", en: "Results: {count}" },
+  "hq.catalog.awards": { ar: "نقاط الخبرة الممنوحة", en: "XP awards" },
   "hq.catalog.levels": { ar: "المستويات والخبرة", en: "Levels and XP" },
   "hq.catalog.levels.range": { ar: "المستويات {from} إلى {to}", en: "Levels {from} to {to}" },
+  "hq.catalog.chart": { ar: "منحنى الخبرة", en: "XP chart" },
   "hq.catalog.curve": {
     ar: "عدد المستويات: {count}. يبدأ الأخير عند {xp} XP.",
     en: "Levels: {count}. The last one starts at {xp} XP.",
@@ -727,6 +730,7 @@ export const CONSOLE_WORDS = {
   "hq.catalog.art.horse": { ar: "حصان", en: "Horse" },
   "hq.catalog.art.frame": { ar: "الإطار {number}", en: "Frame {number}" },
   "hq.catalog.template.start": { ar: "يبدأ من", en: "Starts from" },
+  "hq.catalog.template.seen": { ar: "كما يراه المنظِّمون", en: "As organizers see it" },
   "hq.catalog.template.broken": { ar: "يحتاج إلى إصلاح", en: "Needs a fix" },
   "hq.catalog.template.rewards": { ar: "الجوائز: {count}", en: "Rewards: {count}" },
   // What a save is about to do, over its button: what becomes what, and whom that reaches.
@@ -771,6 +775,7 @@ export const CONSOLE_WORDS = {
   "hq.translations.app": { ar: "التطبيق", en: "App" },
   "hq.translations.event": { ar: "صفحات الفعالية", en: "Event pages" },
   "hq.translations.oneLanguage": { ar: "بلغة واحدة", en: "In one language" },
+  "hq.translations.screens": { ar: "الشاشات", en: "Screens" },
   "hq.translations.length": { ar: "الأحرف: {count}", en: "Characters: {count}" },
   "hq.translations.putBack": { ar: "إعادة {place}", en: "Put back {place}" },
   "hq.translations.missing": { ar: "أعد ما ينقص النص.", en: "Put back what is missing." },

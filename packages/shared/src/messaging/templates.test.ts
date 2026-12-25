@@ -7,6 +7,7 @@ import {
   messageTemplateDocSchema,
   placeholdersIn,
   templateIssues,
+  templateToStore,
   type MessageTemplateDoc,
   type MessageTemplateKey,
 } from "#src/messaging/templates";
@@ -167,6 +168,27 @@ describe("a promotional template", () => {
     expect(
       codes("promo_push", { ...PROMO_PUSH, body: { ar: "ع".repeat(141), en: PROMO_PUSH.body.en } }),
     ).toEqual(["body.ar:tooLong"]);
+  });
+
+  it("takes a push in one language, for its title and its text apart, and stores it for both", () => {
+    const one: MessageTemplateDoc = {
+      title: { ar: "عرض", en: "" },
+      body: { ar: "", en: "New offer" },
+    };
+    expect(codes("promo_push", one)).toEqual([]);
+    const stored = {
+      title: { ar: "عرض", en: "عرض" },
+      body: { ar: "New offer", en: "New offer" },
+    };
+    expect(templateToStore(one)).toEqual(stored);
+    expect(codes("promo_push", stored)).toEqual([]);
+    expect(codes("promo_push", { ...one, body: { ar: "", en: "" } })).toContain("body.en:required");
+    expect(codes("promo_push", { ...one, title: { ar: "", en: "عرض" } })).toEqual([
+      "title.en:language",
+    ]);
+    expect(codes("promo_email", { ...PROMO_EMAIL, title: { ar: "", en: "Offer" } })).toEqual([
+      "title.ar:required",
+    ]);
   });
 
   it("never lets a push carry a placeholder", () => {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { cleanAnnouncementText } from "#src/announcements/announcements";
 import { textIssue, type InvitationNameIssue } from "#src/invitation-campaigns/name-rule";
 import { templateIssues, type TemplateIssueCode } from "#src/messaging/templates";
+import { filledIn } from "#src/text/one-language";
 
 /**
  * A push to a group of players (T-706b, FR-1777, ADR-531): a platform admin sends one text, in Arabic and English, to
@@ -73,9 +74,10 @@ const FIELDS = [
 
 /**
  * Cleans the four fields the way announcements are (invisible characters out, one space between words, Western digits)
- * and checks each: the promotional push's template rules (both languages written, in their own script, within 60 and
- * 140 characters, no placeholder) and the name rule (no address, phone number or control character). On success the
- * cleaned text is what is sent; otherwise every issue names its field (`title.ar`).
+ * and checks each that is written: the promotional push's template rules (in its own script, within 60 and 140 characters,
+ * no placeholder) and the name rule (no address, phone number or control character). One language is enough for the title
+ * and for the text: on success the cleaned text is what is sent, with words in both; otherwise every issue names its field
+ * (`title.ar`).
  */
 export function checkGroupPushText(raw: GroupPushText): GroupPushCheck {
   const clean: GroupPushText = {
@@ -85,12 +87,14 @@ export function checkGroupPushText(raw: GroupPushText): GroupPushCheck {
     },
     body: { ar: cleanAnnouncementText(raw.body.ar), en: cleanAnnouncementText(raw.body.en) },
   };
-  const issues: GroupPushIssue[] = [...templateIssues("promo_push", clean)];
+  const issues: GroupPushIssue[] = templateIssues("promo_push", clean);
   for (const [part, language] of FIELDS) {
     const found = textIssue(clean[part][language]);
     if (found !== null) issues.push({ path: `${part}.${language}`, message: found });
   }
-  return issues.length === 0 ? { ok: true, text: clean } : { ok: false, issues };
+  return issues.length === 0
+    ? { ok: true, text: { title: filledIn(clean.title), body: filledIn(clean.body) } }
+    : { ok: false, issues };
 }
 
 const named = z.strictObject({ ar: z.string(), en: z.string() });

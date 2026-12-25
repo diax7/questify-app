@@ -13,7 +13,9 @@ import { questsOf, withQuietOnes, type Activity } from "#src/lib/activity.ts";
 import { popularity } from "#src/lib/analytics.ts";
 import { questArt } from "#src/lib/art-meaning.ts";
 import type { WebArtName } from "#src/lib/art-names.ts";
+import { collectedInAll, collectedOf } from "#src/lib/collected.ts";
 import type { PrizeSettings, Results } from "#src/lib/prizes.ts";
+import type { QuestItem } from "#src/lib/quest-items.ts";
 import type { Bilingual } from "#src/lib/quests.ts";
 import { courseOf, type Course } from "#src/lib/report-curve.ts";
 import { broughtBy, type Brought } from "#src/lib/report-sponsors.ts";
@@ -41,7 +43,11 @@ export type Sources = Readonly<{
   souvenirs: SouvenirList;
   prizes: PrizeSettings;
   results: Results;
+  items: readonly QuestItem[];
 }>;
+
+/** What the counts of the rewards are made of: beside the number of all prizes none of them may give a small one away. */
+type Collected = Pick<Sources, "economy" | "results" | "items">;
 
 /** One quest of the short list, with the picture of its type. */
 export type QuestPraise = Readonly<{
@@ -77,39 +83,22 @@ export function mostDone(
   }));
 }
 
-/** Everything that is in somebody's hands: the rewards of the shop and the prizes of the first ranks. */
-export const collectedInAll = (
-  { rewards }: Pick<Economy, "rewards">,
-  { places }: Pick<Results, "places">,
-): number => rewards.reduce((sum, sold) => sum + takenOf(sold).collected, prizesOut(places).given);
-
 /** The rewards most people took home. */
 export function given(
-  { rewards }: Economy,
-  shelf: Shelf,
+  sources: Collected & Pick<Sources, "shelf">,
   room: number = REPORT_LIMITS.rewards,
 ): readonly PrizeGiven[] {
-  const taken = rewards.map((sold) => takenOf(sold).collected);
-  const counts = toldOf(taken);
-  return rewards
-    .map(({ id, name }, index) => ({
-      id,
-      name,
-      collected: taken[index] ?? 0,
-      count: counts[index] ?? "fewer",
-    }))
-    .filter(({ collected }) => collected > 0)
-    .toSorted((one, other) => other.collected - one.collected)
+  const collected = collectedOf(sources);
+  const inShop = new Map(sources.shelf.rewards.map((reward) => [reward.id, reward]));
+  return sources.economy.rewards
+    .map(({ id, name }) => ({ id, name, ...(collected.get(id) ?? { count: 0, told: 0 }) }))
+    .filter(({ count }) => count > 0)
+    .toSorted((one, other) => other.count - one.count)
     .slice(0, room)
-    .map(({ id, name, count }) => ({
+    .map(({ id, name, told }) => ({
       id,
-      count,
-      reward: shelf.rewards.find((reward) => reward.id === id) ?? {
-        name,
-        kind: "item",
-        section: null,
-        image: null,
-      },
+      count: told,
+      reward: inShop.get(id) ?? { name, kind: "item", section: null, image: null },
     }));
 }
 
@@ -123,7 +112,7 @@ export type Thanks = Readonly<{
 
 /** Everybody who is thanked, in the order of the event's own list, the first ones with what they brought. */
 export function thanksTo(
-  sources: Pick<Sources, "sponsors" | "quests" | "economy" | "souvenirs">,
+  sources: Collected & Pick<Sources, "sponsors" | "quests" | "souvenirs">,
 ): Thanks {
   const { sponsors } = sources;
   const brought = broughtBy(sources);
@@ -210,7 +199,7 @@ export type Paper = Readonly<{
 const ROWS_ALONE = 8;
 
 export function paperOf(sources: Sources): Paper {
-  const { report, activity, quests, economy, list, shelf, prizes, results } = sources;
+  const { report, activity, quests, list, prizes, results } = sources;
   const evening = eveningOf(activity, report);
   const course = courseOf(evening);
   const room = course === null ? ROWS_ALONE : undefined;
@@ -219,9 +208,9 @@ export function paperOf(sources: Sources): Paper {
     course,
     people: peopleOf(report),
     done: toldAlone(evening.buckets.reduce((sum, { value }) => sum + value, 0)),
-    collected: toldAlone(collectedInAll(economy, results)),
+    collected: toldAlone(collectedInAll(sources)),
     mostDone: mostDone(quests, list, room),
-    prizes: given(economy, shelf, room),
+    prizes: given(sources, room),
     rankPrizes: prizes.rankPrizes ? prizes.prizes.map(({ name }) => name) : [],
     collectBy: lastToCollect(results, report),
     thanks: thanksTo(sources),
@@ -260,14 +249,14 @@ export type PrizeLine = Readonly<{
   left: number | undefined;
 }>;
 
-function prizeLines({ rewards }: Economy): readonly PrizeLine[] {
-  const taken = rewards.map(takenOf);
-  const collected = toldOf(taken.map((one) => one.collected));
-  const reserved = toldOf(taken.map((one) => one.reserved));
+function prizeLines(sources: Collected): readonly PrizeLine[] {
+  const { rewards } = sources.economy;
+  const collected = collectedOf(sources);
+  const reserved = toldOf(rewards.map((sold) => takenOf(sold).reserved));
   return rewards.map(({ id, name, stockLeft, removed }, index) => ({
     id,
     name,
-    collected: collected[index] ?? "fewer",
+    collected: collected.get(id)?.told ?? "fewer",
     reserved: reserved[index] ?? "fewer",
     left: removed ? undefined : stockLeft,
   }));
@@ -278,12 +267,13 @@ function prizeLines({ rewards }: Economy): readonly PrizeLine[] {
  * and the quests have the rest.
  */
 export function tablesOf(
-  { quests, economy, report: { surveys } }: Pick<Sources, "quests" | "economy" | "report">,
+  sources: Collected & Pick<Sources, "quests" | "report">,
   room = TABLE_LINES,
 ): Readonly<{ quests: Fitted<QuestLine>; prizes: Fitted<PrizeLine> }> {
+  const { surveys } = sources.report;
   const taken = surveys.reduce((lines, { questions }) => lines + 1 + questions.length, 0);
-  const prizes = prizeLines(economy);
-  const rows = popularity(quests).all;
+  const prizes = prizeLines(sources);
+  const rows = popularity(sources.quests).all;
   const counts = toldOf(rows.map(({ done }) => done));
   const all = rows.map(({ id, title, category, percent }, index): QuestLine => {
     const done = counts[index] ?? "fewer";

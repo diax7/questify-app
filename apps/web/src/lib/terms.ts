@@ -1,11 +1,13 @@
 import {
   DEFAULT_TERMS,
   readEventTerms,
+  termsInBoth,
   validateEventTerms,
   type EventTerms,
   type Language,
   type Word,
 } from "@questify/shared";
+import { otherLanguage } from "#src/lib/language.ts";
 
 export const WORDS = ["currency", "player", "operator", "quest", "category"] as const;
 export type WordKey = (typeof WORDS)[number];
@@ -24,13 +26,15 @@ const sameWord = (a: Word, b: Word): boolean =>
   a.en.many === b.en.many;
 
 /**
- * What the form sends: the whole set, since a save replaces it. A word left wholly empty, or the same as Questify's
- * default, is left out, so it follows the default; a partly filled word goes as typed, so the check names the gap.
+ * What the form sends: the whole set, since a save replaces it. One language is enough for each form (ADR-898). A word
+ * left wholly empty, or the same as Questify's default, is left out, so it follows the default; one with a form in neither
+ * language goes as typed, so the check names the gap.
  */
 export function termsBodyOf(draft: EventTerms): Record<string, unknown> {
   const body: Record<string, unknown> = {};
+  const words = termsInBoth(draft);
   for (const key of WORDS) {
-    const word = draft[key];
+    const word = words[key];
     if (!isBlank(word) && !sameWord(word, DEFAULT_TERMS[key])) {
       body[key] = { ar: word.ar, en: word.en };
     }
@@ -59,13 +63,22 @@ export type TermsCheck =
   | Readonly<{ ok: true; body: Record<string, unknown> }>
   | Readonly<{ ok: false; field: TermField | undefined }>;
 
+/** The field to put a refusal right in: a language that only holds the other's words is not the one that is wrong. */
+export function fieldToMend(draft: EventTerms, field: TermField): TermField {
+  const { [field.language]: own, [otherLanguage(field.language)]: other } = draft[field.word];
+  const stoodIn = own[field.form].trim() === "" && other[field.form].trim() !== "";
+  return stoodIn ? { ...field, language: otherLanguage(field.language) } : field;
+}
+
 /** The same check the API makes, before anything is sent, so a missing or bad form is named at once. */
 export function checkTerms(draft: EventTerms): TermsCheck {
   const body = termsBodyOf(draft);
   const checked = validateEventTerms(body);
-  return checked.ok
-    ? { ok: true, body }
-    : { ok: false, field: termFieldOf(checked.issues[0]?.path) };
+  if (checked.ok) {
+    return { ok: true, body };
+  }
+  const field = termFieldOf(checked.issues[0]?.path);
+  return { ok: false, field: field && fieldToMend(draft, field) };
 }
 
 /** The words as the app will show them once saved: trimmed, a word left out back to the default. */

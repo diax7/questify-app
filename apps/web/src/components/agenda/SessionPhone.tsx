@@ -15,11 +15,11 @@ const inBoth = (key: Parameters<ReturnType<typeof translatorFor>>[0]) => ({
   en: translatorFor("en")(key),
 });
 
-const KINDS: KindNames = {
+const kinds = (): KindNames => ({
   talk: inBoth("sessions.page.kind.talk"),
   workshop: inBoth("sessions.page.kind.workshop"),
   activity: inBoth("sessions.page.kind.activity"),
-};
+});
 
 /** The agenda on the live phone, with the session as it is being typed among the others of its day. */
 export function SessionPhone({
@@ -35,7 +35,7 @@ export function SessionPhone({
     () =>
       event === undefined
         ? undefined
-        : withSession(event, typed, { id, sessions, clock, kinds: KINDS }),
+        : withSession(event, typed, { id, sessions, clock, kinds: kinds() }),
     [event, typed, id, sessions, clock],
   );
   const phone = usePhone({ ...place, team });

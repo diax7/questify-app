@@ -64,6 +64,13 @@
   border-block-end: var(--line);
 }
 
+/* As far from the name as the picture of a list's row is from its. */
+.panelPicture {
+  display: flex;
+  flex: none;
+  margin-inline-end: calc(var(--space-lg) - var(--space-xs));
+}
+
 .panelTitle {
   flex: 1;
   display: flex;
@@ -250,9 +257,22 @@
   pointer-events: none;
 }
 
+/* Over a question it stands at the top: at the bottom of a phone it would lie on the question's buttons. */
+dialog[role="alertdialog"] .toasts {
+  inset-block: calc(var(--clear-top, env(safe-area-inset-top)) + var(--space-sm)) auto;
+}
+
 /* Both are there after a choice that waits for Save and can be taken back: the message stands over the bar. */
 html:has(.saveBar) {
   --toast-rise: 6rem;
+}
+
+/* What went wrong stays until it is closed: the page gets room at its end, so its last button can be moved out from
+   under the message and pressed again. */
+html:has(.toastBad) main::after {
+  content: "";
+  display: block;
+  block-size: 9rem;
 }
 
 .toast {

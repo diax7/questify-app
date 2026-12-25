@@ -25,7 +25,7 @@ test("the owner adds, changes, activates and stops a souvenir", async ({ page },
   await expect(added.getByLabel("إلى المركز")).toHaveAttribute("aria-invalid", "true");
   await added.getByLabel("من المركز").fill("4");
   await added.getByLabel("إلى المركز").fill("20");
-  await added.getByRole("button", { name: "معلومات إضافية" }).click();
+  await added.getByRole("button", { name: "معلومات إضافية" }).hover();
   await expect(page.getByText(/للمراكز من 4 إلى 20/)).toBeVisible();
   await added.getByRole("radio", { name: "كل من انضم" }).check();
   await expect(added.getByLabel("من المركز")).toHaveCount(0);

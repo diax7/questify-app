@@ -1,4 +1,5 @@
 import {
+  asWritten,
   SUPPORT_EMAIL,
   SUPPORT_EMAIL_MAX,
   SUPPORT_PHONE,
@@ -48,12 +49,10 @@ export type TemplateDraft = Readonly<{
   bodyEn: string;
 }>;
 
-export const templateDraftOf = (row: MessageTemplateAdmin): TemplateDraft => ({
-  titleAr: row.title?.ar ?? "",
-  titleEn: row.title?.en ?? "",
-  bodyAr: row.body.ar,
-  bodyEn: row.body.en,
-});
+export function templateDraftOf(row: MessageTemplateAdmin): TemplateDraft {
+  const [title, body] = [asWritten(row.title ?? { ar: "", en: "" }), asWritten(row.body)];
+  return { titleAr: title.ar, titleEn: title.en, bodyAr: body.ar, bodyEn: body.en };
+}
 
 /** Whether the template has a title (an email subject, a push title): the SMS templates have none. */
 const hasTitle = (key: MessageTemplateKey): boolean => TEMPLATE_RULES[key].titleMax !== null;

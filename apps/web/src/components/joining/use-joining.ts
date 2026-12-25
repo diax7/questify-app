@@ -37,10 +37,10 @@ function namedIn(
   switch (editing) {
     case "domains":
     case "names":
+    case "guests":
       return editing;
     case "welcome":
       return setup.welcomeLocked ? null : editing;
-    case "guests":
     case "limit":
       return view === undefined ? null : editing;
     default:
@@ -63,7 +63,7 @@ function useNamed(
 
 /**
  * The one drawer the address opens, and what follows its answer. `view` is who sees what, once it was read; the guided
- * setup shows neither that nor the guest list and leaves it out. `settled`: everything a link can name has been read.
+ * setup does not show that and leaves it out. `settled`: everything a link can name has been read.
  */
 export function useJoinDrawer(
   { setup, changes }: Pick<ReturnType<typeof useJoinSetup>, "setup" | "changes">,

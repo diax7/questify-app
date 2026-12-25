@@ -4,7 +4,8 @@
 // the end, or when it is told to stop. `pictures` counts those the API said it has: they must be there. `busy` counts how often the API
 // itself said "busy, try again", because its database had too much to do; then they do so, like the app. `again` counts how often the door
 // closed a connection nobody was using just as the next request left on it, which it does whenever it reads its settings; then they ask once
-// more on a new one, as browsers and phones do by themselves and Node does not (`closed` says when that was).
+// more on a new one, as browsers and phones do by themselves for whatever only reads, and Node does not (`closed` says when that was). The
+// writes ask once more too: in the app the player presses again, and the key is the same.
 import { createHash } from "node:crypto";
 import { connect } from "node:http2";
 import {
@@ -55,12 +56,15 @@ function failed(began, what) {
   note(result.failures, began, what);
 }
 
-/** Tries again after "busy": nothing was done, and the key is the same. The door's own page with that word is a failure. */
+/**
+ * Tries again after "busy": nothing was done, and the key is the same. Only when it was the API that said so: its answers carry a number of
+ * their own. The door says the very same words when the API is gone, and that is a failure.
+ */
 async function patiently(once) {
   for (let left = 3; ; left -= 1) {
     const answer = await once();
-    if (left === 0 || answer.status !== 503 || !answer.text.includes('"code":"busy"'))
-      return answer;
+    const busy = answer.status === 503 && answer.text.includes('"code":"busy"');
+    if (left === 0 || !busy || !answer.fromApi) return answer;
     result.busy += 1;
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
@@ -90,7 +94,8 @@ async function ask({ url, ...init }) {
   try {
     const { status } = await patiently(async () => {
       const response = await onceMore(url, init);
-      return { status: response.status, text: await response.text() };
+      const fromApi = response.headers.has("x-request-id");
+      return { status: response.status, text: await response.text(), fromApi };
     });
     if (status !== 200) failure = `${path} answered ${status}`;
   } catch (error) {
@@ -108,6 +113,7 @@ const slowly = (path, headers, body) =>
     const session = connect(API);
     const request = session.request({ ":method": "POST", ":path": path, ...headers });
     let status;
+    let fromApi = false;
     let text = "";
     let sent = 0;
     const piece = Math.ceil(body.length / PIECES);
@@ -123,10 +129,13 @@ const slowly = (path, headers, body) =>
     session.on("error", (error) => over(reject, error));
     request.on("error", (error) => over(reject, error));
     request.setTimeout(150_000, () => over(reject, new Error("no answer")));
-    request.on("response", (head) => (status = head[":status"]));
+    request.on("response", (head) => {
+      status = head[":status"];
+      fromApi = head["x-request-id"] !== undefined;
+    });
     request.setEncoding("utf8");
     request.on("data", (words) => (text += words));
-    request.on("end", () => over(resolve, { status, text }));
+    request.on("end", () => over(resolve, { status, text, fromApi }));
     request.on("close", () => over(reject, new Error("closed without an answer")));
   });
 

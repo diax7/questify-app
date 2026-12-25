@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { cleanAnnouncementText } from "#src/announcements/announcements";
+import {
+  cleanAnnouncementText,
+  fieldsToCheck,
+  inBothLanguages,
+} from "#src/announcements/announcements";
 import { textIssue, type InvitationNameIssue } from "#src/invitation-campaigns/name-rule";
 
 /**
@@ -56,7 +60,7 @@ export function staffBriefingTextIssue(
   return textIssue(text);
 }
 
-/** Cleans the four fields as an announcement's are and checks each in order; the first that fails is named. */
+/** Cleans the four fields as an announcement's are and checks the written ones; the first that fails is named. */
 export function checkStaffBriefing(body: StaffBriefingBody): StaffBriefingCheck {
   const draft: StaffBriefingBody = {
     titleAr: cleanAnnouncementText(body.titleAr),
@@ -64,11 +68,11 @@ export function checkStaffBriefing(body: StaffBriefingBody): StaffBriefingCheck 
     bodyAr: cleanAnnouncementText(body.bodyAr),
     bodyEn: cleanAnnouncementText(body.bodyEn),
   };
-  for (const field of STAFF_BRIEFING_FIELDS) {
+  for (const field of fieldsToCheck(draft)) {
     const issue = staffBriefingTextIssue(draft[field], field);
     if (issue !== null) return { ok: false, field, issue };
   }
-  return { ok: true, draft };
+  return { ok: true, draft: inBothLanguages(draft) };
 }
 
 /** What an operator did: the ledger's operator entries (a scan, a session check-in, an award, a hand-over, a cancel), a review, an answer. */

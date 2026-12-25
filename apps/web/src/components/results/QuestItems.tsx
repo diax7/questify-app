@@ -81,16 +81,14 @@ export function QuestItems({
   return (
     <PagePart
       title={t("questItems.title")}
+      info={infoTip(t, "questItems.intro")}
       aside={
-        <>
-          {infoTip(t, "questItems.intro")}
-          {add === undefined ? null : (
-            <Button size="sm" onClick={add}>
-              <Icon name="plus" />
-              {t("questItems.add")}
-            </Button>
-          )}
-        </>
+        add === undefined ? null : (
+          <Button size="sm" onClick={add}>
+            <Icon name="plus" />
+            {t("questItems.add")}
+          </Button>
+        )
       }
     >
       {items.length === 0 ? (

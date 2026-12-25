@@ -84,6 +84,9 @@ optional `GMAIL_ACT_AS` (the mailbox to act for when `MAIL_FROM` is an alias), o
 production), `TRUST_PROXY_HOPS`. All come from the host's secret store, never from chat or the repository. The app refuses to start
 without the required ones, and in production also with a public address that is not `https://` or with two equal secrets.
 
+On our own server (`docs/SERVER.md`) every `node staff.cjs …` below is `sudo questify staff …`: the kit fills in the owner connection and the
+settings, and keeps the addresses out of its log. For the very first owner there is `sudo questify first-admin <email>`.
+
 **Create an account** (inside the app container, with the owner connection and the app's mail settings). `create` takes no
 password and never reads standard input: the account gets a random secret nobody sees, and the address gets a link to choose
 a password (24 hours, one use), so no operator ever holds a working password (ADR-814).
@@ -122,8 +125,8 @@ Write no personal detail in the reason: it stays in the audit log. `erase` is fo
 memberships and deletes their address, links and invites. What they did stays in the histories under a made-up address
 (`deleted-…@deleted.invalid`), and points and prizes do not change. It refuses the owner of an organizer (they first transfer
 the ownership: dashboard, Team) and the last platform admin (`grant-admin` to someone else first). An erasure is lost when a
-backup from before it is restored: run it again then (the accounts: `SELECT target_id, at FROM audit_log WHERE action =
-'staff.erase'` in the database that was replaced).
+backup from before it is restored: `questify restore` repeats it by itself; anywhere else run it again then (the accounts: `SELECT
+target_id, at FROM audit_log WHERE action = 'staff.erase'` in the database that was replaced).
 
 **"Too many sign-in codes" (5 an hour)** can be caused by someone who knows the password. `clear-throttle` frees it
 too; then change the password (dashboard, My account) or reset it.
@@ -954,10 +957,8 @@ traces through OpenTelemetry and sends them nowhere until `TELEMETRY_EXPORTER` i
 rules, the alert mail and the dashboard are prepared in `ops/monitoring/stack/` ("Monitoring stack on CranL", below) and run once the
 monitoring app is created. Until then nothing evaluates the rules: watch the log lines the entries below name.
 
-- **Check the rules:** `promtool check rules ops/alerts/questify.rules.yml` and `promtool test rules ops/alerts/questify.rules.test.yml`
-  (no install needed: `docker run --rm --entrypoint promtool -v "$PWD/ops/alerts:/rules:ro" prom/prometheus:v3.15.1 check rules
-  /rules/questify.rules.yml`, and `test rules /rules/questify.rules.test.yml`; the tag is pinned, raise it on purpose). Run both after
-  any change to the rules, then copy the file over `ops/monitoring/stack/questify.rules.yml`, which the monitoring app loads (a test fails
+- **Check the rules:** `pnpm alerts:check --always` (Docker only; it runs `promtool check rules` and `promtool test rules` from the image that
+  `scripts/check-alerts.mjs` pins, the same version as the stack's). Run it after any change to the rules, then copy the file over `ops/monitoring/stack/questify.rules.yml`, which the monitoring app loads (a test fails
   while the two differ). `pnpm ci:changed` and the PR gate run both when `ops/alerts/` or `ops/monitoring/` change
   (`pnpm alerts:check`, ADR-749); `ci:full` and the nightly `full.yml` run them with `--always`, so every night checks the rules.
   `pnpm vitest run apps/api/src/telemetry/alerts.test.ts` checks that every alert has an entry here and names only metrics, labels
@@ -1149,6 +1150,9 @@ Gmail failed and Resend sent instead (`staff.email_failover`). Nothing is broken
 
 ## Monitoring stack on CranL (T-018b, ADR-620 to ADR-626)
 
+Our own server runs the same image as part of `sudo questify install`, with the settings from `/etc/questify`, the numbers of its keeper and
+eight alerts of its own (`docs/SERVER.md`, "Alerts"). What follows is for CranL.
+
 Telemetry goes to **one CranL app** in `riyadh-1`, built from `ops/monitoring/stack/` (Dhia, 2026-11-03: Questify on CranL is at most three
 apps, the API, the web app and this one, plus the two databases; ADR-626 replaced the first design of three apps). Caddy, Prometheus with
 its OTLP receiver and the alert rules, the Alertmanager and Grafana run in one container behind one public port. **Prepared 2026-11-03;
@@ -1187,7 +1191,7 @@ The name is a suggestion (`questify-monitoring`); add `-staging` or `-production
 | Folder | `ops/monitoring/stack` |
 | Port | `8080` (Caddy; everything else listens on 127.0.0.1) |
 | Volume | `monitoring-data` mounted on `/data`, 5 GB (Prometheus writes `/data/prometheus`, the Alertmanager `/data/alertmanager`); the container user is `grafana` (uid 472) |
-| Image | Grafana 13.2.5 as the base, with Prometheus v3.15.1, Alertmanager v0.34.2 and Caddy 2.11.7 copied in, each pinned by version and digest |
+| Image | Grafana as the base, with Prometheus, the Alertmanager and Caddy copied in, each pinned by version and digest in the Dockerfile (today's versions: `docs/SERVER.md`, "Updates") |
 | Addresses | `https://<app address>/` is Prometheus (query page and API, password); `https://<app address>/grafana/` is Grafana (its own login); `https://<app address>/api/v1/otlp/v1/metrics` is where the API sends |
 
 Settings of the app (CranL environment, secrets in the secret store). A wrong or missing value stops the app at start with the setting's name,
@@ -1210,8 +1214,14 @@ never its value.
 - `ALERT_SMTP_USER` and `ALERT_SMTP_PASSWORD`: its login (a Gmail app password, or a Resend key with the user `resend`).
 - `ALERT_MAIL_FROM`: the address the mail says it is from; it must be one the SMTP account may send as.
 - `ALERT_MAIL_TO`: where alerts go. For now the address of `MAIL_FROM` (Q-561), `questify@nafes.com`, whose mailbox the owner reads.
-- `MONITORING_ENVIRONMENT`: `staging` or `production`; it is in the subject of every alert mail, so it is needed only with the five above.
+- `ALERT_WEBHOOK_URL` (optional, with or without email): every message is also posted to this https address as JSON, in the Alertmanager's own
+  format: an on-call service or a chat. Its address is often its password, so it is kept like one. `ALERT_WEBHOOK_TOKEN` (optional) goes with it as
+  `Authorization: Bearer …`.
+- `MONITORING_ENVIRONMENT`: `staging` or `production`; it is in every message, so it is needed as soon as mail or the webhook is on.
 - `RUNBOOK_BASE_URL` (optional, with email only): the address the "What to do" link of the mail starts with; the alert's runbook path (like `docs/RUNBOOK.md#...`) is added to it. An https address ending in `/`. Unset or empty it is `https://github.com/diax7/questify-app/blob/main/`; set it if the repository moves or the runbook is published elsewhere. A wrong shape stops the app with the setting's name.
+
+**How loud an alert is:** `page` is sent again every 4 hours while it lasts, `warning` once a day, `info` once (good news, like a restore test that
+passed).
 
 **To turn alert email on later** (Q-581 reopens when a sender exists, a Gmail app password or a Resend key): set the five `ALERT_*`
 settings and `MONITORING_ENVIRONMENT` and redeploy the app; nothing else changes. Then fire the test alert below.
@@ -1225,7 +1235,7 @@ repository, a log or a chat; Dhia or the T-017 script keeps them in the CranL se
 1. `GET https://<app>/-/healthy` answers 401 without the password and 200 with it (`curl -u questify-metrics:<password>`); `POST https://<app>/api/v1/otlp/v1/metrics` with no password answers 401.
 2. `https://<app>/grafana/` opens a login page (no anonymous view); signed in as `admin`, the folder "Questify" holds "Questify SLOs" and the tile "Last report from the API" fills once the API is pointed at the app.
 3. The app's log shows `Starting Alertmanager`, `Server is ready to receive web requests.` and Grafana's `HTTP Server Listen`; the data directory is writable (a volume owned by root is the usual cause: the app then stops at once with `render-config: /data is not a directory this container's user ... can write`; set the volume's owner to uid 472, CranL's volume page says how).
-4. **A fired test alert** (do it after every deploy and every change of `ALERT_*`; with alert email off, skip it: the app log has the line `alert email off: no ALERT_SMTP_HOST` and nothing is sent): in the app run `amtool --alertmanager.url=http://127.0.0.1:9093 alert add alertname=QuestifyTest severity=page --annotation='summary="Test alert"' --annotation='runbook="docs/RUNBOOK.md#monitoring-stack-on-cranl"'` (`cranl run -- ...`). The mail "[Questify staging PAGE] QuestifyTest" arrives within a minute. No mail: the dashboard tile "Alert mails not sent" and the app's log line `Notify attempt failed` say why (a wrong SMTP login, a sender the account may not use, a closed port).
+4. **A fired test alert** (do it after every deploy and every change of `ALERT_*`; with alert email off, skip it: the app log has the line `alert email off: no ALERT_SMTP_HOST` and nothing is sent): in the app run `amtool --alertmanager.url=http://127.0.0.1:9093 alert add alertname=QuestifyTestAlert severity=page --annotation='summary="Test alert"' --annotation='runbook="docs/RUNBOOK.md#monitoring-stack-on-cranl"'` (`cranl run -- ...`). The mail "[Questify staging PAGE] QuestifyTestAlert" arrives within a minute, alone, also while other alerts ring (alerts of this name have a route of their own). No mail: the dashboard tile "Alert mails not sent" and the app's log line `Notify attempt failed` say why (a wrong SMTP login, a sender the account may not use, a closed port).
 
 ### Pointing the API at it
 
@@ -1314,10 +1324,13 @@ build folder, Dockerfile, volumes, cron jobs, domains and every environment vari
 `apply`, never in the dashboard (except the steps listed under "Dashboard only").
 
 ```
+pnpm infra settings staging # asks nobody: which features the file leaves off and which settings it lacks; exit 0 = it lacks nothing
 pnpm infra plan staging     # read-only: GET calls only; exit 0 = CranL matches the file, 2 = there is a change, 1 = an error
 pnpm infra apply staging    # creates and updates until CranL matches the file; never deletes anything
 ```
 
+- **The list of settings** is `ops/server/settings.json`, for CranL and for our own server. A new setting of the API or the web app goes there first; a
+  test fails until it does, and `settings` then says which environment file lacks it.
 - **The API key** comes from `CRANL_API_KEY`, or else the CranL CLI's sign-in (`~/.cranl/config.json`). It is never printed.
 - **Variables.** A string is a plain value; `{"template": "http://{api.host}:3000"}` is filled from the apps' addresses (`url` is the
   public `https://` origin, `host` the internal name, as `API_ORIGIN` needs); `{"database": "postgres"}` is set by CranL's
@@ -1712,7 +1725,13 @@ between SIGTERM and the kill needs its own setting raised.
 
 ## Database and deploy
 
-Deploy, release gate and going back: `docs/RELEASE.md`, using `scripts/cranl/deploy-staging.py`.
+Deploy, release gate and going back: `docs/RELEASE.md`; on CranL with `scripts/cranl/deploy-staging.py`, on our own server with `sudo questify upgrade`
+(`docs/SERVER.md`), which runs the migrations below by itself.
+
+**A migration that takes something away, renames it or makes a rule stricter** starts with a line `-- one-way: <why>`, because an older version cannot
+work with it. `questify upgrade` then asks for `--one-way`; afterwards `questify rollback` refuses and prints the one way that is left, the older
+version together with its own data (docs/RELEASE.md, "Going back"). When only a few rare calls of the team would fail with the older version,
+leave the line out and name the calls in the deploy steps here.
 
 **Check a CranL deploy before migrating.** The deploy call can answer `succeeded` while the build failed (2026-11-06: the
 log said only "Error occurred"; a retry built fine), and the old container keeps serving. Read
@@ -2005,14 +2024,15 @@ react-native-web dependency, which T-502 does not add. No EAS build or real vend
   (`apps/api/test/perf/sign-in-sweep-timing.int.test.ts`). The sweep runs beside the request (after the code is sent, and
   beside the verify answer), so neither waits for it.
 
-### One step from 0203 to the newest (migrations 0204 to 0259; deploy steps)
+### One step from 0203 to the newest (migrations 0204 to 0260; deploy steps)
 
 Everything since the old `main`, whose newest migration is 0203, goes out in one deployment.
 
 - **Order: migrate, then the API and the web app together.** The API of before runs on the migrated database, but for the
   calls named below; the new API does not run without the migrations. The web app does not come later than they do: a web app
   of before shows a letter in place of an earned character (0256). A page that is open takes the new one when it is loaded
-  again; a big screen does that by itself within six hours.
+  again. **This once, load every open big screen, kiosk and station again by hand:** only the new big screen does it by
+  itself, within six hours.
 - **When: at a quiet hour, never during an event.** An empty database is through in seconds. With many players these files
   close something:
 
@@ -2024,7 +2044,7 @@ Everything since the old `main`, whose newest migration is 0203, goes out in one
   | 0243 | The same, and sign-ups (`audit_log`, `player`, `player_admin_action`) | 0.4 s |
   | 0247 | Answers that players send (`submission` is closed) | 0.2 s |
   | 0207, 0210, 0216, 0240, 0242, 0248, 0250 | Cheers · prizes and pictures · quests · the team's tables (0240, 0242) · help articles · results | under 0.2 s each |
-  | All others | Nothing. They change functions: a request in the instant one is replaced may fail, and is repeated | |
+  | All others | Nothing. They change functions (0230 also one item's name, 0246 the labels of invites): a request in the instant one is replaced may fail, and is repeated | |
 
   Measured on 25 December 2026 with 100,000 players who have 1,100,000 levels between them, 1,000,000 finishes, as many
   audit entries and 200,000 answers, on a busy machine: upper bounds for that size, and more for more players. Each file gives
@@ -2034,14 +2054,17 @@ Everything since the old `main`, whose newest migration is 0203, goes out in one
   new API:
   - inviting the next owner, removing a member, and accepting an invite with an account (0242). A new account made from an
     owner invite does not own the organizer yet: its holder opens the link again;
-  - in the console, a player's page (0243), the help articles (the list, saving and going back to an earlier text) and the
-    count of open reports in the menu (`GET /v1/admin/reports/counts`, 0248);
+  - in the console, the search for a player as soon as it finds somebody (0256), a player's page (0243), the help articles
+    (the list, saving and going back to an earlier text) and the count of open reports in the menu
+    (`GET /v1/admin/reports/counts`, 0248);
   - the Operators page's latest actions, as soon as there is one (`GET …/operators/activity`, 0246).
 
-  Everything else works, every call of the app and the public help page included. Two lists look different and harm nobody: the
+  Everything else works, every call of the app and the public help page included. Four lists look different and harm nobody: the
   big screen's scenes have one more (`join`, 0221; the screen page of before leaves it out, and a dashboard page of before that
-  saves the list saves it without), and the team's list of players starts with the newest (0250). On the new API a console page
-  that was opened before shows its error state in the same places and in the search for a player, until it is loaded again.
+  saves the list saves it without), the team's list of players starts with the newest (0250), a player's list of quests says
+  for a stage that starts again each day or week what this day or week brought, no longer the sum of all days (0260), and an
+  operator's stations leave out deleted quests (0260). On the new API a console page that was opened before shows its error
+  state in the same places, until it is loaded again.
 - **Before:**
   - *Devices (0240).* The file ends every device at once that was paired by a member who is limited to other events now. Such a
     station or screen shows a new code, and somebody who has the event pairs it again. Which ones: `SELECT o.name, e.name_en,
@@ -2061,9 +2084,10 @@ Everything since the old `main`, whose newest migration is 0203, goes out in one
   - *Events duplicated before 0215* have rows whose ids the API refuses (about seven of eight copied quests cannot be opened).
     Count them as the owner: `SELECT count(*) FROM quest WHERE id::text !~ '^.{14}[1-8].{4}[89ab]'`. Zero: nothing to do. Else
     duplicate the event again.
-  - *The app 1.0.0 cannot read two answers of the new API* ("Level rewards" and "Help" say "couldn't load"). Once the new web app
-    is live, `MIN_APP_VERSION=1.0.1` on the API asks those phones to update; not before, because the web app of before is 1.0.0
-    itself and every player in a browser would be refused.
+  - *The app 1.0.0 cannot read three answers of the new API:* "Level rewards", "Help" and, for whoever has a notice, "Notices"
+    say "couldn't load", and the number at the bell stands still. Once the new web app is live, `MIN_APP_VERSION=1.0.1` on the
+    API asks those phones to update; not before, because the web app of before is 1.0.0 itself and every player in a browser
+    would be refused.
 - **Rollback: the API and the web app, nothing in the main database.** `MIN_APP_VERSION` goes back to `1.0.0` with them, for the
   same reason. The calls above fail until the new API is back.
   - What teams saved meanwhile (a prize's picture, a quest's place, minutes, difficulty and tip) stays stored, is not shown, and
@@ -2131,8 +2155,8 @@ The SQL: `ops/rollback/0148_hot_path_plpgsql.sql`.
 
 ## Re-apply erasures after a restore (T-708, ADR-484)
 
-A restore brings back accounts erased after the backup was taken. After **any** database restore, before the API takes
-traffic:
+A restore brings back accounts erased after the backup was taken. **On our own server `questify restore` does all of this by itself**, for players
+and staff, and proves it before the database can go live. Anywhere else, after **any** database restore, before the API takes traffic:
 
 1. Gather the ids erased since the backup's time: the API's `player.deleted` log lines (JSON, `player` field) for that
    period, and, when the pre-restore database is still readable, `SELECT target_id FROM audit_log WHERE action =
@@ -2140,7 +2164,9 @@ traffic:
 2. Run `node staff.cjs reapply-erasures <file>` with `DATABASE_ADMIN_URL` (the owner). It calls the owner-only
    `reapply_erasure` for each id: an active account is erased again (pending prizes forfeited, audited `player.delete`
    with `source: reapply`), a tombstone or an unknown id is skipped. It prints the counts.
-3. Only then let the API take traffic.
+3. Erase the staff again who were erased since: `node staff.cjs erase <email> --reason "Erased again after a restore"` for each `staff.erase` entry of
+   the replaced database ("Staff sign-in").
+4. Only then let the API take traffic.
 
 The log store must keep `player.deleted` lines at least as long as the oldest backup (Q-443). The restore rehearsal
 (T-019) erases a test account after the backup, restores, re-applies and checks the account is a tombstone again.

@@ -17,7 +17,6 @@ import {
   heldFrom,
   inLayout,
   inStyle,
-  languageOf,
   lookShown,
   nameInBar,
   refusedWord,
@@ -54,8 +53,13 @@ const PEARLS: DesignDraft["terms"] = {
     en: { one: "pearl", many: "pearls" },
   },
 };
+/** The event's own words with what more than one of a thing is called in English; in Arabic it is not written. */
 const typed = (word: "quest" | "currency", text: string) => ({
-  terms: withTermForm(START.terms, { word, language: "en", form: "many" }, text),
+  terms: withTermForm(
+    withTermForm(START.terms, { word, language: "ar", form: "many" }, ""),
+    { word, language: "en", form: "many" },
+    text,
+  ),
 });
 const withBanner = (title: string): DesignDraft["layout"] => ({
   ...DEFAULT_LAYOUT,
@@ -116,7 +120,11 @@ describe("what the phone shows", () => {
     const half = {
       ...START,
       terms: {
-        ...withTermForm(PEARLS, { word: "currency", language: "en", form: "many" }, ""),
+        ...withTermForm(
+          withTermForm(PEARLS, { word: "currency", language: "en", form: "many" }, ""),
+          { word: "currency", language: "ar", form: "many" },
+          "",
+        ),
         quest: {
           ar: { one: "تحدٍّ", many: "تحديات" },
           en: { one: "challenge", many: "challenges" },
@@ -151,15 +159,12 @@ describe("what the phone shows", () => {
 });
 
 describe("what has to be put right first", () => {
-  it("finds a word without its plural, on the tab it stands on", () => {
+  it("finds a word whose plural is in neither language, on the tab it stands on", () => {
     const points = firstFault({ ...START, ...typed("currency", "") }, ["terms"]);
-    expect(points).toEqual({
-      part: "terms",
-      field: { word: "currency", language: "en", form: "many" },
-    });
+    expect(points).toMatchObject({ part: "terms", field: { word: "currency", form: "many" } });
     expect(points && tabOf(points)).toBe("texts");
-    expect(points && languageOf(points)).toBe("en");
     const quest = firstFault({ ...START, ...typed("quest", "7") }, ["terms"]);
+    expect(quest).toMatchObject({ field: { word: "quest", language: "en", form: "many" } });
     expect(quest && tabOf(quest)).toBe("texts");
   });
 
@@ -167,7 +172,6 @@ describe("what has to be put right first", () => {
     const fault = firstFault({ ...START, layout: withBanner("") }, ["layout"]);
     expect(fault).toMatchObject({ part: "layout", fault: { where: "banner" } });
     expect(fault && tabOf(fault)).toBe("layout");
-    expect(fault && languageOf(fault)).toBeNull();
     const card = addCard(DEFAULT_LAYOUT, newTextCard("abcd1234"));
     expect(firstFault({ ...START, layout: card }, ["layout"])).toMatchObject({
       fault: { where: "card:abcd1234" },
@@ -182,7 +186,7 @@ describe("what has to be put right first", () => {
 
 describe("what was found wrong", () => {
   const field = { word: "quest", language: "en", form: "many" } as const;
-  const fault = { part: "terms", field } as const;
+  const fault = { part: "terms", field: { ...field, language: "ar" } } as const;
   const other = { terms: withTermForm(START.terms, { ...field, form: "one" }, "Hunt") };
 
   it("stays until it is put right, whatever is typed elsewhere", () => {
@@ -239,7 +243,7 @@ describe("saving", () => {
     const saved = await sendParts(draft, all, put as never);
     expect(saved.refused.map(({ part }) => part)).toEqual(["terms"]);
     expect(changedParts({ ...START, ...saved.kept }, draft)).toEqual(["terms"]);
-    expect(refusedWord(saved)).toEqual({
+    expect(refusedWord(saved, draft)).toEqual({
       part: "terms",
       field: { word: "quest", language: "en", form: "one" },
     });
@@ -396,7 +400,14 @@ describe("a name in the bar", () => {
       },
     };
     expect(nameInBar(named, "en", "nav.quests")).toBe("Hunts");
-    expect(nameInBar(own, "ar", "nav.quests")).not.toBe("Hunts");
+    expect(nameInBar(named, "ar", "nav.quests")).not.toBe("Hunts");
+  });
+
+  it("is the same in both languages where it is written in one", () => {
+    const own = { ...START, texts: withText(START.texts, "en", "nav.map", "Atlas") };
+    expect(nameInBar(own, "ar", "nav.map")).toBe("Atlas");
+    const word = lookShown({ ...START, ...typed("quest", "hunts") }, LOOK).terms.quest;
+    expect([word.ar.many, word.en.many]).toEqual(["hunts", "hunts"]);
   });
 });
 

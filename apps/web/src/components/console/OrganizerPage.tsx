@@ -17,11 +17,11 @@ import { nameIn } from "#src/lib/console.ts";
 import {
   ORGANIZERS_API,
   byNearness,
-  dayOf,
   readOrganizerDetail,
   type OrganizerDetail,
 } from "#src/lib/console-organizers.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { dayOf } from "#src/lib/saudi-time.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { Badge } from "#src/ui/Feedback.tsx";
 import { Facts, List, ListRow } from "#src/ui/ListRow.tsx";

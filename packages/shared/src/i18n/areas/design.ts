@@ -15,11 +15,9 @@ export const DESIGN_WORDS = {
   "design.pictures": { ar: "الشعار والغلاف", en: "Logo and cover" },
   "design.cover": { ar: "صورة الغلاف", en: "Cover" },
   "design.editName": { ar: "تعديل الاسم", en: "Edit name" },
-  // The two boxes of one of the event's words; the switch above them says in which language.
+  // The two forms of one of the event's words.
   "design.form.one": { ar: "مفرد", en: "Singular" },
   "design.form.many": { ar: "جمع", en: "Plural" },
-  // One switch for the boxes to write in and the live phone together.
-  "design.language": { ar: "اللغة", en: "Language" },
 
   // The parts of the app that have more than one look, and the looks.
   "design.views": { ar: "طريقة العرض", en: "Views" },

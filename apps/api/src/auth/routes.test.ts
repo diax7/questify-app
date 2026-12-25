@@ -323,7 +323,7 @@ describe("password reset answers (T-020)", () => {
   it.each([
     [{ kind: "link_invalid" } as const, 410, "reset_link_invalid", undefined],
     [{ kind: "weak", reason: "breached" } as const, 422, "weak_password", undefined],
-    [{ kind: "weak", reason: "context_word" } as const, 422, "weak_password", undefined],
+    [{ kind: "weak", reason: "too_long" } as const, 422, "weak_password", undefined],
     [{ kind: "breach_unavailable" } as const, 503, "breach_check_unavailable", "30"],
     [{ kind: "busy" } as const, 503, "busy", "2"],
     [{ kind: "throttled", retryAfterSeconds: 5 } as const, 429, "too_many_attempts", "5"],
@@ -360,12 +360,12 @@ describe("password change answers (T-020)", () => {
   });
 
   it("maps a weak new password to 422 with its reason", async () => {
-    await start({ signedIn: true, change: { kind: "weak", reason: "same_as_email" } });
+    await start({ signedIn: true, change: { kind: "weak", reason: "too_long" } });
     const response = await changePassword();
     expect(response.statusCode).toBe(422);
     expect(response.json()).toMatchObject({
       code: "weak_password",
-      details: { reason: "same_as_email" },
+      details: { reason: "too_long" },
     });
   });
 

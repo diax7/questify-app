@@ -1,7 +1,7 @@
 "use client";
 
 import type { Language } from "@questify/shared";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import type { Confirmation } from "#src/components/useConfirmation.tsx";
 import { useToast } from "#src/ui/Toast.tsx";
@@ -37,7 +37,14 @@ export function useOnOff(
   const { busy, send } = useChange(language, api);
   const { saved, say } = useToast();
   const [put, setPut] = useState<boolean | null>(null);
-  useEffect(() => setPut(null), [now]);
+  // A read that was asked before the last press may answer while that press is being saved: it says nothing about it.
+  const [read, setRead] = useState(now);
+  if (read !== now) {
+    setRead(now);
+    if (!busy) {
+      setPut(null);
+    }
+  }
   const save = async (next: boolean, undo?: () => void): Promise<void> => {
     setPut(next);
     if ((await send({ method: "PUT", path, payload: payload(next) })) === null) {

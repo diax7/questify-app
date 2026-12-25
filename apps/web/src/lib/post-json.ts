@@ -61,11 +61,15 @@ export function onChanged(heard: (change: Changed) => void): () => void {
 /** Lets the API count what was just answered, and answers given one after another share one read. */
 const SETTLE_MS = 400;
 
-/** Runs `read` a moment after something under this address was changed. Returns the way to stop. */
-export function afterChanges(under: string, read: () => void): () => void {
+/**
+ * Runs `read` a moment after something under this address was changed, and `atOnce` the moment it was. Returns the way
+ * to stop.
+ */
+export function afterChanges(under: string, read: () => void, atOnce?: () => void): () => void {
   let soon: ReturnType<typeof setTimeout> | undefined;
   const stop = onChanged(({ path }) => {
     if (path.startsWith(under)) {
+      atOnce?.();
       clearTimeout(soon);
       soon = setTimeout(read, SETTLE_MS);
     }

@@ -20,6 +20,8 @@ export const OFFICE_WORDS = {
   },
   /** Under a field that takes a whole number: the smallest and the largest. */
   "office.between": { ar: "أدخل رقمًا من {min} إلى {max}", en: "Enter {min} to {max}" },
+  /** Under a date field that holds no date somebody can mean: the year 26. */
+  "office.notATime": { ar: "أدخل تاريخًا ووقتًا صحيحين", en: "Enter a valid date and time" },
   "office.perPlayer": { ar: "الحد لكل {playerOne}", en: "Limit per {playerOne}" },
   "office.noLimit": { ar: "بلا حد", en: "No limit" },
   "office.labels": { ar: "علامات", en: "Labels" },
@@ -169,8 +171,8 @@ export const OFFICE_WORDS = {
   "office.draftDeleted": { ar: "حُذفت المسودة", en: "Draft deleted" },
 
   // Joining: the invitation, who may join, the questions, the guest list and who sees what.
-  "office.invitation": { ar: "الدعوة", en: "Invitation" },
-  "office.inviteLanguage": { ar: "لغة الدعوة", en: "Invitation language" },
+  "office.invitation": { ar: "لوحة الانضمام", en: "Join poster" },
+  "office.posterLanguage": { ar: "لغة اللوحة", en: "Poster language" },
   "office.poster": { ar: "لوحة للطباعة", en: "Print poster" },
   "office.downloadQr": { ar: "تنزيل رمز QR", en: "Download QR" },
   /** On the invitation of an event Questify has not activated: its link and code lead nowhere yet. */
@@ -190,6 +192,8 @@ export const OFFICE_WORDS = {
   "office.choices": { ar: "الخيارات: {count}", en: "Choices: {count}" },
   "office.writeQuestion": { ar: "اكتب السؤال", en: "Write the question" },
   "office.writeChoice": { ar: "اكتب هذا الخيار", en: "Write this choice" },
+  /** The same words as a choice above it. */
+  "office.otherChoice": { ar: "اكتب خيارًا مختلفًا", en: "Write a different choice" },
   "office.questionAdded": { ar: "أُضيف السؤال", en: "Question added" },
   "office.questionRemoved": { ar: "حُذف السؤال", en: "Question removed" },
   "office.removeQuestion": { ar: "حذف السؤال؟", en: "Remove this question?" },
@@ -211,6 +215,11 @@ export const OFFICE_WORDS = {
     en: "Write a Saudi mobile number or an email",
   },
   "office.guestRemoved": { ar: "أُزيل المدعو", en: "Guest removed" },
+  /** Once only people on the guest list come in: how many those are. */
+  "office.onlyGuests": {
+    ar: "الانضمام لمن في قائمة المدعوين فقط: {count}",
+    en: "Only people on the guest list can join: {count}",
+  },
   "office.everyoneSees": { ar: "الجميع يرى كل شيء", en: "Everyone sees everything" },
   "office.keepForGroup": { ar: "تخصيص لمجموعة", en: "Keep for a group" },
   "office.chooseGroup": { ar: "اختر مجموعة واحدة على الأقل", en: "Choose at least one group" },
@@ -239,12 +248,64 @@ export const OFFICE_WORDS = {
   "office.prepared": { ar: "تغييرات مُعدّة", en: "Prepared changes" },
   /** In place of a value too long for a line: a picture, the questions of a quiz. */
   "office.included": { ar: "مُدرج", en: "Included" },
+  // Every kind of change to the event in words of its own, by the name it is recorded under; what it was about stands below.
+  /** How often one person did the same to the same thing within a minute. */
+  "office.times": { ar: "المرات: {count}", en: "{count} times" },
+  "office.log.category.create": { ar: "إضافة {categoryOne}", en: "{categoryOneCap} added" },
+  "office.log.category.update": { ar: "تعديل {categoryOne}", en: "{categoryOneCap} edited" },
+  "office.log.category.delete": { ar: "حذف {categoryOne}", en: "{categoryOneCap} deleted" },
+  "office.log.category.reorder": {
+    ar: "إعادة ترتيب {categoryMany}",
+    en: "{categoryCap} reordered",
+  },
+  "office.log.quest.update": { ar: "تعديل {questOne}", en: "{questOneCap} edited" },
+  "office.log.quest.reorder": { ar: "إعادة ترتيب {questMany}", en: "{questCap} reordered" },
+  "office.log.reward.create": { ar: "أُضيفت جائزة", en: "Reward added" },
+  "office.log.reward.update": { ar: "عُدّلت جائزة", en: "Reward edited" },
+  "office.log.reward.remove": { ar: "أُزيلت جائزة", en: "Reward removed" },
+  "office.log.reward.codes.add": { ar: "أُضيفت رموز إلى جائزة", en: "Codes added to a reward" },
+  "office.log.rank_prize.create": { ar: "أُضيفت جائزة ترتيب", en: "Rank prize added" },
+  "office.log.rank_prize.update": { ar: "عُدّلت جائزة ترتيب", en: "Rank prize edited" },
+  "office.log.rank_prize.remove": { ar: "أُزيلت جائزة ترتيب", en: "Rank prize removed" },
+  "office.log.map.create": { ar: "أُضيفت خريطة", en: "Map added" },
+  "office.log.map.save": { ar: "عُدّلت خريطة", en: "Map edited" },
+  "office.log.map.order": { ar: "أُعيد ترتيب الخرائط", en: "Maps reordered" },
+  "office.log.map.pin_create": { ar: "أُضيف دبوس إلى خريطة", en: "Pin added to a map" },
+  "office.log.map.pin_save": { ar: "عُدّل دبوس على خريطة", en: "Pin edited on a map" },
+  "office.log.map.pin_delete": { ar: "حُذف دبوس من خريطة", en: "Pin deleted from a map" },
+  "office.log.session.create": { ar: "أُضيفت جلسة", en: "Session added" },
+  "office.log.session.save": { ar: "عُدّلت جلسة", en: "Session edited" },
+  "office.log.session.import": { ar: "استُوردت جلسات", en: "Sessions imported" },
+  "office.log.session.delete": { ar: "حُذفت جلسة", en: "Session deleted" },
+  "office.log.session.registration": {
+    ar: "عُدّل التسجيل في جلسة",
+    en: "Session registration changed",
+  },
+  "office.log.sponsor.create": { ar: "أُضيف راعٍ", en: "Sponsor added" },
+  "office.log.sponsor.save": { ar: "عُدّل راعٍ", en: "Sponsor edited" },
+  "office.log.sponsor.delete": { ar: "حُذف راعٍ", en: "Sponsor deleted" },
+  "office.log.sponsor.tag": { ar: "عُدّلت الرعاية", en: "Sponsorship changed" },
+  "office.log.announcement.send": { ar: "أُرسل إعلان", en: "Announcement sent" },
+  "office.log.announcement.schedule": { ar: "جُدول إعلان", en: "Announcement scheduled" },
+  "office.log.boost.create": { ar: "أُضيفت نقاط مضاعفة", en: "Double points added" },
+  "office.log.boost.update": { ar: "عُدّلت نقاط مضاعفة", en: "Double points edited" },
+  "office.log.boost.delete": { ar: "حُذفت نقاط مضاعفة", en: "Double points deleted" },
+  "office.log.community.goal_create": { ar: "أُضيف هدف جماعي", en: "Community goal added" },
+  "office.log.community.goal_update": { ar: "عُدّل هدف جماعي", en: "Community goal edited" },
+  "office.log.community.goal_delete": { ar: "حُذف هدف جماعي", en: "Community goal deleted" },
+  "office.log.souvenir.create": { ar: "أُضيف تذكار", en: "Souvenir added" },
+  "office.log.souvenir.update": { ar: "عُدّل تذكار", en: "Souvenir edited" },
+  "office.log.souvenir.activate": { ar: "فُعّل تذكار", en: "Souvenir activated" },
+  "office.log.souvenir.stop": { ar: "أُوقف منح تذكار", en: "Souvenir stopped" },
+  "office.log.souvenir.delete": { ar: "حُذف تذكار", en: "Souvenir deleted" },
 
   // Team: who works on the organizer's events, and who was asked to.
   "office.eventsCount": { ar: "الفعاليات: {count}", en: "Events: {count}" },
   /** Beside somebody who was asked by email and has not said yes yet, and the day that ends. */
   "office.invited": { ar: "بانتظار القبول", en: "Invited" },
-  "office.expires": { ar: "انتهاء الدعوة: {date}", en: "Expires: {date}" },
+  "office.expires": { ar: "تنتهي: {date}", en: "Expires: {date}" },
+  /** The same column for everybody who is on it already. */
+  "office.onTeam": { ar: "في الفريق", en: "On the team" },
   "office.makeOwner": { ar: "نقل الملكية", en: "Make owner" },
   "office.memberRemoved": { ar: "أُزيل من الفريق", en: "Removed from the team" },
   /** Beside the email alerts while Questify does not send them. */

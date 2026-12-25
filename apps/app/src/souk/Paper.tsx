@@ -38,10 +38,12 @@ export function Paper({
 export function Perforation({
   along,
   torn = false,
+  holes = along === "down" ? 9 : 24,
 }: Readonly<{
   /** The way the holes run: down between pieces beside each other, or across between one above the other. */
   along: "down" | "across";
   torn?: boolean;
+  holes?: number;
 }>) {
   const down = along === "down";
   return (
@@ -55,7 +57,7 @@ export function Perforation({
       accessible={false}
       importantForAccessibility="no-hide-descendants"
     >
-      {Array.from({ length: down ? 9 : 24 }, (_, hole) => (
+      {Array.from({ length: holes }, (_, hole) => (
         <View key={hole} style={[s.hole, torn && s.bite]} />
       ))}
     </View>

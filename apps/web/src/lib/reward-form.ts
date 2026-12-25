@@ -103,6 +103,7 @@ const FIELDS: Readonly<Record<string, RewardFormField>> = {
   price: "price",
   stock: "stock",
   perPlayerLimit: "perPlayerLimit",
+  opensAt: "opensAt",
   closesAt: "closesAt",
   codes: "codes",
 };

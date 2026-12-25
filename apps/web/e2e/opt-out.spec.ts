@@ -64,6 +64,11 @@ test("the opt-out page reads right to left in Arabic and keeps the link when the
   );
   await page.getByRole("button", { name: "إيقاف", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("تم الإيقاف");
+  // What was turned off stays said in the other language: nobody is asked again.
+  await page.getByRole("link", { name: "التبديل إلى English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+  await expect(page.getByRole("status")).toContainText("You won't get Questify's promotional");
+  await expect(page.getByRole("button", { name: "Turn off" })).toHaveCount(0);
 });
 
 test("a forged link is refused by the server and an unreadable one never shows the button", async ({

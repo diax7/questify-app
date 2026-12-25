@@ -11,7 +11,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-xs) var(--space-md);
+  gap: var(--space-sm) var(--space-md);
   min-inline-size: 0;
 }
 

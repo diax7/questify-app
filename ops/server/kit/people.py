@@ -12,6 +12,8 @@ from kit.base import ETC, Stop
 from kit.shapes import CHECKS
 
 REASON = "First platform owner, made on the server by the person who runs it"
+# What the name of a trial alert begins with. ops/monitoring/stack/alertmanager.yml.in sends such an alert on a way of its own.
+TEST_ALERT = "QuestifyTestAlert"
 
 
 def _one_row(question, email):
@@ -83,7 +85,7 @@ def test_alert(seconds=150):
     if not any(ways.values()):
         raise Stop("No way to reach a person is set up: fill in ALERT_SMTP_HOST and the four beside it, or ALERT_WEBHOOK_URL.")
     before = _sent()
-    name = f"QuestifyTestAlert{secrets.token_hex(2)}"
+    name = f"{TEST_ALERT}{secrets.token_hex(2)}"
     docker.inside("monitoring", "amtool", "--alertmanager.url=http://127.0.0.1:9093", "alert", "add", f"alertname={name}", "severity=page",
                   "--annotation=summary=A test from the server: alerts reach you. Nothing is wrong.",
                   "--annotation=runbook=docs/SERVER.md#alerts", what="Handing over the test alert")

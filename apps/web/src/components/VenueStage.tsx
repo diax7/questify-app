@@ -5,6 +5,7 @@ import type { Translate } from "#src/lib/language.ts";
 import { qrDrawing } from "#src/lib/qr.ts";
 import { halvesOf, lettersOf, scriptIn } from "#src/lib/text-length.ts";
 import { TOWN_LOOKS, TownBackdrop, type TownLook } from "#src/components/TownBackdrop.tsx";
+import { ArtImage } from "#src/ui/ArtImage.tsx";
 import { Guide, poseOf } from "#src/ui/Guide.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import styles from "#src/components/venue.module.css";
@@ -77,7 +78,7 @@ export function Picture({
   if (pose !== null) {
     return <Guide pose={pose} className={className} />;
   }
-  return <img src={WEB_ART[name]} alt="" className={className} draggable={false} />;
+  return <ArtImage src={WEB_ART[name]} className={className} draggable={false} />;
 }
 
 /** Pictures a page shows later, perhaps when the network is gone: loaded with the page and out of sight until then. */
@@ -171,14 +172,21 @@ export function Saying({
   );
 }
 
-/** The strip at the foot of a big screen, as high in every scene and language: a picture and one sentence. */
+/**
+ * The strip at the foot of a big screen, as high in every scene and language: one sentence, and before it a picture or a
+ * few words (`by`).
+ */
 export function FootLine({
   picture,
+  by,
   children,
-}: Readonly<{ picture: ReactNode; children: ReactNode }>) {
+}: Readonly<{ picture?: ReactNode; by?: string; children: ReactNode }>) {
   return (
-    <div className={`${styles.line} ${styles.arrives}`}>
-      {picture}
+    <div
+      className={`${styles.line} ${styles.arrives}`}
+      style={by === undefined ? undefined : ({ "--by": lettersOf(by) } as CSSProperties)}
+    >
+      {by === undefined ? picture : <span className={styles.by}>{by}</span>}
       <p className={styles.lineText}>{children}</p>
     </div>
   );

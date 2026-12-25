@@ -8,6 +8,8 @@ declare const styles: {
   readonly editor: string;
   readonly entry: string;
   readonly foot: string;
+  readonly found: string;
+  readonly head: string;
   readonly kept: string;
   readonly language: string;
   readonly length: string;
@@ -16,7 +18,9 @@ declare const styles: {
   readonly name: string;
   readonly named: string;
   readonly open: string;
+  readonly part: string;
   readonly place: string;
+  readonly rest: string;
   readonly row: string;
   readonly rows: string;
   readonly side: string;

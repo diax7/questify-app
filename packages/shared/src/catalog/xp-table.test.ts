@@ -195,7 +195,17 @@ describe("an item's edit and creation", () => {
     expect(itemDocSchema.safeParse({ name, visualKey: "x".repeat(20) }).success).toBe(true);
     expect(itemDocSchema.safeParse({ name, visualKey: "x".repeat(21) }).success).toBe(false);
     expect(itemDocSchema.safeParse({ visualKey: null }).success).toBe(false);
-    expect(itemDocSchema.safeParse({ name: { ar: "إطار" }, visualKey: null }).success).toBe(false);
+    expect(itemDocSchema.safeParse({ name: { ar: "", en: " " }, visualKey: null }).success).toBe(
+      false,
+    );
+  });
+
+  it("takes a name in one language, which then stands in both, and reads it again (ADR-898)", () => {
+    const stored = { name: { ar: "إطار", en: "إطار" }, visualKey: null };
+    expect(itemDocSchema.parse({ name: { ar: "إطار" }, visualKey: null })).toEqual(stored);
+    expect(itemDocSchema.parse(stored)).toEqual(stored);
+    const swapped = { name: { ar: "Frame", en: "إطار" }, visualKey: null };
+    expect(itemDocSchema.safeParse(swapped).success).toBe(false);
   });
 
   it("refuses an invisible mark in an item name, as catalog_text does", () => {

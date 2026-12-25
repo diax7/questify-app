@@ -61,16 +61,14 @@ function Gone({
     return units === 0 ? null : <span>{t("rewards.redeemed", count(units))}</span>;
   }
   return (
-    <>
-      <span data-none={taken.reserved === 0 ? "" : undefined}>
-        {t("office.reservedCount", count(taken.reserved))}
-      </span>
-      <span className={styles.collected}>{t("office.collectedCount", count(taken.collected))}</span>
-    </>
+    <span className={styles.pair}>
+      <span>{t("office.reservedCount", count(taken.reserved))}</span>
+      <span>{t("office.collectedCount", count(taken.collected))}</span>
+    </span>
   );
 }
 
-/** What it costs, how many are left and where the others are: the same columns in every row. */
+/** What it costs, how many are left and where the others are: the same columns in every row, on a phone two and two. */
 function Numbers({
   language,
   reward,
@@ -89,15 +87,17 @@ function Numbers({
   const price = formatNumber(reward.price, language);
   return (
     <span className={styles.numbers} data-room={room ? "" : undefined}>
-      <span className={styles.price}>
-        <img src={WEB_ART[CURRENCY_ART[currency.icon]]} alt="" width={20} height={20} />
-        <span aria-hidden="true">{price}</span>
-        <ScreenReaderOnly>
-          {t("rewards.priceShort", { points: price, currency: termFor(currency, language) })}
-        </ScreenReaderOnly>
-      </span>
-      <span className={styles.left}>
-        <Left language={language} reward={reward} standing={standing} />
+      <span className={styles.pair}>
+        <span className={styles.price}>
+          <img src={WEB_ART[CURRENCY_ART[currency.icon]]} alt="" width={20} height={20} />
+          <span aria-hidden="true">{price}</span>
+          <ScreenReaderOnly>
+            {t("rewards.priceShort", { points: price, currency: termFor(currency, language) })}
+          </ScreenReaderOnly>
+        </span>
+        <span className={styles.left}>
+          <Left language={language} reward={reward} standing={standing} />
+        </span>
       </span>
       <Gone language={language} units={reward.unitsOut} taken={taken} />
     </span>

@@ -136,7 +136,7 @@ describe("the pin as it is typed", () => {
     const saved = detailsOf(DRAFT);
     expect(pinInWork(saved, DRAFT, {})).toBe(false);
     expect(
-      pinInWork({ ...saved, nameAr: "ليلة أخرى" }, DRAFT, { name: "studio.new.nameNeeded" }),
+      pinInWork({ ...saved, nameAr: "ليلة أخرى" }, DRAFT, { name: "studio.pair.neither" }),
     ).toBe(false);
     expect(pinInWork({ ...saved, venueRadius: "800" }, DRAFT, {})).toBe(true);
     expect(pinInWork({ ...saved, venueLink: "https://maps.app.goo.gl/x" }, DRAFT, {})).toBe(true);
@@ -163,7 +163,7 @@ describe("what has to be put right", () => {
         joinMethods: [],
       }),
     ).toEqual({
-      name: "studio.new.nameNeeded",
+      name: "studio.pair.neither",
       endsAt: "events.invalid.endsAt",
       venueLat: "studio.details.lat",
       venueLng: "studio.details.lng",

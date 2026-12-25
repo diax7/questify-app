@@ -6,6 +6,7 @@ import {
   ASIDE_MS,
   FIRST_SHOW,
   SCENE_MS,
+  SCENE_POLL_MS,
   SLOWED_MS,
   ShowRunner,
   aheadOf,
@@ -22,6 +23,7 @@ const UNPAIRED: PostResult = { ok: false, body: { code: "device_unpaired" }, sta
 const rows = (...usernames: readonly string[]) =>
   usernames.map((username, index) => ({ place: index + 1, username, avatar: "fox", score: 9 }));
 const STARTS = "2026-12-24T20:00:00.000Z";
+const HOURS = 3 * 3_600_000;
 const FULL: Readonly<Record<RunningScene, PostResult>> = {
   ranking: ok({ shut: null, rows: rows("sara", "omar") }),
   join: ok({ shut: null, code: "LANTERN" }),
@@ -54,6 +56,8 @@ const busiest = (reads: readonly Reads[]): number =>
 /** A big screen on a clock the test moves, over answers the test may change at any time. */
 function stage(first: Partial<Record<RunningScene, PostResult>> = {}) {
   let now = 0;
+  /** How much the device's clock was put on or back. Timers do not go by it. */
+  let moved = 0;
   let timers: Readonly<{ act: () => void; at: number }>[] = [];
   const answers: Record<RunningScene, PostResult> = { ...FULL, ...first };
   const reads: Reads[] = [];
@@ -67,7 +71,7 @@ function stage(first: Partial<Record<RunningScene, PostResult>> = {}) {
       await hold;
       return answers[scene];
     },
-    now: () => now,
+    now: () => now + moved,
     later: (act, ms) => {
       const timer = { act, at: now + ms };
       timers.push(timer);
@@ -115,6 +119,9 @@ function stage(first: Partial<Record<RunningScene, PostResult>> = {}) {
     /** Every change of the open scene so far. */
     opened,
     now: () => now,
+    moveClock: (ms: number) => {
+      moved += ms;
+    },
     timers: () => timers.length,
     /** The scenes the screen shows over the next `turns` turns. */
     turns: async (turns: number) => {
@@ -148,6 +155,7 @@ describe("the scenes a screen looks at next", () => {
     expect(aheadOf(scenes, "poll", {}, 0)).toEqual(["ranking", "join"]);
     expect(aheadOf(scenes, "ranking", { join: 5000 }, 4999)).toEqual(["poll"]);
     expect(aheadOf(scenes, "ranking", { join: 5000 }, 5000)).toEqual(["join", "poll"]);
+    expect(aheadOf(scenes, "ranking", { join: 5000 }, 5000 - HOURS)).toEqual(["join", "poll"]);
     expect(aheadOf(["poll"], "poll", {}, 0)).toEqual([]);
   });
 
@@ -236,6 +244,22 @@ describe("the rotation (T-504, ADR-855)", () => {
     const first = run.show().turn;
     await run.pass(SCENE_MS * 4 + 100);
     expect(run.show().turn).toBe(first + 4);
+  });
+});
+
+describe("a device whose clock is put right while it runs", () => {
+  it.each([
+    ["back", -HOURS],
+    ["on", HOURS],
+  ])("goes on with its turns when the clock goes %s by hours", async (_way, ms) => {
+    const run = stage({ join: EMPTY });
+    run.runner.run(["ranking", "join", "poll"]);
+    await run.pass(SCENE_MS + 100);
+    expect(run.show().open).toBe("poll");
+    run.answers.join = FULL.join;
+    run.moveClock(ms);
+    await run.pass(SCENE_POLL_MS);
+    expect(await run.turns(4)).toEqual(["ranking", "join", "poll", "ranking"]);
   });
 });
 

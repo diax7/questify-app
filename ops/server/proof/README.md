@@ -1,15 +1,16 @@
 # The proof of the server kit
 
 One script plays the whole life of a production server on one machine with Docker: a fresh Ubuntu 24.04, made-up people, a lost database, good
-and bad versions while people play, a store that is gone, alerts, and a second machine that takes over. It uses the real command, the real images and the real copies.
-Everything outside (mail, SMS, the bucket, the certificates) is pretended in a network without a way out, so nothing can reach a real person.
+and bad versions while people play, a store that is gone, alerts, and a second machine that takes over. It uses the real command, the real
+images and the real copies. Everything outside (mail, SMS, the bucket, the certificates) is pretended in a network without a way out, so nothing
+can reach a real person.
 
     export PROOF_FOLDER=/some/empty/folder
-    ops/server/proof/prove.sh all        # two to three hours, half of it building
+    ops/server/proof/prove.sh all        # two to three hours
     ops/server/proof/prove.sh away       # removes its containers, networks, volumes and images, by name
 
 It proves what is committed. It stops at the first thing that is not as it should be, and says which. Run it again after a change of the kit,
-of the database's program, or of the door.
+of the database's program, or of the door, **and once more before the first release for a real server**: see "Not played yet".
 
 ## What it shows
 
@@ -18,7 +19,7 @@ of the database's program, or of the door.
 | `world`, `releases`             | The pretended outside world; five versions: today's, one with a new table, one that never answers, one that breaks ten seconds after its first visitor, one whose tables no earlier version can work with                                                                                                                                                                                                                                                                                                                                                      |
 | `first_install`                 | On an empty machine the check stops and names what is missing. With the settings it says Ready and shows no value. After the installation every name answers, with this very version, and every migration is in. Installing again changes nothing                                                                                                                                                                                                                                                                                                              |
 | `people`                        | The first owner gets a mail, chooses a password and signs in; only then does the command give the role. No address of a person is in the log                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `door`                          | Only the door has open ports. HTTP leads to HTTPS; HTTP/2 and HTTP/3 work; the apps' security headers arrive untouched; with `PROOF_OUTSIDE=1`, also that the API sees a visitor's own address (IPv4 and IPv6) and not the one they claim: for that the two ports have to be open on every address of the machine, past its firewall. Without it the door listens on 127.0.0.1 only                                                                                                                                                                            |
+| `door`                          | Only the door has open ports, and it can keep certificates of its own. HTTP leads to HTTPS; HTTP/2 and HTTP/3 work; the apps' security headers arrive untouched; with `PROOF_OUTSIDE=1`, also that the API sees a visitor's own address (IPv4 and IPv6) and not the one they claim: for that the two ports have to be open on every address of the machine, past its firewall. Without it the door listens on 127.0.0.1 only                                                                                                                                   |
 | `frozen`                        | A website that hangs is ended and started again by itself                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `something_to_lose`, `disaster` | Players join, scan and send photos; a copy is made; more is written; a player and one of the staff erase their accounts; the database's volume is destroyed. Brought back to a minute in between: as many rows in every table as were counted then, and both erased again. Invitations that were waiting are named in the question and held for an hour. A moment after that minute, on the history that was given up, comes back as well. Every file in the store is locked                                                                                   |
 | `way_back`                      | A database that turns out bad when it goes live gives way to the old one by itself                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -30,8 +31,49 @@ of the database's program, or of the door.
 | `second_place_away`             | The store is gone while people play: the alert arrives, the local place goes on alone, and the advice the kit gives works, also when the database is lost on the same day. When the store is back it gets a new copy by itself; what happened meanwhile comes back from the local place, and the second one does not claim to have it                                                                                                                                                                                                                          |
 | `given_up`                      | The store is gone, nobody looks after the copies, and more changes wait than there is room for: they are given up instead of filling the disk. Both places then get a new copy by themselves, and what comes after it can be brought back                                                                                                                                                                                                                                                                                                                      |
 | `costs`                         | What one player costs in processor time, for the table in `docs/SERVER.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `second_machine`                | A fresh Ubuntu 24.04 with nothing but the recovery kit and the release takes the data from the second place and goes live, with the same rows in every table. Switched off and on, everything starts by itself                                                                                                                                                                                                                                                                                                                                                 |
+| `second_machine`                | A fresh Ubuntu 24.04 with nothing but the recovery kit and the release brings back a moment before the loss, finding out by itself who was erased and which line of history was live then. Thrown away; then it takes the newest data from the second place and goes live, with the same rows in every table. Switched off and on, everything starts by itself                                                                                                                                                                                                 |
 | `rang`                          | Every alert of the run with its time, so that one that rang for nothing shows. No restore test failed                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+## What came out last time
+
+25 December 2026, commit `5345b1b1`, on a shared machine with 12 processors and far too much other work (load 25 to 115), so every time is longer
+than on a server of its own. The images were built first, one after the other from an empty builder: the disk had no room for both at once.
+
+|                                             |                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An empty machine to a running site          | 23 minutes: 20 for building (website 10, API 5, dashboard 4, database 1), 3 for everything else                                                                                                                                                                                          |
+| A new version while people play             | 1,136 requests (113 of them wrote something) and 19 slow pictures: none failed. The command took 165 seconds                                                                                                                                                                             |
+| A version that never answers                | 1,102 requests: none failed, 2 were asked once more. The old version stayed                                                                                                                                                                                                              |
+| A version that breaks once people are on it | 35 of 925 requests met it. After 15 seconds the old one was back                                                                                                                                                                                                                         |
+| Back to the version before                  | 772 requests: none failed; 99 seconds                                                                                                                                                                                                                                                    |
+| The database's volume destroyed             | Brought back to a chosen minute in 65 seconds: 198 tables, 2,969 rows, as many as were counted then; both erased people erased again. Live after 107 more, 76 of them closed                                                                                                             |
+| The store gone, and then the database too   | An alert by mail after 5 minutes; everything back from the local copies in 129 seconds, live after 179 more                                                                                                                                                                              |
+| What would have been lost                   | The newest change in the copies was as a rule less than a minute old, 157 seconds at the worst, in four hours (but for `given_up`, which makes the changes wait on purpose)                                                                                                              |
+| Another machine takes over                  | An empty Ubuntu 24.04, the recovery kit and the store: from the locked file to a live site in 4 minutes, all 199 tables with their 5,635 rows (the images were carried over; building them would add those 20 minutes). Switched off and on, everything was back by itself in 41 seconds |
+| One player, in processor time               | A sign-in 138 ms, a finished quest 120, one page 101, a minute with the event open 160: the API, the database and the door together, at a load of 75 to 100. At a load of 50 to 65 it had been about 95, 55, 75 and 190                                                                  |
+
+**The second machine found a fault of the kit.** On a machine that has nothing yet, `restore` stopped at "Reading who was erased": the database's
+container had no place to write one small lock. Nobody could have brought Questify back on another machine. One line in `compose.yaml` mends it
+(`473ab87d`, with a test). The part was then played again from an empty machine, with that line, and a restore beside a live database after it. The
+parts before it ran without the line.
+
+Besides that, five parts were played more than once, each time because of this script or of the shared machine (a full disk, a session that ended):
+
+- `broken`: the visitors did not ask again when the door closed an unused connection under their request, as a browser does.
+- `second_place_away`: the store was taken away in the middle of a restore test. The test failed and its alert rang, as it should. Later the
+  mail that an earlier outage was over was taken for a new alert.
+- `given_up`: the script did not see that a test it waited for had passed.
+- `second_machine`, `rang`: the status was asked while the dashboard was still starting, and an alert that was over was counted as one that rings.
+  (`rang` looks at the time after that failed test only; what rang before is in a list of its own in the record.)
+
+All of that is mended in the script.
+
+## Not played yet
+
+- The whole run in one go with the kit as it is now. A new server is a good place for it, before Questify is installed there: it has the room, and
+  no other work disturbs the times.
+- Two steps written after the last run: the door keeping a certificate of its own (tried by hand on 25 December 2026, with the pinned Caddy and
+  exactly the rights it has here), and the second machine going back to an earlier moment (only its unit test has passed).
 
 ## What it cannot show
 

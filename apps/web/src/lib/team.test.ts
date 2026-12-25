@@ -56,12 +56,12 @@ const words = (scope: readonly string[] | null, language: "ar" | "en" = "en") =>
   scopeWords(scope, EVENTS, language, translatorFor(language));
 
 describe("the events somebody may open, in words", () => {
-  it("are all of them, one or two by name, or their number", () => {
+  it("are all of them, a single one by name, or their number", () => {
     expect(words(null)).toBe("All events");
     expect(words(["2"])).toBe("Rose Walk");
-    expect(words(["1", "3"])).toBe("Kites Day, Night Market");
-    expect(words(["1", "3"], "ar")).toBe("يوم الطائرات، Night Market");
-    expect(words(["1", "2", "3"])).toBe("Events: 3");
+    expect(words(["1"], "ar")).toBe("يوم الطائرات");
+    expect(words(["1", "3"])).toBe("Events: 2");
+    expect(words(["1", "3"], "ar")).toBe("الفعاليات: 2");
   });
 
   it("stay unnamed where the reader does not see them, or none is left", () => {

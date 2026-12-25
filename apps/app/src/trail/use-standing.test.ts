@@ -4,8 +4,13 @@ import type { QuestsView } from "#src/event/quests-api.ts";
 import { aList, aQuest, aStage } from "#src/testing/quests.ts";
 import type { TrailMemory } from "#src/trail/trail-memory.ts";
 
-/** The clock of the lantern that catches light, by the way to its end, and what the player has set on the phone. */
-const scene = vi.hoisted(() => ({ ends: (): void => undefined, words: 1, hears: false }));
+/** The clock of the lantern that catches light, by the way to its end, whether the tab is looked at, and the phone's settings. */
+const scene = vi.hoisted(() => ({
+  ends: (): void => undefined,
+  looked: true,
+  words: 1,
+  hears: false,
+}));
 
 vi.mock("react-native", () => ({
   Animated: {
@@ -19,7 +24,7 @@ vi.mock("react-native", () => ({
   },
   useWindowDimensions: () => ({ fontScale: scene.words }),
 }));
-vi.mock("expo-router", () => ({ useIsFocused: () => true }));
+vi.mock("expo-router", () => ({ useIsFocused: () => scene.looked }));
 vi.mock("#src/api/app-session.ts", () => ({
   keyValueStore: { getItem: async () => null, setItem: async () => undefined },
 }));
@@ -71,7 +76,7 @@ async function listed(memory: TrailMemory): Promise<boolean> {
 }
 
 beforeEach(() => {
-  Object.assign(scene, { words: 1, hears: false });
+  Object.assign(scene, { looked: true, words: 1, hears: false });
 });
 afterEach(() => emptyTrails());
 
@@ -82,6 +87,17 @@ describe("how a player stands on the trail", () => {
     await trail.brings(list("ab"));
     expect(trail.now()).toMatchObject({ done: 1, total: 4, lanterns: { waits: true } });
     await trail.does(closes);
+    expect(trail.now()).toMatchObject({ done: 2, lanterns: { waits: false } });
+    await trail.leaves();
+  });
+
+  it("keeps the lantern of a quest that ended on a page of its own, such as the scanner's, until the player is back", async () => {
+    const trail = await page(list("a"), { lit: ["a"] });
+    scene.looked = false;
+    await trail.brings(list("ab"));
+    expect(trail.now()).toMatchObject({ done: 1, lanterns: { waits: true } });
+    scene.looked = true;
+    await trail.draws();
     expect(trail.now()).toMatchObject({ done: 2, lanterns: { waits: false } });
     await trail.leaves();
   });

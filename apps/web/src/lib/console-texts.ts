@@ -143,6 +143,12 @@ export function searched(rows: readonly MatrixRow[], query: string): readonly Ma
     .map(({ row }) => row);
 }
 
+/** Whether a search (`wordsTyped`) found a text by what it is called: a word of it is in none of the wordings. */
+export function isByKey(row: MatrixRow, words: readonly string[]): boolean {
+  const [, ...wordings] = words.length === 0 ? [] : lookedThrough(row);
+  return words.some((word) => !wordings.some((text) => text.includes(word)));
+}
+
 /** Reads the first texts a search will look through ahead of the first letter, so that letter is not a slow one. */
 export const readAhead = (rows: readonly MatrixRow[]): void => rows.forEach(lookedThrough);
 

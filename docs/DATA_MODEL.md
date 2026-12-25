@@ -418,8 +418,10 @@ or `banner` the branding names) and `event_community_shut` (what community goals
 event's members read its quests through
 `member_event_quests(event)` (migration 0021): an active enrollment of an active player only, visible quests by named
 columns, each with how many times the calling player completed it and, since migration 0022, the points they earned
-from it (`earned`, the sum of their ledger entries for the quest, so a later points change does not move it). `live_poll`
-(0252) marks a vote its organizer opens live; it is the same for every member.
+from it (`earned`, the sum of their ledger entries for the quest, so a later points change does not move it). In a category
+that starts again each day or week, both count from the start of that day or week (`earned` and the bonus's own sum since
+0260: an entry belongs to the day of its completion, whenever it was written, and a bonus to its `bonus_period`). `live_poll`
+(0252) marks a vote its organizer opens live, `skipped` (0260) a step the team skipped; both are the same for every member.
 The activity history reads `member_activity(event, before_id, page)` (migration 0023): the calling active member's own
 ledger entries in the event, newest first, a page of at most 100, each with its quest's title and, since 0252, the reward
 a reservation, its return, its hand-over or a purchase is about (`reward_id`, null for every other entry). The API puts
@@ -500,7 +502,7 @@ account erasure. No grant.
 **Built (migrations 0097, 0098; ADR-386, ADR-387):** `quest.paused_at/paused_by`, `quest.skipped_at/skipped_by` and
 `quest.deleted_at/deleted_by` (staff named without a foreign key; no grant to the API's role: only their doors write them).
 A paused quest refuses every new start (QN403 `paused`); a skipped step leaves the category rules; a deleted quest is
-hidden and frozen (QX409) and stays named by its completions, ledger and history. `quest_points_change (id, organizer_id,
+hidden and frozen (QX409), is no operator's station any more (0260) and stays named by its completions, ledger and history. `quest_points_change (id, organizer_id,
 event_id, quest_id, staff_user_id, from_points, to_points, completions, players, raised, lowered, clamped,
 idempotency_key, request_id, created_at)`: one row per call of "also past" (part 1 keyed by the request's key, later
 parts `key#2`, `key#3`; players and clamped counted on part 1 only), unique (event_id, staff_user_id, idempotency_key), append-only, forced RLS and no grants. `ledger_entry` gains the kind `adjust` and `points_change_id`
@@ -1534,7 +1536,7 @@ the time limit plus 10 minutes; at most one open per player and quest; unique `(
 passing round's completion is keyed `game:<round id>` (`record_completion` reserves `game:`). Definers:
 `start_game_round`, `game_round_for_replay` (the caller's own round), `finish_game_round` (the verdict, the clock check,
 one payment; since 0205 a result sent after the end counts when `issued_at` plus its last input lies before the event's end and
-the quest's close, `game_played_in_time`, Q-180; since 0257 its answer says `closed`: passed, or no try left and no round open,
+the quest's close, `game_played_in_time`, Q-180; since 0257 its answer says `closed`: passed, or no try left and no round open, and since 0260 also done to its cap in another way, as by a manual award,
 as `game_spent` judges a stage), `member_game`, `due_rounds` and `close_due_round` (the sweep, 0204; it leaves a
 round open on the same terms as a quiz); a status trigger on `enrollment` abandons open rounds.
 `quest_done` counts a game quest whose attempts are all used without a pass (an open round past its deadline counts as

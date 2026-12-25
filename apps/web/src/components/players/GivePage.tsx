@@ -1,23 +1,21 @@
 "use client";
 
 import { formatNumber, type Language } from "@questify/shared";
+import { DatedMoment } from "#src/components/inbox/Ago.tsx";
 import { personHref } from "#src/components/inbox/person.ts";
 import { useAnswered } from "#src/components/inbox/use-answered.ts";
 import { EventList } from "#src/components/organizer/EventList.tsx";
 import { eventApi, eventPages, useEventInfo } from "#src/components/organizer/EventScope.tsx";
-import { useEventZone } from "#src/components/organizer/use-event-zone.ts";
 import { GiveDrawer } from "#src/components/players/GiveDrawer.tsx";
 import { LimitsDrawer } from "#src/components/players/LimitsDrawer.tsx";
 import styles from "#src/components/players/players.module.css";
 import { useCanGive } from "#src/components/players/use-can-give.ts";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { kindKey, readReport, reportAmount, whoOf, type ReportLine } from "#src/lib/awards.ts";
-import { dateAndTime } from "#src/lib/clock.ts";
 import { isolate, type Translate } from "#src/lib/language.ts";
 import { handleOf } from "#src/lib/players.ts";
 import { textFor } from "#src/lib/quests.ts";
 import { staffShown } from "#src/lib/support-label.ts";
-import { useKeptFocus } from "#src/lib/use-kept-focus.ts";
 import { usePages } from "#src/lib/use-pages.ts";
 import { useNarrow } from "#src/lib/use-wide.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
@@ -82,12 +80,6 @@ function aboutOf({ quest, kind }: ReportLine, language: Language, t: Translate):
 
 type Gift = Readonly<{ language: Language; line: ReportLine }>;
 
-/** When it was given, by the event's own clock. */
-function GiftMoment({ language, line }: Gift) {
-  const zone = useEventZone();
-  return <time dateTime={line.at}>{dateAndTime(new Date(line.at), zone, language)}</time>;
-}
-
 /** How many points, and before them when: each has its own column down the list. A phone has room for the points alone. */
 function GiftFigure({ language, line, narrow }: Gift & Readonly<{ narrow: boolean }>) {
   const { sign, size } = reportAmount(line);
@@ -101,7 +93,7 @@ function GiftFigure({ language, line, narrow }: Gift & Readonly<{ narrow: boolea
     points
   ) : (
     <span className={styles.gift}>
-      <GiftMoment language={language} line={line} />
+      <DatedMoment iso={line.at} language={language} />
       {points}
     </span>
   );
@@ -128,7 +120,7 @@ function GiftRow({ language, pages, line }: Gift & Readonly<{ pages: string }>) 
       facts={[
         aboutOf(line, language, t),
         who === null ? null : t("awards.by", { name: isolate(who) }),
-        narrow ? <GiftMoment key="at" language={language} line={line} /> : null,
+        narrow ? <DatedMoment key="at" iso={line.at} language={language} /> : null,
       ]}
       figure={<GiftFigure language={language} line={line} narrow={narrow} />}
       quote={line.reason ?? undefined}
@@ -183,7 +175,6 @@ export function GivePage(place: Place) {
   const rows = list.pages.kind === "ready" ? list.pages.rows : [];
   const answered = useAnswered(gives || sets, close);
   const form = { language, api, close, done: (says: string) => answered({ says }) };
-  useKeptFocus();
   return (
     <Stack>
       <Head language={language} give={give} limits={limits} />

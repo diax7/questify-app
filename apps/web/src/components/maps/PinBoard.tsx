@@ -43,7 +43,8 @@ function useNames(
       return undefined;
     }
     const measured = ({ id, pin, sign }: DrawnPin) => {
-      const name = map.querySelector<HTMLElement>(`[data-name="${id}"]`);
+      // What waits for its place has no id yet: its key holds its name, which may have quotes in it.
+      const name = map.querySelector<HTMLElement>(`[data-name="${CSS.escape(id)}"]`);
       const always = id === chosen;
       return name === null
         ? []

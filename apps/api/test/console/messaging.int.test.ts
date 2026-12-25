@@ -181,6 +181,19 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("message templates and support 
       ).toBe(409);
     });
 
+    it("saves a push written in one language for the players of both, and reverts to it", async () => {
+      const url = "/v1/admin/message-templates/promo_push";
+      const title = { ar: "كويستفاي", en: "Questify" };
+      const saved = await admin("PUT", url, { title, body: { ar: "", en: "A new discount" } });
+      expect(saved.statusCode).toBe(200);
+      const both = { ar: "A new discount", en: "A new discount" };
+      expect(saved.json()).toMatchObject({ template: { title, body: both } });
+      await admin("PUT", url, { title, body: { ar: "خصم جديد", en: "A new discount" } });
+      const reverted = await admin("POST", `${url}/revert`, {});
+      expect(reverted.statusCode).toBe(200);
+      expect(reverted.json()).toMatchObject({ template: { body: both } });
+    });
+
     it("saves an email and a push with their titles, and refuses an SMS title", async () => {
       expect(
         (

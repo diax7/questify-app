@@ -22,8 +22,9 @@ import { wayTo, type Prize } from "#src/souk/shelves.ts";
 
 type Doing = Readonly<{ view: ShopView; now: number; actions: ShopActions }>;
 
-/** My QR, which the desk scans to hand a prize over. */
+/** My QR, which the desk scans to hand a prize over. What lies open here is there again on the way back. */
 const openMyQr = () => router.push("/my-qr");
+const QR = "qr-code-outline";
 
 /** The button that spends: what it does, and what it costs beside the coin. */
 function Reserve({
@@ -101,18 +102,11 @@ function Save({
 }
 
 /** Without reservations (FR-1834) a prize is bought at the desk: the way there, or the code the desk asks for. */
-function ToDesk({ view, close }: Readonly<{ view: ShopView; close: () => void }>) {
+function ToDesk({ view }: Readonly<{ view: ShopView }>) {
   const { t } = useI18n();
   const show = useDeskPin(view.shop.desk);
-  return (
-    <Button
-      label={t(show === undefined ? "heldPrizes.openMyQr" : "market.desk")}
-      onPress={() => {
-        close();
-        (show ?? openMyQr)();
-      }}
-    />
-  );
+  if (show !== undefined) return <Button label={t("market.desk")} onPress={show} />;
+  return <Button icon={QR} label={t("heldPrizes.openMyQr")} onPress={openMyQr} />;
 }
 
 /** What can be done with a prize now: one button, or none when nothing helps. */
@@ -142,7 +136,7 @@ export function OfferFoot({
         </>
       );
     case "desk":
-      return <ToDesk view={view} close={actions.close} />;
+      return <ToDesk view={view} />;
     case "save":
       return <Save {...doing} prize={prize} />;
     default:
@@ -166,7 +160,7 @@ function Copy({ code }: Readonly<{ code: string }>) {
   );
 }
 
-/** What brings a ticket on: to the desk's handover, to its code, or to what became of it. */
+/** What brings a ticket on: the player's code for the desk, its own code, or a look at what became of it. */
 export function PassFoot({
   mine,
   view,
@@ -175,28 +169,20 @@ export function PassFoot({
   again,
 }: Doing & Readonly<{ mine: MyRedemption; again: () => Promise<void> }>) {
   const { t } = useI18n();
-  const { pending, close, collect } = actions;
+  const { pending, collect } = actions;
   const { desk } = view.shop;
   if (mine.status === "delivered") return mine.code === null ? null : <Copy code={mine.code} />;
   if (pickupNeedsCheck(mine, now))
     return <Button kind="quiet" label={t("market.expiring")} onPress={() => void again()} />;
-  if (desk.confirm === "desk_offer" || isCollecting(mine, now))
-    return (
-      <Button
-        label={t("heldPrizes.openMyQr")}
-        disabled={pending !== null}
-        onPress={() => {
-          close();
-          openMyQr();
-        }}
-      />
-    );
+  // Where the desk begins by itself, or has this one ready, there is nothing to tell it first.
+  const ready = desk.confirm === "desk_offer" || isCollecting(mine, now);
   return (
     <Button
+      icon={QR}
       label={t("shop.collect")}
       busy={pending === "collect"}
-      disabled={pending !== null || desk.state !== "open"}
-      onPress={() => void collect(mine)}
+      disabled={pending !== null || (!ready && desk.state !== "open")}
+      onPress={ready ? openMyQr : () => void collect(mine)}
     />
   );
 }

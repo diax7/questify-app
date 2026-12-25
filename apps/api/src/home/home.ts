@@ -52,7 +52,7 @@ export type MemberQuest = Readonly<{
   closesAt: Date | null;
   /** How many times the calling player completed it, in its category's current period (T-304c). */
   done: number;
-  /** The points the calling player earned from it, from the ledger (migration 0022). */
+  /** The points it brought the calling player in that same period, from the ledger (migrations 0022 and 0260). */
   earned: number;
   /** How it is verified (FR-301): `my_qr` alone means the player shows their My QR to staff (migration 0026). */
   verification: readonly string[];
@@ -80,6 +80,8 @@ export type MemberQuest = Readonly<{
   livePoll: boolean;
   /** Paused by the organizer (T-603b): it accepts no new start until resumed. */
   paused: boolean;
+  /** Skipped by the organizer (T-603b): its category counts as done without it. */
+  skipped: boolean;
   /** A submission quest's kinds (T-301b): `text`, `photo` or both, so the app offers the camera; null otherwise. */
   submission: Readonly<{ accepts: readonly string[] }> | null;
 }> &
@@ -113,13 +115,13 @@ export type CategoryRules = Readonly<{
   /** The category that unlocks this one, or null. */
   unlockAfter: Readonly<{ id: string; name: Text }> | null;
   /**
-   * The completion bonus, what this player earned from it (0 before, the bonus after, less a removal), and whether it
-   * is settled: paid, or since removed or withheld, so it is never paid again.
+   * The completion bonus, what it brought this player (0 before, the bonus after, less a removal), and whether it is
+   * settled: paid, or since removed or withheld, so it is never paid again.
    */
   bonus: Readonly<{ points: number; earned: number; settled: boolean; item: Text | null }>;
   /**
-   * How often its quests start again (T-304c, FR-236): `done`, the gates and `bonus.settled` count this period only;
-   * `earned` stays lifetime. `resetsAt` is the next period's start, null for none.
+   * How often its quests start again (T-304c, FR-236): `done`, `earned`, the gates and the bonus count this period
+   * only; the points themselves stay. `resetsAt` is the next period's start, null for none.
    */
   refresh: "none" | "daily" | "weekly";
   resetsAt: Date | null;
@@ -335,6 +337,7 @@ type QuestRow = Readonly<{
   /** jsonb: a submission quest's `accepts`, or null for any other type. */
   submission_accepts: string[] | null;
   live_poll: boolean;
+  skipped: boolean;
 }> &
   FactsRow;
 
@@ -435,6 +438,7 @@ const questOf = (row: QuestRow, counts: ReadonlyMap<string, FirstBonusCount>): M
   firstBonus: firstBonusOf(row, counts),
   livePoll: row.live_poll,
   paused: row.paused,
+  skipped: row.skipped,
 });
 
 async function questRows(
@@ -483,7 +487,14 @@ function waitingFor(questId: string, held: readonly HeldAnswer[]): Waiting {
 export type QuestsView =
   | Readonly<{
       kind: "quests";
-      event: Readonly<{ statusNow: EventStatusNow; timezone: string; rehearsal: boolean }>;
+      /** `startsAt` and `endsAt` are the event's own, so the app reads the list again when one of them passes. */
+      event: Readonly<{
+        statusNow: EventStatusNow;
+        timezone: string;
+        rehearsal: boolean;
+        startsAt: Date | null;
+        endsAt: Date | null;
+      }>;
       /** The next quest (ADR-845), the one Home names; null with nothing to do now. */
       upNextId: string | null;
       categories: readonly (CategoryRules &
@@ -527,7 +538,13 @@ export async function memberQuests(
     }));
     return {
       kind: "quests",
-      event: { statusNow: row.status_now, timezone: row.timezone, rehearsal: row.rehearsal },
+      event: {
+        statusNow: row.status_now,
+        timezone: row.timezone,
+        rehearsal: row.rehearsal,
+        startsAt: row.starts_at,
+        endsAt: row.ends_at,
+      },
       upNextId: nextOf(quests, row, held)?.id ?? null,
       categories,
     } as const;

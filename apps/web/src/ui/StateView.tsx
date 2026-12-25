@@ -18,16 +18,24 @@ function Words({
   fact,
   page,
   tab,
-}: Readonly<{ title: ReactNode; fact: ReactNode; page: boolean; tab: string | undefined }>) {
+  said,
+}: Readonly<{
+  title: ReactNode;
+  fact: ReactNode;
+  page: boolean;
+  tab: string | undefined;
+  said: "alert" | "status" | undefined;
+}>) {
+  const heading = page ? (
+    <h1 className={styles.title} tabIndex={-1} data-tab={tab}>
+      {title}
+    </h1>
+  ) : (
+    <p className={styles.title}>{title}</p>
+  );
   return (
     <div className={styles.words}>
-      {page ? (
-        <h1 className={styles.title} tabIndex={-1} data-tab={tab}>
-          {title}
-        </h1>
-      ) : (
-        <p className={styles.title}>{title}</p>
-      )}
+      {said === undefined ? heading : <div role={said}>{heading}</div>}
       {given(fact) ? <p className={styles.fact}>{fact}</p> : null}
     </div>
   );
@@ -49,6 +57,7 @@ export function StateView({
   size,
   alert,
   tab,
+  said,
 }: Readonly<{
   art?: WebArtName | undefined;
   title: ReactNode;
@@ -60,6 +69,8 @@ export function StateView({
   alert?: boolean;
   /** What the browser's tab says when it is not the title, as in `PageHeader`: the page's own name. */
   tab?: string;
+  /** The title is news, read out at once. It stands around the heading: inside, it would take the heading's name away. */
+  said?: "alert" | "status";
 }>) {
   const page = size === "page";
   return (
@@ -68,7 +79,7 @@ export function StateView({
       role={alert === true ? "alert" : undefined}
     >
       {art === undefined ? null : <Picture art={art} side={page ? 176 : 128} />}
-      <Words title={title} fact={fact} page={page} tab={tab} />
+      <Words title={title} fact={fact} page={page} tab={tab} said={said} />
       {given(action) || given(second) ? (
         <div className={styles.actions}>
           {action}

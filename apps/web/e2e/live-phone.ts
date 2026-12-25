@@ -40,17 +40,18 @@ export async function onPhone(
   if (over) await closePhone(page);
 }
 
-/**
- * Presses a language key: one pair of them turns a page's boxes and its phone together, and a phone that lies over the
- * page has its own.
- */
+/** Presses a language key of the phone: on its stand, or over the page, where it is put away again afterwards. */
 export async function speak(page: Page, language: "English" | "العربية"): Promise<void> {
-  const over = page.getByRole("dialog");
-  const keys = (await over.isVisible()) ? over : page;
-  await keys
-    .getByRole("group", { name: /^(Language|اللغة|Preview language|لغة المعاينة)$/ })
+  const stand = phoneStand(page);
+  const open = previewButton(page);
+  if (!(await stand.isVisible())) await expect(open.or(stand)).toBeVisible();
+  const over = !(await stand.isVisible());
+  if (over) await open.click();
+  await stand
+    .getByRole("group", { name: /^(Preview language|لغة المعاينة)$/ })
     .getByRole("button", { name: language, exact: true })
     .click();
+  if (over) await closePhone(page);
 }
 
 /** Checks the names in the app's bar, in their order. */

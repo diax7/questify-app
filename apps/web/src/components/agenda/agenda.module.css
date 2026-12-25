@@ -36,6 +36,11 @@
   border-start-end-radius: var(--radius-md);
 }
 
+/* A board that moves sideways holds them itself: under the page's header they would stand on the first hour. */
+.board[data-many] .heads {
+  inset-block-start: 0;
+}
+
 .heads strong {
   padding: var(--space-xs) var(--space-md);
   font-family: var(--font-display);

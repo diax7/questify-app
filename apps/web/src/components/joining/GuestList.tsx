@@ -1,9 +1,9 @@
 "use client";
 
 import { formatNumber, type Language } from "@questify/shared";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { AddGuests } from "#src/components/joining/AddGuests.tsx";
 import styles from "#src/components/joining/joining.module.css";
-import type { Place } from "#src/components/joining/use-joining.ts";
 import { Awaited, type Needed } from "#src/components/organizer/Awaited.tsx";
 import { PagePart } from "#src/components/organizer/PagePart.tsx";
 import { useRefusal } from "#src/components/organizer/use-refusal.ts";
@@ -134,7 +134,7 @@ function Rows({
   );
 }
 
-/** What stands under the heading: nobody yet, the one that was looked for, or the newest. */
+/** The guests under their rule: the one that was looked for, or the newest. While there are none the rule says it all. */
 function Listing({
   language,
   list,
@@ -149,11 +149,7 @@ function Listing({
   const t = useTranslator(language);
   const { found } = finder;
   if (list.total === 0) {
-    return (
-      <List label={t("guests.title")}>
-        <ListRow language={language} icon="users" title={t("guests.empty")} />
-      </List>
-    );
+    return null;
   }
   const guests = found ?? list.guests;
   return (
@@ -168,19 +164,28 @@ function Listing({
   );
 }
 
-/** Who is invited by number or email (FR-132): the newest of them, and the way to add more or to find one. */
+/**
+ * Who is invited by number or email (FR-132): the rule that lets in nobody else, the newest guests, and the way to add more
+ * or to find one.
+ */
 export function GuestList({
-  place: { language },
+  language,
   api,
   read,
   list,
+  rule,
+  first,
   add,
   done,
 }: Readonly<{
-  place: Place;
+  language: Language;
   api: string;
   read: Needed;
   list: Listed | undefined;
+  /** The row of the rule that uses the list. */
+  rule: ReactNode;
+  /** Nobody is on it yet, and the rule itself has the way to add them. */
+  first: boolean;
   /** Left out once nothing can change. */
   add: (() => void) | undefined;
   done: (says: string) => void;
@@ -203,19 +208,11 @@ export function GuestList({
   return (
     <PagePart
       title={t("guests.title")}
+      info={infoTip(t, "guests.intro")}
       count={list === undefined ? undefined : formatNumber(list.total, language)}
-      aside={
-        <>
-          {infoTip(t, "guests.intro")}
-          {add === undefined ? null : (
-            <Button size="sm" onClick={add}>
-              <Icon name="userPlus" />
-              {t("studio.do.guests")}
-            </Button>
-          )}
-        </>
-      }
+      aside={add === undefined || first ? null : <AddGuests language={language} add={add} />}
     >
+      <List label={t("joinRules.guestListOnly")}>{rule}</List>
       <Awaited language={language} read={read}>
         {list === undefined ? null : (
           <Listing

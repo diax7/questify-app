@@ -17,6 +17,10 @@
     column-gap: var(--space-xxl);
   }
 
+  .split[data-last] {
+    grid-template-columns: minmax(0, 1fr) clamp(18rem, 34%, 24rem);
+  }
+
   /* The decision comes last, and stands below what it is about: the second column goes on beside both. */
   .split[data-under] {
     grid-template-rows: auto 1fr;
@@ -301,13 +305,6 @@
 /* A field for a few digits. */
 .short {
   max-inline-size: 14rem;
-}
-
-/* The field of a name that is a sentence: two lines high, and higher as the name needs it. */
-textarea.grows {
-  field-sizing: content;
-  min-block-size: calc(2lh + 2 * var(--space-sm) + 2px);
-  resize: none;
 }
 
 /* What is pressed for itself on a row whose name opens the whole of it. */

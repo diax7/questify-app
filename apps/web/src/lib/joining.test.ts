@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   domainsOf,
+  guestsFirst,
   hasFullName,
+  isWelcome,
   namedFor,
   namesEveryone,
   readJoinSetup,
@@ -25,6 +27,12 @@ describe("how people join an event", () => {
     }
   });
 
+  it("asks for guests before the rule that lets in nobody else, unless that rule is on already", () => {
+    const only = { ...SETUP.rules, guestListOnly: true };
+    const setups = [SETUP, { ...SETUP, guests: 3 }, { ...SETUP, rules: only }];
+    expect(setups.map((setup) => guestsFirst(readJoinSetup(setup)!))).toEqual([true, false, false]);
+  });
+
   it("takes domains one in a line, or apart by commas and spaces, with or without the @", () => {
     expect(domainsOf(" Acme.sa\n\n@acme.com, other.sa،x.sa ")).toEqual([
       "acme.sa",
@@ -44,6 +52,13 @@ describe("how people join an event", () => {
     expect(wrongDomain("sara@acme.sa\nx")).toBe("sara@acme.sa");
     expect(wrongDomain("-acme.sa")).toBe("-acme.sa");
     expect(wrongDomain("acme..sa")).toBe("acme..sa");
+  });
+});
+
+describe("the welcome bonus", () => {
+  it("is a whole number of points, or none", () => {
+    const typed = [Number.NaN, 1, 100_000, 0, 2.5, 100_001, Number.NEGATIVE_INFINITY];
+    expect(typed.map(isWelcome)).toEqual([true, true, true, false, false, false, false]);
   });
 });
 

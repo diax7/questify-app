@@ -14,6 +14,29 @@ export const sideOf = (count: number): "fewer" | "more" =>
 export const toldOf = (counts: readonly number[]): readonly Told[] =>
   groupParts(counts).map((shown, at) => shown ?? sideOf(counts[at] ?? 0));
 
+/** Counts by what they count: each number itself, and how the paper tells it. */
+export type Counted = ReadonlyMap<string, Readonly<{ count: number; told: Told }>>;
+
+/**
+ * Counts that are told one by one, wherever the paper names them. A total beside them may hold more than they do: what is
+ * left of it is one more part, so a small one would be given away by the total just the same.
+ */
+export function countedOf(
+  rows: readonly Readonly<{ id: string; count: number }>[],
+  total = 0,
+): Counted {
+  const counts = rows.map(({ count }) => count);
+  const rest = Math.max(0, total - counts.reduce((sum, count) => sum + count, 0));
+  const alone = toldOf(counts);
+  const beside = toldOf([...counts, rest]);
+  return new Map(
+    rows.map(({ id, count }, at) => {
+      const told = [alone[at], beside[at]].find((one) => typeof one !== "number");
+      return [id, { count, told: told ?? count }] as const;
+    }),
+  );
+}
+
 /** A count that stands alone, or a total. */
 export const toldAlone = (count: number): Told => toldOf([count])[0] ?? count;
 

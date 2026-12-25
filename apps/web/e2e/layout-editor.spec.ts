@@ -8,7 +8,7 @@ import {
   save,
   saveButton,
 } from "#e2e/design-center.ts";
-import { expectBar, onPhone, speak } from "#e2e/live-phone.ts";
+import { expectBar, onPhone } from "#e2e/live-phone.ts";
 
 /**
  * What stands where in an event's app (T-606, FR-1749, FR-1750, FR-1764, FR-1835): the rows of Home, the bar and the info
@@ -40,6 +40,9 @@ const sponsorsPlace = NEW_HOME.indexOf("Sponsors");
 
 /** The bar of a new event, as its players see it. */
 const NEW_BAR = ["Home", "Quests", "Scan", "Map", "Rewards"];
+
+/** What a text in neither language says under its two fields. */
+const NEITHER = "Write it in Arabic or English.";
 
 /** The open words of a row, by the name the row has then. */
 const wordsOf = (page: Page, name: string | RegExp): Locator =>
@@ -143,7 +146,22 @@ async function carry(page: Page, grip: Locator, over: Locator): Promise<void> {
   const x = from.x + from.width / 2;
   await page.mouse.move(x, from.y + from.height / 2);
   await page.mouse.down();
+  const start = await page.evaluate(() => window.scrollY);
   await page.mouse.move(x, to.y + 4, { steps: 12 });
+  // Near the window's edge the page rolls on under the row in the hand, so the hand follows the place it goes to.
+  await expect(async () => {
+    const rolled = (await page.evaluate(() => window.scrollY)) - start;
+    const y = to.y + 4 - rolled;
+    await page.mouse.move(x, Math.max(y, 1));
+    expect(y, "the place is in the window").toBeGreaterThan(0);
+    const later = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.scrollY))),
+        ),
+    );
+    expect(later - start, "the page stands still").toBe(rolled);
+  }).toPass();
 }
 
 test("the town never moves, and what players always need has a lock, on the page and at the server", async ({
@@ -207,27 +225,28 @@ test("a text card and a banner slide are written in place, checked at Save, kept
   const card = wordsOf(page, /^(Text card|Welcome)$/);
   await expect(card.getByRole("textbox").first()).toBeFocused();
   await saveButton(page).click();
-  await expect(card.getByText("Card 1 needs text in Arabic or English.")).toBeVisible();
-  await expect(card.locator("[aria-invalid=true]")).toBeFocused();
+  await expect(card.getByText(NEITHER)).toBeVisible();
+  await expect(card.getByLabel("Text (English)")).toBeFocused();
   await card.getByLabel("Title (English)", { exact: true }).fill("Welcome");
   await card.getByLabel("Text (English)").fill("Registration is in the main hall");
-  await expect(card.getByText("Card 1 needs text in Arabic or English.")).toHaveCount(0);
-  // One switch turns the open boxes and the phone; the empty box shows what stands in for it.
-  await speak(page, "العربية");
-  await expect(card.getByLabel("Text (English)")).toHaveCount(0);
+  await expect(card.getByText(NEITHER)).toHaveCount(0);
+  // One language is enough: the other field shows what stands in for it, and a mark says so.
   await expect(card.getByLabel("Title (Arabic)", { exact: true })).toHaveAttribute(
     "placeholder",
-    "Welcome",
+    /Welcome/,
   );
+  await expect(card.getByText("Only in English")).toHaveCount(2);
+  // The phone speaks the language somebody writes in.
   await card.getByLabel("Text (Arabic)").fill("التسجيل في القاعة الرئيسية");
+  await expect(card.getByText("Only in English")).toHaveCount(1);
   await done(card);
   await expect(
     rowOf(home, "Welcome").getByRole("button", { name: "Welcome", exact: true }),
   ).toBeFocused();
   await onPhone(page, async (app) => {
     await expect(app.getByText("التسجيل في القاعة الرئيسية")).toBeAttached();
+    await expect(app.getByText("Welcome").first()).toBeAttached();
   });
-  await speak(page, "English");
 
   await edit(home, "Banner");
   const banner = wordsOf(page, "Banner");
@@ -320,9 +339,7 @@ test("the info page is put in order and written: About, a question and a contact
   await faq.getByRole("button", { name: "Add question" }).click();
   await faq.getByLabel("Question (English)").fill("Is parking free?");
   await saveButton(page).click();
-  await expect(
-    faq.getByText("Question 1 needs a question and an answer in Arabic or English."),
-  ).toBeVisible();
+  await expect(faq.getByText(NEITHER)).toBeVisible();
   await expect(faq.getByLabel("Answer (English)")).toBeFocused();
   await faq.getByLabel("Answer (English)").fill("Yes, in lot B.");
 
@@ -367,7 +384,7 @@ test("the extra page is written part by part, checked at Save, seen on the phone
   await extra.getByRole("button", { name: "Add the page" }).click();
   await expect(extra.getByRole("textbox").first()).toBeFocused();
   await saveButton(page).click();
-  await expect(extra.getByText("The page needs a title in Arabic or English.")).toBeVisible();
+  await expect(extra.getByText(NEITHER)).toBeVisible();
   await extra.getByLabel("Title (English)", { exact: true }).fill("Venue rules");
   await extra.getByLabel("Text (English)").fill("No bags inside the hall.");
   await extra.getByRole("button", { name: "Add list" }).click();

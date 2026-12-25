@@ -1,4 +1,9 @@
-import { JOIN_FIELD_KINDS, type JoinFieldKind } from "@questify/shared";
+import {
+  JOIN_FIELD_KINDS,
+  labelsRefused,
+  type JoinFieldKind,
+  type JoinOption,
+} from "@questify/shared";
 import type { JoinField, JoinSetup } from "#src/lib/joining.ts";
 import { newItem, type Item, type Words } from "#src/lib/quest-config.ts";
 
@@ -55,7 +60,23 @@ export const questionTyped = ({ kind, label, options, required }: JoinField): Qu
     : { listed: true, choices: options.map(({ id, ar, en }) => ({ id, text: written(ar, en) })) }),
 });
 
-/** What keeps it from being saved: no words in either language, or a choice without any. */
+const trimmed = (text: string | undefined): string | null => (text?.trim() ?? "") || null;
+
+/** The choices the server would refuse, by its own rule: one without words, or with those of a choice before it. */
+export function wrongChoices(choices: readonly Item[]): ReadonlyMap<string, "empty" | "same"> {
+  const wrong = new Map<string, "empty" | "same">();
+  const before: JoinOption[] = [];
+  for (const { id, text } of choices) {
+    const choice = { id, ar: trimmed(text.ar), en: trimmed(text.en) };
+    if (labelsRefused(choice.ar, choice.en, before)) {
+      wrong.set(id, choice.ar === null && choice.en === null ? "empty" : "same");
+    }
+    before.push(choice);
+  }
+  return wrong;
+}
+
+/** What keeps it from being saved: no words in either language, or a choice that cannot stay as it is. */
 export function questionProblems({
   kind,
   ar,
@@ -66,10 +87,10 @@ export function questionProblems({
   if (kind !== "custom") {
     return [];
   }
-  const nameless = listed ? choices.filter(({ text }) => blank(text.ar) && blank(text.en)) : [];
+  const wrong = listed ? [...wrongChoices(choices).keys()] : [];
   return [
     ...(blank(ar) && blank(en) ? (["words"] as const) : []),
-    ...nameless.map(({ id }) => `choice:${id}` as const),
+    ...wrong.map((id) => `choice:${id}` as const),
   ];
 }
 

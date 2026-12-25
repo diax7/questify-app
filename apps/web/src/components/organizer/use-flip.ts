@@ -12,16 +12,22 @@ import { useChange } from "#src/components/organizer/use-change.ts";
 export function useFlip(
   language: Language,
   api: string,
-  setting: Readonly<{ path: string; on: boolean; payload: (on: boolean) => object }>,
+  setting: Readonly<{
+    path: string;
+    on: boolean;
+    payload: (on: boolean) => object;
+    /** What the message says of the new value, when that is more than that it is saved. */
+    says?: (on: boolean) => string | undefined;
+  }>,
 ) {
   const { busy, change } = useChange(language, api);
   const [asked, setAsked] = useState<boolean | null>(null);
-  const { path, on, payload } = setting;
+  const { path, on, payload, says } = setting;
   useEffect(() => setAsked(null), [on]);
   const flip = async (next: boolean, wasAsked = false): Promise<void> => {
     setAsked(next);
     const undo = wasAsked ? undefined : () => void flip(!next);
-    const kept = await change({ method: "PUT", path, payload: payload(next) }, undefined, undo);
+    const kept = await change({ method: "PUT", path, payload: payload(next) }, says?.(next), undo);
     if (kept === null) {
       setAsked(null);
     }

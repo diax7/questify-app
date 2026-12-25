@@ -1,14 +1,26 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { TeamMap } from "@questify/shared";
 import { openBuilder } from "#e2e/builder.ts";
+import { WEB_ORIGIN } from "#e2e/paths.ts";
 
 /** The map somebody looks at, by its name. */
+/** The page's own board: an open pin's drawer has a small one of the same map after it. */
 const boardOf = (page: Page, name: string) =>
-  page.getByRole("group", { name: `Map board: ${name}` });
+  page.getByRole("group", { name: `Map board: ${name}` }).first();
 
 /** Presses one of the lines behind a "⋯" button. */
 async function choose(where: Page | Locator, button: string, item: string) {
   await where.getByRole("button", { name: button }).click();
   await where.getByRole("menuitem", { name: item }).click();
+}
+
+/** Keeps whoever waits for it until somebody opens it. */
+function gate() {
+  const way: { open: () => void } = { open: () => undefined };
+  const opened = new Promise<void>((resolve) => {
+    way.open = resolve;
+  });
+  return { opened, open: () => way.open() };
 }
 
 const maps = (page: Page) => page.getByRole("navigation", { name: "Maps" }).getByRole("button");
@@ -26,7 +38,7 @@ test("adds, renames, orders and deletes maps and puts pins on them by hand and b
   await page.getByRole("button", { name: "Add a map" }).first().click();
   const newMap = page.getByRole("dialog", { name: "Add a map" });
   await newMap.getByRole("button", { name: "Add a map" }).click();
-  await expect(newMap.getByText("Write a name in at least one language.")).toBeVisible();
+  await expect(newMap.getByText("Write it in Arabic or English.")).toBeVisible();
   await expect(newMap.getByLabel("Name in English")).toBeFocused();
   await newMap.getByLabel("Name in English").fill("Floor 1");
   await newMap.getByLabel("Name in Arabic").fill("الطابق الأول");
@@ -39,7 +51,7 @@ test("adds, renames, orders and deletes maps and puts pins on them by hand and b
   await floor.click({ position: { x: 80, y: 60 } });
   const newPin = page.getByRole("dialog", { name: "Add a pin" });
   await newPin.getByRole("button", { name: "Add a pin" }).click();
-  await expect(newPin.getByText("Write a name in at least one language.")).toBeVisible();
+  await expect(newPin.getByText("Write it in Arabic or English.")).toBeVisible();
   await newPin.getByLabel("Pin name in English").fill("Booth 12");
   await newPin.getByRole("button", { name: "Add a pin" }).click();
   await expect(newPin).toBeHidden();
@@ -123,4 +135,73 @@ test("adds, renames, orders and deletes maps and puts pins on them by hand and b
   await ask.getByRole("button", { name: "Delete" }).click();
   await expect(boardOf(page, "Outdoor area")).toHaveCount(0);
   await expect(boardOf(page, "Ground floor")).toBeVisible();
+});
+
+test("takes back the pin that was put last, and moves a pin without losing what a colleague has written", async ({
+  page,
+}, info) => {
+  await openBuilder(page, info.project.name);
+  const base = page.url().replace("/quests", "").replace("/ar/", "/en/");
+  const api = `${new URL(base).pathname.replace("/en/", "/v1/")}/maps`;
+  /** Somebody else on the team changes something: this page hears nothing of it. */
+  const colleague = async <T>(method: string, path: string, data?: object): Promise<T> => {
+    const answer = await page.request.fetch(`${api}${path}`, {
+      method,
+      ...(data === undefined ? {} : { data }),
+      headers: { origin: WEB_ORIGIN, "idempotency-key": crypto.randomUUID() },
+    });
+    expect(answer.ok(), `${method} ${path}`).toBe(true);
+    return (await answer.json()) as T;
+  };
+  const { id } = await colleague<TeamMap>("POST", "", { nameAr: null, nameEn: "Floor 1" });
+  await page.goto(base + "/maps");
+  const floor = boardOf(page, "Floor 1");
+
+  // The second is put before the server has answered about the first.
+  const both = gate();
+  await page.route("**/pins", async (route) => {
+    await both.opened;
+    await route.continue();
+  });
+  await choose(page, "Add a pin", "First aid");
+  await floor.click({ position: { x: 80, y: 60 } });
+  await choose(page, "Add a pin", "Toilets");
+  await floor.click({ position: { x: 240, y: 60 } });
+  both.open();
+  await expect(page.getByRole("button", { name: "Pins 2" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: "Pins 1" })).toBeVisible();
+  await expect(floor.getByRole("button", { name: "Toilets, Amenity" })).toHaveCount(0);
+
+  // What the page reads by its own clock waits while a colleague is at work: it is the move that has to find that out.
+  let reads = Promise.resolve();
+  await page.route("**/maps", async (route) => {
+    if (route.request().headers()["x-questify-background"] !== undefined) {
+      await reads;
+    }
+    await route.continue();
+  });
+  const moveAfter = async (work: () => Promise<unknown>, pin: Locator) => {
+    const moved = gate();
+    reads = moved.opened;
+    await work();
+    const sent = page.waitForRequest((request) => request.method() === "PUT");
+    await pin.focus();
+    await page.keyboard.press("Shift+ArrowRight");
+    await sent;
+    moved.open();
+  };
+  const { maps: now } = await colleague<{ maps: TeamMap[] }>("GET", "");
+  const pin = now[0]?.pins[0];
+  if (pin === undefined) throw new Error("the pin is not on the map");
+  const path = `/${id}/pins/${pin.id}`;
+  const tent = { kind: pin.kind, amenity: pin.amenity, nameEn: "Aid tent", x: pin.x, y: pin.y };
+  const aid = floor.getByRole("button", { name: "First aid, Amenity" });
+  await moveAfter(() => colleague("PUT", path, tent), aid);
+  const renamed = floor.getByRole("button", { name: "Aid tent, Amenity" });
+  await expect(renamed).toBeVisible();
+
+  await moveAfter(() => colleague("DELETE", path), renamed);
+  await expect(page.getByRole("alert").getByText("We couldn't find that.")).toBeVisible();
+  await expect(renamed).toHaveCount(0);
 });

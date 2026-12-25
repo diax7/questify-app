@@ -107,6 +107,20 @@ function answerOf(
   return new Response(empty ? null : upstream.body, { status: upstream.status, headers });
 }
 
+const isTimeout = (error: unknown): boolean =>
+  error instanceof Error && error.name === "TimeoutError";
+
+const READS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
+
+/**
+ * Asks a read once more when its connection broke: the API may close a connection that slept in the same moment this side
+ * takes it again. Only a read, and inside the same time limit: whether a write arrived is not known here, so its sender decides.
+ */
+const again =
+  (ask: () => Promise<Response>) =>
+  (error: unknown): Promise<Response> =>
+    isTimeout(error) ? Promise.reject(error) : ask();
+
 /** Passes one request to the API and its answer back, the player cookie never in either direction. */
 async function passThrough(
   request: Request,
@@ -119,23 +133,24 @@ async function passThrough(
   if (body instanceof Response) {
     return body;
   }
-  try {
-    const upstream = await (options.fetchImpl ?? fetch)(target, {
+  const signal = AbortSignal.timeout(options.timeoutMs);
+  const ask = (): Promise<Response> =>
+    (options.fetchImpl ?? fetch)(target, {
       method: request.method,
       headers: forwardedRequestHeaders(request.headers, cookie, bearerOf(cookie, path, options)),
       ...(body === undefined ? {} : { body }),
       redirect: "manual",
-      signal: AbortSignal.timeout(options.timeoutMs),
+      signal,
     });
+  try {
+    const upstream = await (READS.has(request.method) ? ask().catch(again(ask)) : ask());
     return answerOf(upstream, request, options.playerSession && cookie.duplicate, path);
   } catch (error) {
-    const reason =
-      error instanceof Error && error.name === "TimeoutError" ? "timeout" : "unreachable";
     options.log({
       event: "api_forward_failed",
       method: request.method,
       path: target.pathname,
-      reason,
+      reason: isTimeout(error) ? "timeout" : "unreachable",
     });
     return refusal("api_unavailable");
   }

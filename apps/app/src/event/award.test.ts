@@ -263,7 +263,7 @@ describe("awardAfter", () => {
   it("says at once what the last try of a game paid by finishing its stage", () => {
     const { bonus } = EVERYTHING;
     const target = { game: "memory_match", pairs: 8, maxMoves: 20 } as const;
-    const end = { kind: "short", result: {}, target, attemptsLeft: 0 } as const;
+    const end = { kind: "short", result: {}, target, attemptsLeft: 0, closed: true } as const;
     const short = { ...end, ...paidExtrasOf({ balance: 170, bonus }) };
     const award = awardOf(quest, lastTry(short), { eventId: EVENT, balance: 120, rank: 9 });
     expect(award).toMatchObject({ mode: "spent", points: 0, stage: { points: bonus.points } });

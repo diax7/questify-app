@@ -6,6 +6,7 @@ declare const styles: {
   readonly backdrop: string;
   readonly bigTitle: string;
   readonly body: string;
+  readonly by: string;
   readonly catching: string;
   readonly corner: string;
   readonly dim: string;

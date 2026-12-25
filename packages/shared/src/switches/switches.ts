@@ -7,6 +7,7 @@ import type {
   TuningDefinition,
 } from "#src/config/registry";
 import { hasUnsafeCharacter } from "#src/i18n/translate";
+import { eitherLanguage } from "#src/text/one-language";
 
 const messageText = z
   .string()
@@ -16,10 +17,10 @@ const messageText = z
   .refine((text) => !hasUnsafeCharacter(text), "must not contain control or direction characters");
 
 /**
- * A message shown to players while a feature is off: both languages or none, with no control or direction character
+ * A message shown to players while a feature is off: in one language at least, with no control or direction character
  * (a stored message that has one is read as no message, like an unusable translation).
  */
-export const messageSchema = z.strictObject({ ar: messageText, en: messageText });
+export const messageSchema = eitherLanguage(messageText, messageText);
 
 /** The body that saves one platform feature switch (T-703, FR-1769): on or off, with the message only while off. */
 export const featureSwitchBodySchema = z

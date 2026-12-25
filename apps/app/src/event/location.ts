@@ -88,10 +88,13 @@ export async function nativeReader(): Promise<LocationReader | null> {
       return null;
     }
     const Location = await import("expo-location");
+    // The library lets a browser answer with a position of any age: whoever was too far away once would stay there.
+    const fresh = Platform.OS === "web" ? { maximumAge: 0 } : {};
     return {
       permission: async () => permissionOf(await Location.getForegroundPermissionsAsync()),
       ask: async () => permissionOf(await Location.requestForegroundPermissionsAsync()),
-      current: () => Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+      current: () =>
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, ...fresh }),
       lastKnown: (maxAgeMs) => Location.getLastKnownPositionAsync({ maxAge: maxAgeMs }),
     };
   } catch {

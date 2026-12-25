@@ -5,6 +5,7 @@ import {
   OPERATOR_AREAS,
   PLACES,
   elsewhere,
+  isByKey,
   listingOf,
   placeOf,
   searched,
@@ -87,6 +88,21 @@ describe("the search", () => {
     });
     expect(near[0]).toBe(0);
     expect(near).toEqual(near.toSorted());
+  });
+});
+
+describe("what a search found a text by", () => {
+  const row = rowOf("common.retry", { en: "Once more" });
+
+  it("is its key when a word is in none of its wordings", () => {
+    expect(isByKey(row, ["common.retry"])).toBe(true);
+    expect(isByKey(row, ["once", "common"])).toBe(true);
+  });
+
+  it("is what it says otherwise, as it was shipped too, and nothing without a search", () => {
+    expect(isByKey(row, ["once"])).toBe(false);
+    expect(isByKey(row, ["try", "again"])).toBe(false);
+    expect(isByKey(row, [])).toBe(false);
   });
 });
 

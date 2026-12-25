@@ -47,6 +47,10 @@ test("colour, coin, views and celebration wait for one Save, go out together and
   await look(page, "Ranking", "Podium").check();
   await page.getByRole("checkbox", { name: "Places only" }).check();
   await look(page, "Quests", "Grid").check();
+  // Players see the trail first; the look belongs to the list, so the phone shows that.
+  await onPhone(page, async (app) => {
+    await expect(app.getByRole("button", { name: "Show trail" })).toBeVisible();
+  });
   await look(page, "Shop", "Grid").check();
   await look(page, "Celebration", "Festive").check();
   expect(writes).toEqual([]);
@@ -149,6 +153,11 @@ test("the last step of a new event can be left while it saves: the last choice i
     };
     return read.event.branding.accent;
   };
+  const sent: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "PUT" || !request.url().endsWith(`${api}/branding`)) return;
+    sent.push((request.postDataJSON() as { accent: unknown }).accent);
+  });
   const leave = async (): Promise<void> => {
     await page.getByRole("link", { name: "Open the event" }).click();
     await expect(page).toHaveURL(new RegExp(`${pages}$`));
@@ -167,9 +176,10 @@ test("the last step of a new event can be left while it saves: the last choice i
   await page.goto(`${pages}?step=look`);
   await colour(page, "Rose").check();
   await leave();
-  await expect.poll(stored).toBe("rose");
+  // It is offered once "rose" is kept, and for six seconds, so it is taken before anything else is asked.
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(stored).toBe("ember");
+  expect(sent).toContain("rose");
 });
 
 /** A mark on the app that is running in the phone: another start of it has none. */
@@ -187,7 +197,7 @@ test("the three pages share one draft, one phone and one Save, and leaving them 
 
   await openTab(page, "Words");
   await expect(page.getByRole("heading", { name: "Words", level: 1 })).toBeVisible();
-  const rewards = page.getByRole("group", { name: "Bar names" }).getByLabel("Rewards");
+  const rewards = page.getByRole("group", { name: "Bar names" }).getByLabel("Rewards (English)");
   await rewards.fill("Prizes");
   await openTab(page, "Layout");
   await expect(rowOf(orderOf(page, "Bottom bar"), "Prizes")).toBeVisible();
@@ -220,6 +230,13 @@ test("a feature that is off says so beside its look, and is on no screen of the 
   await page.reload();
   const off = page.getByRole("link", { name: "Off" });
   await expect(off).toHaveAttribute("href", `${pages}/features`);
+  await onPhone(page, (app) => expectBar(app, ["Home", "Quests", "Scan", "Map"]));
+
+  // The look of a hidden ranking can be chosen all the same; the phone, which has no such screen, stays in its event.
+  await send(page, "PUT", `${api}/ranking`, { enabled: false });
+  await page.reload();
+  await expect(off).toHaveCount(2);
+  await look(page, "Ranking", "Podium").check();
   await onPhone(page, (app) => expectBar(app, ["Home", "Quests", "Scan", "Map"]));
 
   // Whatever the order says: a place in the bar is no way around the switch.

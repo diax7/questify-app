@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { TeamSponsor } from "@questify/shared";
 import { openBuilder } from "#e2e/builder.ts";
+import { WEB_ORIGIN } from "#e2e/paths.ts";
 
 const row = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
 
@@ -7,6 +9,20 @@ const row = (page: Page, name: string) => page.getByRole("listitem").filter({ ha
 async function choose(page: Page, name: string, item: string) {
   await page.getByRole("button", { name: `More actions: ${name}` }).click();
   await page.getByRole("menuitem", { name: item }).click();
+}
+
+/** Somebody else on the team gives the only sponsor another booth: the page hears nothing of it. */
+async function colleagueMoves(page: Page, base: string, booth: string) {
+  const path = `${new URL(base).pathname.replace("/en/", "/v1/")}/sponsors`;
+  const read = await page.request.get(path);
+  const [sponsor] = ((await read.json()) as { sponsors: TeamSponsor[] }).sponsors;
+  if (sponsor === undefined) throw new Error("the event has no sponsor");
+  const { id, nameAr, nameEn, tier } = sponsor;
+  const answer = await page.request.put(`${path}/${id}`, {
+    data: { nameAr, nameEn, tier, booth },
+    headers: { origin: WEB_ORIGIN, "idempotency-key": crypto.randomUUID() },
+  });
+  expect(answer.ok()).toBe(true);
 }
 
 test("adds a sponsor with what it presents, moves it to another tier, shows it on the quests and a souvenir, and deletes it, in English and in Arabic", async ({
@@ -22,7 +38,7 @@ test("adds a sponsor with what it presents, moves it to another tier, shows it o
   await page.getByRole("button", { name: "Add a sponsor" }).first().click();
   const added = page.getByRole("dialog", { name: "Add a sponsor" });
   await added.getByRole("button", { name: "Add a sponsor" }).click();
-  await expect(added.getByText("Write a name in at least one language.")).toBeVisible();
+  await expect(added.getByText("Write it in Arabic or English.")).toBeVisible();
   await expect(added.getByLabel("Name in English", { exact: true })).toBeFocused();
   await added.getByLabel("Name in English", { exact: true }).fill("Acme Dates");
   await added.getByLabel("Name in Arabic", { exact: true }).fill("تمور أكمي");
@@ -46,6 +62,11 @@ test("adds a sponsor with what it presents, moves it to another tier, shows it o
   await expect(page.getByRole("button", { name: "More actions: Acme Dates" })).toBeFocused();
   await page.reload();
   await expect(tiers).toContainText(/Silver.*Acme Dates.*Bronze/s);
+  // What a colleague has changed since the page was read goes along.
+  await colleagueMoves(page, base, "C7");
+  await choose(page, "Acme Dates", "Move up: Gold");
+  await expect(tiers).toContainText(/Gold.*Acme Dates.*Silver/s);
+  await expect(row(page, "Acme Dates")).toContainText("Booth C7");
 
   await page.goto(base + "/souvenirs");
   await page.getByRole("button", { name: "Add a souvenir" }).first().click();
@@ -59,8 +80,8 @@ test("adds a sponsor with what it presents, moves it to another tier, shows it o
   await page.goto(base + "/sponsors");
   await page.getByRole("link", { name: "Acme Dates" }).click();
   const drawer = page.getByRole("dialog", { name: "Acme Dates" });
+  // What is chosen is saved without "Add" too.
   await drawer.getByLabel("Add what they present").selectOption({ label: "Sponsor souvenir" });
-  await drawer.getByRole("button", { name: "Add", exact: true }).click();
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(drawer).toBeHidden();
   await expect(row(page, "Acme Dates")).toContainText("Category · General +1");
@@ -72,7 +93,7 @@ test("adds a sponsor with what it presents, moves it to another tier, shows it o
   await page.goto(base.replace("/en/", "/ar/") + "/sponsors");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("heading", { name: "الرعاة", level: 1 })).toBeVisible();
-  await expect(row(page, "تمور أكمي")).toContainText("جناح B14");
+  await expect(row(page, "تمور أكمي")).toContainText("جناح C7");
 
   await page.goto(base + "/sponsors");
   await choose(page, "Acme Dates", "Delete");

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useEffect, useRef, useState } from "react";
 
 /** Tells a page that a form (named by `source`) holds edits it has not saved, or no longer does. */
 export type ReportUnsaved = (source: string, unsaved: boolean) => void;
@@ -29,14 +29,24 @@ export function withReport(
   return next;
 }
 
-/** Collects the reports of the forms on a page: whether any of them holds unsaved edits right now. */
-export function useUnsavedReports(): Readonly<{ unsaved: boolean; report: ReportUnsaved }> {
+/**
+ * Collects the reports of the forms on a page: whether any of them holds unsaved edits. `unsaved` is what the page was
+ * drawn with; `holds` knows a report at once. A form that was saved and closes its drawer in the same breath needs that:
+ * the browser's step back arrives before the page is drawn again.
+ */
+export function useUnsavedReports(): Readonly<{
+  unsaved: boolean;
+  holds: () => boolean;
+  report: ReportUnsaved;
+}> {
   const [sources, setSources] = useState<ReadonlySet<string>>(new Set());
-  const report = useCallback<ReportUnsaved>(
-    (source, unsaved) => setSources((current) => withReport(current, source, unsaved)),
-    [],
-  );
-  return { unsaved: sources.size > 0, report };
+  const latest = useRef(sources);
+  const report = useCallback<ReportUnsaved>((source, unsaved) => {
+    latest.current = withReport(latest.current, source, unsaved);
+    setSources(latest.current);
+  }, []);
+  const holds = useCallback(() => latest.current.size > 0, []);
+  return { unsaved: sources.size > 0, holds, report };
 }
 
 /** Reports a form's unsaved state to the page that asked, and that it has none once the form is gone. */

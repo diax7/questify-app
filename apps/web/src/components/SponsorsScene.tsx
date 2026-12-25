@@ -68,7 +68,12 @@ export function SponsorsScene({
           style={{ "--weight": row.weight, "--count": row.sponsors.length } as CSSProperties}
         >
           {row.sponsors.map((one, index) => (
-            <Plate key={`${row.key}:${index}`} sponsor={one} language={language} />
+            <Plate
+              // A link is signed anew in every answer; another logo in this place is another plate.
+              key={`${row.key}:${index}:${one.logo?.split("?")[0]}`}
+              sponsor={one}
+              language={language}
+            />
           ))}
         </div>
       ))}
@@ -94,7 +99,7 @@ export function SponsorLine({
   const names = sponsors.map((one) => textFor(one.name, language)).filter((name) => name !== "");
   const line = sponsorLine(names, turn, useUpright());
   return line === "" ? null : (
-    <FootLine picture={<span className={styles.by}>{t("venue.sponsors")}</span>}>
+    <FootLine by={t("venue.sponsors")}>
       <WholeText text={line} sentence />
     </FootLine>
   );

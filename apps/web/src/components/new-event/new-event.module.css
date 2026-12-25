@@ -151,15 +151,19 @@
     gap: var(--space-sm);
   }
 
+  /* The picture is as high as the words beside it need, so no strip of the card shows above and below it. */
   .choice {
     flex-direction: row;
-    align-items: center;
   }
 
   .cover,
   .sign {
     flex: none;
     inline-size: 7.5rem;
+  }
+
+  .about {
+    justify-content: center;
   }
 
   .sign svg {
@@ -175,10 +179,4 @@
 /* ---------------------------------------------------------------- the five fields */
 .form {
   max-inline-size: 40rem;
-}
-
-.languages {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
 }

@@ -80,6 +80,11 @@
   .number {
     padding-inline: var(--space-sm);
   }
+
+  /* And four in one row hold "ما أُنجز من مهام" on one line. */
+  .numbers[data-row] > .number {
+    padding-inline: var(--space-xs);
+  }
 }
 
 /* In a card that is there already: the first number starts, and the last one ends, where the card's own words do. */

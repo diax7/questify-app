@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   historyDetail,
   historyIcon,
+  historyLines,
   historyWho,
   historyWords,
   readHistory,
@@ -26,6 +27,29 @@ const entry: EventHistoryEntry = {
 /** The text without the marks that only tell a browser which way each part reads. */
 const plain = (text: string | undefined): string | undefined =>
   text?.replace(/[\u200E\u200F\u2066-\u2069]/g, "").replaceAll("\u00A0", " ");
+
+/** What an action is called in both languages. */
+const said = (action: string) => [en(historyWords(action)), ar(historyWords(action))];
+
+/** A pin put on a map on one day, unless it says otherwise. */
+const pin = (id: string, at: string, change: Partial<EventHistoryEntry> = {}) => ({
+  ...entry,
+  id,
+  at: `2026-12-24T${at}Z`,
+  action: "map.pin_create",
+  reference: null,
+  name: { ar: "خريطة الوادي", en: "Valley map" },
+  changes: [],
+  ...change,
+});
+
+const told = (entries: readonly EventHistoryEntry[]) =>
+  historyLines(entries, "en", en).map(({ id, title, detail, times }) => [
+    id,
+    title,
+    plain(detail),
+    times,
+  ]);
 
 describe("the event's history", () => {
   it("reads one answer as a page of a list", () => {
@@ -67,8 +91,48 @@ describe("the event's history", () => {
 
   it("has words of its own for the gifts of a quest, and plain ones for what it does not know", () => {
     expect(historyWords("quest_item.create")).toBe("eventChanges.itemAdded");
-    expect(historyWords("reward.update")).toBe("console.history.rewardChange");
+    expect(historyWords("quest.delete")).toBe("console.history.questDelete");
     expect(historyWords("event.something_new")).toBe("console.history.eventEdit");
+  });
+
+  it("says exactly what was done, a sent announcement apart from a scheduled one", () => {
+    expect(said("announcement.send")).toEqual(["Announcement sent", "أُرسل إعلان"]);
+    expect(said("announcement.schedule")).toEqual(["Announcement scheduled", "جُدول إعلان"]);
+    expect(said("map.create")).toEqual(["Map added", "أُضيفت خريطة"]);
+    expect(said("souvenir.stop")).toEqual(["Souvenir stopped", "أُوقف منح تذكار"]);
+  });
+
+  describe("in lines", () => {
+    it("says once what one person did to one thing again and again within a minute", () => {
+      const between = pin("8", "15:57:41.100", { action: "map.save" });
+      const pins = [
+        pin("9", "15:57:42.200"),
+        between,
+        pin("7", "15:57:40.900"),
+        pin("6", "15:57:02"),
+      ];
+      expect(told(pins)).toEqual([
+        ["9", "Pin added to a map", "Valley map", 3],
+        ["8", "Map edited", "Valley map", 1],
+      ]);
+    });
+
+    it("keeps apart what another person did, to another thing, with another number or in another minute", () => {
+      const first = pin("9", "15:57:42.200");
+      const others = [
+        pin("8", "15:57:42", { email: "editor@example.com" }),
+        pin("7", "15:57:42", { name: { ar: "خريطة البوابة", en: "Gate map" } }),
+        pin("6", "15:57:42", { changes: [{ field: "points", before: 1, after: 2 }] }),
+        pin("5", "15:56:59"),
+      ];
+      expect(told([first, ...others]).map(([id, , , times]) => [id, times])).toEqual([
+        ["9", 1],
+        ["8", 1],
+        ["7", 1],
+        ["6", 1],
+        ["5", 1],
+      ]);
+    });
   });
 
   it.each([

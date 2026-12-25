@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DAILY_LANGUAGES, WORD_LENGTH } from "#src/daily/letters";
 import { levelUpSchema } from "#src/questify/quests";
 import { dailyStreakSchema } from "#src/streaks/streaks";
+import { eitherLanguage } from "#src/text/one-language";
 
 /**
  * The daily challenge and the daily word (T-406, ADR-306 to ADR-312): three questions a period, a five-letter word a
@@ -31,7 +32,7 @@ const text = (max: number) =>
     .min(1)
     .max(max)
     .refine((value) => !FORBIDDEN.test(value), "must hold no control or direction characters");
-const texts = (max: number) => z.strictObject({ ar: text(max), en: text(max) });
+const texts = (max: number) => eitherLanguage(text(max), text(max));
 
 // ================================================================ the player's doors
 
@@ -166,7 +167,7 @@ export type DailyGuessReply = z.infer<typeof dailyGuessReplySchema>;
 
 // ================================================================ the console
 
-/** A question as the console writes it: both languages, 2 to 4 options, the right one by its 1-based place. */
+/** A question as the console writes it: each text in one language at least, 2 to 4 options, the right one by its 1-based place. */
 export const dailyQuestionBodySchema = z
   .strictObject({
     prompt: texts(300),
@@ -176,7 +177,7 @@ export const dailyQuestionBodySchema = z
   .refine((body) => body.answer <= body.options.length, { path: ["answer"] });
 export type DailyQuestionBody = z.infer<typeof dailyQuestionBodySchema>;
 
-/** A period's challenge: three different questions in order and an optional sponsor name in both languages. */
+/** A period's challenge: three different questions in order and an optional sponsor name. */
 export const dailyChallengeBodySchema = z.strictObject({
   questionIds: z
     .array(z.uuid())

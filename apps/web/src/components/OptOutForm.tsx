@@ -5,6 +5,7 @@ import { useState } from "react";
 import { DeadLink, Said } from "#src/components/public/LinkStates.tsx";
 import { WaitButton } from "#src/components/public/WaitButton.tsx";
 import { translatorFor } from "#src/lib/language.ts";
+import { endingOf, keepEnding } from "#src/lib/link-memory.ts";
 import { optOutResult } from "#src/lib/opt-out.ts";
 import { postJson } from "#src/lib/post-json.ts";
 import { waitIn } from "#src/lib/retry-after.ts";
@@ -31,7 +32,7 @@ export function OptOutForm({ language, token, channel }: Props) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState<number | null>(null);
-  const [shows, setShows] = useState<Shows>("ask");
+  const [shows, setShows] = useState(endingOf<Shows>(token ?? undefined) ?? "ask");
   useFocusNew(shows);
   if (token === null || channel === null || shows === "invalid") {
     return <DeadLink language={language} title={t("optOut.title")} why={t("optOut.invalid")} />;
@@ -58,6 +59,7 @@ export function OptOutForm({ language, token, channel }: Props) {
     setBusy(false);
     const result = optOutResult(answer);
     if (result === "done" || result === "invalid") {
+      keepEnding(token, result);
       setShows(result);
       return;
     }

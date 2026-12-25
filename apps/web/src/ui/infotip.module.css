@@ -25,6 +25,20 @@
   border-color: var(--color-border);
 }
 
+/* A finger has 44 px each way at it, and nothing beside it moves: the room lies over what is around the button. Where a field
+   stands close under it, `--reach` says how far it goes to each side instead. */
+@media (any-pointer: coarse), (max-width: 40rem) {
+  .trigger {
+    position: relative;
+  }
+
+  .trigger::after {
+    content: "";
+    position: absolute;
+    inset: var(--reach, -11px);
+  }
+}
+
 .trigger:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 1px;

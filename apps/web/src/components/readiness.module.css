@@ -55,13 +55,3 @@
   gap: var(--space-xs);
   font-weight: var(--weight-medium);
 }
-
-/* The items still open on an event's console card, one under another. */
-.open {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}

@@ -91,12 +91,4 @@ describe("the live phone's frame", () => {
       expect(html.match(PRESSED)?.[0]).toContain('lang="ar"');
     }
   });
-
-  it("has no keys of its own beside a page that switches its fields and the phone together", () => {
-    const props = { language: "en", phone: phoneThat("ready"), languageKeys: false } as const;
-    const html = renderToString(createElement(PhoneFrame, props));
-    expect(html).not.toMatch(PRESSED);
-    expect(html).toContain("<select");
-    expect(frameIn(html)).not.toBe("");
-  });
 });

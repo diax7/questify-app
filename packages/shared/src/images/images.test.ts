@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_SIZES, eventImagePath, teamImagePath } from "#src/images/images";
-import { publicPicturePath } from "#src/join/invitation";
+import { IMAGE_SIZES, eventImagePath, publicPicturePath, teamImagePath } from "#src/images/paths";
 
 describe("where a picture is", () => {
   it("is one steady address for the picture itself, by which phones keep it", () => {

@@ -29,10 +29,10 @@ import {
   type LegalDocuments,
   type PublishDraft,
 } from "#src/lib/console-legal.ts";
-import { dayOf } from "#src/lib/console-organizers.ts";
 import { isolate, translatorFor } from "#src/lib/language.ts";
 import { DOCUMENT_NAMES } from "#src/lib/legal-names.ts";
 import { requestJson } from "#src/lib/post-json.ts";
+import { dayOf } from "#src/lib/saudi-time.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
@@ -210,6 +210,7 @@ function PublishDrawer({
             errors={{ ar: problem("ar"), en: problem("en") }}
             limit={LEGAL_TEXT_MAX}
             lines={14}
+            needsBoth
             busy={busy}
             change={({ ar, en }) => change({ ar, en })}
           />

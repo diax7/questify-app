@@ -1,14 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, holdClock } from "#src/testing/screen.ts";
 import { answered } from "#src/testing/answers.ts";
+import { aHome } from "#src/testing/home.ts";
 import { aList, aQuest, aStage } from "#src/testing/quests.ts";
 import { runHook } from "#src/testing/run-hook.ts";
 
-const server = vi.hoisted(() => ({ asked: 0, list: {} as unknown }));
+const server = vi.hoisted(() => ({ asked: 0, list: {} as unknown, balance: 0 }));
 vi.mock("#src/api/app-session.ts", () => ({
   api: {
     session: {
-      request: async () => {
+      request: async ({ path }: Readonly<{ path: string }>) => {
+        if (path.endsWith("/home")) {
+          await new Promise((there) => setTimeout(there, 80));
+          return answered(aHome(server.balance));
+        }
         server.asked += 1;
         return answered(server.list);
       },
@@ -17,6 +22,7 @@ vi.mock("#src/api/app-session.ts", () => ({
 }));
 
 const { ASK_EVERY_MS, useQuestWatch } = await import("#src/seal/use-quest-watch.ts");
+const { balanceOf, emptyPurses, noteBalance } = await import("#src/event/purse.ts");
 const { emptyQuestLists, noteQuests } = await import("#src/event/quest-list.ts");
 
 const EVENT = "event-1";
@@ -40,6 +46,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  emptyPurses();
   emptyQuestLists();
 });
 
@@ -61,6 +68,19 @@ describe("a quest the event's team finishes for the player", () => {
     const { asked } = server;
     await hook.does(passes(ASK_EVERY_MS * 3));
     expect(server.asked).toBe(asked);
+    await hook.leaves();
+  });
+
+  it("fills the purse with what the server says is in it now, which the list does not name", async () => {
+    noteBalance(EVENT, 120);
+    Object.assign(server, { list: done, balance: 147 });
+    const hook = await watch();
+    await hook.does(() => hook.now().picture.onReady("challenge"));
+    await hook.does(passes(ASK_EVERY_MS));
+    // The seal does not wait for it: the coins fly from the old number to the new one.
+    expect(hook.now().taken?.award).toMatchObject({ points: 40, before: { balance: 120 } });
+    await hook.does(passes(100));
+    expect(balanceOf(EVENT)).toBe(147);
     await hook.leaves();
   });
 

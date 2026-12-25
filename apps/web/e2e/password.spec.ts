@@ -38,9 +38,7 @@ test("resets a forgotten password from the emailed link, then signs in with the 
     page.getByRole("alert").filter({ hasText: "The two passwords don't match." }),
   ).toBeVisible();
   await fill(BREACHED_PASSWORD, BREACHED_PASSWORD);
-  await expect(
-    page.getByRole("alert").filter({ hasText: "appeared in a known data breach" }),
-  ).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "known from a leak" })).toBeVisible();
   await fill(NEW_PASSWORD, NEW_PASSWORD);
   await expect(page.getByRole("status")).toContainText("Your new password is saved");
 

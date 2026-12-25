@@ -79,7 +79,7 @@ test("sets a finale, counts down, pushes, and shows the winners only after the o
   await expect(finale).toContainText("الهدف الختامي: أضيئوا البرج");
   // What is next with the winners stands behind the info button of their row.
   const aboutResults = finale.getByRole("button", { name: "معلومات إضافية: النتائج النهائية" });
-  await aboutResults.click();
+  await aboutResults.hover();
   await expect(page.getByText("لا تُؤكَّد النتائج قبل نهاية الفعالية")).toBeVisible();
 
   // The screen counts down in three groups of Western digits, and shows no winner and no goal yet.
@@ -97,7 +97,7 @@ test("sets a finale, counts down, pushes, and shows the winners only after the o
   await page.reload();
   await expect(finale.getByText("بدأ", { exact: true })).toBeVisible();
   await expect(change).toHaveCount(0);
-  await finale.getByRole("button", { name: "معلومات إضافية", exact: true }).click();
+  await finale.getByRole("button", { name: "معلومات إضافية", exact: true }).hover();
   await expect(page.getByText("بدأ الختام ولا يمكن تغيير وقته أو هدفه")).toBeVisible();
 
   // The goal is missed: the screen says so; the event ends and the screen stays open for the finale.
@@ -111,7 +111,7 @@ test("sets a finale, counts down, pushes, and shows the winners only after the o
   await page.goto(`${eventUrl}/prizes`);
   await page.getByRole("button", { name: "تأكيد النتائج" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "تأكيد النتائج" }).click();
-  await expect(page.locator("[aria-current=step]")).toContainText("إعلان الفائزين");
+  await expect(page.locator("[aria-current=step]")).toHaveText("الإعلان");
   await expect(screen.getByText(`sara_${suffix}`)).toHaveCount(0);
   await page.getByRole("button", { name: "إعلان الفائزين" }).click();
   const reveal = page.getByRole("dialog", { name: "إعلان الفائزين" });
@@ -130,7 +130,7 @@ test("sets a finale, counts down, pushes, and shows the winners only after the o
 
   // The dashboard says the winners are on the screen, and the finale can still be cleared.
   await page.goto(`${eventUrl}/big-screen`);
-  await aboutResults.click();
+  await aboutResults.hover();
   await expect(page.getByText("أُعلن الفائزون، وأسماؤهم على الشاشة الآن.")).toBeVisible();
   await finale.getByRole("button", { name: /^إجراءات أخرى: / }).click();
   await page.getByRole("menuitem", { name: "إلغاء الختام" }).click();

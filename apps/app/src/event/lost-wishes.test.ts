@@ -51,13 +51,16 @@ vi.mock("#src/platform/alert.ts", () => ({
 const { useShop, useShopActions } = await import("#src/event/use-shop.ts");
 
 const LOST: AuthedResult = { kind: "network" };
+/** So long the desk has a prize ready after a Collect; then the list says nothing of it any more. */
+const READY_MS = 5 * 60_000;
 const paid = () => server.rows.filter(({ status }) => status !== "cancelled");
 const balance = () => paid().reduce((left, { price }) => left - price, 800);
-const redemptionOf = (row: (typeof server.rows)[number]) => ({
+const redemptionOf = ({ collectUntil = "", ...row }: (typeof server.rows)[number]) => ({
   ...row,
   rewardId: "lantern",
   kind: "item",
   source: "shop",
+  collectUntil: Date.parse(collectUntil) > Date.now() ? collectUntil : null,
 });
 const settled = (row: (typeof server.rows)[number]) =>
   answered({
@@ -105,7 +108,7 @@ server.handle = (raw) => {
     return reserve(headers!["idempotency-key"]!, (body as Readonly<{ price: number }>).price);
   const row = server.rows.find(({ id }) => path.includes(`/${id}/`))!;
   if (path.endsWith("/collect")) {
-    row.collectUntil = "2030-01-01T10:05:00Z";
+    row.collectUntil = new Date(Date.now() + READY_MS).toISOString();
     return answered({ collectUntil: row.collectUntil });
   }
   row.status = "cancelled";
@@ -127,9 +130,10 @@ async function market() {
   const cancels = () => hook.does(() => hook.now().actions.cancel(view().redemptions[0]!, view()));
   const collects = () => hook.does(() => hook.now().actions.collect(view().redemptions[0]!));
   const listComes = () => hook.does(() => hook.now().again());
+  const passes = (ms: number) => hook.does(() => vi.advanceTimersByTimeAsync(ms));
   await opens();
   const actions = () => hook.now().actions;
-  return { hook, view, opens, reserves, cancels, collects, listComes, actions };
+  return { hook, view, opens, reserves, cancels, collects, listComes, passes, actions };
 }
 
 beforeEach(() => {
@@ -323,29 +327,104 @@ describe("the words of a lost answer", () => {
     await hook.leaves();
   });
 
-  it("are not said when the list has shown the ticket while the second try was on its way", async () => {
-    server.goal = "lantern";
-    const { hook, view, reserves, actions, listComes } = await market();
+  it.each([
+    ["is lost", LOST],
+    ["is refused on its way to the server", refused(403, "door_shut")],
+  ])(
+    "are not said when the list has shown the ticket and then the second try %s",
+    async (_, no) => {
+      server.goal = "lantern";
+      const { hook, view, reserves, actions, listComes } = await market();
+      server.lost = { "POST reserve": LOST, "GET shop": LOST };
+      await reserves();
+      const slow: { ends?: (answer: AuthedResult) => void } = {};
+      server.lost = {
+        "POST reserve": new Promise<AuthedResult>((resolve) => {
+          slow.ends = resolve;
+        }),
+      };
+      await hook.does(() => {
+        void actions().reserve(view().rewards[0]!, view(), hook.now().now);
+      });
+      await listComes();
+      expect(actions()).toMatchObject({ step: { stage: "ticket", id: "R1" }, pending: "reserve" });
+      expect(server.goal).toBeNull();
+      // They save for it once more, and the late loss does not end that.
+      server.goal = "lantern";
+      await hook.does(() => slow.ends?.(no));
+      expect(actions()).toMatchObject({ step: { stage: "ticket", id: "R1" }, problem: null });
+      expect(server.goal).toBe("lantern");
+      expect(server.rows).toHaveLength(1);
+      await hook.leaves();
+    },
+  );
+
+  it("go from under the ticket the list brings, also those of a no to the second try", async () => {
+    const { hook, reserves, passes, actions } = await market();
     server.lost = { "POST reserve": LOST, "GET shop": LOST };
     await reserves();
-    const slow: { ends?: (answer: AuthedResult) => void } = {};
-    server.lost = {
-      "POST reserve": new Promise<AuthedResult>((resolve) => {
-        slow.ends = resolve;
-      }),
-    };
-    await hook.does(() => {
-      void actions().reserve(view().rewards[0]!, view(), hook.now().now);
-    });
-    await listComes();
-    expect(actions()).toMatchObject({ step: { stage: "ticket", id: "R1" }, pending: "reserve" });
-    expect(server.goal).toBeNull();
-    // They save for it once more, and the late loss does not end that.
-    server.goal = "lantern";
-    await hook.does(() => slow.ends?.(LOST));
+    server.stopped = { "POST reserve": refused(403, "door_shut") };
+    await reserves();
+    expect(actions().problem).toEqual({ ar: "خطأ", en: "Error" });
+    server.lost = {};
+    await passes(5_000);
     expect(actions()).toMatchObject({ step: { stage: "ticket", id: "R1" }, problem: null });
-    expect(server.goal).toBe("lantern");
-    expect(server.rows).toHaveLength(1);
+    await hook.leaves();
+  });
+
+  it("do not come back when the shop changes again after the list has shown what was done", async () => {
+    // The desk was told, which held for five minutes.
+    const { hook, view, reserves, collects, listComes, passes, actions } = await market();
+    await reserves();
+    server.lost = { "POST collect": LOST };
+    await collects();
+    expect(view().redemptions).toMatchObject([{ collectUntil: expect.any(String) as unknown }]);
+    expect(actions().problem).toBeNull();
+    await passes(READY_MS + 60_000);
+    await listComes();
+    expect(view().redemptions).toMatchObject([{ status: "reserved", collectUntil: null }]);
+    expect(actions().problem).toBeNull();
+    await hook.leaves();
+  });
+
+  it("do not come back when the ticket a lost Reserve brings ends the goal a lost wish had set", async () => {
+    const { hook, reserves, listComes, actions } = await market();
+    server.lost = { "POST reserve": LOST, "PUT goal": LOST, "GET shop": LOST };
+    await reserves();
+    await hook.does(() => actions().pin("lantern"));
+    expect(actions().problem).toEqual(MESSAGES["signIn.offline"]);
+    server.lost = {};
+    await listComes();
+    expect(server.goal).toBeNull();
+    expect(actions()).toMatchObject({ step: { stage: "ticket", id: "R1" }, problem: null });
+    await hook.leaves();
+  });
+
+  it("stay when the list shows only that an earlier Collect has run out", async () => {
+    const { hook, view, reserves, collects, listComes, passes, actions } = await market();
+    await reserves();
+    await collects();
+    await listComes();
+    expect(view().redemptions).toMatchObject([{ collectUntil: expect.any(String) as unknown }]);
+    await passes(READY_MS + 2_000);
+    server.stopped = { "POST collect": LOST };
+    await collects();
+    expect(view().redemptions).toMatchObject([{ status: "reserved", collectUntil: null }]);
+    expect(actions().problem).toEqual(MESSAGES["signIn.offline"]);
+    await hook.leaves();
+  });
+
+  it("stay when the list shows only that the desk has the ticket ready, and it was to go back", async () => {
+    const { hook, view, reserves, cancels, passes, actions } = await market();
+    await reserves();
+    server.stopped = { "POST cancel": LOST, "GET shop": LOST };
+    await cancels();
+    // The desk took it out meanwhile. It is as little given back as before.
+    server.rows[0]!.collectUntil = new Date(Date.now() + READY_MS).toISOString();
+    server.stopped = {};
+    await passes(1_000);
+    expect(view().redemptions).toMatchObject([{ collectUntil: expect.any(String) as unknown }]);
+    expect(actions().problem).toEqual(MESSAGES["signIn.offline"]);
     await hook.leaves();
   });
 
@@ -361,7 +440,7 @@ describe("the words of a lost answer", () => {
   it("go with the list that shows a ticket given back or ready at the desk after all", async () => {
     for (const [call, now] of [
       ["cancel", { status: "cancelled" }],
-      ["collect", { status: "reserved", collectUntil: "2030-01-01T10:05:00Z" }],
+      ["collect", { status: "reserved", collectUntil: expect.any(String) as unknown }],
     ] as const) {
       server.rows.length = 0;
       const { hook, view, reserves, cancels, collects, actions } = await market();

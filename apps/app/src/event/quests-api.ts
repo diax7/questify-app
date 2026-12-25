@@ -11,7 +11,8 @@ import { streakBonusPaidOf } from "#src/streaks/event-streak.ts";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
 import type { Position } from "#src/event/location.ts";
-import { inTurn } from "#src/event/quest-list.ts";
+import { purseAfter } from "#src/event/purse-read.ts";
+import { inTurn, questsOf } from "#src/event/quest-list.ts";
 import { lockNoteOf, type CommunityLock } from "#src/event/unlock.ts";
 import {
   firstBonusPaidOf,
@@ -410,7 +411,10 @@ export function questsAnswer(answer: AuthedResult): QuestsAnswer {
   return view === undefined ? { kind: "network" } : { kind: "quests", view };
 }
 
-/** Reads the event's quests, and notes them for every screen that draws from the last list (`quest-list.ts`). */
+/**
+ * Reads the event's quests, and notes them for every screen that draws from the last list (`quest-list.ts`). What the list
+ * says was paid without this phone hearing of it is brought into the purse as well.
+ */
 export async function fetchQuests(
   session: Pick<Session, "request">,
   eventId: string,
@@ -422,8 +426,10 @@ export async function fetchQuests(
       path: `/v1/events/${encodeURIComponent(eventId)}/quests`,
     }),
   );
+  const before = questsOf(eventId);
   if (answer.kind === "quests") note(answer.view);
   if (answer.kind === "gone") note(null);
+  purseAfter(session, eventId, before, questsOf(eventId));
   return answer;
 }
 

@@ -109,8 +109,6 @@ describe("describeProblem, branch by branch", () => {
   const reasons: readonly [string, unknown, MessageKey | undefined][] = [
     ["weak_password", "too_short", "staff.weak.tooShort"],
     ["weak_password", "too_long", "staff.weak.tooLong"],
-    ["weak_password", "same_as_email", "staff.weak.sameAsEmail"],
-    ["weak_password", "context_word", "staff.weak.contextWord"],
     ["weak_password", "breached", "staff.weak.breached"],
     ["weak_password", "unknown", undefined],
     ["weak_password", undefined, undefined],

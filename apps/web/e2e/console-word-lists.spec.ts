@@ -60,5 +60,5 @@ test("an admin adds, finds and removes a list word; the Arabic page reads right 
   await page.goto("/ar/console/word-lists");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("heading", { name: "قوائم الكلمات", level: 1 })).toBeVisible();
-  await expect(page.getByRole("radio", { name: "أسماء محجوزة" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "أسماء محجوزة" })).toBeVisible();
 });

@@ -187,28 +187,41 @@ function measure(minText: number): LayoutProblems {
     .filter((box) => boxes.some((other) => other !== box && other.contains(box)))
     .map(describe);
 
-  // How many lines the words of a control stand on. Only its text counts: the edge of a chip inside a link stands higher
-  // than its words, and the number beside a word is set smaller.
+  // How many lines the words of a control wrap onto. Only its text counts: the edge of a chip inside a link stands higher
+  // than its words, and the number beside a word is set smaller. A name with its state on a line of its own under it is
+  // two texts of one line each.
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate sends only this function's source.
   const linesIn = (control: Element): number => {
     const texts = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
-    const pieces: DOMRect[] = [];
+    const blocks = new Map<Element, DOMRect[]>();
     for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
       if (node.parentElement !== null && visible(node.parentElement)) {
+        let block = node.parentElement;
+        while (block !== control && block.parentElement !== null) {
+          if (getComputedStyle(block).display !== "inline") {
+            break;
+          }
+          block = block.parentElement;
+        }
         const range = document.createRange();
         range.selectNodeContents(node);
-        pieces.push(...[...range.getClientRects()].filter((box) => box.width > 0));
+        const pieces = [...range.getClientRects()].filter((box) => box.width > 0);
+        blocks.set(block, [...(blocks.get(block) ?? []), ...pieces]);
       }
     }
-    let bottom = Number.NEGATIVE_INFINITY;
-    let count = 0;
-    for (const box of pieces.toSorted((a, b) => a.top - b.top)) {
-      if (box.top + box.height / 2 > bottom) {
-        count += 1;
-        bottom = box.bottom;
+    let most = 0;
+    for (const pieces of blocks.values()) {
+      let bottom = Number.NEGATIVE_INFINITY;
+      let count = 0;
+      for (const box of pieces.toSorted((a, b) => a.top - b.top)) {
+        if (box.top + box.height / 2 > bottom) {
+          count += 1;
+          bottom = box.bottom;
+        }
       }
+      most = Math.max(most, count);
     }
-    return count;
+    return most;
   };
 
   // A control whose label wraps in a column under 112px, or a heading or paragraph squeezed under 140px (200px for a
@@ -543,6 +556,10 @@ export async function expectStateContrast(
     expect
       .soft(await target.evaluate(contrastOf, LIMITS), `${where}: "${name}" focused`)
       .toEqual([]);
+    // Its name or its info stands beside it while it is pointed at or focused, and may lie over the next one.
+    await target.blur();
+    await page.mouse.move(0, 0);
+    await nextFrame(page);
     // An info button opens its explanation on hover and focus; close it, so it does not cover the next control.
     await target.blur();
     await page.mouse.move(0, 0);
@@ -624,14 +641,18 @@ export function readLayout(page: Page, minText = MIN_TEXT_PX): Promise<LayoutPro
 
 /**
  * Fails the test when the open page scrolls sideways, has controls or lines of text on top of each other, text under
- * 14px, or words squeezed apart.
+ * 14px, or words squeezed apart. `minText` is for what is no screen: a sheet of paper has its own smallest size.
  */
-export async function expectCleanLayout(page: Page, where: string): Promise<void> {
-  const problems = await readLayout(page);
+export async function expectCleanLayout(
+  page: Page,
+  where: string,
+  minText = MIN_TEXT_PX,
+): Promise<void> {
+  const problems = await readLayout(page, minText);
   expect.soft(problems.overflow, `${where}: scrolls sideways by ${problems.overflow}px`).toBe(0);
   expect.soft(problems.overlaps, `${where}: controls on top of each other`).toEqual([]);
   expect.soft(problems.textOverlaps, `${where}: text on top of text or a control`).toEqual([]);
-  expect.soft(problems.smallText, `${where}: text under ${MIN_TEXT_PX}px`).toEqual([]);
+  expect.soft(problems.smallText, `${where}: text under ${minText}px`).toEqual([]);
   expect.soft(problems.brokenWords, `${where}: words broken across lines`).toEqual([]);
   expect
     .soft(problems.cramped, `${where}: text or controls crammed into a narrow column`)

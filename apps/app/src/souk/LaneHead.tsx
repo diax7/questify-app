@@ -16,6 +16,7 @@ import { openWay } from "#src/event/ways.ts";
 import { startText, whenText } from "#src/event/when.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { Enter } from "#src/motion/Enter.tsx";
+import { BESIDE, cellOf } from "#src/souk/cells.ts";
 import type { LanePlan } from "#src/souk/lane-plan.ts";
 import { LaneTicket } from "#src/souk/LaneTicket.tsx";
 import { drawingOf } from "#src/souk/pictured.ts";
@@ -110,6 +111,73 @@ function GoalFacts({ prize, view, now }: Readonly<{ prize: Prize; view: ShopView
   );
 }
 
+/** The prize the player saves for, in the place of its shelf. */
+function Goal({
+  goal: { goal, prize },
+  view,
+  now,
+  onPress,
+}: Omit<Standing, "ended"> &
+  Readonly<{ goal: NonNullable<LanePlan["goal"]>; onPress: () => void }>) {
+  const { eventId } = useEvent();
+  const sponsors = useSponsors();
+  return (
+    <GoalCard
+      inside
+      eventId={eventId}
+      goal={goal}
+      zone={view.shop.desk.timeZone}
+      art={drawingOf(prize.reward)}
+      facts={<GoalFacts prize={prize} view={view} now={now} />}
+      shut={prize.action !== "redeem"}
+      sponsor={sponsors.of("reward", prize.reward.id)}
+      onPress={onPress}
+    />
+  );
+}
+
+type OnSand = Readonly<{
+  tickets: readonly MyRedemption[];
+  draw: (mine: MyRedemption) => ReactNode;
+  goal: ReactNode;
+  sign: ReactNode;
+  /** The room between the sides of the page. */
+  width: number;
+}>;
+
+/** On a phone one lies under the other. */
+function Under({ tickets, draw, goal, sign, width }: OnSand) {
+  return (
+    <>
+      <Tickets tickets={tickets} width={width} draw={draw} />
+      {sign}
+      {goal === null ? null : <Enter index={tickets.length + 1}>{goal}</Enter>}
+    </>
+  );
+}
+
+/** On a wide page two lie beside each other, each as wide as on a phone, and the prizes begin right under them. */
+function Beside({ tickets, draw, goal, sign, width }: OnSand) {
+  const cell = { width: cellOf(width) };
+  return (
+    <>
+      {sign}
+      <View style={s.cells}>
+        {tickets.map((mine, at) => (
+          <Enter key={mine.id} index={at} style={cell}>
+            {draw(mine)}
+          </Enter>
+        ))}
+        {goal === null ? null : (
+          <Enter index={tickets.length + 1} style={cell}>
+            {goal}
+          </Enter>
+        )}
+      </View>
+    </>
+  );
+}
+
 /** What waits for the player before the shelves begin: their tickets, what the shop has to say, and the prize they save for. */
 export function LaneHead({
   plan: { tickets, goal },
@@ -121,15 +189,12 @@ export function LaneHead({
 }: Standing &
   Readonly<{
     plan: Pick<LanePlan, "tickets" | "goal">;
-    /** The room between the sides of the page. */
     width: number;
     tears: Pick<Tears, "tearOf">;
     again: () => Promise<void>;
     actions: ShopActions;
   }>) {
   const { t } = useI18n();
-  const { eventId } = useEvent();
-  const sponsors = useSponsors();
   const { view, now } = standing;
   const { step, open, problem, returned } = actions;
   const press = (mine: MyRedemption) => {
@@ -141,6 +206,7 @@ export function LaneHead({
     // The sheet over the lane shows how this one is torn.
     return step?.stage === "ticket" && step.id === id ? "torn" : tears.tearOf(id);
   };
+  const Cards = cellOf(width) < width ? Beside : Under;
   return (
     <View style={s.head}>
       {step === undefined ? <Problem problem={problem} /> : null}
@@ -149,7 +215,7 @@ export function LaneHead({
           <Tag raised tone="good" icon="checkmark" label={t("souk.cancelled")} />
         </View>
       ) : null}
-      <Tickets
+      <Cards
         tickets={tickets}
         width={width}
         draw={(mine) => (
@@ -162,22 +228,18 @@ export function LaneHead({
             onPress={() => press(mine)}
           />
         )}
+        sign={<ShopSign {...standing} />}
+        goal={
+          goal && (
+            <Goal
+              goal={goal}
+              view={view}
+              now={now}
+              onPress={() => open({ stage: "offer", reward: goal.prize.reward })}
+            />
+          )
+        }
       />
-      <ShopSign {...standing} />
-      {goal === null ? null : (
-        <Enter index={tickets.length + 1}>
-          <GoalCard
-            eventId={eventId}
-            goal={goal.goal}
-            zone={view.shop.desk.timeZone}
-            art={drawingOf(goal.prize.reward)}
-            facts={<GoalFacts prize={goal.prize} view={view} now={now} />}
-            shut={goal.prize.action !== "redeem"}
-            sponsor={sponsors.of("reward", goal.prize.reward.id)}
-            onPress={() => open({ stage: "offer", reward: goal.prize.reward })}
-          />
-        </Enter>
-      )}
     </View>
   );
 }
@@ -188,9 +250,16 @@ const PEEK = { small: 20, usual: 34 } as const;
 /** The row reaches out above and below, so the shade of a ticket is not cut off. */
 const SHADE = 22;
 const s = StyleSheet.create({
-  head: { gap: 14, paddingHorizontal: PAGE, paddingBottom: 18 },
+  head: { gap: 12, paddingHorizontal: PAGE, paddingBottom: 6 },
   slides: { marginHorizontal: -PAGE, marginVertical: -SHADE },
   row: { gap: GAP, paddingHorizontal: PAGE, paddingVertical: SHADE },
+  cells: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: BESIDE,
+  },
   facts: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   stock: { flexShrink: 1, fontSize: 14, lineHeight: 20 },
 });

@@ -45,7 +45,9 @@ describe("the monitoring of our own server", () => {
   });
 
   it("sends the test alert alone and at once: beside a ringing alert it would come minutes after the command gave up", () => {
-    const name = /name = f"(QuestifyTestAlert)\{/.exec(read("ops/server/kit/people.py"))?.[1];
+    const people = read("ops/server/kit/people.py");
+    const name = /^TEST_ALERT = "(\w+)"$/m.exec(people)?.[1];
+    expect(people).toContain('name = f"{TEST_ALERT}{');
     const [first] = parse(read("ops/monitoring/stack/alertmanager.yml.in")).route.routes;
     expect(first).toEqual({
       matchers: [`alertname=~"${name}.*"`],

@@ -1,13 +1,17 @@
 /** Letters by how wide they are drawn at the weight of a name, in hundredths of the type size. The first line counts. */
 type Widths = readonly (readonly [RegExp, number])[];
 
-/** DM Sans. */
+/** Stands for one emoji, however many signs it is written with (`lettersIn`). */
+const PICTURE = "\uFFFC";
+
+/** DM Sans, and an emoji as wide as the widest of the fonts that devices have for them. */
 const LATIN: Widths = [
+  [/\uFFFC/, 140],
   [/[ \u00A0.,:;·'’!|ijlI]/, 29],
   [/[frt1()[\]"/]/, 43],
   [/[szFJ7?*]/, 55],
-  [/[wM%#]/, 90],
-  [/[mW@→←]/, 104],
+  [/[wM%#€]/, 90],
+  [/[mW@→←—]/, 104],
   [/[0ACDGHNOQUVX_&–…]/, 77],
   [/[bdhnopquBKPRY45689]/, 65],
 ];
@@ -30,11 +34,24 @@ const LAST: Widths = [
   [/[بتثفك]/, 116],
   [/[سشصض]/, 147],
 ];
-const OTHER = 61;
 
-/** Vowel marks and direction marks take no room. */
-const NO_ROOM = /[\u064B-\u065F\u0670\u200E\u200F\u2066-\u2069]/gu;
+/** Every other letter, digit and sign of the two alphabets. */
+const COMMON = /[!-~‘“”„«»•£\u0600-\u06FF]/;
+const OTHER = 61;
+/** Of a letter from any other alphabet nothing is known, so it is taken for a wide one. */
+const STRANGE = 104;
+
+const EMOJI =
+  /\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\uFE0F|[\u{E0020}-\u{E007F}]+)?(?:\u200D\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\uFE0F)?)*/gu;
+
+/** Accents, vowel marks, and the marks that only say how a text runs take no room. */
+const NO_ROOM = /[\p{Mn}\p{Cf}]/gu;
 const ARABIC = /[\u0621-\u064A]/;
+
+/** The letters of a text that take room, an accented one as the plain one and an emoji as one. */
+const lettersIn = (text: string): readonly string[] => [
+  ...text.replace(EMOJI, PICTURE).normalize("NFD").replace(NO_ROOM, "").normalize("NFC"),
+];
 
 const widthIn = (widths: Widths, letter: string): number | undefined =>
   widths.find(([kind]) => kind.test(letter))?.[1];
@@ -42,7 +59,7 @@ const widthIn = (widths: Widths, letter: string): number | undefined =>
 const widthOf = (letter: string, next: string): number =>
   (ARABIC.test(next) ? widthIn(INSIDE, letter) : undefined) ??
   widthIn(ARABIC.test(letter) ? LAST : LATIN, letter) ??
-  OTHER;
+  (COMMON.test(letter) ? OTHER : STRANGE);
 
 /**
  * How long a text is on a venue screen, in letters of 0.6 of the type size: a line of "W" is longer than a line of "i",
@@ -50,7 +67,7 @@ const widthOf = (letter: string, next: string): number =>
  * large as its place allows and never longer.
  */
 export function lettersOf(text: string): number {
-  const letters = [...text.replace(NO_ROOM, "")];
+  const letters = lettersIn(text);
   const width = letters.reduce(
     (sum, letter, index) => sum + widthOf(letter, letters[index + 1] ?? ""),
     0,

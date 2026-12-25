@@ -6,9 +6,10 @@ import { ActionDialog, useReason } from "#src/components/console/ActionDialog.ts
 import styles from "#src/components/console/console.module.css";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
-import { clockOf, type OwnerEmailChange } from "#src/lib/console-organizers.ts";
+import { type OwnerEmailChange } from "#src/lib/console-organizers.ts";
 import { isolate, translatorFor } from "#src/lib/language.ts";
 import { isEmail } from "#src/lib/operators.ts";
+import { clockOf } from "#src/lib/saudi-time.ts";
 import { Button } from "#src/ui/Button.tsx";
 import { Muted, Notice } from "#src/ui/Feedback.tsx";
 import { Field, Input, Select } from "#src/ui/Field.tsx";

@@ -125,11 +125,12 @@ export async function openAccount(page: Page): Promise<Locator> {
   return menu;
 }
 
+const MORE = "(More actions|إجراءات أخرى)";
+
 /** The menu behind a "⋯" button, opened: that of the row or the page with this name, or the only one on the page. */
 export async function openMore(page: Page, about?: string): Promise<Locator> {
-  const more = "(More actions|إجراءات أخرى)";
   const name =
-    about === undefined ? new RegExp(`^${more}`) : new RegExp(`^${more}: ${plain(about)}$`);
+    about === undefined ? new RegExp(`^${MORE}`) : new RegExp(`^${MORE}: ${plain(about)}$`);
   const menu = page.getByRole("menu", { name });
   await expect(async () => {
     if (!(await menu.isVisible())) {
@@ -142,8 +143,16 @@ export async function openMore(page: Page, about?: string): Promise<Locator> {
 
 /** The menu of the page itself, behind the "⋯" beside its title, opened. */
 export async function openPageMenu(page: Page): Promise<Locator> {
-  const title = page.getByRole("main").getByRole("heading", { level: 1 });
-  return openMore(page, (await title.innerText()).trim());
+  const main = page.getByRole("main");
+  const title = main.getByRole("heading", { level: 1 });
+  // Until the page itself is there, another title may stand in its place: the button that bears this one's name is waited for.
+  let name = "";
+  await expect(async () => {
+    name = (await title.innerText({ timeout: 1000 })).trim();
+    const about = new RegExp(`^${MORE}: ${plain(name)}$`);
+    await expect(main.getByRole("button", { name: about })).toBeVisible({ timeout: 1000 });
+  }).toPass(TRIES);
+  return openMore(page, name);
 }
 
 const OUTSIDE_THE_DIALOG = "header a, header button, nav a, nav button, a[href='#main']";

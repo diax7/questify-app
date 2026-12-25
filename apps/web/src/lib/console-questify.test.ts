@@ -58,13 +58,21 @@ describe("campaignBodyOf", () => {
   });
 
   it.each([
-    ["a missing Arabic name", { nameAr: "  " }, "ar"],
+    ["an Arabic name past 80 characters", { nameAr: "ا".repeat(81) }, "ar"],
     ["a name past 80 characters", { nameEn: "x".repeat(81) }, "en"],
     ["a name with a direction-override character", { nameEn: "Win‮ter" }, "en"],
     ["no start", { startsAt: "" }, "startsAt"],
     ["no end", { endsAt: "" }, "endsAt"],
   ] as const)("refuses %s before sending", (_name, patch, field) => {
     expect(campaignBodyOf({ ...campaignDraft, ...patch })).toEqual({ ok: false, fields: [field] });
+  });
+
+  it("takes a name in one language for both", () => {
+    const name = { ar: "Winter season", en: "Winter season" };
+    expect(campaignBodyOf({ ...campaignDraft, nameAr: " " })).toMatchObject({
+      ok: true,
+      body: { name },
+    });
   });
 
   it("refuses a window that ends when or before it starts", () => {
@@ -176,7 +184,7 @@ describe("questBodyOf and questPatchOf", () => {
     ["no XP", { xp: "" }, "xp"],
     ["XP past 10000", { xp: "10001" }, "xp"],
     ["a position of 0", { position: "0" }, "position"],
-    ["no Arabic title", { titleAr: "" }, "ar"],
+    ["an Arabic title past 80 characters", { titleAr: "ا".repeat(81) }, "ar"],
     ["a title past 80 characters", { titleEn: "x".repeat(81) }, "en"],
   ] as const)("refuses %s before sending", (_name, patch, field) => {
     expect(questBodyOf({ ...questDraft, ...patch }, null)).toEqual({ ok: false, fields: [field] });

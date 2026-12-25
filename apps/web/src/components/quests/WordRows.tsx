@@ -9,16 +9,18 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
+import { PairRow } from "#src/components/organizer/PairRow.tsx";
 import styles from "#src/components/quests/form.module.css";
 import { useTranslator } from "#src/components/TermsScope.tsx";
-import { directionOf } from "#src/lib/language.ts";
 import { changed, withWords, type Item } from "#src/lib/quest-config.ts";
+import { onlyIn, type Texts } from "#src/lib/two-languages.ts";
 import { Button } from "#src/ui/Button.tsx";
-import { Input } from "#src/ui/Field.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { IconButton } from "#src/ui/IconControl.tsx";
 
 const LIMIT = 120;
+
+const textsOf = ({ text: { ar = "", en = "" } }: Item): Texts => ({ ar, en });
 
 /** The right one of the answers, and the press that makes another one right. */
 type Right = Readonly<{ id: string; choose: (id: string) => void }>;
@@ -77,6 +79,29 @@ function useRowFocus(box: RefObject<HTMLElement | null>) {
   };
 }
 
+/** The round button before one of the answers: whether it is the right one. */
+function RightOne({
+  language,
+  group,
+  id,
+  right,
+  busy,
+}: Readonly<{ language: Language; group: string; id: string; right: Right; busy: boolean }>) {
+  const says = useTranslator(language)("quests.quiz.right");
+  return (
+    <input
+      type="radio"
+      name={group}
+      className={styles.right}
+      aria-label={says}
+      title={says}
+      checked={right.id === id}
+      disabled={busy}
+      onChange={() => right.choose(id)}
+    />
+  );
+}
+
 /** One of the list: its words in both languages, whether it is the right one, and the way to take it out. */
 function WordRow<One extends Item, Name extends string>({
   rows,
@@ -101,9 +126,9 @@ function WordRow<One extends Item, Name extends string>({
   const t = useTranslator(language);
   const id = useId();
   const field = fieldOf(item.id);
-  const blank = item.text.ar === undefined && item.text.en === undefined;
+  const texts = textsOf(item);
+  const blank = onlyIn(texts) === "none";
   const error = form.problem(field, blank);
-  const order: readonly Language[] = language === "ar" ? ["ar", "en"] : ["en", "ar"];
   const pressed = (lang: Language) => (event: KeyboardEvent) => {
     if (event.key === "Enter" && !event.nativeEvent.isComposing) {
       event.preventDefault();
@@ -113,44 +138,26 @@ function WordRow<One extends Item, Name extends string>({
   return (
     <div role="group" aria-label={nameOf(at + 1)} data-row={item.id} className={styles.wordRow}>
       {right === undefined ? null : (
-        <input
-          type="radio"
-          name={group}
-          className={styles.right}
-          aria-label={t("quests.quiz.right")}
-          title={t("quests.quiz.right")}
-          checked={right.id === item.id}
-          disabled={busy}
-          onChange={() => right.choose(item.id)}
-        />
+        <RightOne language={language} group={group} id={item.id} right={right} busy={busy} />
       )}
-      <div className={styles.words}>
-        {order.map((lang) => (
-          <Input
-            key={lang}
-            lang={lang}
-            dir={directionOf(lang)}
-            aria-label={t(`layout.language.${lang}`)}
-            placeholder={t(`layout.language.${lang}`)}
-            autoComplete="off"
-            maxLength={limit}
-            value={item.text[lang] ?? ""}
-            disabled={busy}
-            {...(error !== undefined && lang === language
-              ? { "aria-invalid": true, "aria-describedby": id }
-              : {})}
-            onBlur={form.checked.leave(field)}
-            onKeyDown={pressed(lang)}
-            onChange={({ target }) =>
-              change(
-                changed<Item>(items, item.id, {
-                  text: withWords(item.text, lang, target.value),
-                }) as readonly One[],
-              )
-            }
-          />
-        ))}
-      </div>
+      <PairRow
+        language={language}
+        className={styles.words}
+        nameOf={(lang) => t(`layout.language.${lang}`)}
+        texts={texts}
+        neither={error === undefined ? undefined : id}
+        limit={limit}
+        disabled={busy}
+        leave={form.checked.leave(field)}
+        press={pressed}
+        change={(lang, text) =>
+          change(
+            changed<Item>(items, item.id, {
+              text: withWords(item.text, lang, text),
+            }) as readonly One[],
+          )
+        }
+      />
       <IconButton
         icon="close"
         label={removeLabel(at + 1)}
@@ -159,7 +166,7 @@ function WordRow<One extends Item, Name extends string>({
       />
       {error === undefined ? null : (
         <p id={id} role="alert" className={styles.rowError}>
-          {error}
+          {blank ? t("studio.pair.neither") : error}
         </p>
       )}
     </div>

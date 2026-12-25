@@ -55,6 +55,22 @@ export function wayTo({ action, mine, missing, gone }: Prize, ended: boolean): W
   return ended ? null : "save";
 }
 
+/** What keeps a player from a prize for good: no saving helps. */
+const OVER: ReadonlySet<RewardAction> = new Set(["ended", "limit", "desk_finished"]);
+
+/**
+ * Whether the flag of a goal stands on a prize: always on the goal itself, which nothing else takes back, and on any other
+ * that is worth saving for, unless the button under it already says the same.
+ */
+export function hasFlag(
+  prize: Prize,
+  { pinned, ended }: Readonly<Record<"pinned" | "ended", boolean>>,
+) {
+  if (pinned) return true;
+  if (ended || prize.gone || OVER.has(prize.action)) return false;
+  return wayTo(prize, ended) !== "save";
+}
+
 /** What shines stands first, then what can still be reached, then what is shut, and what is gone last. */
 function placeOf({ glows, mine, gone, action }: Prize): number {
   if (glows) return 0;

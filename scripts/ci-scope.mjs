@@ -292,6 +292,8 @@ export const AREAS = [
   [/console-?(menu|nav)|menu-?(groups|places|rows)/i, ["console-menu", "navigation"]],
   // A sign-in that ends while a page is open, and the way back to that page.
   [/session-?ended/i, ["session-ended"]],
+  // A date and a time as they are typed, and in our words once the field is left.
+  [/local-?words|date-?field/i, ["date-field"]],
   // What a page without a sign-in owes a visitor and a search engine: its name, and what may be listed.
   [/page-?metadata|\/(robots|sitemap)\.ts$/i, ["public-pages"]],
 ];
@@ -425,8 +427,13 @@ export function needsAlertChecks(files) {
   return files === undefined || files.some((file) => ALERTS.some((pattern) => pattern.test(file)));
 }
 
-/** The files `pnpm monitoring:validate` reads (the monitoring app and all of ops/alerts), and the job that runs it. */
-const MONITORING = [/^ops\/monitoring\//, /^ops\/alerts\//, /^\.github\/workflows\/ci\.yml$/];
+/** The files `pnpm monitoring:validate` reads (the monitoring app, all of ops/alerts, our own server's alerts), and the job that runs it. */
+const MONITORING = [
+  /^ops\/monitoring\//,
+  /^ops\/alerts\//,
+  /^ops\/server\/monitoring\//,
+  /^\.github\/workflows\/ci\.yml$/,
+];
 
 /**
  * Whether a change needs the Docker check of the monitoring app (`pnpm monitoring:validate`, about 5 minutes):

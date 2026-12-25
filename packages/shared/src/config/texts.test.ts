@@ -55,11 +55,14 @@ describe("validateEventTexts", () => {
     expect(validateEventTexts(PRIZES)).toStrictEqual({ ok: true, value: PRIZES });
   });
 
-  it("accepts one language alone, and nothing at all", () => {
-    expect(validateEventTexts({ en: PRIZES.en })).toStrictEqual({
-      ok: true,
-      value: { ar: {}, en: PRIZES.en },
-    });
+  it("accepts one language alone, which then names the label in both, and nothing at all", () => {
+    for (const language of ["ar", "en"] as const) {
+      const only = PRIZES[language];
+      expect(validateEventTexts({ [language]: only })).toStrictEqual({
+        ok: true,
+        value: { ar: only, en: only },
+      });
+    }
     expect(validateEventTexts({})).toStrictEqual({ ok: true, value: NO_EVENT_TEXTS });
   });
 
@@ -84,7 +87,7 @@ describe("validateEventTexts", () => {
     const result = validateEventTexts({ en: { "nav.rewards": "‮sezirP‬\u0007" } });
     expect(result).toStrictEqual({
       ok: true,
-      value: { ar: {}, en: { "nav.rewards": "sezirP" } },
+      value: { ar: { "nav.rewards": "sezirP" }, en: { "nav.rewards": "sezirP" } },
     });
   });
 
@@ -182,12 +185,14 @@ describe("readEventTexts", () => {
       ar: { "legal.terms.title": "x", "nav.home": "   ", "nav.scan": "ا".repeat(25) },
       en: { "nav.rewards": "Pri‮zes", "nav.profile": 5, "nav.ranking": "Board" },
     };
-    expect(readEventTexts(stored)).toStrictEqual({ ar: {}, en: { "nav.ranking": "Board" } });
+    const kept = { "nav.ranking": "Board" };
+    expect(readEventTexts(stored)).toStrictEqual({ ar: kept, en: kept });
   });
 
   it("drops a text with a placeholder the label does not have, and keeps one that drops a word", () => {
     const stored = { en: { "nav.rewards": "{points}", "nav.quests": "Adventures" } };
-    expect(readEventTexts(stored)).toStrictEqual({ ar: {}, en: { "nav.quests": "Adventures" } });
+    const kept = { "nav.quests": "Adventures" };
+    expect(readEventTexts(stored)).toStrictEqual({ ar: kept, en: kept });
   });
 
   it("drops a text that lost a placeholder carrying a value", () => {
@@ -218,13 +223,14 @@ describe("withEventTexts", () => {
     expect(t("nav.scan", "ar")).toBe(MESSAGES["nav.scan"].ar);
   });
 
-  it("shows a language with no override in the platform's text", () => {
+  it("shows a label that was renamed in one language by that name in the other too", () => {
     const englishOnly = withEventTexts(
       (name: MessageKey) => shipped(name, "ar"),
       readEventTexts({ en: { "nav.rewards": "Prizes" } }),
       "ar",
     );
-    expect(englishOnly("nav.rewards")).toBe(MESSAGES["nav.rewards"].ar);
+    expect(englishOnly("nav.rewards")).toBe("Prizes");
+    expect(englishOnly("nav.scan")).toBe(MESSAGES["nav.scan"].ar);
   });
 
   it("fills the event's own word into a label that kept its placeholder, and replaces one that dropped it", () => {

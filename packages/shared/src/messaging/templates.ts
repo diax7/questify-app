@@ -2,6 +2,7 @@ import { z } from "zod";
 import { JOIN_LINK_HOST } from "#src/join/link";
 import { ARABIC_LETTER, adminText } from "#src/legal/admin";
 import { smsParts } from "#src/messaging/sms";
+import { asWritten, filledIn, type BothTexts } from "#src/text/one-language";
 
 /**
  * The message templates an admin edits (T-706, FR-1780) and the Saudi CST rules the console checks on save (ADR-065,
@@ -196,21 +197,43 @@ function titleIssues(
   return issues;
 }
 
+const LANGUAGES = ["ar", "en"] as const;
+
 /**
- * Every CST and structure rule a template breaks, none when it can be saved. Both languages are checked and each issue
- * names its field (`body.ar`, `title.en`), so the form marks the box that is wrong.
+ * The languages of a text that are checked. An SMS and an email need both, each in its own script; for a push one is
+ * enough (ADR-898), so the language that is not written has nothing to check.
+ */
+function checkedIn(rule: Rule, texts: BothTexts): readonly ("ar" | "en")[] {
+  const { ar, en } = asWritten(texts);
+  const isOneOnly = rule.channel === "push" && (ar === "") !== (en === "");
+  return LANGUAGES.filter((language) => !isOneOnly || { ar, en }[language] !== "");
+}
+
+/**
+ * Every CST and structure rule a template breaks, none when it can be saved. Each issue names its field (`body.ar`,
+ * `title.en`), so the form marks the box that is wrong.
  */
 export function templateIssues(key: MessageTemplateKey, doc: MessageTemplateDoc): TemplateIssue[] {
   const rule = TEMPLATE_RULES[key];
-  const issues: TemplateIssue[] = [];
-  if (rule.titleMax === null && doc.title !== null) {
-    issues.push({ path: "title", message: "titleNotAllowed" });
-  }
-  for (const language of ["ar", "en"] as const) {
-    issues.push(...bodyIssues(rule, doc.body[language], language));
-    if (rule.titleMax !== null) {
-      issues.push(...titleIssues(rule, rule.titleMax, doc.title?.[language] ?? "", language));
-    }
-  }
-  return issues;
+  const { titleMax } = rule;
+  const title = doc.title ?? { ar: "", en: "" };
+  return [
+    ...(titleMax === null && doc.title !== null
+      ? [{ path: "title", message: "titleNotAllowed" } as const]
+      : []),
+    ...checkedIn(rule, doc.body).flatMap((language) =>
+      bodyIssues(rule, doc.body[language], language),
+    ),
+    ...(titleMax === null
+      ? []
+      : checkedIn(rule, title).flatMap((language) =>
+          titleIssues(rule, titleMax, title[language], language),
+        )),
+  ];
 }
+
+/** A template that breaks no rule as it is stored: a push written in one language has its words in both. */
+export const templateToStore = ({ title, body }: MessageTemplateDoc): MessageTemplateDoc => ({
+  title: title === null ? null : filledIn(title),
+  body: filledIn(body),
+});

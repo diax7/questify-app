@@ -248,12 +248,12 @@
   --high: 62cqb;
 }
 
-/* As wide as its one line, or as the longer of its two, so the share stands right beside it either way. */
+/* As wide as its one line is drawn, or as the longer of its two, so the share stands right beside it either way. */
 .answerText > * {
   max-inline-size: clamp(
     var(--half) * 0.6em,
     (var(--room) - var(--len) * 0.6em + 1px) * 9999,
-    var(--len) * 0.6em
+    var(--room)
   );
 }
 
@@ -425,12 +425,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
-}
-
-.by {
-  flex: none;
-  font-size: max(14px, calc(3.6 * var(--u)));
-  color: var(--brass);
 }
 
 /* ================================================================ the cheers */

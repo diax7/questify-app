@@ -18,6 +18,7 @@ declare const styles: {
   readonly headerBack: string;
   readonly headerMenu: string;
   readonly headerPicture: string;
+  readonly headerSearch: string;
   readonly headerText: string;
   readonly headerTools: string;
   readonly link: string;
@@ -49,8 +50,10 @@ declare const styles: {
   readonly swatch: string;
   readonly tab: string;
   readonly tabs: string;
+  readonly tail: string;
   readonly title: string;
   readonly titleRow: string;
+  readonly titled: string;
   readonly toolbar: string;
   readonly toolbarBetween: string;
   readonly toolbarEnd: string;

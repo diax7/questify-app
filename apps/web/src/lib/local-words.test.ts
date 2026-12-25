@@ -31,6 +31,11 @@ describe("localWords", () => {
     expect(read("2026-12-31T23:59", "ar")).toBe("الخميس، 31 ديسمبر 2026 · 23:59");
   });
 
+  it("has no words for a year typed with two digits, which would look right in them", () => {
+    expect(read("0026-12-25T18:00", "en")).toBeUndefined();
+    expect(read("0026-12-25", "ar")).toBeUndefined();
+  });
+
   it("has no words for a field that is empty or holds a day that does not exist", () => {
     expect(read("", "en")).toBeUndefined();
     expect(read("2026-12", "en")).toBeUndefined();

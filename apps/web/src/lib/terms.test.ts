@@ -2,6 +2,7 @@ import { DEFAULT_TERMS, type EventTerms } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
   checkTerms,
+  fieldToMend,
   previewOf,
   refusedTermFieldOf,
   termFieldOf,
@@ -47,11 +48,16 @@ describe("the quest and category words", () => {
     expect(termsBodyOf(draft({ category: EMPTY }))).toStrictEqual({});
   });
 
-  it("name the empty form of a partly filled word", () => {
-    const quest = { ar: MISSIONS.ar, en: { one: "mission", many: "" } };
+  it("need each form in one language only, and name one that is in neither", () => {
+    const quest = { ar: { one: "", many: "" }, en: MISSIONS.en };
     expect(checkTerms(draft({ quest }))).toStrictEqual({
+      ok: true,
+      body: { quest: { ar: MISSIONS.en, en: MISSIONS.en } },
+    });
+    const gap = { ar: { one: "مغامرة", many: " " }, en: { one: "mission", many: "" } };
+    expect(checkTerms(draft({ quest: gap }))).toMatchObject({
       ok: false,
-      field: { word: "quest", language: "en", form: "many" },
+      field: { word: "quest", form: "many" },
     });
     expect(termFieldOf("category.ar.one")).toStrictEqual({
       word: "category",
@@ -69,12 +75,19 @@ describe("checkTerms", () => {
     });
   });
 
-  it("names the empty form of a partly filled word", () => {
+  it("takes a form that is written in the other language only", () => {
     const player = { ar: STUDENTS.ar, en: { one: "student", many: "  " } };
     expect(checkTerms(draft({ player }))).toStrictEqual({
-      ok: false,
-      field: { word: "player", language: "en", form: "many" },
+      ok: true,
+      body: { player: { ar: STUDENTS.ar, en: { one: "student", many: STUDENTS.ar.many } } },
     });
+  });
+
+  it("names the field that is wrong, not the empty one that only holds its words", () => {
+    const player = { ar: { one: "", many: "" }, en: { one: "player 7", many: "players" } };
+    const field = { word: "player", language: "en", form: "one" } as const;
+    expect(checkTerms(draft({ player }))).toStrictEqual({ ok: false, field });
+    expect(fieldToMend(draft({ player }), { ...field, language: "ar" })).toEqual(field);
   });
 
   it("names a form with a digit", () => {
@@ -110,7 +123,7 @@ describe("termFieldOf", () => {
 describe("previewOf", () => {
   it("shows the words trimmed, and the default for an emptied or partly filled word", () => {
     const player = { ar: { one: " طالب ", many: "طلاب" }, en: STUDENTS.en };
-    const operator = { ...DEFAULT_TERMS.operator, en: { one: "host", many: "" } };
+    const operator = { ar: { one: "مضيف", many: "" }, en: { one: "host", many: "" } };
     expect(
       previewOf(draft({ player, operator, currency: { icon: "gem", ...EMPTY } })),
     ).toStrictEqual({
@@ -123,7 +136,7 @@ describe("previewOf", () => {
   });
 
   it("shows a renamed quest and category, and the default for a partly filled one", () => {
-    const category = { ar: { one: "مرحلة", many: "" }, en: DEFAULT_TERMS.category.en };
+    const category = { ar: { one: "مرحلة", many: "" }, en: { one: "stage", many: "" } };
     const shown = previewOf(draft({ quest: MISSIONS, category }));
     expect(shown.quest).toStrictEqual(MISSIONS);
     expect(shown.category).toStrictEqual(DEFAULT_TERMS.category);

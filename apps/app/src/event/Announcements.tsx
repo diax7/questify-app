@@ -23,10 +23,21 @@ import { useRead } from "#src/questify/use-read.ts";
 /** As many as the server sends at once. */
 const MOST = 50;
 
-/** The horn of the newest one. A title of one or two lines stands in its middle, a longer one beside it from the top. */
-const HORN = 56;
+/** The brass horn that pins the newest one to the page, how far it stands over the paper's edge, and its room there. */
+const PIN = { size: 34, over: 16, room: 40 } as const;
 
-/** One announcement with all it says, when it came, and the way to report it (FR-1411). The newest has the horn. */
+/** Pressed in at the upper end of the paper, a moment after it has come; it opens outwards in both languages. */
+function Pin() {
+  const { rtl } = useI18n();
+  return (
+    <Enter rise={0} from={0.5} index={4} style={s.pin}>
+      <View style={s.touches} />
+      <Art name={IDEA_ART.announcement} size={PIN.size} style={rtl && s.turned} />
+    </Enter>
+  );
+}
+
+/** One announcement with all it says, when it came, and the way to report it (FR-1411). The newest is pinned up. */
 function Announcement({
   said: { id, title, body, sentAt },
   newest,
@@ -35,23 +46,25 @@ function Announcement({
   const { language } = useI18n();
   const zone = useZone();
   return (
-    <Card tone={newest ? "glow" : "ivory"}>
-      <View style={s.head}>
-        {newest ? <Art name={IDEA_ART.announcement} size={HORN} /> : null}
-        <View style={[s.beside, newest && s.besideHorn]}>
-          <AppText variant="title" accessibilityRole="header" style={s.title}>
-            {textIn(title, language)}
-          </AppText>
-        </View>
-      </View>
-      <AppText>{textIn(body, language)}</AppText>
-      <View style={s.foot}>
-        <AppText muted style={s.time}>
-          {whenText(sentAt, now, zone, language)}
+    <View style={newest && s.pinned}>
+      <Card>
+        <AppText
+          variant="title"
+          accessibilityRole="header"
+          style={[s.title, newest && s.besidePin]}
+        >
+          {textIn(title, language)}
         </AppText>
-        <ReportButton subject={{ kind: "announcement", targetId: id }} />
-      </View>
-    </Card>
+        <AppText>{textIn(body, language)}</AppText>
+        <View style={s.foot}>
+          <AppText muted style={s.time}>
+            {whenText(sentAt, now, zone, language)}
+          </AppText>
+          <ReportButton subject={{ kind: "announcement", targetId: id }} />
+        </View>
+      </Card>
+      {newest ? <Pin /> : null}
+    </View>
   );
 }
 
@@ -85,9 +98,21 @@ export function AnnouncementsScreen() {
 }
 
 const s = StyleSheet.create({
-  head: { flexDirection: "row", gap: 12 },
-  beside: { flex: 1, justifyContent: "center" },
-  besideHorn: { minHeight: HORN },
+  // The page ends right over its first card, and would cut the pin.
+  pinned: { marginTop: PIN.over - 2 },
+  pin: { position: "absolute", top: -PIN.over, end: 14, width: PIN.size, height: PIN.size },
+  // Where the horn lies on the paper: only its soft shadow is seen.
+  touches: {
+    position: "absolute",
+    top: 18,
+    start: 6,
+    end: 5,
+    height: 2,
+    borderRadius: 1,
+    boxShadow: "0 3px 5px 1px #5A3A1447",
+  },
+  turned: { transform: [{ scaleX: -1 }] },
+  besidePin: { paddingEnd: PIN.room },
   title: { fontSize: 19, lineHeight: 29 },
   foot: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: -8 },
   time: { flex: 1, fontSize: 14, lineHeight: 22 },

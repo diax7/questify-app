@@ -101,7 +101,8 @@ export const CONSOLE_PAGES: readonly LayoutPage[] = [
   consolePage("seasons", "console.seasons.title", titled("console.seasons.players")),
   // A row per ticket, with its event's name: the escalated question that startAndFill sends provides it.
   consolePage("tickets", "console.tickets.title", EVENT_NAME),
-  consolePage("translations", "console.translations.title", titled("hq.translations.oneLanguage")),
+  // The name of a screen, which only the loaded list brings: on a phone its filters are inside one closed choice.
+  consolePage("translations", "console.translations.title", titled("about.title")),
   // A column of the table, which is only there with an organizer in it: the run's own (createEvent) is one.
   consolePage("usage", "console.usage.title", titled("console.usage.invitations")),
   consolePage("feature-usage", "console.featureUsage.title", titled("console.usage.events")),

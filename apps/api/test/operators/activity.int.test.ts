@@ -161,11 +161,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operator activity over HTTP", 
   it("cleans the text like an announcement and refuses a bad field, naming it", async () => {
     const ev = await newEvent();
     await newOperator(ev);
-    const cleaned = await brief(ev, { body: { ...GOOD, titleEn: "  Gate\n change  " } });
+    const cleaned = await brief(ev, {
+      body: { ...GOOD, titleAr: "", titleEn: "  Gate\n change  " },
+    });
     expect(cleaned.statusCode).toBe(201);
-    expect((await read(ev)).json().briefings[0].titleEn).toBe("Gate change");
+    expect((await read(ev)).json().briefings[0]).toMatchObject({
+      titleAr: "Gate change",
+      titleEn: "Gate change",
+    });
     const cases: [object, string, string][] = [
-      [{ ...GOOD, titleAr: "" }, "titleAr", "required"],
+      [{ ...GOOD, titleAr: "", titleEn: " " }, "titleAr", "required"],
       [{ ...GOOD, bodyEn: "x".repeat(141) }, "bodyEn", "too_long"],
       [{ ...GOOD, bodyAr: "اتصل 0551234567" }, "bodyAr", "looks_like_phone"],
       [{ ...GOOD, bodyEn: "see example.com" }, "bodyEn", "looks_like_address"],

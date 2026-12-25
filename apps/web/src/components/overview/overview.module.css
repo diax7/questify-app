@@ -702,9 +702,11 @@
   }
 }
 
+/* As high as the round itself, whichever character is in it, so three names beside each other stand on one line. */
 .portrait {
   position: relative;
-  display: inline-block;
+  display: inline-grid;
+  margin-block-end: 6px;
 }
 
 .portrait > img {

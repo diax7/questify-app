@@ -1,13 +1,14 @@
 "use client";
 
 import type { EventLayers, Language } from "@questify/shared";
-import { Children, useId, type ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import { AddOnRow } from "#src/components/event/AddOnRow.tsx";
 import { SwitchBoard, featureRows } from "#src/components/event/FeatureRows.tsx";
 import { Halves } from "#src/components/event/Halves.tsx";
 import { StreakDrawer } from "#src/components/event/StreakDrawer.tsx";
 import { StreakRow, useStreak } from "#src/components/event/StreakRow.tsx";
 import { eventApi, useEventInfo, type EventInfo } from "#src/components/organizer/EventScope.tsx";
+import { PagePart } from "#src/components/organizer/PagePart.tsx";
 import { useEventRead } from "#src/components/organizer/use-event-read.ts";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { FEATURE_GROUPS } from "#src/lib/event-features.ts";
@@ -17,19 +18,15 @@ import { Failed } from "#src/ui/Failed.tsx";
 import { Badge } from "#src/ui/Feedback.tsx";
 import { List } from "#src/ui/ListRow.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
-import { Stack, SubHeading } from "#src/ui/Section.tsx";
+import { Stack } from "#src/ui/Section.tsx";
 import { Skeleton } from "#src/ui/Skeleton.tsx";
 
 /** A list of features under its name; nothing when the organizer has none of them. */
 function Group({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
-  const id = useId();
   return Children.toArray(children).length === 0 ? null : (
-    <Stack as="section" aria-labelledby={id}>
-      <SubHeading as="h2" id={id}>
-        {title}
-      </SubHeading>
+    <PagePart title={title}>
       <List>{children}</List>
-    </Stack>
+    </PagePart>
   );
 }
 

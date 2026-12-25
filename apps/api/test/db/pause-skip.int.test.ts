@@ -117,11 +117,12 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("pause and skip (database)", ()
     ).map((row) => row.action);
   const lockOf = async (player: string, event: string, target: string) =>
     (
-      await f.asPlayer<{ quest_id: string; lock: string | null; paused: boolean }>(
-        player,
-        "SELECT quest_id, lock, paused FROM member_event_quests($1)",
-        [event],
-      )
+      await f.asPlayer<{
+        quest_id: string;
+        lock: string | null;
+        paused: boolean;
+        skipped: boolean;
+      }>(player, "SELECT quest_id, lock, paused, skipped FROM member_event_quests($1)", [event])
     ).find((row) => row.quest_id === target);
   const staffAward = (event: string, enrollment: string, target: string) =>
     f.run(f.team(), "SELECT * FROM staff_award($1, $2, $3, NULL, 'Helped', $4, $5)", [
@@ -299,6 +300,20 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("pause and skip (database)", ()
   });
 
   describe("skip", () => {
+    it("tells the player which step the team skipped, until it is restored", async () => {
+      const event = await f.newEvent({ phase: "live" });
+      const chain = await category(event);
+      const [first, second] = [await quest(event, chain), await quest(event, chain)];
+      const { player } = await member(event);
+      const skipped = async () =>
+        Promise.all([first, second].map(async (id) => (await lockOf(player, event, id))?.skipped));
+      expect(await skipped()).toEqual([false, false]);
+      await skip(event, first);
+      expect(await skipped()).toEqual([true, false]);
+      await skip(event, first, false);
+      expect(await skipped()).toEqual([false, false]);
+    });
+
     it("frees the next in-order step, and restoring it holds the player again", async () => {
       const event = await f.newEvent({ phase: "live" });
       const chain = await category(event);

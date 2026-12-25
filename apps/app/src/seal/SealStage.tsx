@@ -12,7 +12,7 @@ import { Animated, Keyboard, StyleSheet, View } from "react-native";
 import { AppText } from "#src/components/AppText.tsx";
 import { Moment } from "#src/components/Moment.tsx";
 import { knownIcon } from "#src/event/amount.ts";
-import { purseSteps, type Award } from "#src/event/award.ts";
+import type { Award } from "#src/event/award.ts";
 import { useEvent } from "#src/event/EventContext.tsx";
 import type { Way } from "#src/event/moment.ts";
 import { useBalance } from "#src/event/purse.ts";
@@ -46,6 +46,7 @@ import { SealFoot, usePlaceToGo, type WaysOut } from "#src/seal/SealFoot.tsx";
 import { useSealSize, useSealTop } from "#src/seal/SealPicture.tsx";
 import { TurnContext } from "#src/seal/turn.ts";
 import { usePayment, type Payment, type Purse } from "#src/seal/use-payment.ts";
+import { usePurseSteps } from "#src/seal/use-purse-steps.ts";
 import { WinRows } from "#src/seal/Wins.tsx";
 
 type StageProps = Readonly<{
@@ -79,8 +80,8 @@ function useSpeech(award: Award | null): Speech {
 /** The purse of the first beat: the bonus of a finished stage comes with the second. */
 function usePurse(eventId: string, award: Award | null): Purse | null {
   const balance = useBalance(eventId);
+  const steps = usePurseSteps(eventId, award);
   if (award === null) return balance === null ? null : { before: balance, after: balance };
-  const steps = purseSteps(award);
   return steps === null ? null : { before: steps.before, after: steps.sealed };
 }
 
@@ -304,8 +305,8 @@ function bigWords(
 }
 
 /** The purse of the second beat, which only the bonus of the stage still goes into. */
-function bonusPurse(award: Award): Purse | null {
-  const steps = purseSteps(award);
+function useBonusPurse(eventId: string, award: Award): Purse | null {
+  const steps = usePurseSteps(eventId, award);
   return steps === null ? null : { before: steps.sealed, after: steps.after };
 }
 
@@ -318,13 +319,14 @@ function SecondBeat({
 }: Readonly<{ eventId: string; taken: Taken; onMain: () => void; onBack: () => void }>) {
   const { award } = taken;
   const speech = useSpeech(award);
+  const purse = useBonusPurse(eventId, award);
   const item = award.stage?.item ?? null;
   return (
     <BigBeat
       {...bigWords(award, speech)}
       points={award.stage?.points ?? 0}
       terms={speech.terms}
-      purse={bonusPurse(award)}
+      purse={purse}
       onBack={onBack}
       footer={
         <SealFoot

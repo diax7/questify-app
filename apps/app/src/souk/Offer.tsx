@@ -2,12 +2,11 @@ import { EXPEDITION as c, formatNumber, type MessageKey } from "@questify/shared
 import type { ReactNode } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText } from "#src/components/AppText.tsx";
-import { Meter } from "#src/components/Meter.tsx";
-import { RoundButton } from "#src/components/RoundButton.tsx";
 import { Tag } from "#src/components/Tag.tsx";
 import { leftText, spanText } from "#src/event/countdown.ts";
 import { PresentedBy } from "#src/event/PresentedBy.tsx";
 import type { RewardAction, ShopReward, ShopView } from "#src/event/shop-api.ts";
+import { ToGo } from "#src/event/ToGo.tsx";
 import { unlockLine } from "#src/event/unlock.ts";
 import { useSponsors } from "#src/event/useSponsors.ts";
 import { whenText } from "#src/event/when.ts";
@@ -15,33 +14,38 @@ import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import { ReportButton } from "#src/questify/ReportButton.tsx";
 import { Framed } from "#src/souk/Framed.tsx";
+import { GoalFlag } from "#src/souk/GoalFlag.tsx";
 import { DeskLines, Line } from "#src/souk/Line.tsx";
 import { PriceTag } from "#src/souk/PriceTag.tsx";
-import type { Prize } from "#src/souk/shelves.ts";
+import { hasFlag, type Prize } from "#src/souk/shelves.ts";
 
 type Shown = Readonly<{ prize: Prize; view: ShopView; now: number }>;
 
-/** The width of a sheet's inside, and how high a picture may be there. */
-export function useShowcase(): Readonly<{ width: number; height: number }> {
+/** How large the picture of a prize is on the sheet: as wide as a phone, and beside its words on a `wide` page. */
+export function useShowcase(): Readonly<{ wide: boolean; width: number; height: number }> {
   const { width, height } = useWindowDimensions();
-  return { width: Math.min(width, 600) - 36, height: height < 720 ? 132 : 196 };
+  if (width >= 560) return { wide: true, width: 264, height: 198 };
+  return { wide: false, width: width - 36, height: height < 720 ? 132 : 196 };
 }
 
 const TAGS = ["limited", "popular", "new"] as const;
 
-/** The prize in its frame, with its marks and the flag that makes it the player's goal. */
-function Showcase({ prize, pin }: Readonly<{ prize: Prize; pin: ReactNode }>) {
+/** The prize in its frame with its marks on it. The flag hangs on the lower edge, so it hides next to nothing of the prize. */
+function Showcase({ prize, flag }: Readonly<{ prize: Prize; flag: ReactNode }>) {
   const { t } = useI18n();
+  const { wide, width, height } = useShowcase();
   const { reward } = prize;
   return (
-    <Framed prize={prize} {...useShowcase()}>
-      <View style={s.tags}>
-        {TAGS.filter((tag) => reward.tags[tag]).map((tag) => (
-          <Tag key={tag} raised tone="hot" label={t(`rewards.tag.${tag}`)} />
-        ))}
-      </View>
-      <View style={s.pin}>{pin}</View>
-    </Framed>
+    <View style={!wide && s.stage}>
+      <Framed prize={prize} width={width} height={height}>
+        <View style={s.tags}>
+          {TAGS.filter((tag) => reward.tags[tag]).map((tag) => (
+            <Tag key={tag} raised tone="hot" label={t(`rewards.tag.${tag}`)} />
+          ))}
+        </View>
+      </Framed>
+      <View style={s.flag}>{flag}</View>
+    </View>
   );
 }
 
@@ -130,20 +134,12 @@ function Cost({ prize: { reward, action, missing, gone }, view }: Omit<Shown, "n
   const { t, language } = useI18n();
   const number = (value: number) => formatNumber(value, language);
   if (gone) return null;
-  if (missing > 0) {
-    const left = t("market.remaining", { count: number(missing) });
+  if (missing > 0)
     return (
-      <View style={s.way}>
-        <View style={s.between}>
-          <PriceTag price={reward.price} glows={false} />
-          <AppText variant="label" style={s.left}>
-            {left}
-          </AppText>
-        </View>
-        <Meter value={reward.price - missing} goal={reward.price} label={left} />
-      </View>
+      <ToGo price={reward.price} missing={missing}>
+        <PriceTag price={reward.price} glows={false} />
+      </ToGo>
     );
-  }
   if (action !== "redeem" && action !== "at_desk")
     return <PriceTag price={reward.price} glows={false} />;
   const sums = [
@@ -177,54 +173,66 @@ function RankNote({ lowers }: Readonly<{ lowers: boolean }>) {
   );
 }
 
-/** A prize on the counter, with all there is to know before it is reserved (section 3.5). */
-export function Offer({
-  prize,
-  view,
-  now,
+/** What the prize is, under its picture, or beside it on a wide page, where the flag stands with the words. */
+function About({
+  prize: { reward, gone },
+  hurdle,
   back,
-  onPin,
-}: Shown &
-  Readonly<{
-    /** Its ticket has just gone back. */
-    back: boolean;
-    /** Makes it the goal, or no longer; undefined while a call runs. */
-    onPin: ((reward: ShopReward | null) => void) | undefined;
-  }>) {
+  flag,
+}: Pick<Shown, "prize"> & Readonly<{ hurdle: string | null; back: boolean; flag: ReactNode }>) {
   const { t, language } = useI18n();
   const sponsors = useSponsors();
-  const { reward, gone } = prize;
-  const shown = { prize, view, now };
-  const hurdle = useHurdle(shown);
-  const pinned = view.goalRewardId === reward.id;
-  const name = textIn(reward.name, language);
   const text = textIn(reward.description, language);
   return (
-    <View style={s.offer}>
-      <Showcase
-        prize={prize}
-        pin={
-          <RoundButton
-            icon={pinned ? "flag" : "flag-outline"}
-            label={t(pinned ? "market.unpin" : "market.pin", { name })}
-            selected={pinned}
-            disabled={onPin === undefined}
-            onPress={() => onPin?.(pinned ? null : reward)}
-          />
-        }
-      />
+    <>
       {back ? (
         <View accessibilityRole="alert">
           <Tag tone="good" icon="checkmark" label={t("souk.cancelled")} />
         </View>
       ) : null}
-      <View style={s.head}>
-        <AppText variant="title" accessibilityRole="header" style={s.name}>
-          {name}
-        </AppText>
-        {hurdle === null ? null : <Tag tone={gone ? "bad" : "calm"} label={hurdle} />}
-        {text === "" ? null : <AppText muted>{text}</AppText>}
-        <PresentedBy sponsor={sponsors.of("reward", reward.id)} />
+      <AppText variant="title" accessibilityRole="header" style={s.name}>
+        {textIn(reward.name, language)}
+      </AppText>
+      {hurdle === null ? null : <Tag tone={gone ? "bad" : "calm"} label={hurdle} />}
+      {text === "" ? null : <AppText muted>{text}</AppText>}
+      <PresentedBy sponsor={sponsors.of("reward", reward.id)} />
+      {flag}
+    </>
+  );
+}
+
+/** A prize on the counter, with all there is to know before it is reserved (section 3.5). */
+export function Offer({
+  prize,
+  view,
+  now,
+  ended,
+  back,
+  onPin,
+}: Shown &
+  Readonly<{
+    /** The event is over: nothing more can be earned. */
+    ended: boolean;
+    /** Its ticket has just gone back. */
+    back: boolean;
+    /** Makes it the goal, or no longer; undefined while a call runs. */
+    onPin: ((reward: ShopReward | null) => void) | undefined;
+  }>) {
+  const { wide } = useShowcase();
+  const { reward, gone } = prize;
+  const shown = { prize, view, now };
+  const hurdle = useHurdle(shown);
+  const pinned = view.goalRewardId === reward.id;
+  const press = onPin && (() => onPin(pinned ? null : reward));
+  const flag = hasFlag(prize, { pinned, ended }) && <GoalFlag pinned={pinned} onPress={press} />;
+  const about = { prize, hurdle, back };
+  return (
+    <View style={s.offer}>
+      <View style={wide && s.beside}>
+        <Showcase prize={prize} flag={wide ? null : flag} />
+        <View style={[s.head, wide && s.fill]}>
+          <About {...about} flag={wide ? <View style={s.pin}>{flag}</View> : null} />
+        </View>
       </View>
       <Cost prize={prize} view={view} />
       <View style={s.facts}>
@@ -269,15 +277,26 @@ export function Terms({ prize: { reward }, view }: Pick<Shown, "prize" | "view">
 
 const s = StyleSheet.create({
   offer: { gap: 14 },
-  tags: { position: "absolute", top: 10, start: 10, end: 64, flexDirection: "row", gap: 6 },
-  pin: { position: "absolute", top: 8, end: 8 },
+  tags: {
+    position: "absolute",
+    top: 10,
+    start: 10,
+    end: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  // Half of the flag is on the picture. The other half has its room also while there is no flag, so nothing jumps.
+  stage: { paddingBottom: 22 },
+  flag: { position: "absolute", bottom: 0, end: 12 },
+  // On a wide page the words begin beside the picture, not under it.
+  beside: { flexDirection: "row", gap: 18 },
+  fill: { flex: 1, paddingTop: 4 },
   head: { gap: 8 },
+  pin: { flexDirection: "row", paddingTop: 4 },
   name: { fontSize: 24, lineHeight: 34 },
   facts: { gap: 6 },
   rules: { gap: 14 },
-  way: { gap: 10 },
-  between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  left: { fontSize: 15, lineHeight: 22, color: c.brassInk },
   sums: {
     flexDirection: "row",
     paddingVertical: 10,

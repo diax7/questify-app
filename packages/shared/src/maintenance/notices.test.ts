@@ -32,16 +32,24 @@ describe("reading the stored maintenance block", () => {
     });
   });
 
-  it("drops a half message, a key that is not an event id, and anything that is not an object", () => {
+  it("drops a message without words, a key that is not an event id, and anything that is not an object", () => {
     expect(
       readMaintenance({
-        global: { ar: "x", en: " " },
-        events: { [EVENT]: { ar: "x" }, "not-an-id": OWN, [OTHER]: OWN },
+        global: { ar: "", en: " " },
+        events: { [EVENT]: {}, "not-an-id": OWN, [OTHER]: OWN },
       }),
     ).toEqual({ events: { [OTHER]: OWN } });
     expect(readMaintenance(null)).toEqual({ events: {} });
     expect(readMaintenance([1])).toEqual({ events: {} });
     expect(readMaintenance({ events: "x" })).toEqual({ events: {} });
+  });
+});
+
+describe("a message in one language", () => {
+  it("is shown in both, whichever language it is in (ADR-898)", () => {
+    expect(readNoticeMessage({ ar: "متوقفة", en: " " })).toEqual({ ar: "متوقفة", en: "متوقفة" });
+    expect(readNoticeMessage({ en: "Paused" })).toEqual({ ar: "Paused", en: "Paused" });
+    expect(readNoticeMessage({ ar: " ", en: "" })).toBeUndefined();
   });
 });
 
@@ -80,12 +88,12 @@ describe("reading the banner", () => {
     });
   });
 
-  it("is none for an empty object, a backwards or equal window, a bad date or a half message", () => {
+  it("is none for an empty object, a backwards or equal window, a bad date or no words", () => {
     expect(readBanner({})).toBeUndefined();
     expect(readBanner({ ...BANNER, endsAt: BANNER.startsAt })).toBeUndefined();
     expect(readBanner({ ...BANNER, endsAt: "2026-11-05T14:00:00.000Z" })).toBeUndefined();
     expect(readBanner({ ...BANNER, startsAt: "soon" })).toBeUndefined();
-    expect(readBanner({ ...BANNER, message: { ar: "x", en: "" } })).toBeUndefined();
+    expect(readBanner({ ...BANNER, message: { ar: " ", en: "" } })).toBeUndefined();
     expect(readBanner(undefined)).toBeUndefined();
   });
 
@@ -103,9 +111,10 @@ describe("reading the banner", () => {
 });
 
 describe("the bodies the console sends", () => {
-  it("needs both languages for a pause and a join code for an event", () => {
+  it("needs one language for a pause and a join code for an event", () => {
     expect(maintenanceBodySchema.safeParse({ message: MESSAGE }).success).toBe(true);
-    expect(maintenanceBodySchema.safeParse({ message: { ar: "x", en: "" } }).success).toBe(false);
+    expect(maintenanceBodySchema.safeParse({ message: { ar: "x", en: "" } }).success).toBe(true);
+    expect(maintenanceBodySchema.safeParse({ message: { ar: "", en: "" } }).success).toBe(false);
     expect(maintenanceBodySchema.safeParse({ message: MESSAGE, extra: 1 }).success).toBe(false);
     expect(
       eventMaintenanceBodySchema.safeParse({ joinCode: " ABC123 ", message: MESSAGE }).success,
@@ -154,7 +163,7 @@ describe("the composed configuration carries the pause and the banner", () => {
     expect(old.ok && [old.config.maintenance, old.config.banner]).toEqual([null, null]);
     const damaged = parseComposedConfig({
       ...composed,
-      maintenance: { ar: "x" },
+      maintenance: { ar: " " },
       banner: { ...BANNER, endsAt: "2020-01-01T00:00:00.000Z" },
     });
     expect(damaged.ok && [damaged.config.maintenance, damaged.config.banner]).toEqual([null, null]);

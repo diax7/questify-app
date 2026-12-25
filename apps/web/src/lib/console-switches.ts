@@ -31,7 +31,7 @@ export function nameKeyOf(kind: "feature" | "number", key: string): MessageKey |
   return ids.find((id) => Object.hasOwn(MESSAGES, id)) as MessageKey | undefined;
 }
 
-/** What players read in place of something that is off, in both languages. */
+/** What players read in place of something that is off, as it is written: one language is enough. */
 export type MessageDraft = Readonly<Record<Language, string>>;
 export const NO_MESSAGE: MessageDraft = { ar: "", en: "" };
 /** The longest message the API takes. */
@@ -40,8 +40,8 @@ export const MESSAGE_MAX = 300;
 type MessageFaults = Readonly<Partial<Record<Language, MessageKey>>>;
 
 /**
- * What was typed for players to read: both languages, or, where no message is `needed`, neither. What is wrong with it
- * is said under the language it is about.
+ * What was typed for players to read: in one language at least, or, where no message is `needed`, in neither. What is
+ * wrong with it is said under the language it is about.
  */
 export function takeMessage(
   draft: MessageDraft,
@@ -55,7 +55,7 @@ export function takeMessage(
   }
   const parsed = maintenanceBodySchema.safeParse({ message });
   if (parsed.success) {
-    return { ok: true, message };
+    return { ok: true, message: parsed.data.message };
   }
   const refused = new Set(parsed.error.issues.map(({ path }) => path.at(-1)));
   const faults: Partial<Record<Language, MessageKey>> = {};

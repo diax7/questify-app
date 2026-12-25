@@ -93,6 +93,10 @@ const payingOf =
     };
   };
 
+const Medal = ({ tier }: Readonly<{ tier: Tier }>) => (
+  <ArtImage src={WEB_ART[MEDAL_ART[tier]]} width={20} height={20} />
+);
+
 /** What each medal takes, as far as it is typed. */
 function Medals({
   language,
@@ -103,7 +107,7 @@ function Medals({
     <span className={styles.medals}>
       {TIERS.map((tier) => (
         <span key={tier}>
-          <ArtImage src={WEB_ART[MEDAL_ART[tier]]} width={20} height={20} />
+          <Medal tier={tier} />
           <ScreenReaderOnly>{tierName(t, tier)} </ScreenReaderOnly>
           {typeof of[tier] === "number" ? formatNumber(Number(of[tier]), language) : of[tier]}
         </span>
@@ -137,8 +141,12 @@ function AchievementRow({
       figure={
         unlocks === undefined ? null : (
           <span className={styles.with}>
+            <ScreenReaderOnly>
+              {t("console.catalog.achievements.unlocks")}:{" "}
+              {tierName(t, row.item?.tier ?? "gold")}{" "}
+            </ScreenReaderOnly>
+            <Medal tier={row.item?.tier ?? "gold"} />
             <ItemPicture {...unlocks} size={28} />
-            <ScreenReaderOnly>{t("console.catalog.achievements.unlocks")}: </ScreenReaderOnly>
             <span className={styles.itemName}>{textIn(unlocks.name, language)}</span>
           </span>
         )
@@ -265,6 +273,34 @@ function Unlocks({
   );
 }
 
+/** An achievement as its player gets it: the badge with the medal that brings the item, and the item. */
+function AchievementCard({
+  language,
+  visualKey,
+  draft,
+  gift,
+}: Speaks & Readonly<{ visualKey: string; draft: AchievementDraft; gift: ItemAdmin | undefined }>) {
+  const tier = draft.itemTier;
+  return (
+    <div className={views.show}>
+      <BadgePicture visualKey={visualKey} {...(gift === undefined ? {} : { tier })} size={72} />
+      <Name>{textIn(draft.name, language)}</Name>
+      <Medals language={language} of={draft} />
+      {gift === undefined ? null : (
+        <span className={styles.gift}>
+          <span className={views.quiet}>
+            {tierName(translatorFor(language), tier)} · <bdi>{draft[tier]}</bdi>
+          </span>
+          <span className={styles.with}>
+            <ItemPicture {...gift} size={32} />
+            {textIn(gift.name, language)}
+          </span>
+        </span>
+      )}
+    </div>
+  );
+}
+
 function AchievementDrawer({
   language,
   row,
@@ -297,11 +333,12 @@ function AchievementDrawer({
           <InBothViews
             language={language}
             view={(code) => (
-              <div className={views.show}>
-                <BadgePicture visualKey={row.visualKey} tier="gold" size={72} />
-                <Name>{draft.name[code]}</Name>
-                <Medals language={code} of={draft} />
-              </div>
+              <AchievementCard
+                language={code}
+                visualKey={row.visualKey}
+                draft={draft}
+                gift={items?.find(({ id }) => id === draft.itemId)}
+              />
             )}
           />
         }

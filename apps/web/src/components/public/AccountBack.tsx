@@ -1,9 +1,10 @@
 "use client";
 
-import { accountBackSchema, type AccountBack, type Language } from "@questify/shared";
+import type { AccountBack, Language } from "@questify/shared";
 import { useState, type ReactNode } from "react";
 import { LinkWaits, Said } from "#src/components/public/LinkStates.tsx";
 import { WaitButton } from "#src/components/public/WaitButton.tsx";
+import { readAccountBack } from "#src/lib/account-back.ts";
 import { tokenFromHash } from "#src/lib/invite-link.ts";
 import { isolate, translatorFor } from "#src/lib/language.ts";
 import { postJson, type PostResult } from "#src/lib/post-json.ts";
@@ -34,8 +35,7 @@ const Reading = ({ language }: Readonly<{ language: Language }>) => (
 /** What reading the link shows. Only the server's own word closes it: after a lost connection it is read again. */
 function shownBy(result: PostResult, why: string): Answered {
   if (result.ok) {
-    const link = accountBackSchema.safeParse(result.body);
-    return link.success ? link.data : { state: "failed" };
+    return readAccountBack(result.body) ?? { state: "failed" };
   }
   if (result.status === 429) return { state: "waits", why };
   const code = errorCodeOf(result.body);

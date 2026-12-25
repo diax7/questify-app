@@ -1,6 +1,6 @@
 import { formatLocalDate, type Language } from "@questify/shared";
 
-const FIELD_VALUE = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/;
+const FIELD_VALUE = /^([1-9]\d{3}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/;
 
 const LOCALES: Readonly<Record<Language, string>> = { ar: "ar-u-ca-gregory-nu-latn", en: "en-GB" };
 
@@ -10,7 +10,8 @@ export type LocalWords = Readonly<{ weekday: string; date: string }>;
 /**
  * What a date field holds, in words: "Fri, 25 Dec 2026 · 23:30", «الجمعة، 25 ديسمبر 2026 · 23:30», or the day alone.
  * The value is local to its event already, so no zone moves it. The sentence is put together here, since browsers and the
- * server do not agree on the comma after the weekday. Undefined while the field holds no whole day.
+ * server do not agree on the comma after the weekday. Undefined while the field holds no whole day, and for a year that
+ * starts with a zero: in words "25 Dec 26" would look right.
  */
 export function localWords(value: string, language: Language): LocalWords | undefined {
   const [, day, time] = FIELD_VALUE.exec(value) ?? [];

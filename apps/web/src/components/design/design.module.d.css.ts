@@ -17,8 +17,6 @@ declare const styles: {
   readonly fixed: string;
   readonly fixedCoin: string;
   readonly fixedPicture: string;
-  readonly forms: string;
-  readonly full: string;
   readonly grip: string;
   readonly heading: string;
   readonly lock: string;
@@ -27,7 +25,6 @@ declare const styles: {
   readonly next: string;
   readonly order: string;
   readonly page: string;
-  readonly phoneKeys: string;
   readonly places: string;
   readonly preview: string;
   readonly scan: string;

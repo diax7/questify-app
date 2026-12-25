@@ -42,6 +42,10 @@ export type JoinSetup = Readonly<{
   guests: number;
 }>;
 
+/** Nobody is on the guest list yet, and the rule that lets in nobody else is off: first come the guests, then the rule. */
+export const guestsFirst = ({ rules, guests }: JoinSetup): boolean =>
+  guests === 0 && !rules.guestListOnly;
+
 /** What the server knows about joining an event; undefined for anything else. */
 export function readJoinSetup(body: unknown): JoinSetup | undefined {
   return isRecord(body) &&
@@ -69,8 +73,10 @@ export const domainsOf = (text: string): readonly string[] =>
 export const wrongDomain = (text: string): string | undefined =>
   domainsOf(text).find((domain) => !DOMAIN.test(domain));
 
-/** The welcome bonus is a whole number up to this, or there is none. */
+/** The welcome bonus is a whole number up to this, or there is none: an empty box. */
 export const MOST_WELCOME = 100_000;
+export const isWelcome = (points: number): boolean =>
+  Number.isNaN(points) || (Number.isInteger(points) && points >= 1 && points <= MOST_WELCOME);
 
 export const hasFullName = (fields: readonly JoinField[]): boolean =>
   fields.some(({ kind }) => kind === "full_name");

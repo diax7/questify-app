@@ -44,7 +44,7 @@ test("the owner sees what each operator did and sends the operators a message", 
   expect(seeded.status(), await seeded.text()).toBe(204);
 
   await page.goto(eventUrl);
-  await openFromMenu(page, "المشغّلون");
+  await openFromMenu(page, "في الموقع");
   await expect(page.getByRole("heading", { name: "المشغّلون", level: 1 })).toBeVisible();
 
   // The numbers: one operator active in the last 30 minutes, eight scans in the last hour.
@@ -98,7 +98,7 @@ test("the owner sees what each operator did and sends the operators a message", 
   const message = page.getByRole("dialog", { name: "رسالة إلى كل مشغّل" });
   const send = message.getByRole("button", { name: "إرسال" });
   await send.click();
-  await expect(message.getByText("هذا الحقل مطلوب.")).toHaveCount(4);
+  await expect(message.getByText("اكتبه بالعربية أو الإنجليزية.")).toHaveCount(2);
   await expect(message.getByLabel("العنوان بالعربية")).toBeFocused();
   await message.getByLabel("العنوان بالعربية").fill("تغيير البوابة");
   await message.getByLabel("العنوان بالإنجليزية").fill("Gate change");

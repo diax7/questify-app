@@ -20,10 +20,10 @@ import { focusFirst } from "#src/ui/focus-first.ts";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 
 /** What a map without a name is called on the phone. */
-const NAMELESS = {
+const nameless = () => ({
   ar: translatorFor("ar")("nav.map"),
   en: translatorFor("en")("nav.map"),
-};
+});
 
 /** The picture with its size, which the phone lays the map out by: known for a saved one, measured for one just sent. */
 function useSized(id: string | null, saved: SizedImage | null): SizedImage | null {
@@ -82,7 +82,7 @@ export function MapDrawer({
   const [id] = useState(() => map?.id ?? crypto.randomUUID());
   const size = useSized(typed.image, map?.image ?? null);
   const laid = useCallback(
-    (event: PreviewTeam) => withMap(event, { maps, id, size }, typed, NAMELESS),
+    (event: PreviewTeam) => withMap(event, { maps, id, size }, typed, nameless()),
     [maps, id, size, typed],
   );
   const phone = usePhoneBeside(language, <MapPhone {...place} mapId={id} laid={laid} />);

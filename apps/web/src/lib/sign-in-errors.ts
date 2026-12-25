@@ -16,8 +16,6 @@ export const RESEND_SPACING_SECONDS = 60;
 const WEAK_REASONS: Readonly<Record<string, MessageKey>> = {
   too_short: "staff.weak.tooShort",
   too_long: "staff.weak.tooLong",
-  same_as_email: "staff.weak.sameAsEmail",
-  context_word: "staff.weak.contextWord",
   breached: "staff.weak.breached",
 };
 

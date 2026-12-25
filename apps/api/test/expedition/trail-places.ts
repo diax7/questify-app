@@ -223,8 +223,8 @@ export const mapsOf = (): readonly Board[] => [
         y: 820,
         name: t("Prize desk", "مكتب الجوائز"),
         details: t(
-          "Bring your reservation within 24 hours. Tap Collect at the desk.",
-          "أحضر حجزك خلال 24 ساعة. اضغط على زر الاستلام عند المكتب.",
+          "Bring your reservation within 24 hours. Tap Show my QR at the desk.",
+          "أحضر حجزك خلال 24 ساعة. اضغط «اعرض رمزي» عند المكتب.",
         ),
       },
       {

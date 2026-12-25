@@ -126,6 +126,9 @@ describe("what the server says to it", () => {
     expect(refusedReward({ code: "invalid_reward", details: { field: "price" } })).toEqual({
       field: "price",
     });
+    expect(refusedReward({ code: "invalid_reward", details: { field: "opensAt" } })).toEqual({
+      field: "opensAt",
+    });
     expect(refusedReward({ code: "rate_limited" })).toBeUndefined();
     expect(refusedReward(undefined)).toBeUndefined();
   });

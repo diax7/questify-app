@@ -2,9 +2,9 @@ import { EXPEDITION as c, joinList } from "@questify/shared";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import { AppText } from "#src/components/AppText.tsx";
+import { useSmallPhone } from "#src/components/small-phone.ts";
 import { useEvent } from "#src/event/EventContext.tsx";
 import type { MyRedemption, ShopView } from "#src/event/shop-api.ts";
-import { whenText } from "#src/event/when.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import { sounds } from "#src/platform/sound.ts";
@@ -12,18 +12,18 @@ import { picturedOf } from "#src/souk/pictured.ts";
 import type { Tear } from "#src/souk/tear.ts";
 import { Ticket } from "#src/souk/Ticket.tsx";
 import { TicketFace } from "#src/souk/TicketFace.tsx";
-import { endOf, useSmallPiece } from "#src/souk/use-ticket-words.ts";
+import { useEnd, useSmallPiece } from "#src/souk/use-ticket-words.ts";
 
 type Shown = Readonly<{ mine: MyRedemption; view: ShopView; now: number }>;
 
-/** The line under a ticket's name: the desk it waits at, and once it is used what became of it and when. */
-function useUnder({ mine, view, now }: Shown) {
-  const { t, language } = useI18n();
-  const { desk } = view.shop;
-  const place =
-    mine.status === "delivered" || desk.location === null ? "" : textIn(desk.location, language);
-  const at = mine.endedAt === null ? "" : whenText(mine.endedAt, now, desk.timeZone, language);
-  return { place, ended: [t(endOf(mine)), at].filter(Boolean).join(" · ") };
+/** The desk a ticket waits at, under its name. A small phone leaves it to the ticket itself. */
+function usePlace({ mine, view }: Omit<Shown, "now">): string {
+  const { language } = useI18n();
+  const small = useSmallPhone();
+  const { location } = view.shop.desk;
+  return small || mine.status === "delivered" || location === null
+    ? ""
+    : textIn(location, language);
 }
 
 /** A ticket as it lies on the lane: the prize and its desk, and on the piece that will be torn off how long it waits. */
@@ -43,7 +43,8 @@ export function LaneTicket({
   const { eventId } = useEvent();
   const { mine, now } = shown;
   const small = useSmallPiece(mine, now);
-  const { place, ended } = useUnder(shown);
+  const place = usePlace(shown);
+  const ended = useEnd(mine, shown.view);
   return (
     <Pressable
       accessibilityRole="button"

@@ -4,6 +4,7 @@ import { Picture, Saying, WholeText } from "#src/components/VenueStage.tsx";
 import type { KioskCover as Cover, KioskPlayer, KioskPlayerCard } from "#src/lib/kiosk.ts";
 import type { Translate } from "#src/lib/language.ts";
 import { coinPicture } from "#src/lib/venue-art.ts";
+import { ArtImage } from "#src/ui/ArtImage.tsx";
 import styles from "#src/components/device.module.css";
 import stage from "#src/components/venue.module.css";
 
@@ -40,10 +41,9 @@ function Won({
     <>
       <p className={styles.won} aria-hidden="true" dir="ltr">
         <span>+{number}</span>
-        <img
+        <ArtImage
           className={styles.wonCoin}
           src={coinPicture(terms.currency.icon)}
-          alt=""
           draggable={false}
         />
         {boosted ? <span className={styles.twice}>{t("kiosk.boosted")}</span> : null}

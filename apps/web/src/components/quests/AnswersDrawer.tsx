@@ -34,7 +34,7 @@ function Answers({
   return (
     <DrawerPart
       title={textFor(text, language)}
-      info={
+      state={
         <Muted as="span">{t("quests.survey.answeredCount", { count: number(answered) })}</Muted>
       }
     >

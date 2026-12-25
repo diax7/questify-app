@@ -96,7 +96,7 @@ function Sending({
   );
 }
 
-type Menu = (map: TeamMap, replace?: () => void) => MenuItems;
+type Menu = (map: TeamMap, replace: (() => void) | undefined) => MenuItems;
 
 /** Behind a map that can be changed: its picture, and everything else that can be done with it. */
 function Changes({

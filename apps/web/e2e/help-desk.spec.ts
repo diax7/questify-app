@@ -55,10 +55,9 @@ test("the owner answers a player's question, and a second answer is refused", as
   await expect(tabNamed(page, "المساعدة")).toHaveAccessibleName(/\(بانتظارك: 1\)$/);
   await openTab(page, "المساعدة");
   await expect(page.getByRole("heading", { name: "المساعدة", level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^مفتوحة\s*1$/ })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  // Every request is open, so there is no other list to choose: the open ones stand there, and their kind says how many.
+  await expect(page.getByRole("button", { name: /^(مفتوحة|مغلقة)/ })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "سؤال (1)" })).toBeAttached();
   const open = rowsOf(page, "مفتوحة");
   await expect(open).toHaveCount(1);
   await expect(open).toContainText(name);

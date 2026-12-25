@@ -249,7 +249,7 @@ export const PAGE_MESSAGES = {
     ar: "أعد كتابة كلمة المرور الجديدة",
     en: "Type the new password again",
   },
-  "staff.passwordRules": { ar: "12 حرفًا على الأقل.", en: "At least 12 characters." },
+  "staff.passwordRules": { ar: "10 أحرف على الأقل.", en: "At least 10 characters." },
   "staff.passwordsDiffer": {
     ar: "كلمتا المرور غير متطابقتين.",
     en: "The two passwords don't match.",
@@ -274,24 +274,16 @@ export const PAGE_MESSAGES = {
     en: "Your password is changed, and your other devices are signed out.",
   },
   "staff.weak.tooShort": {
-    ar: "كلمة المرور قصيرة: استخدم 12 حرفًا على الأقل.",
-    en: "Too short: use at least 12 characters.",
+    ar: "كلمة المرور قصيرة: استخدم 10 أحرف على الأقل.",
+    en: "Too short: use at least 10 characters.",
   },
   "staff.weak.tooLong": {
     ar: "كلمة المرور طويلة: استخدم 128 حرفًا على الأكثر.",
     en: "Too long: use at most 128 characters.",
   },
-  "staff.weak.sameAsEmail": {
-    ar: "لا تستخدم بريدك كلمة مرور.",
-    en: "Don't use your email as the password.",
-  },
-  "staff.weak.contextWord": {
-    ar: "لا تضع Questify أو Nafes أو اسم بريدك في كلمة المرور.",
-    en: "Leave Questify, Nafes and your email's name out of the password.",
-  },
   "staff.weak.breached": {
-    ar: "ظهرت كلمة المرور هذه في تسريب بيانات معروف. اختر غيرها.",
-    en: "This password appeared in a known data breach. Choose another.",
+    ar: "كلمة المرور هذه معروفة من تسريب سابق. اختر غيرها.",
+    en: "This password is known from a leak. Pick another one.",
   },
   "events.title": { ar: "الفعاليات", en: "Events" },
   "events.new": { ar: "فعالية جديدة", en: "New event" },
@@ -897,8 +889,8 @@ export const PAGE_MESSAGES = {
   "rewards.desk.removeWindow": { ar: "حذف الفترة", en: "Remove this window" },
   "rewards.desk.confirm": { ar: "كيف يُؤكَّد الاستلام", en: "How a pickup is confirmed" },
   "rewards.desk.confirm.collectFirst": {
-    ar: "يبدأ الاستلام من التطبيق بزر «استلام»، ثم يسلّم المكتب الجائزة.",
-    en: "The {playerOne} taps Collect in their app, then the desk hands it over.",
+    ar: "يبدأ الاستلام من التطبيق بزر «اعرض رمزي»، ثم يسلّم المكتب الجائزة.",
+    en: "The {playerOne} taps Show my QR in their app, then the desk hands it over.",
   },
   "rewards.desk.confirm.deskOffer": {
     ar: "يعرض المكتب التسليم، ويكون القبول من التطبيق.",

@@ -1,4 +1,5 @@
 import {
+  asWritten,
   formatNumber,
   itemCreateSchema,
   itemDocSchema,
@@ -20,6 +21,7 @@ import {
   byLevel,
   checkLevelTitles,
   checked,
+  sameTexts,
   wholeNumber,
   type LevelTitleDraft,
   type Pair,
@@ -244,7 +246,7 @@ export const itemsInOrder = (items: readonly ItemAdmin[]): readonly ItemAdmin[] 
 export type ItemDraft = Readonly<{ name: Pair; visualKey: string | null }>;
 
 export const itemDraftOf = (item: ItemAdmin): ItemDraft => ({
-  name: item.name,
+  name: asWritten(item.name),
   visualKey: item.visualKey,
 });
 
@@ -255,9 +257,7 @@ export const checkItem = (draft: ItemDraft) =>
   });
 
 export const isItemDirty = (item: ItemAdmin, draft: ItemDraft): boolean =>
-  draft.name.ar.trim() !== item.name.ar ||
-  draft.name.en.trim() !== item.name.en ||
-  draft.visualKey !== item.visualKey;
+  !sameTexts(draft.name, item.name) || draft.visualKey !== item.visualKey;
 
 /** A new item as typed: optionally on sale, with its price and place as text. */
 export type NewItemDraft = Readonly<{

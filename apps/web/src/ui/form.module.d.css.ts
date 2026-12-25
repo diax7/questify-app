@@ -19,6 +19,7 @@ declare const styles: {
   readonly label: string;
   readonly labelRow: string;
   readonly legend: string;
+  readonly mark: string;
   readonly moment: string;
   readonly momentText: string;
   readonly momentWords: string;

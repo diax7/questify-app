@@ -3,13 +3,16 @@
 import type { Language } from "@questify/shared";
 import { useContext, useId, type ReactNode, type RefObject } from "react";
 import { Awaited, type Needed } from "#src/components/organizer/Awaited.tsx";
+import { useTranslator } from "#src/components/TermsScope.tsx";
 import { useOnline } from "#src/lib/use-online.ts";
 import { UnsavedHost, useReportUnsaved } from "#src/lib/use-unsaved.ts";
 import { Button } from "#src/ui/Button.tsx";
 import { Drawer } from "#src/ui/Drawer.tsx";
-import { Form } from "#src/ui/Field.tsx";
+import { Badge } from "#src/ui/Feedback.tsx";
+import { FieldGroup, Form } from "#src/ui/Field.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { Outcome, toldBy } from "#src/ui/Outcome.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 
 /** Tells the drawer around it that leaving would lose what was typed. */
 function Typed({ unsaved }: Readonly<{ unsaved: boolean }>) {
@@ -17,22 +20,27 @@ function Typed({ unsaved }: Readonly<{ unsaved: boolean }>) {
   return null;
 }
 
-/** The button that sends the form `form`. */
+/** The button that sends the form `form`; where nothing can be changed, the word for that stands in its place. */
 function Send({
+  language,
   form,
   danger,
   busy,
   told,
   children,
 }: Readonly<{
+  language: Language;
   form: string;
   danger: boolean;
   busy: boolean;
   told: ReturnType<typeof toldBy>;
   children: string;
 }>) {
+  const t = useTranslator(language);
   const online = useOnline();
-  return (
+  return useReadOnly() ? (
+    <Badge tone="warning">{t("studio.state.readOnly")}</Badge>
+  ) : (
     <Button
       type="submit"
       form={form}
@@ -48,7 +56,8 @@ function Send({
 
 /**
  * A drawer that is one form about something to do: its button is always in sight at the bottom edge, and leaving with
- * something typed asks first. The button is never grey for what is missing: pressing it says so, under the field.
+ * something typed asks first. The button is never grey for what is missing: pressing it says so, under the field. Where
+ * nothing can be changed the same form is there to read, with its fields shut.
  */
 export function FormDrawer({
   language,
@@ -97,6 +106,7 @@ export function FormDrawer({
   children: ReactNode;
 }>) {
   const id = useId();
+  const readOnly = useReadOnly();
   const there = needs === undefined || needs.state.kind === "ready";
   return (
     <Drawer
@@ -111,9 +121,15 @@ export function FormDrawer({
       foot={
         there && action !== undefined ? (
           <>
-            <Outcome id={`${id}-outcome`}>{outcome}</Outcome>
+            {readOnly ? null : <Outcome id={`${id}-outcome`}>{outcome}</Outcome>}
             {second}
-            <Send form={id} danger={danger} busy={busy} told={toldBy(`${id}-outcome`, outcome)}>
+            <Send
+              language={language}
+              form={id}
+              danger={danger}
+              busy={busy}
+              told={toldBy(`${id}-outcome`, outcome)}
+            >
               {action}
             </Send>
           </>
@@ -131,7 +147,7 @@ export function FormDrawer({
             send(sent.currentTarget);
           }}
         >
-          {children}
+          {readOnly ? <FieldGroup disabled>{children}</FieldGroup> : children}
         </Form>
       </Awaited>
     </Drawer>

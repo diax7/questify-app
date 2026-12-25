@@ -15,8 +15,11 @@ Which server it will be, and who runs it, is still open (Q-789).
 
 ## Help, the site is down
 
-1. Sign in to the server ("Talking to the server"). You cannot? Then the machine itself is down: start it on your provider's page. If it is gone
-   for good: "The recovery kit".
+1. Sign in to the server ("Talking to the server"). You cannot? Look at the machine on your provider's page before you do anything else:
+   - **It runs.** Then it probably only does not know you here: port 22 is open for the addresses you named. Add the one you have right now to
+     the firewall there (a web search for "what is my IP" shows it), and sign in. Still no way in? Restart it there.
+   - **It is off.** Start it. Everything else starts by itself.
+   - **It is gone for good.** "The recovery kit".
 2. Type `sudo questify status`. Lines with **BAD** say what is wrong, and most of them what to type.
 3. Type `sudo questify install`. It starts whatever is missing or stuck, and leaves alone what works. When it has ended, look at the site again.
 4. Did it begin right after a new version? `sudo questify rollback`: the version before is back in a minute or two, and nothing is lost.
@@ -28,16 +31,22 @@ You cannot break anything with `status`, `check`, `install`, `backup now` and `r
 
 A server has no screen of its own. You type to it from your computer, in the program **Terminal** (Mac) or **PowerShell** (Windows).
 
-1. **Go there:** `ssh ubuntu@203.0.113.10`, with the user name and the address your provider gave you. When the line ends with `$`, the server waits
+1. **Your key,** once on every computer you use: `ssh-keygen -t ed25519`. It asks where to keep the key (press Enter) and for a passphrase (choose
+   one: whoever has the key gets in). `cat ~/.ssh/id_ed25519.pub` shows its public half, one line. That line goes to your provider when you
+   order the machine; the other half never leaves your computer. If the provider makes the key and gives you a file instead, put `-i <that file>`
+   behind every `ssh` and `scp` of this page (on a Mac once before that: `chmod 600 <that file>`).
+2. **Go there:** `ssh ubuntu@203.0.113.10`, with the user name and the address your provider gave you. When the line ends with `$`, the server waits
    for you. `exit` leaves.
-2. **Copy a line from this page, paste it, press Enter.** One line at a time; it is done when the `$` is back. Put your own words where an example
+3. **Copy a line from this page, paste it, press Enter.** One line at a time; it is done when the `$` is back. Put your own words where an example
    stands (`you@example.sa`).
-3. **`sudo`** in front means "as the administrator". It may ask for your password; nothing shows while you type it.
-4. **Change a file:** `sudo nano <file>`. The arrow keys move, Ctrl+O and Enter save, Ctrl+X leaves.
-5. **Send a file there,** from your own computer: `scp <file> ubuntu@203.0.113.10:` (the colon belongs to it). **Fetch one:**
+4. **`sudo`** in front means "as the administrator". It may ask for your password; nothing shows while you type it.
+5. **Change a file:** `sudo nano <file>`. The arrow keys move, Ctrl+O and Enter save, Ctrl+X leaves.
+6. **Send a file there,** from your own computer: `scp <file> ubuntu@203.0.113.10:` (the colon belongs to it). **Fetch one:**
    `scp ubuntu@203.0.113.10:<file> .` (so does the dot).
-6. **The connection broke off?** The work goes on without you. Sign in and type the same line again. "Another questify command is still working"
+7. **The connection broke off?** The work goes on without you. Sign in and type the same line again. "Another questify command is still working"
    means: wait a few minutes.
+8. **Let a second person have a key too,** or a lost computer locks everybody out: their public line goes under yours, with
+   `nano ~/.ssh/authorized_keys` on the server.
 
 ## What to buy
 
@@ -90,13 +99,13 @@ Under an hour, most of it waiting.
 
 ### 1. The machine
 
-Order it with **Ubuntu 24.04** and sign-in **with a key**, not with a password. On the provider's page, in its firewall, open exactly this
-(Docker goes around the server's own firewall):
+Order it with **Ubuntu 24.04** and with your key ("Talking to the server", 1), not with a password. On the provider's page, in its firewall, open
+exactly this (Docker goes around the server's own firewall):
 
 | Port | For whom |
 | --- | --- |
 | 80 tcp, 443 tcp, 443 udp | Everybody |
-| 22 tcp | Your own addresses only: it is your way in |
+| 22 tcp | Your own addresses only: it is your way in. From anywhere else, add that address here first |
 
 Then sign in. Ubuntu installs its security updates by itself between 6 and 7 in the morning; with the right time zone, that is a quiet hour here:
 
@@ -114,9 +123,12 @@ It is done when `sudo docker version` shows a part that begins with `Server:`.
     sudo git clone https://github.com/diax7/questify-app /opt/questify
     sudo git -C /opt/questify tag --list 'release-*' | sort -V | tail -n 1
 
-The second line shows the newest release. Type it at the end of this one:
+The second line shows the newest release, with its day in the name. Type it at the end of this one:
 
     sudo git -C /opt/questify checkout release-20270105-1
+
+Is it from before 26 December 2026? Then have a developer make a new one first ([`RELEASE.md`](RELEASE.md), "Release, in this order"). An older
+one has no `questify` command, or cannot be brought back on another machine.
 
 ### 4. The settings
 
@@ -212,7 +224,7 @@ use the words above.
 | Every day at 4 | A copy of the whole database in both places (`BACKUP_HOUR`), kept for 30 days |
 | Every week | Both places' copies are brought back into a scratch folder, every table's rows are counted, and the result is mailed |
 | Locked | With two passphrases made on this machine; the store sees only locked files |
-| Lost at most | **About a minute** of play, two at the worst (5 allowed, ADR-082) |
+| Lost at most | **About a minute** of play, three at the worst (5 allowed, ADR-082) |
 | Back within | **About 5 minutes** for a small database (an hour allowed), plus about 1 minute for each 2 GB |
 
 `restore` never touches the live database. It brings the data back beside it, compares the rows of every table, brings the tables up to the live
@@ -228,8 +240,8 @@ Any minute of the last 30 days can be brought back, with two exceptions:
 **Erased people** are gone from the last copy after about 46 days: 30 days, a day or two until a newer whole copy is old enough, and the 14 days the
 bucket keeps deleted files (52 with `BACKUP_FULL_DAYS=7`). A replaced database that stays on the disk holds them too, until you remove it.
 
-**Invitations:** a campaign that had not finished at the restored moment goes on an hour after `--go-live`. Cancel in the staff console what was
-sent before, or people get it twice.
+**Messages** that phones got after the restored moment may come once more. An **invitation** campaign that had not finished at that moment goes on an
+hour after `--go-live`: cancel in the staff console what was sent before, or people get it twice.
 
 ## Alerts
 
@@ -250,7 +262,7 @@ stuck, and `sudo questify rollback` takes back a version that turned out bad.
 | The whole machine is gone | "The recovery kit" |
 | The site says "busy" | One pair is starting again, or a restore goes live. Longer than three minutes: `status` |
 | The website or the API hangs | Nothing. It is ended and started again by itself, within about two minutes |
-| A certificate is missing | The name does not lead here, or port 80 is closed: `sudo questify check` |
+| A certificate is missing | The name does not lead here, or port 80 is closed: `sudo questify check`. When both are right, `sudo questify install`: the door asks for it again at once. Why it got none: `sudo docker logs --since 1h questify-edge-1` |
 
 The alerts about the server itself:
 
@@ -307,21 +319,24 @@ upgrade says that a password is new.
 
 When the machine is gone:
 
-1. Take a new one and do steps 1 to 3 of "Setting it up", with the version that ran on the old one, or a newer one.
-2. Send `questify.kit` there and open it. It asks for the passphrase, and says which version that was:
+1. **Is the old one still there? Switch it off,** on your provider's page. Two machines must never write to the same second place.
+2. Take a new one and lead the four names to its address right away: it takes a while until everybody sees that. Then do steps 1 to 3 of "Setting
+   it up", with the version that ran on the old one, or a newer one.
+3. Send `questify.kit` there and open it. It asks for the passphrase, and says which version that was:
 
        sudo /opt/questify/ops/server/questify open-recovery-kit questify.kit
        sudo /opt/questify/ops/server/questify check
 
-3. Bring the data back, read the comparison, and put it live:
+4. Bring the data back, read the comparison, and put it live:
 
        sudo /opt/questify/ops/server/questify restore latest --from second
        sudo /opt/questify/ops/server/questify restore --go-live
 
-4. Lead the names to the new address.
+5. It is done when `sudo questify status` ends with **Everything is well.** Until the names lead here it warns about certificates; they come by
+   themselves afterwards.
 
-**Two machines must never write to the same second place.** If the old one may still run, switch it off first. For a rehearsal, set
-`BACKUP_SECOND_PLACE=off` in the new machine's settings after the `restore`, and before `--go-live`.
+**A rehearsal, while the old machine goes on:** leave out step 1 and the names, and type only the first line of step 4. Read the comparison, then
+delete the new machine: it holds every key. **Never type `--go-live` there.** Two live copies would send people their messages twice.
 
 ## Updates
 

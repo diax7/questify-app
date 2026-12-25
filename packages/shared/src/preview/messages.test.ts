@@ -22,6 +22,7 @@ const FROM_PHONE: readonly PhoneMessage[] = [
 const TO_PHONE: readonly DashboardMessage[] = [
   { type: "answers", answers: { "/v1/me": { id: "x" } } },
   { type: "open", place: { screen: "quests", questId: QUEST } },
+  { type: "open", place: { screen: "quests", view: "list" } },
   { type: "open", place: { screen: "home" } },
   { type: "celebrate" },
 ];

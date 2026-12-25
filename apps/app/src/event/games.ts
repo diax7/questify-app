@@ -212,6 +212,8 @@ export type ResultAnswer =
         result: unknown;
         target: GameTarget;
         attemptsLeft: number | null;
+        /** The quest is over for this player: no try is left, and no other round is still being played. */
+        closed: boolean;
       }>)
   /** The replay refused the round; it counted as played. The reason is never sent. */
   | Readonly<{ kind: "refused" }>
@@ -244,6 +246,7 @@ function sentOf(body: Record<string, unknown>): ResultAnswer {
             result: body["result"],
             target: body["target"] as GameTarget,
             attemptsLeft: numberOrNull(body["attemptsLeft"]),
+            closed: body["closed"] === true,
             ...paidExtrasOf(body),
           }
         : UNREAD;
@@ -270,13 +273,16 @@ export function resultAnswerOf(answer: AuthedResult): ResultAnswer {
   return { kind: "waits", why: whyItWaits(answer) };
 }
 
-/** Whether a round that nobody won was the last try. A short one says so; after any other only the server knows. */
+/**
+ * Whether a round that nobody won has ended the quest. A short one says so; after any other only the server knows how
+ * many tries are left. A round the phone gave up can stand there as open for a while, but nobody plays it any more.
+ */
 export async function wasLast(
   session: Pick<Session, "request">,
   questId: string,
   end: ResultAnswer,
 ): Promise<boolean> {
-  if (end.kind === "short") return end.attemptsLeft === 0;
+  if (end.kind === "short") return end.closed;
   if (end.kind !== "refused" && end.kind !== "expired") return false;
   const sheet = await fetchGameSheet(session, questId);
   return sheet !== undefined && sheet !== "update" && !sheet.passed && sheet.attemptsLeft === 0;

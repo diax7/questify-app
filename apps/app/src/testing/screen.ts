@@ -46,6 +46,7 @@ const useIsFocused = (): boolean => useSyncExternalStore(watchLook, () => now.lo
 
 /** Where a hook sends the person, and what the page was opened with. */
 export const router = {
+  push: vi.fn<(to: unknown) => void>(),
   replace: vi.fn<(to: unknown) => void>(),
   dismissTo: vi.fn<(to: string) => void>(),
   back: vi.fn<() => void>(),

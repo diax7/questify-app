@@ -240,7 +240,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console switches over HTTP", (
       ["features/teleporter", "unknown feature", { enabled: false, message: null }],
       ["features/constructor", "inherited name", { enabled: false, message: null }],
       ["features/shop", "message on a switched-on feature", { enabled: true, message: MESSAGE }],
-      ["features/shop", "one language", { enabled: false, message: { ar: "x", en: " " } }],
+      ["features/shop", "no language", { enabled: false, message: { ar: "", en: " " } }],
       ["features/shop", "extra field", { enabled: false, message: null, minAppVersion: "1.0" }],
       ["tuning/warp", "unknown number", { value: 3 }],
       ["tuning/toString", "inherited name", { value: 3 }],

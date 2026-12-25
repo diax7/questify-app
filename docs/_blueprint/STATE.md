@@ -3,15 +3,18 @@
 > One page, under 80 lines. Replace what is out of date, never append. The story of the work is in the commits and in
 > `../archive/state-log-2026.md`.
 
-## Now (2026-12-24)
+## Now (2026-12-25)
 
-- **Work:** the finish program (ADR-844, [plan](../plans/2026-12-24-finish-program.md)) on branch `questify/expedition`. Nothing on it is
-  pushed, merged, deployed or sent to a store until the owner says so.
-- **Live:** staging only, synthetic data, built from `main` (`e43e61c2`): `https://questify.nafes.com`, `https://console.questify.nafes.com`.
+- **Work:** the finish program (ADR-844, [plan](../plans/2026-12-24-finish-program.md)) on branch `questify/expedition`. Every area of the
+  app, the dashboard, the console and the public pages is rebuilt; the last reviews, the browser checks and the closing walks are under way.
+- **Live:** the owner tests on staging since 25 December: `https://questify.nafes.com`, `https://console.questify.nafes.com`, and an Android
+  app. Made-up data only. **Nobody restarts it or changes its data without the owner's word** ([how it stands](../RELEASE.md)).
+- **Uploads:** the owner said yes to GitHub on 25 December. `main` there is an upload of this branch without its workflow files.
+- **The owner's notes** come into [`../INBOX.md`](../INBOX.md) and become decisions: ADR-897 passwords, ADR-898 two languages.
 - **Production:** does not exist. It will run on another server, not chosen yet (Q-789): [`../SERVER.md`](../SERVER.md), then
   [`../RELEASE.md`](../RELEASE.md).
 - **Decided 2026-12-24:** the repository stays public; one iPhone and one Android phone are ready for tests.
-- **Newest deployed migration:** 0203. The branch has newer ones (0204 and up); each builder has its own range of numbers.
+- **Newest deployed migration:** 0259, on staging. Everything up to it is frozen, comments included.
 - **Database:** PostgreSQL 17.12 for tests, previews and production (ADR-861).
 - **Try it:** `node scripts/preview-expedition.mjs --build --journal`, then `http://localhost:3298/play`, event code `LANTERN`.
 
@@ -23,7 +26,7 @@
 
 | What | Holds up | Where |
 | --- | --- | --- |
-| Yes to push the branch, and a GitHub sign-in that may change workflows | The only copy off this server, and every check on GitHub | `../RELEASE.md` |
+| A GitHub sign-in that may change workflows | The branch's own checks and image builds on GitHub | `../RELEASE.md` |
 | Yes to `api.questify.nafes.com` as the API's address | Store builds: every phone carries it | Q-784 |
 | Staging's new address; `questify.nafes.com` moves to production | Posters, both stores | ADR-838 |
 | Yes to playing in the browser on production (`PLAYER_WEB_SESSION`) | Players without the app | ADR-818, ADR-822 |

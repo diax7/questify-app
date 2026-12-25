@@ -49,7 +49,7 @@ export function usePrizeWords(prize: Prize, clock: Readonly<{ now: number; zone:
     return shut === undefined ? null : { ...shut, label: t(shut.word), tone: "calm" };
   })();
   const stock = gone ? t("shop.soldOut") : t("shop.left", { count: number(reward.stockLeft) });
+  // Only points are missing for it.
   const ahead = missing > 0 && !gone && (action === "too_dear" || action === "at_desk");
-  const left = ahead ? t("market.remaining", { count: number(missing) }) : null;
-  return { name, state, stock, left };
+  return { name, state, stock, ahead };
 }

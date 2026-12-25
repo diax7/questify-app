@@ -11,7 +11,6 @@ import { NoteDialog } from "#src/components/organizer/NoteDialog.tsx";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import { TicketPhoto } from "#src/components/TicketPhoto.tsx";
 import { nameIn } from "#src/lib/console.ts";
-import { clockOf } from "#src/lib/console-organizers.ts";
 import {
   TICKETS_API,
   deviceLine,
@@ -20,6 +19,7 @@ import {
 } from "#src/lib/console-tickets.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { handleOf } from "#src/lib/players.ts";
+import { clockOf } from "#src/lib/saudi-time.ts";
 import { kindKey, outcomeKey } from "#src/lib/tickets.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { Badge } from "#src/ui/Feedback.tsx";

@@ -31,8 +31,6 @@ export const PUBLIC_WORDS = {
   "visit.spend": { ar: "استبدل نقاطك", en: "Spend points" },
   "visit.welcome": { ar: "نقاط الترحيب", en: "Welcome points" },
   "visit.sponsors": { ar: "الرعاة", en: "Sponsors" },
-  // The last line of what the organizer sees, for an event that asks something; the app has the fields for it.
-  "visit.answers": { ar: "إجاباتك عن أسئلة الفعالية", en: "Your answers to the event's questions" },
 
   // A guest who has to wait because of others on the same network. The time counts down: "2:31".
   "visit.wait": { ar: "انتظر قليلًا", en: "One moment" },

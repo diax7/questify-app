@@ -63,6 +63,9 @@ async function endOf(
   return taken ? { kind: "taken" } : came;
 }
 
+/** An end without its words, such as "Ask the desk to try again" when the desk just did. */
+const unsaid = (came: Came): Came => (came.kind === "gone" ? { kind: "gone" } : came);
+
 /** What the player said yes to on an earlier visit, which went before it could tell them what became of it. */
 const stillOpen = (): readonly DeskTicket[] =>
   untoldYeses().map((held): DeskTicket => ({ ...held, state: "left" }));
@@ -143,7 +146,12 @@ function useAnswers(
     },
     [end],
   );
-  return { pressed, told, turn, answer, settle };
+  /** Something new lies there: what was said of an offer that is over is not said over it. */
+  const outdate = useCallback(
+    () => setTold((now) => (now !== null && isOpen(newest.current, now.id) ? now : null)),
+    [newest],
+  );
+  return { pressed, told, turn, answer, settle, outdate };
 }
 
 /**
@@ -180,7 +188,7 @@ export function useDeskTickets() {
   const { shops, read: readShop, meet } = useShops();
   const { tickets, newest, show, end } = useTickets();
   const [watch, setWatch] = useState(false);
-  const { pressed, told, turn, answer, settle } = useAnswers(here, { newest, end });
+  const { pressed, told, turn, answer, settle, outdate } = useAnswers(here, { newest, end });
   const read = useMemo(
     () =>
       oneAtATime(async () => {
@@ -193,17 +201,20 @@ export function useDeskTickets() {
           ...next.items.map((item): Held => ({ from: "pass", item })),
         ];
         setWatch(next.watch);
-        show(withHeld(newest.current, held));
+        const before = newest.current;
+        const fresh = held.some(({ item: { id } }) => before.every(({ item }) => item.id !== id));
+        show(withHeld(before, held));
+        if (fresh) outdate();
         meet(held);
         const left = newest.current.filter(({ state }) => state === "left");
         await Promise.all(
           left.map(async (ticket) => {
             const came = await endOf(ticket, readShop);
-            if (here.current) settle(ticket, came);
+            if (here.current) settle(ticket, fresh ? unsaid(came) : came);
           }),
         );
       }),
-    [turn, show, newest, meet, readShop, here, settle],
+    [turn, show, newest, meet, readShop, here, settle, outdate],
   );
   const open = tickets.some(({ state }) => state !== "taken");
   const { again, stopped } = useRhythm(read, { open, watch });

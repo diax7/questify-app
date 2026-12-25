@@ -22,18 +22,22 @@ const SEEN = beat.reveal;
 /** After this the tear is over, with the seal and the paper that turns. */
 const DONE = SEEN + beat.arrive + beat.press + beat.stamp + beat.arrive;
 
+/** Which tickets the player can see on the page now: with nothing over it all of them, else the `open` one on its sheet. */
+const seenWith = (sheets: number, open: string | undefined) => (id: string) =>
+  open === undefined ? sheets === 0 : id === open && sheets <= 1;
+
 /**
  * Tears the tickets the desk has taken since this phone last showed them waiting, each of them once (PE-36), as soon as
- * the player looks at the page with nothing else over it. `over` is how many sheets of the page itself may lie there.
- * `view` is the shop `listed`, with what was torn under My QR already used.
+ * the player can see it: on the page, or on the sheet of the one that is `open`. `view` is the shop `listed`, with what was
+ * torn under My QR already used.
  */
-export function useTears(eventId: string, listed: ShopView, over: number) {
+export function useTears(eventId: string, listed: ShopView, open: string | undefined) {
   const memory = useTicketMemory(eventId);
   const before = memory?.torn;
   const view = useMemo(() => withTorn(listed, before), [listed, before]);
   const tickets = view.redemptions;
   const here = useIsFocused();
-  const calm = useOpenSheets() <= over;
+  const sheets = useOpenSheets();
   const moves = useReduceMotion() === false;
   /** Everything torn while the player was here, and of it what is being torn now. */
   const [torn, setTorn] = useState<readonly string[]>([]);
@@ -42,20 +46,20 @@ export function useTears(eventId: string, listed: ShopView, over: number) {
   useEffect(() => void recallTickets(keyValueStore, eventId), [eventId]);
   useEffect(() => {
     if (memory === null || !here) return;
-    const waiting = waitingOf(tickets);
     const taken = takenOf(tickets, memory.live);
-    if (taken.length > 0) {
-      if (!calm) return;
+    const seen = taken.filter(seenWith(sheets, open));
+    if (seen.length > 0) {
       // Nor does My QR tear it any more, when the player had said yes there and gone.
-      taken.forEach(noteTold);
-      setTorn((already) => [...already, ...taken]);
-      setPlaying(taken);
+      seen.forEach(noteTold);
+      setTorn((already) => [...already, ...seen]);
+      setPlaying(seen);
       setStage(moves ? "whole" : "torn");
     }
-    // Forgotten as its tear begins: a ticket is never torn twice, whatever happens to the page meanwhile.
-    if (!sameTickets(waiting, memory.live))
-      void noteTickets(keyValueStore, eventId, { live: waiting });
-  }, [tickets, memory, here, calm, moves, eventId]);
+    // Forgotten as its tear begins: a ticket is never torn twice, whatever happens to the page meanwhile. One that is out
+    // of sight is kept until it can be seen.
+    const live = [...waitingOf(tickets), ...taken.filter((id) => !seen.includes(id))];
+    if (!sameTickets(live, memory.live)) void noteTickets(keyValueStore, eventId, { live });
+  }, [tickets, memory, here, sheets, open, moves, eventId]);
   const plays = stage !== "torn";
   useEffect(() => {
     if (!plays) return undefined;

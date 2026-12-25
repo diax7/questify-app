@@ -178,13 +178,16 @@ function Reached({
   );
 }
 
+/** How high the heading over the souvenirs is, with the air around it. */
+const HEADING = 60;
+
 /** What the player takes home, at the stall by the wall. */
 function Souvenirs({ view, room, head, far }: Pick<StoryWordsProps, "view" | "room"> & Head) {
   const { t } = useI18n();
   const { state } = usePlayer();
   const me = state.status === "signed_in" ? state.me : undefined;
   return (
-    <View style={[s.sky, { minHeight: room.sky }]}>
+    <View style={[s.sky, s.collected, { minHeight: room.sky }]}>
       <View
         ref={head}
         tabIndex={-1}
@@ -197,7 +200,11 @@ function Souvenirs({ view, room, head, far }: Pick<StoryWordsProps, "view" | "ro
         </AppText>
       </View>
       {me === undefined ? null : (
-        <StorySouvenirs souvenirs={view.souvenirs} me={me} width={room.width} />
+        <StorySouvenirs
+          souvenirs={view.souvenirs}
+          me={me}
+          room={{ width: room.width, high: room.sky - HEADING }}
+        />
       )}
     </View>
   );
@@ -258,6 +265,7 @@ export function StoryWords(props: StoryWordsProps) {
 
 const s = StyleSheet.create({
   sky: { alignItems: "center", justifyContent: "center", gap: 14, paddingVertical: 12 },
+  collected: { paddingTop: 2 },
   centre: { textAlign: "center" },
   gold: { color: c.gold },
   won: {

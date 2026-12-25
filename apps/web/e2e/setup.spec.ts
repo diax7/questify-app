@@ -246,8 +246,17 @@ test("shows a step's switches as left after Back and asks before dropping unsave
   await expect(stepBar(page)).toHaveAttribute("aria-valuenow", "2");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-  // Who can join is a switch, saved as it is pressed: going on loses nothing and asks nothing.
+  // Who can join is a switch, saved as it is pressed: going on loses nothing and asks nothing. While nobody is on the guest
+  // list, the way to add people stands in its place.
   const guests = page.getByRole("checkbox", { name: "المدعوون في القائمة فقط" });
+  await expect(guests).toHaveCount(0);
+  await page.getByRole("button", { name: "إضافة مدعوين" }).click();
+  const added = page.getByRole("dialog", { name: "إضافة مدعوين" });
+  await added
+    .getByLabel("أرقام جوال سعودية أو عناوين بريد، واحد في كل سطر")
+    .fill("guest@example.com");
+  await added.getByRole("button", { name: "إضافة إلى القائمة" }).click();
+  await expect(added).toHaveCount(0);
   await guests.check();
   await expect(guests).toHaveAttribute("aria-busy", "false");
   await page.getByRole("button", { name: "تخطي الخطوة" }).click();

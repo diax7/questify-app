@@ -1,10 +1,41 @@
 /* What players earn, and what organizers start from (`/console/catalog`). */
 
+/* The open tab. Its parts stand in the page themselves; while somebody searches it waits unseen, with what is typed in it. */
+.tab {
+  display: contents;
+}
+
+.tab[hidden] {
+  display: none;
+}
+
+.tab > button {
+  align-self: flex-start;
+}
+
+/* What a search finds, under the names of the tabs it is in. */
+.found {
+  display: grid;
+  gap: var(--space-xl);
+  max-inline-size: 52rem;
+  min-inline-size: 0;
+}
+
 /* ---------------------------------------------------------------- the rows of its lists */
 
 /* A list of switches is no wider than an eye goes from a name to its switch. */
 .offers {
   max-inline-size: 40rem;
+}
+
+/* A row opens by its picture and its words. The switch stands for itself: a press beside it opens nothing. */
+.offers li:has(input) a::after {
+  inset-inline-end: calc(var(--control-height) + var(--space-md) + var(--space-sm));
+}
+
+/* In a list with menus it stands before the place of one. */
+.offers:has(button) li:has(input) a::after {
+  inset-inline-end: calc(2 * var(--control-height) + var(--space-md) + var(--space-sm));
 }
 
 /* What a template brings: every number under the one of the row before. */
@@ -42,7 +73,8 @@
   align-self: center;
 }
 
-/* An item's picture before its name. It reaches over its line, so the line stays as high as the ones beside it. */
+/* An item's picture before its name, after the medal that brings it. The two reach over their line, so the line stays as
+   high as the ones beside it. */
 .with {
   display: inline-flex;
   align-items: baseline;
@@ -50,9 +82,16 @@
   text-align: start;
 }
 
-.with > [aria-hidden] {
+.with > :is(img, [aria-hidden]) {
   align-self: center;
   margin-block: calc(var(--space-sm) * -1);
+}
+
+/* What an achievement gives, under the medal and the number that bring it. */
+.gift {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-xs);
 }
 
 /* On a phone the line of a name has no room for a second one: the item's picture stands there alone. Its name takes no
@@ -280,43 +319,54 @@
   list-style: none;
 }
 
-/* The page of two columns is what they are measured by: three beside each other on a phone. */
-@container (max-width: 30rem) {
-  .levels {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 .levels > li {
   display: grid;
   min-inline-size: 0;
 }
 
-/* One level: its crest and its reward, and under them the XP it starts at. */
+/* One level: its crest beside its reward, the reward's name under it, and last the XP it starts at. In a row of tiles all
+   of these stand at one height. */
 .level,
 .add {
   display: grid;
-  align-content: center;
   justify-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
   min-inline-size: 0;
   min-block-size: 6.25rem;
   padding: var(--space-sm);
   font: inherit;
   font-variant-numeric: tabular-nums lining-nums;
   color: var(--ink);
-  background: var(--color-surface);
-  border: var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
 }
 
 .level {
+  grid-template-rows: auto 1fr auto;
+}
+
+.gives {
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  color: var(--color-text-muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.starts {
   font-weight: var(--weight-medium);
 }
 
+.opens {
+  display: none;
+}
+
+/* What can be pressed is a card; the first level is not one. */
 button.level {
-  cursor: pointer;
+  background: var(--color-surface);
+  border: var(--line);
   box-shadow: var(--shadow-sm);
+  cursor: pointer;
 }
 
 button.level:hover {
@@ -344,6 +394,7 @@ button.level[data-wrong] {
 
 /* The place of the next level. */
 .add {
+  align-content: center;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--pine);
@@ -360,4 +411,69 @@ button.level[data-wrong] {
 .add:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+/* On a phone every level is a row of one list: crest, reward, XP, and the sign of what opens at the end. The page of two
+   columns is what they are measured by. */
+@container (max-width: 30rem) {
+  .levels {
+    display: block;
+    background: var(--color-surface);
+    border: var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .levels > li + li {
+    border-block-start: var(--line);
+  }
+
+  .level {
+    grid-template-rows: none;
+    grid-template-columns: auto minmax(0, 1fr) auto 1.25rem;
+    align-items: center;
+    justify-items: start;
+    column-gap: var(--space-md);
+    min-block-size: 3.5rem;
+    padding: var(--space-xs) var(--space-md);
+  }
+
+  button.level {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .levelTop {
+    min-block-size: 0;
+  }
+
+  .gives {
+    font-size: var(--text-md);
+    color: var(--ink);
+    text-align: start;
+  }
+
+  .starts {
+    white-space: nowrap;
+  }
+
+  .opens {
+    display: grid;
+    color: var(--color-text-muted);
+  }
+
+  .add {
+    grid-auto-flow: column;
+    justify-content: start;
+    align-items: center;
+    column-gap: var(--space-sm);
+    min-block-size: 3.5rem;
+    padding-inline: var(--space-lg);
+    border-color: transparent;
+  }
+
+  .level:focus-visible,
+  .add:focus-visible {
+    outline-offset: -3px;
+  }
 }

@@ -102,16 +102,34 @@ test("an admin suspends an organizer, its owner reads the reason, and the admin 
   await expect(page.getByText("organizer.suspend", { exact: false })).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 
-  await other.page.goto(`/en/organizers/${other.organizerId}/events/${other.eventId}`);
-  await expect(
-    other.page.getByText(`The Questify team suspended your organizer. Reason: ${REASON}`),
-  ).toBeVisible();
+  const overview = `/en/organizers/${other.organizerId}/events/${other.eventId}`;
+  await other.page.goto(overview);
+  const theirs = other.page.getByRole("main");
+  const said = theirs
+    .getByRole("note")
+    .filter({ hasText: `The Questify team suspended your organizer. Reason: ${REASON}` });
+  await expect(said).toContainText("Read-only");
+  await expect(said.getByRole("link", { name: "Contact us" })).toHaveAttribute(
+    "href",
+    "/en/contact",
+  );
+  // The event's state says so too, and no page offers what the API would refuse: a form is there to read.
+  await expect(theirs.getByText("Suspended", { exact: true })).toBeVisible();
+  await expect(theirs.getByRole("heading", { name: /^Needed/, level: 2 })).toBeVisible();
+  await expect(theirs.getByRole("button", { name: /^Ask Questify/ })).toHaveCount(0);
+  await other.page.goto(`${overview}/details`);
+  await expect(theirs.getByLabel("Name in Arabic", { exact: true })).toBeDisabled();
+  await other.page.goto(`${overview}/rewards?new=1`);
+  const reward = other.page.getByRole("dialog", { name: "New reward" });
+  await expect(reward.getByText("Read-only", { exact: true })).toBeVisible();
+  await expect(reward.getByLabel("Name in Arabic", { exact: true })).toBeDisabled();
 
   await page.getByRole("button", { name: "Reactivate" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Reactivate" }).click();
   await expect(page.getByText("Reactivated.", { exact: true })).toBeVisible();
   await expect(page.getByText(/^Suspended since /)).toHaveCount(0);
-  await other.page.reload();
+  await other.page.goto(overview);
+  await expect(theirs.getByRole("button", { name: /^Ask Questify/ }).first()).toBeVisible();
   await expect(other.page.getByText("The Questify team suspended your organizer")).toHaveCount(0);
   await other.context.close();
 });

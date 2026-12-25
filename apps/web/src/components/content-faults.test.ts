@@ -4,6 +4,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { FieldFault } from "#src/components/FieldFault.tsx";
 import { HomeContentEditor } from "#src/components/HomeContentEditor.tsx";
+import { ImageScope } from "#src/components/ImageField.tsx";
 import { InfoContentEditor } from "#src/components/InfoContentEditor.tsx";
 import {
   contentFault,
@@ -29,12 +30,18 @@ function faultIn(content: HomeContent): FieldFault {
 const context = { language: "en", zone: "Asia/Riyadh", quests: [], rewards: [] } as const;
 const home = (blockKey: HomeKey, content: HomeContent, fault: FieldFault | null) =>
   renderToString(
-    createElement(HomeContentEditor, {
-      blockKey,
-      content,
-      context,
-      fault,
-      onChange: () => undefined,
+    // Inside an event on a server that stores pictures: elsewhere there is no picture field to say anything under.
+    createElement(ImageScope, {
+      organizerId: "organizer-1",
+      eventId: "event-1",
+      photos: true,
+      children: createElement(HomeContentEditor, {
+        blockKey,
+        content,
+        context,
+        fault,
+        onChange: () => undefined,
+      }),
     }),
   );
 const info = (section: InfoSection, content: HomeContent, fault: FieldFault | null) =>

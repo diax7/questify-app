@@ -82,7 +82,7 @@ describe("the bodies", () => {
 
   it.each([
     ["a message on a switched-on feature", { enabled: true, message }],
-    ["one language only", { enabled: false, message: { ar: "متوقفة", en: " " } }],
+    ["a message in neither language", { enabled: false, message: { ar: "", en: " " } }],
     ["a missing message field", { enabled: false }],
     ["a long message", { enabled: false, message: { ar: "ا".repeat(301), en: "x" } }],
     ["an unknown field", { enabled: false, message: null, minAppVersion: "1.0" }],
@@ -92,6 +92,11 @@ describe("the bodies", () => {
     ["a direction isolate", { enabled: false, message: { ar: "متوقفة", en: "Pa⁦used" } }],
   ])("refuses %s", (_name, body) => {
     expect(featureSwitchBodySchema.safeParse(body).success).toBe(false);
+  });
+
+  it("takes a message in one language, which then stands in both (ADR-898)", () => {
+    const body = { enabled: false, message: { ar: "متوقفة", en: " " } };
+    expect(featureSwitchBodySchema.parse(body).message).toEqual({ ar: "متوقفة", en: "متوقفة" });
   });
 
   it("takes whole numbers only", () => {

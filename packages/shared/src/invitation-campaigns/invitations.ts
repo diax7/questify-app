@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { INVITATION_TOKEN } from "./token";
 
 /**
  * Questify invitations (T-409, ADR-329 to ADR-333): the owner requests a campaign for one public event on the web, a
@@ -46,9 +47,6 @@ export const INVITATION_EVENT_REASONS = [
   "guest_list_only",
   "email_domains",
 ] as const;
-
-/** The bearer token in an invitation link's fragment: the recipient's link id, 16 bytes in base64url. */
-export const INVITATION_TOKEN = /^[A-Za-z0-9_-]{22}$/;
 
 const instant = z.iso.datetime({ offset: true });
 const interestId = z.string().regex(/^[a-z][a-z0-9-]{1,29}$/);

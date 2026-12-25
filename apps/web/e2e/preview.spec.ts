@@ -168,6 +168,11 @@ test("a choice is on the phone before it is saved, in both languages, and the ce
   await app.getByRole("button", { name: "Back to the trail" }).click();
   await expect(app.getByRole("dialog")).toHaveCount(0);
 
+  // The phone is this event's alone: the app's own way to Questify's Home leads back here.
+  await app.getByRole("button", { name: /^Switch event/ }).click();
+  await app.getByRole("button", { name: "Questify home" }).click();
+  await expect(app.getByText("Walk the souk").first()).toBeVisible();
+
   await speak(page, "العربية");
   const arabic = await appOn(page);
   await expect(arabic.locator("html")).toHaveAttribute("dir", "rtl");

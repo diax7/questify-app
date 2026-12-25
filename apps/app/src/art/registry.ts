@@ -265,6 +265,7 @@ export const ART = {
   "sky-night": require("#assets/trail/sky-night.png"),
   "souk-awning": require("#assets/trail/souk-awning.webp"),
   "souk-lane": require("#assets/trail/souk-lane.webp"),
+  "souk-light": require("#assets/trail/souk-light.webp"),
   "souk-shelf": require("#assets/trail/souk-shelf.webp"),
   "souk-wall": require("#assets/trail/souk-wall.webp"),
   "stage-night": require("#assets/trail/stage-night.webp"),
@@ -283,6 +284,10 @@ export const ART = {
   "treasure-closed": require("#assets/trail/treasure-closed.webp"),
   "treasure-open": require("#assets/trail/treasure-open.webp"),
   trophy: require("#assets/trail/trophy.webp"),
+  "valance-experiences": require("#assets/trail/valance-experiences.webp"),
+  "valance-featured": require("#assets/trail/valance-featured.webp"),
+  "valance-food": require("#assets/trail/valance-food.webp"),
+  "valance-merch": require("#assets/trail/valance-merch.webp"),
   xp: require("#assets/trail/xp.webp"),
 } as const satisfies Record<string, ImageSourcePropType>;
 

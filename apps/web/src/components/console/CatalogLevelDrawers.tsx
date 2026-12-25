@@ -48,14 +48,14 @@ function LevelCard({
   return (
     <div className={views.show}>
       <Crest level={level} size={64} />
-      <Name>{title[language]}</Name>
+      <Name>{textIn(title, language)}</Name>
       {Number.isNaN(start) ? null : (
         <bdi className={views.quiet}>{t("explore.xp", { xp: formatNumber(start, language) })}</bdi>
       )}
       {reward === undefined ? null : (
         <span className={styles.with}>
           <ItemPicture {...reward} size={36} />
-          {reward.name[language]}
+          {textIn(reward.name, language)}
         </span>
       )}
     </div>
@@ -227,7 +227,7 @@ export function TitleDrawer({
           view={(code) => (
             <div className={views.show}>
               {Number.isNaN(from) ? null : <Crest level={from} size={64} />}
-              <Name>{name[code]}</Name>
+              <Name>{textIn(name, code)}</Name>
             </div>
           )}
         />

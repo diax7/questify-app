@@ -4,6 +4,7 @@ import { zoneLabel, type Language, type MessageKey } from "@questify/shared";
 import { useEffect, useRef, useState } from "react";
 import { Segments } from "#src/components/event/Choices.tsx";
 import styles from "#src/components/event/event.module.css";
+import { TwoLanguages } from "#src/components/organizer/TwoLanguages.tsx";
 import { movedOn } from "#src/components/organizer/use-checked.ts";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { KINDS } from "#src/lib/events.ts";
@@ -11,7 +12,7 @@ import type { Basics, Checked, Problems } from "#src/lib/new-event.ts";
 import { useZones } from "#src/lib/use-zones.ts";
 import { movedEnd, movedStart } from "#src/lib/wall-clock.ts";
 import { DateTimeInput } from "#src/ui/DateTimeInput.tsx";
-import { Field, FieldGroup, Input, Select } from "#src/ui/Field.tsx";
+import { Field, Select } from "#src/ui/Field.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 
 /** What the fields of an event's basics are given, in a new event and on its Details page. */
@@ -25,116 +26,55 @@ export type BasicFieldsProps = Readonly<{
   left: (field: Checked) => void;
 }>;
 
-type TextKey = "nameAr" | "nameEn" | "venueAr" | "venueEn";
-
-/** One text in one language, written in that language's direction. */
-function TextIn({
-  id,
-  at,
-  label,
-  error,
-  limit,
-  basics,
-  disabled,
-  change,
-  done,
-}: Pick<BasicFieldsProps, "basics" | "disabled" | "change"> &
-  Readonly<{
-    id?: string;
-    at: TextKey;
-    label: string;
-    error?: string | undefined;
-    limit: number;
-    done?: () => void;
-  }>) {
-  const arabic = at.endsWith("Ar");
-  return (
-    <Field label={label} error={error} {...(id === undefined ? {} : { id })}>
-      <Input
-        dir={arabic ? "rtl" : "ltr"}
-        lang={arabic ? "ar" : "en"}
-        autoComplete="off"
-        maxLength={limit}
-        value={basics[at]}
-        disabled={disabled}
-        onChange={(typed) => change({ [at]: typed.currentTarget.value })}
-        onBlur={(blur) => {
-          if (movedOn(blur)) {
-            done?.();
-          }
-        }}
-      />
-    </Field>
-  );
-}
-
-/** The ids of the name's fields, the dashboard's language first: a new event puts the focus there. */
+/** The id of the name's first field, the one in the dashboard's language: a new event puts the focus there. */
 export const NAME_ID = "event-name";
-export const OTHER_NAME_ID = "event-name-other";
 
-const ORDER = {
-  ar: { names: ["nameAr", "nameEn"], venues: ["venueAr", "venueEn"] },
-  en: { names: ["nameEn", "nameAr"], venues: ["venueEn", "venueAr"] },
-} as const;
-
-/** The name, in the dashboard's language and, with `both`, in the other one beside it. */
+/** The name in both languages; one of the two is enough. */
 export function NameFields({
   language,
-  basics,
-  problems,
+  basics: { nameAr, nameEn },
+  problems: { name: problem },
   disabled,
   change,
   left,
-  both,
-}: BasicFieldsProps & Readonly<{ both: boolean }>) {
+}: BasicFieldsProps) {
   const t = useTranslator(language);
-  const [mine, other] = ORDER[language].names;
-  const field = (at: "nameAr" | "nameEn", first: boolean) => (
-    <TextIn
-      id={first ? NAME_ID : OTHER_NAME_ID}
-      at={at}
-      label={t(both ? `events.field.${at}` : "studio.new.name")}
-      error={first && problems.name !== undefined ? t(problems.name) : undefined}
-      limit={120}
-      basics={basics}
-      disabled={disabled}
-      change={change}
-      done={() => left("name")}
-    />
-  );
   return (
-    <FieldGroup layout={both ? "columns" : "stack"}>
-      {field(mine, true)}
-      {both ? field(other, false) : null}
-    </FieldGroup>
+    <TwoLanguages
+      language={language}
+      id={NAME_ID}
+      labels={{ ar: t("events.field.nameAr"), en: t("events.field.nameEn") }}
+      texts={{ ar: nameAr, en: nameEn }}
+      error={problem === undefined ? undefined : t(problem)}
+      limit={120}
+      disabled={disabled}
+      change={(lang, text) => change(lang === "ar" ? { nameAr: text } : { nameEn: text })}
+      leave={(blur) => {
+        if (movedOn(blur)) {
+          left("name");
+        }
+      }}
+    />
   );
 }
 
-/** Where it is, in the languages the name has. */
+/** Where it is, in both languages; one of the two is enough. */
 export function PlaceFields({
   language,
-  basics,
+  basics: { venueAr, venueEn },
   disabled,
   change,
-  both,
-}: BasicFieldsProps & Readonly<{ both: boolean }>) {
+}: BasicFieldsProps) {
   const t = useTranslator(language);
-  const [mine, other] = ORDER[language].venues;
-  const field = (at: "venueAr" | "venueEn") => (
-    <TextIn
-      at={at}
-      label={t(both ? `events.field.${at}` : "events.section.place")}
-      limit={200}
-      basics={basics}
-      disabled={disabled}
-      change={change}
-    />
-  );
   return (
-    <FieldGroup layout={both ? "columns" : "stack"}>
-      {field(mine)}
-      {both ? field(other) : null}
-    </FieldGroup>
+    <TwoLanguages
+      language={language}
+      labels={{ ar: t("events.field.venueAr"), en: t("events.field.venueEn") }}
+      texts={{ ar: venueAr, en: venueEn }}
+      limit={200}
+      disabled={disabled}
+      change={(lang, text) => change(lang === "ar" ? { venueAr: text } : { venueEn: text })}
+    />
   );
 }
 

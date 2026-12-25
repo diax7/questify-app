@@ -27,17 +27,21 @@ const SWEEP_LIMIT = 20;
 const LINGER_MS = 2000;
 const LINGER_STEP_MS = 20;
 const NAME = /^questify_test_(?:media_)?(?:([0-9]{10})_)?[0-9a-f]{12}$/;
+/** The comment on a test database that no sweep takes. */
+const KEPT = "kept";
 
 /**
  * Drops test databases left behind by killed runs (a mutation run that was stopped, a crash): names carry their
  * creation time, and anything older than two hours, or from before names carried it, is a leftover. Without this, each
  * killed run leaves its databases and the local server's disk only grows. One that someone is connected to is in use,
- * however old: the demo world runs on such a database for days.
+ * however old, and one that is kept (`keepTestDatabases`) stays also while its server is off.
  */
 async function sweepLeftovers(admin: Client): Promise<void> {
   const { rows } = await admin.query<{ datname: string }>(
     `SELECT d.datname FROM pg_database d WHERE d.datname LIKE 'questify_test_%'
+       AND shobj_description(d.oid, 'pg_database') IS DISTINCT FROM $1
        AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datid = d.oid) ORDER BY d.oid`,
+    [KEPT],
   );
   const now = Math.floor(Date.now() / 1000);
   const stale = rows
@@ -172,6 +176,25 @@ export async function reopenTestDatabase(name: string): Promise<TestDatabase> {
     throw error;
   }
   return connectRoles(owner, name, () => Promise.resolve());
+}
+
+/**
+ * Says of test databases whether they are kept: a demo world outlives the run that made it, and the sweep of another
+ * run must not take it. Passes over a name that is no test database's, or that is not there.
+ */
+export async function keepTestDatabases(names: readonly string[], kept: boolean): Promise<void> {
+  const admin = await connect(TEST_DATABASE_URL ?? "");
+  try {
+    const { rows } = await admin.query<{ datname: string }>(
+      "SELECT datname FROM pg_database WHERE datname = ANY($1)",
+      [names.filter((name) => NAME.test(name))],
+    );
+    for (const { datname } of rows) {
+      await admin.query(`COMMENT ON DATABASE ${datname} IS ${kept ? `'${KEPT}'` : "NULL"}`);
+    }
+  } finally {
+    await admin.end();
+  }
 }
 
 /**

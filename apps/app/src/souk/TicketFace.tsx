@@ -1,15 +1,13 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { EXPEDITION as c } from "@questify/shared";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { AppText } from "#src/components/AppText.tsx";
 import type { LineIcon } from "#src/components/Row.tsx";
+import { useSmallPhone } from "#src/components/small-phone.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import type { Pictured } from "#src/souk/pictured.ts";
 import { PrizePicture } from "#src/souk/PrizePicture.tsx";
-
-/** Smaller on a small phone, where the words need the room. */
-const pictureOf = (width: number): number => (width < 360 ? 50 : 64);
 
 /** The piece a player keeps of a small ticket: the prize, its name, and one line about it. */
 export function TicketFace({
@@ -27,9 +25,11 @@ export function TicketFace({
   line: string;
 }>) {
   const { language } = useI18n();
-  const picture = pictureOf(useWindowDimensions().width);
+  // The words need the room more on a small phone.
+  const small = useSmallPhone();
+  const picture = small ? 48 : 64;
   return (
-    <View style={s.face}>
+    <View style={[s.face, small && s.tight]}>
       <View style={[s.photo, used && s.old]}>
         <PrizePicture eventId={eventId} prize={prize} width={picture} height={picture} />
       </View>
@@ -54,6 +54,7 @@ export function TicketFace({
 
 const s = StyleSheet.create({
   face: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, padding: 13 },
+  tight: { gap: 10, padding: 11 },
   photo: { overflow: "hidden", borderRadius: 11, borderWidth: 1, borderColor: "#E8BC7080" },
   old: { opacity: 0.72, borderColor: c.rule },
   words: { flex: 1, gap: 3 },

@@ -151,7 +151,8 @@ describe("a message to the operators", () => {
     expect(messageMax("titleAr")).toBe(60);
     expect(messageMax("bodyEn")).toBe(140);
     expect(messageProblem(draft, "titleEn")).toBeNull();
-    expect(messageProblem({ ...draft, titleEn: "  " }, "titleEn")).toBe("required");
+    expect(messageProblem({ ...draft, titleEn: "  " }, "titleEn")).toBeNull();
+    expect(messageProblem({ ...draft, titleAr: "", titleEn: "  " }, "titleEn")).toBe("required");
     expect(messageProblem({ ...draft, titleEn: "x".repeat(61) }, "titleEn")).toBe("too_long");
     expect(messageProblem({ ...draft, bodyEn: "x".repeat(140) }, "bodyEn")).toBeNull();
   });

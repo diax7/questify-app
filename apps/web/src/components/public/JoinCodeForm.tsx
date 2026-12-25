@@ -58,6 +58,8 @@ function CodeField({
         onClick={() => {
           if (field.current === null) return;
           field.current.value = "";
+          // Nothing is left to select: a selection a moment later would take the first letters typed after this.
+          fresh.current = false;
           field.current.focus();
           typed();
         }}

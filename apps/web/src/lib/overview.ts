@@ -32,6 +32,15 @@ export const FACE: Readonly<Record<EventStatus, Face>> = {
   archived: "after",
 };
 
+/**
+ * Whether the page shows the last step of making the event: its look, where every choice is saved as it is made. Only a
+ * draft has it. On a running event that would reach its players with no press on Save.
+ */
+export const showsLook = (
+  asked: Pick<URLSearchParams, "get" | "has">,
+  facts: Readonly<{ statusNow: EventStatus }> | null,
+): boolean => facts?.statusNow === "draft" && (asked.has("made") || asked.get("step") === "look");
+
 /** Something to do: the words of its button, and where it is done, after the event's own address. */
 export type Step = Readonly<{ says: MessageKey; path: string }>;
 
@@ -69,7 +78,7 @@ const OWNERS_TURN: ReadonlySet<ReadinessKey> = new Set(["activation", "operators
 /** One line of the checklist, for the person who looks at it. */
 export type CheckRow = Readonly<{
   item: ReadinessItem;
-  /** What this person can do about it; null when it is done, or someone else's turn. */
+  /** What this person can do about it; null when it is done, someone else's turn, or nothing can be changed. */
   step: Step | null;
   /** Whose turn it is when it is not this person's. */
   waitsFor: "owner" | "questify" | null;
@@ -101,8 +110,15 @@ function rowOf(item: ReadinessItem, owner: boolean): CheckRow {
  * The checklist in its three groups. It offers nothing the person cannot do: a line that waits for Questify or for the
  * owner says so instead. The guided setup is a way through the list, not a line of it, so it is neither shown nor counted.
  */
-export function checklistOf({ items }: Pick<Readiness, "items">, owner: boolean): Checklist {
-  const rows = items.filter((item) => item.key !== "setup").map((item) => rowOf(item, owner));
+export function checklistOf(
+  { items }: Pick<Readiness, "items">,
+  owner: boolean,
+  readOnly = false,
+): Checklist {
+  const rows = items
+    .filter((item) => item.key !== "setup")
+    .map((item) => rowOf(item, owner))
+    .map((row) => (readOnly ? { ...row, step: null } : row));
   const which = (status: ReadinessItem["status"]) =>
     rows.filter((row) => row.item.status === status);
   const ready = which("done");

@@ -56,7 +56,7 @@ export default async function EventLayout({ children, params }: Props) {
 function infoOf(
   { language, membership }: Extract<OrganizerPage, { kind: "member" }>,
   eventId: string,
-  { facts, activation, bigScreen, invitations }: EventFrame,
+  { facts, activation, bigScreen, invitations, suspension }: EventFrame,
 ): EventInfo {
   const owner = membership.role === "owner";
   return {
@@ -65,6 +65,7 @@ function infoOf(
     eventId,
     owner,
     canCreate: membership.eventScope === null,
+    suspended: (suspension ?? membership.suspension) !== null,
     facts,
     activation,
     gates: { owner, bigScreen, invitations },

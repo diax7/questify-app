@@ -7,12 +7,12 @@ import {
   type MessageKey,
   type TapAction,
 } from "@questify/shared";
-import { createContext, useContext, type ChangeEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useFault } from "#src/components/FieldFault.tsx";
+import { TwoLanguages } from "#src/components/organizer/TwoLanguages.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
-import { directionOf, otherLanguage } from "#src/lib/language.ts";
 import { Button } from "#src/ui/Button.tsx";
-import { Field, FieldGroup, Input, Select, Textarea } from "#src/ui/Field.tsx";
+import { Field, Input, Select } from "#src/ui/Field.tsx";
 import { Section } from "#src/ui/Section.tsx";
 
 /** What the quest and reward pickers offer: an id and the name the organizer knows it by. */
@@ -74,22 +74,7 @@ const NAMES: Readonly<Record<TextField, readonly string[]>> = {
   "layout.part.imageAlt": ["alt"],
 };
 
-/** The one language whose boxes are drawn, where the page has a switch for it; null for both side by side. */
-const WrittenContext = createContext<Language | null>(null);
-
-/** Inside it every text has the box of this one language: the page around it has the switch for the other. */
-export function WrittenIn({
-  language,
-  children,
-}: Readonly<{ language: Language; children: ReactNode }>) {
-  return <WrittenContext.Provider value={language}>{children}</WrittenContext.Provider>;
-}
-
-/**
- * The Arabic and English boxes of one text, side by side when there is room, or the one of them the page is switched to
- * (`WrittenIn`). One language is enough: an empty box shows the text that stands in for it, and a text that is missing in
- * both is asked for in the box of the page's own language, or in the only one there is.
- */
+/** One text of the content in both languages, called what `field` calls it. */
 export function TextPair({
   language,
   field,
@@ -106,33 +91,17 @@ export function TextPair({
   onChange: (next: LocalText) => void;
 }>) {
   const t = useTranslator(language);
-  const fault = useFault(...NAMES[field]);
-  const written = useContext(WrittenContext);
-  const shown: readonly Language[] = written === null ? ["ar", "en"] : [written];
+  const labelIn = (lang: Language) => t(field, { language: t(`layout.language.${lang}`) });
   return (
-    <FieldGroup layout="columns">
-      {shown.map((lang) => {
-        const props = {
-          value: value[lang],
-          placeholder: value[otherLanguage(lang)],
-          maxLength: max,
-          dir: directionOf(lang),
-          lang,
-          onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-            onChange({ ...value, [lang]: event.target.value }),
-        };
-        const label = t(field, { language: t(`layout.language.${lang}`) });
-        return (
-          <Field
-            key={lang}
-            label={label}
-            error={lang === (written ?? language) ? fault : undefined}
-          >
-            {multiline ? <Textarea {...props} rows={4} /> : <Input {...props} />}
-          </Field>
-        );
-      })}
-    </FieldGroup>
+    <TwoLanguages
+      language={language}
+      labels={{ ar: labelIn("ar"), en: labelIn("en") }}
+      texts={value}
+      error={useFault(...NAMES[field])}
+      limit={max}
+      {...(multiline ? { rows: 4 } : {})}
+      change={(lang, text) => onChange({ ...value, [lang]: text })}
+    />
   );
 }
 

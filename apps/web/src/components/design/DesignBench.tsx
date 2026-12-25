@@ -9,12 +9,9 @@ import { useRoomForPhone } from "#src/lib/use-wide.ts";
 import { PhoneSheet } from "#src/ui/Drawer.tsx";
 import { ScreenReaderOnly } from "#src/ui/Feedback.tsx";
 
-/**
- * The live phone: beside the page where there is room, and over it, when asked for, where there is none. Beside a Design page
- * it speaks the language that page is switched to; the last step of a new event (`atOnce`) has no such switch.
- */
+/** The live phone: beside the page where there is room, and over it, when asked for, where there is none. */
 function Phone() {
-  const { language, read, atOnce, phone, sheet, showSheet } = useDesignFrame();
+  const { language, read, phone, sheet, showSheet } = useDesignFrame();
   const t = useTranslator(language);
   const room = useRoomForPhone();
   if (read === "failed") {
@@ -23,7 +20,7 @@ function Phone() {
   if (room) {
     return (
       <div className={styles.beside}>
-        <PhoneFrame language={language} phone={phone} languageKeys={atOnce} />
+        <PhoneFrame language={language} phone={phone} />
       </div>
     );
   }

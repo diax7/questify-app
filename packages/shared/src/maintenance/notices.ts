@@ -20,7 +20,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A message with both languages filled, or undefined: a half message is not shown. */
+/** A message with words in one language at least, which then stands for both (ADR-898), or undefined. */
 export function readNoticeMessage(value: unknown): LocalizedText | undefined {
   const parsed = messageSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;

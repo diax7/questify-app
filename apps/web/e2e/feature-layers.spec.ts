@@ -110,7 +110,12 @@ test("in English the console's override brings a platform-off feature back for o
   await page.goto(consolePage);
   await shopChoice.selectOption("platform");
   await expect(shopRow).not.toContainText("Override: off");
+  // Maps are off for everyone, so without the override this organizer's players lose them: that asks too.
   await mapsRow.getByLabel("Maps for this organizer").selectOption("platform");
+  await page
+    .getByRole("alertdialog", { name: /^Switch off Maps for .+\?$/ })
+    .getByRole("button", { name: "Switch off", exact: true })
+    .click();
   await expect(mapsRow).not.toContainText("Override: on");
   await resetPlatform(page);
 });
@@ -177,11 +182,26 @@ test("the owner's switch is saved as it is pressed, and its message can take it 
   await page.goto(`/en/organizers/${organizerId}/events/${eventId}/features`);
   const shop = page.getByRole("checkbox", { name: "Show the shop in the event" });
   await expect(shop).toBeChecked();
+
+  // The page reads the features again after each change. The read that knows only "off" answers after it was taken back.
+  const reads: (() => Promise<void>)[] = [];
+  const address = `**/events/${eventId}/features`;
+  await page.route(address, async (route) => {
+    const answer = await route.fetch();
+    reads.push(() => route.fulfill({ response: answer }));
+  });
   await shop.uncheck();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect.poll(() => reads.length).toBe(1);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(shop).toBeChecked();
   await expect(shop).toHaveAttribute("aria-busy", "false");
+  await reads[0]?.();
+  await expect.poll(() => reads.length).toBe(2);
+  expect(await shop.isChecked(), "an answer from before the undo changes nothing").toBe(true);
+  await reads[1]?.();
+  await page.unroute(address);
+  await expect(shop).toBeChecked();
 
   await shop.uncheck();
   await expect(shop).toHaveAttribute("aria-busy", "false");

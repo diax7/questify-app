@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  asWritten,
+  filledIn,
   visualsOf,
   type AchievementAdmin,
   type ItemAdmin,
@@ -39,7 +41,6 @@ import {
   type NewItemDraft,
 } from "#src/lib/console-catalog-xp.ts";
 import { textIn } from "#src/lib/console-daily.ts";
-import { findsText } from "#src/lib/find-text.ts";
 import { translatorFor, type Translate } from "#src/lib/language.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
@@ -143,7 +144,9 @@ const NOTHING: ReadonlySet<string> = new Set<string>();
 /** What is typed about an item, what is wrong with it, and its save. */
 function useItemForm(opened: Opened) {
   const { language, item, done } = opened;
-  const [first] = useState<NewItemDraft>(() => item ?? newItemDraft());
+  const [first] = useState<NewItemDraft>(() =>
+    item === null ? newItemDraft() : { ...item, name: asWritten(item.name) },
+  );
   const [draft, setDraft] = useState(first);
   const [tried, setTried] = useState(false);
   const { busy, taken, save } = useSaving(language, done);
@@ -192,7 +195,7 @@ function ItemDrawer(props: Opened) {
               language={code}
               kind={draft.kind}
               visualKey={draft.visualKey}
-              name={draft.name}
+              name={filledIn(draft.name)}
             />
           )}
         />
@@ -248,17 +251,14 @@ function ItemList({
   const t = translatorFor(language);
   const list = useListFilter();
   const { editing, editHref } = useDrawerAddress();
-  const found = items.filter(
-    (item) =>
-      (list.show === "all" || list.show === item.kind) &&
-      findsText(list.query, [item.name.ar, item.name.en, givenBy(item, achievements, language)]),
-  );
+  const found = items.filter(({ kind }) => list.show === "all" || list.show === kind);
   return (
     <>
+      {/* No search of its own: the one in the head looks through every tab. */}
       <ListToolbar
         language={language}
-        list={list}
-        total={items.length}
+        list={{ ...list, query: "" }}
+        total={0}
         filters={[
           { key: "all", label: t("studio.list.all"), count: items.length },
           ...KINDS.map((kind) => ({
@@ -272,7 +272,7 @@ function ItemList({
         <NoMatch language={language} list={list} />
       ) : (
         <LongList
-          key={`${list.show} ${list.query}`}
+          key={list.show}
           language={language}
           label={t("console.catalog.tab.items")}
           rows={found}

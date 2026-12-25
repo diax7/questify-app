@@ -105,7 +105,7 @@ function Interests({
 function About(props: DetailsFieldsProps) {
   return (
     <>
-      <NameFields {...props} both />
+      <NameFields {...props} />
       <KindField {...props} />
       <Interests {...props} />
     </>
@@ -225,7 +225,7 @@ function CityField({
 function Where(props: DetailsFieldsProps) {
   return (
     <>
-      <PlaceFields {...props} both />
+      <PlaceFields {...props} />
       {props.basics.kind === "virtual" ? null : (
         <FieldGroup layout="columns">
           <CityField {...props} />

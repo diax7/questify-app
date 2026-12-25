@@ -72,10 +72,30 @@ export const ORGANIZER_WORDS = {
   "studio.state.waitingQuestify": { ar: "بانتظار Questify", en: "Waiting for Questify" },
   "studio.state.updated": { ar: "آخر تحديث {time}", en: "Updated {time}" },
   "studio.state.clear": { ar: "لا شيء بانتظارك", en: "All clear" },
+  "studio.state.suspended": { ar: "موقوفة", en: "Suspended" },
+  "studio.state.readOnly": { ar: "للقراءة فقط", en: "Read-only" },
+  "studio.suspended.event": {
+    ar: "أوقف فريق Questify هذه الفعالية. السبب: {reason}",
+    en: "The Questify team suspended this event. Reason: {reason}",
+  },
+  "studio.suspended.organizer": {
+    ar: "أوقف فريق Questify جهتك المنظِّمة. السبب: {reason}",
+    en: "The Questify team suspended your organizer. Reason: {reason}",
+  },
 
   // The overview, through the life of an event.
   "studio.ready": { ar: "{done} من {total} جاهزة", en: "{done} of {total} ready" },
   "studio.need": { ar: "مطلوب", en: "Needed" },
+
+  // A text in both languages (ADR-898): one of the two is enough, and a mark says where the other is not there.
+  "studio.pair.neither": {
+    ar: "اكتبه بالعربية أو الإنجليزية.",
+    en: "Write it in Arabic or English.",
+  },
+  // What one of the two fields is called: "Heading (Arabic)".
+  "studio.pair.label": { ar: "{name} ({language})", en: "{name} ({language})" },
+  "studio.pair.only.ar": { ar: "بالعربية فقط", en: "Only in Arabic" },
+  "studio.pair.only.en": { ar: "بالإنجليزية فقط", en: "Only in English" },
   "studio.check": { ar: "للمراجعة", en: "To check" },
   "studio.readyList": { ar: "جاهز", en: "Ready" },
   "studio.askQuestify": { ar: "طلب التفعيل", en: "Ask Questify to open it" },
@@ -143,10 +163,6 @@ export const ORGANIZER_WORDS = {
     ar: "{questMany}: {quests} · الجوائز: {rewards}",
     en: "{questCap}: {quests} · Rewards: {rewards}",
   },
-  "studio.new.name": { ar: "اسم الفعالية", en: "Event name" },
-  "studio.new.nameNeeded": { ar: "اكتب اسم الفعالية", en: "Give the event a name" },
-  "studio.new.addArabic": { ar: "إضافة العربية", en: "Add Arabic" },
-  "studio.new.addEnglish": { ar: "إضافة الإنجليزية", en: "Add English" },
   "studio.new.open": { ar: "فتح الفعالية", en: "Open the event" },
   "studio.new.failed": { ar: "تعذّر إنشاء الفعالية", en: "Couldn't create the event" },
   "studio.new.askOwner": {
@@ -202,7 +218,7 @@ export const ORGANIZER_WORDS = {
   "studio.empty.maps.action": { ar: "إضافة خريطة", en: "Add a map" },
   "studio.empty.sponsors": { ar: "لا رعاة بعد", en: "No sponsors yet" },
   "studio.empty.sponsors.action": { ar: "إضافة راعٍ", en: "Add a sponsor" },
-  "studio.empty.invitations": { ar: "لا دعوات بعد", en: "No invitations yet" },
+  "studio.empty.invitations": { ar: "لم تُرسل أي دعوات بعد", en: "No invitations sent yet" },
   "studio.empty.invitations.action": { ar: "دعوة جديدة", en: "New invitation" },
   "studio.empty.control": { ar: "تُفتح عند بدء الفعالية", en: "Opens when the event starts" },
   "studio.empty.players": { ar: "لم ينضم أحد بعد", en: "No one has joined yet" },

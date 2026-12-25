@@ -14,6 +14,7 @@ import type { PairedView } from "#src/lib/device.ts";
 import { translatorFor, type Translate } from "#src/lib/language.ts";
 import { textFor } from "#src/lib/quests.ts";
 import { coinPicture, shutPicture } from "#src/lib/venue-art.ts";
+import { ArtImage } from "#src/ui/ArtImage.tsx";
 import styles from "#src/components/device.module.css";
 import stage from "#src/components/venue.module.css";
 
@@ -35,7 +36,7 @@ function Reward({
   const score = formatNumber(points, language);
   return (
     <p className={`${styles.points} ${resting ? styles.resting : ""}`}>
-      <img className={styles.coin} src={coinPicture(currency.icon)} alt="" draggable={false} />
+      <ArtImage className={styles.coin} src={coinPicture(currency.icon)} draggable={false} />
       <span aria-hidden="true">{score}</span>
       <span className={stage.said}>
         {t("screen.score", { score, currency: termFor(currency, language, points) })}

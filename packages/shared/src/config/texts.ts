@@ -9,6 +9,7 @@ import {
   type PlaceholderRule,
 } from "#src/i18n/translate";
 import { cleanBlockText, isRecord, points } from "#src/layout/content-read";
+import { filledIn } from "#src/text/one-language";
 import { DEFAULT_TERMS, wordParams } from "./terms";
 import type { ConfigIssue, Validation } from "./validate";
 
@@ -113,24 +114,29 @@ function checkLanguage(
   return { texts, issues };
 }
 
-/** The same texts with the keys in the approved list's order, so equal texts store and compose as one document. */
-function inOrder(texts: Texts, catalog: TextCatalog): Texts {
-  const ordered: Texts = {};
+/**
+ * The texts as they stand in both languages: a label that is written in one of them has that name in the other too
+ * (ADR-898). The keys are in the approved list's order, so equal texts store and compose as one document.
+ */
+function inBoth(texts: Record<Language, Texts>, catalog: TextCatalog): Record<Language, Texts> {
+  const both = emptyTexts();
   for (const key of catalog.approved) {
-    const text = texts[key];
-    if (text !== undefined) {
-      ordered[key] = text;
+    const { ar, en } = filledIn({ ar: texts.ar[key], en: texts.en[key] });
+    if (ar !== "") {
+      both.ar[key] = ar;
+      both.en[key] = en;
     }
   }
-  return ordered;
+  return both;
 }
 
 /**
  * Checks the texts an owner or editor saves, one set for the whole event: `{ar: {key: text}, en: {key: text}}`. A key that is
  * not on the approved list is refused. Each text is cleaned as the organizer's other words are (invisible and control
  * characters removed, Arabic-Indic digits written 0-9) and held to {@link EVENT_TEXT_MAX} characters. Placeholders that carry
- * a value must stay and no other may be added (the event's own word placeholders may go). A blank text is no change: it is
- * left out, so the platform text shows. The result is what to store and what the app receives.
+ * a value must stay and no other may be added (the event's own word placeholders may go). One language is enough and names the
+ * label in both. A text that is blank in both is no change: it is left out, so the platform text shows. The result is what
+ * to store and what the app receives.
  */
 export function validateEventTexts(
   input: unknown,
@@ -146,9 +152,9 @@ export function validateEventTexts(
   for (const language of LANGUAGES) {
     const checked = checkLanguage(catalog, language, input[language] ?? {});
     issues.push(...checked.issues);
-    texts[language] = inOrder(checked.texts, catalog);
+    texts[language] = checked.texts;
   }
-  return issues.length > 0 ? { ok: false, issues } : { ok: true, value: texts };
+  return issues.length > 0 ? { ok: false, issues } : { ok: true, value: inBoth(texts, catalog) };
 }
 
 /** Whether a stored text can be shown as the label: within the length, no control or bidi override characters, and the right placeholders. */
@@ -169,7 +175,8 @@ function isUsableLabel(
 /**
  * Reads stored or received texts tolerantly: a text is kept only when its key is approved and it is usable (not blank,
  * within the length, no control or bidi override characters, the right placeholders), so a damaged value, an older
- * shape or a key a newer server added never leaves a hole in a label (FR-1768). Anything else shows the platform text.
+ * shape or a key a newer server added never leaves a hole in a label (FR-1768). One that is kept in one language names the
+ * label in both. Anything else shows the platform text.
  */
 export function readEventTexts(
   stored: unknown,
@@ -190,7 +197,7 @@ export function readEventTexts(
       }
     }
   }
-  return result;
+  return inBoth(result, catalog);
 }
 
 /**

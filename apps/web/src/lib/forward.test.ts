@@ -15,6 +15,9 @@ const expectApiHeaders = (response: Response) => {
   );
 };
 
+const read = () => new Request(`${WEB}/v1/staff/me`);
+const write = () => new Request(`${WEB}/v1/staff/auth/password`, { method: "POST", body: "{}" });
+
 describe("forward (same-origin /v1 forwarder)", () => {
   let api: Upstream;
   let logged: Readonly<Record<string, string>>[] = [];
@@ -260,6 +263,26 @@ describe("forward (same-origin /v1 forwarder)", () => {
     expect(response.status).toBe(502);
     expect(logged[0]).toMatchObject({ reason: "unreachable" });
   });
+
+  it("asks a read once more when its connection breaks, and a write never", async () => {
+    let asked = 0;
+    const breaks = (times: number): typeof fetch => {
+      asked = 0;
+      return () => {
+        asked += 1;
+        return asked <= times
+          ? Promise.reject(new TypeError("fetch failed"))
+          : Promise.resolve(new Response("{}"));
+      };
+    };
+    expect((await forward(read(), options({ fetchImpl: breaks(1) }))).status).toBe(200);
+    expect([asked, logged]).toEqual([2, []]);
+    expect((await forward(read(), options({ fetchImpl: breaks(2) }))).status).toBe(502);
+    expect(asked).toBe(2);
+    expect((await forward(write(), options({ fetchImpl: breaks(1) }))).status).toBe(502);
+    expect(asked).toBe(1);
+  });
+
   describe("security headers (ADR-700)", () => {
     it("adds them when the API sends none", async () => {
       const response = await forward(new Request(`${WEB}/v1/staff/me`), options());

@@ -1,6 +1,7 @@
 import { EXPEDITION as c, toLocalInput } from "@questify/shared";
 import { StyleSheet, View } from "react-native";
 import { usePull } from "#src/api/use-fresh.ts";
+import { Art } from "#src/art/Art.tsx";
 import { CURRENCY_ART } from "#src/art/meaning.ts";
 import { CurrencyIcon } from "#src/components/Amount.tsx";
 import { AppText } from "#src/components/AppText.tsx";
@@ -8,7 +9,7 @@ import { Button } from "#src/components/Controls.tsx";
 import { Row, Rows } from "#src/components/Row.tsx";
 import { Failed, StateView } from "#src/components/StateView.tsx";
 import type { ActivityEntry } from "#src/event/activity-api.ts";
-import { amountLabel, knownIcon } from "#src/event/amount.ts";
+import { amountLabel, amountText, knownIcon } from "#src/event/amount.ts";
 import { useEvent, useTerms } from "#src/event/EventContext.tsx";
 import { EventPage } from "#src/event/EventScreen.tsx";
 import { PurseChip } from "#src/event/PurseChip.tsx";
@@ -23,6 +24,7 @@ import {
   daysOf,
   historyArt,
   historyWords,
+  isSealed,
   movedBy,
   signed,
   tells,
@@ -32,11 +34,7 @@ import {
 import { useHistory } from "#src/souk/use-history.ts";
 
 /** What a line moved. The coin stands beside what can be spent, and nowhere in an event without a shop (ADR-873). */
-function Sum({
-  moved: { amount, spendable },
-  waiting,
-  shop,
-}: Readonly<{ moved: Moved; waiting: boolean; shop: boolean }>) {
+function Sum({ moved: { amount, spendable }, shop }: Readonly<{ moved: Moved; shop: boolean }>) {
   const { t, language } = useI18n();
   const terms = useTerms();
   const shown = signed(amount, language);
@@ -46,12 +44,38 @@ function Sum({
       <AppText
         variant="label"
         accessibilityLabel={amountLabel(t, terms, language, shown)}
-        style={[s.amount, amount > 0 && s.up, waiting && s.waits]}
+        style={[s.amount, amount > 0 && s.up]}
       >
         {shown}
       </AppText>
     </View>
   );
+}
+
+/** The column of the amounts holds what is booked, and the desk's seal beside a prize that was picked up. */
+function booked(entry: ActivityEntry, shop: boolean) {
+  if (isSealed(entry)) return <Art name="check" size={22} />;
+  const moved = movedBy(entry);
+  return moved === null ? null : <Sum moved={moved} shop={shop} />;
+}
+
+/** What stands under the name of a line: what it was, and when; or that it waits, and what it may pay. */
+function useNote(entry: ActivityEntry, about: string | null): string {
+  const { t, language } = useI18n();
+  const terms = useTerms();
+  const zone = useZone();
+  const { points, multiplier } = entry;
+  const ranked = movedBy(entry)?.ranked ?? null;
+  const parts =
+    points === undefined
+      ? [
+          about,
+          multiplier === null ? null : t("activity.boosted"),
+          ranked === null ? null : `${t("town.rankPoints")} ${signed(ranked, language)}`,
+          toLocalInput(new Date(entry.at), zone).slice(11),
+        ]
+      : [about, t("town.inReview"), amountText(t, terms, language, points)];
+  return parts.filter((part) => part !== null).join(" · ");
 }
 
 /** One line of the record: its picture says what kind it is, its name what it was. */
@@ -66,23 +90,13 @@ function Entry({
 }>) {
   const { t, language } = useI18n();
   const { currency } = useTerms();
-  const zone = useZone();
   const { title, about } = historyWords(entry, t, language);
-  const moved = movedBy(entry);
-  const ranked = moved?.ranked ?? null;
-  const waiting = waits(entry);
-  const note = [
-    about,
-    entry.multiplier === null ? null : t("activity.boosted"),
-    ranked === null ? null : `${t("town.rankPoints")} ${signed(ranked, language)}`,
-    waiting ? t("town.inReview") : toLocalInput(new Date(entry.at), zone).slice(11),
-  ];
   return (
     <Row
       art={historyArt(entry, typeOf, CURRENCY_ART[knownIcon(currency.icon)])}
       title={title}
-      note={note.filter((part) => part !== null).join(" · ")}
-      end={moved === null ? null : <Sum moved={moved} waiting={waiting} shop={shop} />}
+      note={useNote(entry, about)}
+      end={booked(entry, shop)}
     />
   );
 }
@@ -169,11 +183,7 @@ export function History({ eventId }: Readonly<{ eventId: string }>) {
       title={t("history.title")}
       scroll
       pull={pull}
-      action={
-        balance === null ? undefined : (
-          <PurseChip balance={balance} onPress={() => openWay("rewards", eventId)} />
-        )
-      }
+      action={balance === null ? undefined : <PurseChip balance={balance} />}
     >
       <Inside {...read} />
     </EventPage>
@@ -186,5 +196,4 @@ const s = StyleSheet.create({
   sum: { flexDirection: "row", alignItems: "center", gap: 5 },
   amount: { fontSize: 16, lineHeight: 24, fontVariant: ["tabular-nums"] },
   up: { color: c.pine },
-  waits: { color: c.shade },
 });

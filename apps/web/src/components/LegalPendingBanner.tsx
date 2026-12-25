@@ -44,7 +44,7 @@ export function LegalPendingBanner({
     );
   };
   return (
-    <Notice tone="warning" role="note">
+    <Notice as="div" tone="warning" role="note">
       <strong>{t("legalPending.title")}</strong>
       <p>{t(membership.role === "owner" ? "legalPending.owner" : "legalPending.editor")}</p>
       <BulletList>

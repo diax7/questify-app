@@ -4,6 +4,7 @@ import {
   layoutAfter,
   readEventLayout,
   readEventTexts,
+  termsInBoth,
   validateEventBranding,
   validateEventTerms,
   validateEventTexts,
@@ -42,8 +43,8 @@ const brandingImages = (branding: Branding): ImageRef[] => [
 type Actor = Readonly<{ staffUserId: string; organizerId: string }>;
 
 /**
- * Replaces the event's words (FR-404, FR-940): a word left out returns to the default. Any status but archived, since a
- * name can be fixed after the event. Audited when it changes.
+ * Replaces the event's words (FR-404, FR-940): a word left out returns to the default, and one language is enough for each
+ * (ADR-898). Any status but archived, since a name can be fixed after the event. Audited when it changes.
  */
 export async function saveTerms(
   pool: Pool,
@@ -52,7 +53,7 @@ export async function saveTerms(
   input: unknown,
   meta: AuditMeta,
 ): Promise<SaveResult> {
-  const checked = validateEventTerms(input);
+  const checked = validateEventTerms(termsInBoth(input));
   if (!checked.ok) {
     return { ok: false, reason: "invalid", issues: checked.issues };
   }

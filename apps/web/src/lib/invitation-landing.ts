@@ -1,9 +1,6 @@
-import {
-  INVITATION_TOKEN,
-  invitationOpenSchema,
-  type InvitationOpen,
-  type Language,
-} from "@questify/shared";
+import { INVITATION_TOKEN, type InvitationOpen, type Language } from "@questify/shared";
+import { isRecord } from "#src/lib/is-record.ts";
+import { isText } from "#src/lib/is-text.ts";
 import type { PostResult } from "#src/lib/post-json.ts";
 import { waitIn } from "#src/lib/retry-after.ts";
 
@@ -21,14 +18,46 @@ export type Landing =
   | Readonly<{ kind: "unavailable" }>
   | Readonly<{ kind: "found"; event: InvitationOpen["event"] }>;
 
+type OpenEvent = InvitationOpen["event"];
+
+const isString = (value: unknown): boolean => typeof value === "string";
+const isMoment = (value: unknown): boolean => value === null || isString(value);
+
+/** Everything the answer says about the event, and nothing else: more would be about a player. */
+const EVENT_PARTS: Readonly<Record<keyof OpenEvent, (value: unknown) => boolean>> = {
+  id: isString,
+  joinCode: isString,
+  name: isText,
+  venue: isText,
+  kind: isString,
+  timezone: isString,
+  startsAt: isMoment,
+  endsAt: isMoment,
+  statusNow: isString,
+};
+
+/** The public event card in the open door's answer (`invitationOpenSchema`), read by hand: the page stays light. */
+function openedEvent(body: unknown): OpenEvent | undefined {
+  if (!isRecord(body) || Object.keys(body).join() !== "event") {
+    return undefined;
+  }
+  const event = body["event"];
+  const parts = Object.entries(EVENT_PARTS);
+  return isRecord(event) &&
+    Object.keys(event).length === parts.length &&
+    parts.every(([part, fits]) => fits(event[part]))
+    ? (event as OpenEvent)
+    : undefined;
+}
+
 /**
  * What the open door's answer means for the page. Only the public event card is read: a 404 is a link that has ended
  * (unknown, removed after 90 days, or its event is over), a 400 a link that is not ours, a 429 too many tries.
  */
 export function landingOf(result: PostResult): Landing {
   if (result.ok) {
-    const parsed = invitationOpenSchema.safeParse(result.body);
-    return parsed.success ? { kind: "found", event: parsed.data.event } : { kind: "unavailable" };
+    const event = openedEvent(result.body);
+    return event === undefined ? { kind: "unavailable" } : { kind: "found", event };
   }
   switch (result.status) {
     case 404:

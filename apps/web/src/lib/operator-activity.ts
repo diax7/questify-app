@@ -5,7 +5,6 @@ import {
   STAFF_BRIEFING_BODY_MAX,
   STAFF_BRIEFING_FIELDS,
   STAFF_BRIEFING_TITLE_MAX,
-  cleanAnnouncementText,
   operatorActivitySchema,
   staffBriefingTextIssue,
   type Language,
@@ -18,6 +17,7 @@ import {
   type StaffBriefingField,
   type StaffBriefingIssue,
 } from "@questify/shared";
+import { problemIn } from "#src/lib/announcements.ts";
 import { isRecord } from "#src/lib/is-record.ts";
 import { isolate, type Translate } from "#src/lib/language.ts";
 import { handleIn } from "#src/lib/players.ts";
@@ -123,7 +123,7 @@ export const messageMax = (field: StaffBriefingField): number =>
 export const messageProblem = (
   draft: StaffBriefingBody,
   field: StaffBriefingField,
-): StaffBriefingIssue | null => staffBriefingTextIssue(cleanAnnouncementText(draft[field]), field);
+): StaffBriefingIssue | null => problemIn(draft, field, staffBriefingTextIssue);
 
 /** The field a refused message was refused for, and why; null for a refusal that is about none. */
 export function refusedMessage(

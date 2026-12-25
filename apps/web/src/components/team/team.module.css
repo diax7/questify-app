@@ -1,0 +1,66 @@
+/* What somebody may do and where they stand: their role, their events and their state, the same columns in every row. */
+.access {
+  display: inline-grid;
+  grid-template-columns: 4rem 11rem 13rem;
+  align-items: center;
+  column-gap: var(--space-md);
+}
+
+.access > * {
+  min-inline-size: 0;
+}
+
+/* Names of events that are longer than their column are cut; the form shows them whole. */
+.scope {
+  max-inline-size: 100%;
+}
+
+.scope > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Not theirs yet: what an invitation will open once it is accepted. */
+.proposed {
+  overflow: hidden;
+  justify-self: start;
+  max-inline-size: 100%;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px dashed var(--color-text-muted);
+  border-radius: var(--radius-pill);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+/* Less room: where an invitation stands goes under its events, and everybody else is simply on the team. */
+@container (max-width: 52rem) {
+  .access {
+    grid-template-columns: 4rem 13rem;
+    row-gap: var(--space-xs);
+  }
+
+  .state {
+    grid-column: 2;
+  }
+
+  .settled {
+    display: none;
+  }
+}
+
+/* On a phone they follow each other. */
+@container (max-width: 42rem) {
+  .access {
+    display: inline-flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-sm);
+  }
+}

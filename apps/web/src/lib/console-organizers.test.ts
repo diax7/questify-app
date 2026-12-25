@@ -1,13 +1,8 @@
 import { MESSAGES } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import { historyKeyOf } from "#src/lib/console-history.ts";
-import {
-  byNearness,
-  clockOf,
-  dayOf,
-  didSomething,
-  readOrganizerDetail,
-} from "#src/lib/console-organizers.ts";
+import { byNearness, didSomething, readOrganizerDetail } from "#src/lib/console-organizers.ts";
+import { clockOf, dayOf } from "#src/lib/saudi-time.ts";
 
 describe("the words for an audit action in the console's history", () => {
   it.each([

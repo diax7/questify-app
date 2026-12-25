@@ -4,7 +4,7 @@ import type { HomeContent, HomeKey, InfoSection, PreviewPlace } from "@questify/
 import { useDesign } from "#src/components/design/DesignDraft.tsx";
 import type { FieldFault } from "#src/components/FieldFault.tsx";
 import { HomeContentEditor } from "#src/components/HomeContentEditor.tsx";
-import { WrittenIn, type EditorContext } from "#src/components/HomeContentFields.tsx";
+import type { EditorContext } from "#src/components/HomeContentFields.tsx";
 import { InfoContentEditor } from "#src/components/InfoContentEditor.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 
@@ -53,34 +53,29 @@ function useEditorContext(): EditorContext {
 
 /** The words of one of Home's blocks, or of a card. */
 export function HomeWords({ block }: Readonly<{ block: HomeKey }>) {
-  const { phone } = useDesign();
   const { content, write } = useWords({ screen: block === "page" ? "page" : "home" });
   return (
-    <WrittenIn language={phone.language}>
-      <HomeContentEditor
-        blockKey={block}
-        content={content}
-        context={useEditorContext()}
-        fault={useWrong(block)}
-        onChange={write}
-      />
-    </WrittenIn>
+    <HomeContentEditor
+      blockKey={block}
+      content={content}
+      context={useEditorContext()}
+      fault={useWrong(block)}
+      onChange={write}
+    />
   );
 }
 
 /** The words of one section of the event's info page. */
 export function InfoWords({ section }: Readonly<{ section: InfoSection }>) {
-  const { language, phone } = useDesign();
+  const { language } = useDesign();
   const { content, write } = useWords({ screen: "info" });
   return (
-    <WrittenIn language={phone.language}>
-      <InfoContentEditor
-        language={language}
-        section={section}
-        content={content}
-        fault={useWrong(section)}
-        onChange={write}
-      />
-    </WrittenIn>
+    <InfoContentEditor
+      language={language}
+      section={section}
+      content={content}
+      fault={useWrong(section)}
+      onChange={write}
+    />
   );
 }

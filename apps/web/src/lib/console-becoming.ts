@@ -1,4 +1,5 @@
 import {
+  filledIn,
   formatNumber,
   type AchievementAdmin,
   type ItemAdmin,
@@ -53,12 +54,21 @@ type Maybe = Becoming | false | undefined;
 const only = (all: readonly Maybe[]): readonly Becoming[] =>
   all.filter((one): one is Becoming => one !== false && one !== undefined && one.steps.length > 0);
 
-/** A name in the languages it changes in, the page's own first. A blank one cannot be saved, so it says nothing. */
-export const nameSteps = (from: Pair | null, to: Pair, language: Language): readonly Step[] =>
-  [language, otherLanguage(language)]
-    .map((code) => ({ was: from?.[code] ?? "", will: to[code].trim() }))
+/**
+ * A name in the languages it changes in for players, the page's own first; once when both read the same. A blank one
+ * cannot be saved, so it says nothing.
+ */
+export function nameSteps(from: Pair | null, to: Pair, language: Language): readonly Step[] {
+  const [before, after] = [filledIn(from ?? { ar: "", en: "" }), filledIn(to)];
+  return [language, otherLanguage(language)]
+    .map((code) => ({ was: before[code], will: after[code].trim() }))
     .filter(({ was, will }) => will !== "" && will !== was)
+    .filter(
+      (step, at, all) =>
+        all.findIndex((one) => one.was === step.was && one.will === step.will) === at,
+    )
     .map(({ was, will }) => (was === "" ? { to: will } : { from: was, to: will }));
+}
 
 // ---------------------------------------------------------------- the levels and their titles
 

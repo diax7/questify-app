@@ -109,7 +109,7 @@ export function ShellFrame({
               ref={sheet}
               id="shell-drawer"
               className={menu.open ? styles.sideOpen : styles.side}
-              {...(menu.open && { role: "group", "aria-label": t("dashNav.menu"), tabIndex: -1 })}
+              {...(menu.open && { role: "region", "aria-label": t("dashNav.menu"), tabIndex: -1 })}
               onClick={(pressed) => closeOnLink(pressed, close)}
             >
               {nav}

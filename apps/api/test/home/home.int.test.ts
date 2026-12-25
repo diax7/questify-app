@@ -477,6 +477,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the event home over HTTP", () 
         await owner("DELETE FROM organizer_feature_override WHERE organizer_id = $1", [organizer]);
       }
       expect(await shopsOf({ playerId: player.id })).toEqual([event.id]);
+      await owner(
+        `UPDATE platform_setting SET value = value || '{"shop": {"enabled": false}}' WHERE key = 'features'`,
+      );
+      try {
+        expect(await shopsOf({ playerId: player.id })).toEqual([]);
+      } finally {
+        await owner("UPDATE platform_setting SET value = value - 'shop' WHERE key = 'features'");
+      }
+      expect(await shopsOf({ playerId: player.id })).toEqual([event.id]);
     });
 
     it("says when the ranking is off", async () => {
@@ -577,7 +586,21 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the event home over HTTP", () 
       await complete(player.id, shown);
       const answer = await asPlayer(player.token, `/v1/events/${event.id}/quests`);
       expect(answer.statusCode).toBe(200);
-      const { categories } = answer.json<{ categories: { id: string; quests: Row[] }[] }>();
+      const { event: about, categories } = answer.json<{
+        event: Row;
+        categories: { id: string; quests: Row[] }[];
+      }>();
+      const [times] = await owner<{ starts_at: Date; ends_at: Date }>(
+        "SELECT starts_at, ends_at FROM event WHERE id = $1",
+        [event.id],
+      );
+      expect(about).toEqual({
+        statusNow: "live",
+        timezone: "Asia/Riyadh",
+        rehearsal: false,
+        startsAt: times?.starts_at.toISOString(),
+        endsAt: times?.ends_at.toISOString(),
+      });
       expect(categories.map((category) => category.id)).toEqual([event.category]);
       expect(categories[0]).toMatchObject({ name: { ar: "عام", en: "General" } });
       expect(categories[0]?.quests).toEqual([
@@ -594,6 +617,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the event home over HTTP", () 
           waiting: 0,
           waitingPoints: null,
           livePoll: false,
+          skipped: false,
           earned: 10,
           verification: [],
           state: "open",
@@ -676,7 +700,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the event home over HTTP", () 
       await complete(player.id, finishedQuest);
       const answer = await asPlayer(player.token, `/v1/events/${event.id}/quests`);
       const body = answer.json<{ event: Row; categories: { quests: Row[] }[] }>();
-      expect(body.event).toEqual({ statusNow: "live", timezone: "Asia/Riyadh", rehearsal: false });
+      expect(body.event).toMatchObject({
+        statusNow: "live",
+        timezone: "Asia/Riyadh",
+        rehearsal: false,
+      });
       const stateOf = (id: string) =>
         body.categories[0]?.quests.find((q) => q["id"] === id)?.["state"];
       expect([open, finishedQuest, later, over].map(stateOf)).toEqual([

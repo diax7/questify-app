@@ -85,8 +85,6 @@ describe("describeProblem for a refused new password (T-020)", () => {
   it.each([
     ["too_short", "staff.weak.tooShort"],
     ["too_long", "staff.weak.tooLong"],
-    ["same_as_email", "staff.weak.sameAsEmail"],
-    ["context_word", "staff.weak.contextWord"],
     ["breached", "staff.weak.breached"],
   ] as const)(
     "names the %s reason in the page's language instead of the generic text",

@@ -51,12 +51,19 @@ const isOver = (status: string | undefined): boolean => status === "ended" || st
 function useShopForm(shop: ShopSettings) {
   const over = isOver(useEventInfo()?.facts?.statusNow);
   const [changes, setChanges] = useState<Partial<ShopSettings>>({});
+  // Each language is a field of its own: the one nobody writes here is sent as it was last read, not as it was opened.
+  const [rules, setRules] = useState<Partial<ShopSettings["rules"]>>({});
   const [daysTyped, setDays] = useState<string | null>(null);
   const checked = useChecked<"days">();
   const rule = daysRule(shop, over);
   // Once the shop has closed, the days it had stand here, not those somebody was still typing.
   const days = rule === "frozen" || daysTyped === null ? String(shop.daysAfter) : daysTyped;
-  const typed = { ...shop, ...changes, daysAfter: numberTyped(days) };
+  const typed = {
+    ...shop,
+    ...changes,
+    rules: { ...shop.rules, ...rules },
+    daysAfter: numberTyped(days),
+  };
   const problem = shopDraftProblem(typed, shop, rule);
   const payload = shopRequest(typed, shop);
   return {
@@ -70,6 +77,7 @@ function useShopForm(shop: ShopSettings) {
     problem: daysFieldInvalid(problem) && checked.says("days", days === "") ? problem : undefined,
     right: problem === undefined,
     set: (change: Partial<ShopSettings>) => setChanges((now) => ({ ...now, ...change })),
+    write: (lang: Language, text: string) => setRules((now) => ({ ...now, [lang]: text })),
   };
 }
 
@@ -236,7 +244,7 @@ export function ShopDrawer({
     }
     return undefined;
   });
-  const { typed, payload, set } = form;
+  const { typed, payload, write } = form;
   const send = (sheet: HTMLFormElement) => {
     form.checked.send();
     if (!form.right) {
@@ -266,7 +274,7 @@ export function ShopDrawer({
         limit={2000}
         rows={5}
         disabled={busy}
-        change={(lang, text) => set({ rules: { ...typed.rules, [lang]: text } })}
+        change={write}
       />
       {dialog}
     </FormDrawer>

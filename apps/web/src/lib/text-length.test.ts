@@ -20,6 +20,8 @@ const DRAWN: readonly (readonly [string, number])[] = [
   ["ثابت شريف لطيف عارف", 17.4],
   ["حبيب طالب غالب نجيب", 17.6],
   ["قيس عباس فراس إلياس", 18],
+  // Accents take no room of their own.
+  ["José Ángel Öztürk ÇAĞLAR", 21.9],
 ];
 
 describe("lettersOf", () => {
@@ -31,9 +33,23 @@ describe("lettersOf", () => {
     },
   );
 
-  it("gives vowel marks and direction marks no width", () => {
+  it("gives accents, vowel marks and direction marks no width", () => {
     expect(lettersOf("مُحَمَّد")).toBe(lettersOf("محمد"));
     expect(lettersOf("\u2068Saud\u2069")).toBe(lettersOf("Saud"));
+    expect(lettersOf("ÇAĞLAR ÖZIL")).toBe(lettersOf("CAGLAR OZIL"));
+  });
+
+  it("counts an emoji as one picture of its own width, however many signs it is written with", () => {
+    const EMOJI = ["👍", "👎🏽", "❤️", "👨‍👩‍👧", "🇸🇦", "1️⃣", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "☕"];
+    // Drawn 1.25 of the type size wide by one device's font and 1.37 by another's.
+    expect(EMOJI.map(lettersOf)).toEqual(EMOJI.map(() => 2.4));
+    expect(lettersOf("نعم 👍👍")).toBeGreaterThanOrEqual(lettersOf("نعم ") + (2 * 1.37) / 0.6);
+  });
+
+  it("takes a letter it does not know for a wide one, so a name never leaves its place", () => {
+    for (const letter of "ЩЮЖŒ山田김") {
+      expect(lettersOf(letter.repeat(10)), letter).toBeGreaterThanOrEqual(10 / 0.6);
+    }
   });
 
   it("is never less than one, so an empty text cannot ask for an endless size", () => {

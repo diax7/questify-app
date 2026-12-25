@@ -77,7 +77,10 @@ async function checkDialog(
   await (
     await openPageMenu(page)
   )
-    .getByRole("menuitem", { name: language === "en" ? "Delete" : "حذف", exact: true })
+    .getByRole("menuitem", {
+      name: language === "en" ? "Delete draft" : "حذف المسودة",
+      exact: true,
+    })
     .click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await expectCleanLayout(page, `${language} event confirmation dialog`);

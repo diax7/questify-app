@@ -81,6 +81,12 @@ a.desk:focus-visible {
   grid-template-columns: 5.5rem 7.5rem 7rem 7rem;
   align-items: center;
   column-gap: var(--space-sm);
+  /* On the line's own middle, not on the feet of its letters: level with the name beside it. */
+  vertical-align: middle;
+}
+
+.pair {
+  display: contents;
 }
 
 .price {
@@ -108,7 +114,7 @@ a.desk:focus-visible {
   margin-inline-end: calc(6.75rem + var(--space-lg));
 }
 
-/* No room for columns: the numbers follow each other. */
+/* No room for columns: the numbers follow each other, and where that takes two lines each has two of them. */
 @container (max-width: 52rem) {
   .refill {
     min-inline-size: 0;
@@ -118,21 +124,16 @@ a.desk:focus-visible {
     margin-inline-end: 0;
   }
 
-  .numbers {
+  .numbers,
+  .pair {
     display: inline-flex;
     flex-wrap: wrap;
+    align-items: center;
     column-gap: var(--space-md);
   }
 
   .left > * {
     margin-inline-start: 0;
-  }
-}
-
-/* A phone has a line for what can still be done something about: what is left, and what waits at the desk. */
-@container (max-width: 42rem) {
-  .numbers > :is([data-none], .collected) {
-    display: none;
   }
 }
 

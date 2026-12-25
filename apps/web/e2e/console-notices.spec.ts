@@ -72,11 +72,11 @@ test("in English an event is paused with a message, then resumed", async ({ page
 
   // Then the question, which names the event and holds the words its players read.
   const asked = page.getByRole("alertdialog", { name: /^Pause play in .+\?$/ });
-  await asked.getByLabel("Message in English").fill("Back at noon.");
   await asked.getByRole("button", { name: "Pause play", exact: true }).click();
-  await expect(asked.getByText("Write the text.")).toHaveCount(1);
-  await expect(asked.getByLabel("Message in Arabic")).toBeFocused();
-  await asked.getByLabel("Message in Arabic").fill("نعود عند الظهر.");
+  await expect(asked.getByText("Write it in Arabic or English.")).toHaveCount(1);
+  await expect(asked.getByLabel("Message in English")).toBeFocused();
+  // One language is enough: players of the other one read it too.
+  await asked.getByLabel("Message in English").fill("Back at noon.");
   await asked.getByRole("button", { name: "Pause play", exact: true }).click();
   await expect(asked).toBeHidden();
   await expect(page.getByText(/^Play is paused in /)).toBeVisible();
@@ -105,7 +105,7 @@ test("in English pausing the whole platform asks first, and Cancel leaves play r
   await expect(asked).toBeVisible();
   // Players always read why: without the words nothing is sent.
   await asked.getByRole("button", { name: "Pause play", exact: true }).click();
-  await expect(asked.getByText("Write the text.")).toHaveCount(2);
+  await expect(asked.getByText("Write it in Arabic or English.")).toHaveCount(1);
   expect((await noticesOf(page)).maintenance.global).toBeNull();
   await asked.getByRole("button", { name: "Cancel" }).click();
   await expect(asked).toBeHidden();

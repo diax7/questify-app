@@ -1,6 +1,13 @@
 "use client";
 
-import { useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { AppLink } from "#src/ui/AppLink.tsx";
 import { Icon, type IconName } from "#src/ui/Icon.tsx";
 import styles from "#src/ui/menu.module.css";
@@ -120,6 +127,25 @@ type PanelProps = Readonly<{
 }>;
 
 /**
+ * Lines that are read when the menu opens take the place of the one that says so, and the focus on that one goes with it:
+ * the first of them takes it, so the arrows and Escape still work. Returns what the menu tells about opening and closing.
+ */
+function useFocusOnNewLines(
+  panel: RefObject<HTMLElement | null>,
+  sections: readonly MenuSection[],
+): (open: boolean) => void {
+  const isOpen = useRef(false);
+  useEffect(() => {
+    if (isOpen.current && panel.current !== null && document.activeElement === document.body) {
+      firstLine(panel.current)?.focus();
+    }
+  }, [panel, sections]);
+  return (open) => {
+    isOpen.current = open;
+  };
+}
+
+/**
  * The lines behind one button: a menu under the button, and on a phone a sheet from the bottom edge. Arrow keys move in
  * it, Escape closes it and gives the focus back. A line runs once the menu has closed and the focus is on its button
  * again, so a dialog it opens returns there.
@@ -134,6 +160,7 @@ export function MenuPanel({
   opened,
 }: PanelProps) {
   const panel = useRef<HTMLDivElement>(null);
+  const setOpen = useFocusOnNewLines(panel, sections);
   const close = () => {
     panel.current?.hidePopover();
     menu.button.current?.focus();
@@ -154,6 +181,7 @@ export function MenuPanel({
         }
       }}
       onToggle={(change) => {
+        setOpen(change.newState === "open");
         if (change.newState === "open") {
           firstLine(change.currentTarget)?.focus();
           opened?.();

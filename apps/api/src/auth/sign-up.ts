@@ -223,7 +223,7 @@ async function checkSignUpForm(
   if (typeof form !== "string") {
     return form;
   }
-  const policy = checkPasswordPolicy(input.password, email);
+  const policy = checkPasswordPolicy(input.password);
   return policy.ok ? form : { kind: "weak", reason: policy.reason };
 }
 

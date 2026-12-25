@@ -112,8 +112,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push to a group (HTTP)", () =>
       const refused: [string, Json, string[]][] = [
         [
           "an empty title",
-          body(eventAudience("NAJD1"), { title: { ar: "", en: TITLE.en } }),
-          ["title.ar:required"],
+          body(eventAudience("NAJD1"), { title: { ar: "", en: "" } }),
+          ["title.ar:required", "title.en:required"],
         ],
         [
           "the wrong script",
@@ -216,7 +216,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push to a group (HTTP)", () =>
       await reset();
       const key = randomUUID();
       const payload = body(eventAudience("NAJD1"), {
-        title: { ar: "  عرض   الأسبوع ", en: "This   week's offer" },
+        title: { ar: "", en: "This   week's offer" },
         body: { ar: "تحدٍّ جديد ٣ نقاط", en: "A new\nchallenge" },
       });
       const first = await admin("POST", "/v1/admin/group-pushes", payload, key);
@@ -227,7 +227,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("push to a group (HTTP)", () =>
         state: "done",
         reach: 1,
         notices: 1,
-        title: { ar: "عرض الأسبوع", en: "This week's offer" },
+        title: { ar: "This week's offer", en: "This week's offer" },
         body: { ar: "تحدٍّ جديد 3 نقاط", en: "A new challenge" },
       });
       const replay = await admin("POST", "/v1/admin/group-pushes", payload, key);

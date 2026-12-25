@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { MARK, markWidth, placeColumn, placeSize, placeWidth } from "#src/climb/columns.ts";
+import {
+  MARK,
+  markWidth,
+  placeColumn,
+  placeSize,
+  placeWidth,
+  scoreColumn,
+} from "#src/climb/columns.ts";
+import type { ShownRow } from "#src/event/ranking.ts";
 
 vi.mock("#src/art/registry.ts", () => ({ ART: {} }));
 
@@ -35,5 +43,32 @@ describe("the room for a place", () => {
     const column = placeColumn([248], "en");
     expect(markWidth(column, 1.1)).toBeGreaterThan(markWidth(column, 1));
     expect(markWidth(column, 2)).toBe(markWidth(column, 1.2));
+  });
+});
+
+/** What a browser measures for these scores, in letters of 15 points. */
+const SCORES: readonly (readonly [number, number])[] = [
+  [20, 20],
+  [60, 21],
+  [99, 20],
+  [888, 27],
+  [1286, 37],
+  [888888, 58],
+];
+
+const scored = (...scores: readonly (number | null)[]): number =>
+  scoreColumn(
+    scores.map((score) => ({ score }) as ShownRow),
+    "en",
+  );
+
+describe("the room for a score", () => {
+  it.each(SCORES)("holds all of %s", (score, wide) => {
+    expect(scored(score)).toBeGreaterThan(wide);
+  });
+
+  it("is as wide as the widest of a list, and nothing where only places are shown", () => {
+    expect(scored(20, 1286)).toBe(scored(1286));
+    expect(scored(null)).toBe(0);
   });
 });

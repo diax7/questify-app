@@ -6,7 +6,6 @@ import styles from "#src/components/console/console.module.css";
 import { NothingFound } from "#src/components/console/Parts.tsx";
 import { useRefusal } from "#src/components/organizer/use-refusal.ts";
 import { useAskedPlayer } from "#src/lib/asked-player.ts";
-import { dayOf } from "#src/lib/console-organizers.ts";
 import {
   PLAYERS_SEARCH_API,
   USERNAME_LEAST,
@@ -16,6 +15,7 @@ import {
 import type { PlayerQuestion } from "#src/lib/console-search.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { requestJson } from "#src/lib/post-json.ts";
+import { dayOf } from "#src/lib/saudi-time.ts";
 import { Avatar } from "#src/ui/Avatar.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import { Badge } from "#src/ui/Feedback.tsx";

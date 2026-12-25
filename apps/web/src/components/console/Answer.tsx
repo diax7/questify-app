@@ -3,8 +3,8 @@
 import type { Language } from "@questify/shared";
 import { useState, type ReactNode } from "react";
 import { clockIn } from "#src/lib/clock.ts";
-import { SAUDI_ZONE } from "#src/lib/console-questify.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { SAUDI_ZONE } from "#src/lib/saudi-time.ts";
 import type { ConsoleRead } from "#src/lib/use-console-read.ts";
 import { ButtonLink } from "#src/ui/Button.tsx";
 import { Failed } from "#src/ui/Failed.tsx";

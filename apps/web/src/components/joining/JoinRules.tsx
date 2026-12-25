@@ -2,13 +2,13 @@
 
 import { formatNumber, joinList, termFor, type Language, type NameDisplay } from "@questify/shared";
 import type { ReactNode } from "react";
-import { OnOff } from "#src/components/event/FeatureRows.tsx";
-import type { Place } from "#src/components/joining/use-joining.ts";
-import { eventApi } from "#src/components/organizer/EventScope.tsx";
-import { useFlip } from "#src/components/organizer/use-flip.ts";
+import styles from "#src/components/joining/joining.module.css";
 import { useEventTerms, useTranslator } from "#src/components/TermsScope.tsx";
 import type { JoinSetup } from "#src/lib/joining.ts";
+import type { useDrawerAddress } from "#src/ui/address.tsx";
+import { Button } from "#src/ui/Button.tsx";
 import { Badge } from "#src/ui/Feedback.tsx";
+import type { IconName } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
 
@@ -19,78 +19,51 @@ export const NAMED = {
   both: "names.display.both",
 } as const satisfies Record<NameDisplay, string>;
 
-type Setting = Readonly<{
-  place: Place;
-  setup: JoinSetup;
-  /** The address of a setting's form; left out once nothing can change. */
-  hrefOf: ((name: string) => string) | undefined;
-}>;
+/** Where the forms of the settings open; left out once nothing can change. */
+type Forms = Pick<ReturnType<typeof useDrawerAddress>, "edit" | "editHref"> | undefined;
 
-/** Only people on the guest list come in: a switch, saved at once. With nobody on the list it says that. */
-function GuestsOnly({
-  place,
-  setup: { rules, guests },
-  changes,
-}: Omit<Setting, "hrefOf"> & Readonly<{ changes: boolean }>) {
-  const { language } = place;
+/** One setting with how it stands now, and at its end the way to change it, or that it stays as it is and why. */
+function Setting({
+  language,
+  icon,
+  title,
+  name,
+  forms,
+  facts,
+  fixed,
+}: Readonly<{
+  language: Language;
+  icon: IconName;
+  title: string;
+  /** Its form, by its name in the address. */
+  name: "domains" | "welcome" | "names";
+  forms: Forms;
+  facts: readonly ReactNode[];
+  /** What says why it cannot change any more. */
+  fixed?: ReactNode;
+}>) {
   const t = useTranslator(language);
-  const { on, busy, flip } = useFlip(language, eventApi(place), {
-    path: "/join/rules",
-    on: rules.guestListOnly,
-    payload: (guestListOnly) => ({ guestListOnly }),
-  });
-  const label = t("joinRules.guestListOnly");
-  return (
-    <ListRow
-      tight
-      language={language}
-      icon="list"
-      title={label}
-      state={on && guests === 0 ? <Badge tone="warning">{t("guests.empty")}</Badge> : undefined}
-      action={
-        <OnOff
-          language={language}
-          label={label}
-          owner={changes}
-          on={on}
-          busy={busy}
-          flip={(next) => void flip(next)}
-        />
-      }
-    />
+  const row = { language, icon, title, facts };
+  if (fixed !== undefined) {
+    const stays = (
+      <span className={styles.fixed}>
+        <Badge>{t("office.fixed")}</Badge>
+        {fixed}
+      </span>
+    );
+    return <ListRow {...row} action={stays} />;
+  }
+  const action = t("studio.row.edit");
+  const edit = forms && (
+    <Button
+      size="sm"
+      aria-label={t("liveOps.rowAction", { action, name: title })}
+      onClick={() => forms.edit(name)}
+    >
+      {action}
+    </Button>
   );
-}
-
-/** What everybody gets who joins, until somebody has it: from then on it stays. */
-function Welcome({ place: { language }, setup, hrefOf }: Setting) {
-  const t = useTranslator(language);
-  const { currency } = useEventTerms();
-  const { welcomePoints } = setup.rules;
-  const { welcomeLocked } = setup;
-  return (
-    <ListRow
-      language={language}
-      icon="gift"
-      title={t("joinRules.welcome")}
-      href={welcomeLocked ? undefined : hrefOf?.("welcome")}
-      state={
-        welcomeLocked ? (
-          <>
-            <Badge>{t("office.fixed")}</Badge>
-            {infoTip(t, "joinRules.welcomeLocked")}
-          </>
-        ) : undefined
-      }
-      facts={[
-        welcomePoints === null
-          ? t("office.noBonus")
-          : t("rewards.priceShort", {
-              points: formatNumber(welcomePoints, language),
-              currency: termFor(currency, language),
-            }),
-      ]}
-    />
-  );
+  return <ListRow {...row} href={forms?.editHref(name)} action={edit} />;
 }
 
 /** How players are named, and who sees a full name when it shows one. */
@@ -99,41 +72,63 @@ function useNaming(language: Language, { display, audience }: JoinSetup["names"]
   return [t(NAMED[display]), display === "username" ? null : t(`names.audience.${audience}`)];
 }
 
+/** What everybody gets who joins, in the event's own currency. */
+function useWelcome(language: Language, points: number | null): string {
+  const t = useTranslator(language);
+  const { currency } = useEventTerms();
+  return points === null
+    ? t("office.noBonus")
+    : t("rewards.priceShort", {
+        points: formatNumber(points, language),
+        currency: termFor(currency, language),
+      });
+}
+
 /**
- * Who can join, each setting with how it stands now: a press on it opens its form. `before` are the settings of the event
- * itself that stand with them on their own page.
+ * Who can join, each setting with how it stands now and the way to change it. `before` are the settings of the event
+ * itself that stand with them on their own page, `children` what comes after them. The welcome bonus stays as it is from
+ * the moment somebody has it.
  */
 export function JoinRules({
-  place,
+  language,
   setup,
-  hrefOf,
+  forms,
   before,
-}: Setting & Readonly<{ before?: ReactNode }>) {
-  const { language } = place;
+  children,
+}: Readonly<{
+  language: Language;
+  setup: JoinSetup;
+  forms: Forms;
+  before?: ReactNode;
+  children?: ReactNode;
+}>) {
   const t = useTranslator(language);
   const naming = useNaming(language, setup.names);
-  const { emailDomains } = setup.rules;
+  const { emailDomains, welcomePoints } = setup.rules;
+  const welcome = useWelcome(language, welcomePoints);
+  const of = { language, forms };
   return (
     <List label={t("joinRules.title")}>
       {before}
-      <GuestsOnly place={place} setup={setup} changes={hrefOf !== undefined} />
-      <ListRow
-        language={language}
+      <Setting
+        {...of}
         icon="mail"
         title={t("joinRules.domains")}
-        href={hrefOf?.("domains")}
+        name="domains"
         facts={[
           emailDomains.length === 0 ? t("office.anyEmail") : joinList(emailDomains, language),
         ]}
       />
-      <Welcome place={place} setup={setup} hrefOf={hrefOf} />
-      <ListRow
-        language={language}
-        icon="user"
-        title={t("names.display")}
-        href={hrefOf?.("names")}
-        facts={naming}
+      <Setting
+        {...of}
+        icon="gift"
+        title={t("joinRules.welcome")}
+        name="welcome"
+        facts={[welcome]}
+        fixed={setup.welcomeLocked ? infoTip(t, "joinRules.welcomeLocked") : undefined}
       />
+      <Setting {...of} icon="user" title={t("names.display")} name="names" facts={naming} />
+      {children}
     </List>
   );
 }

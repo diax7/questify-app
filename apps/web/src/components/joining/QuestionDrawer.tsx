@@ -23,6 +23,7 @@ import {
   questionProblems,
   questionTyped,
   withQuestion,
+  wrongChoices,
   type QuestionPart,
   type QuestionTyped,
 } from "#src/lib/join-questions.ts";
@@ -37,12 +38,17 @@ import type { MenuItems } from "#src/ui/Menu.tsx";
 function useQuestionForm(language: Language, first: () => QuestionTyped) {
   const t = useTranslator(language);
   const form = useTyped<QuestionTyped, QuestionPart>(first, questionProblems);
+  const says = (part: QuestionPart) => {
+    if (part === "words") {
+      return t("office.writeQuestion");
+    }
+    const wrong = wrongChoices(form.typed.choices).get(part.slice("choice:".length));
+    return t(wrong === "same" ? "office.otherChoice" : "office.writeChoice");
+  };
   return {
     ...form,
     problem: (part: QuestionPart, empty = true): string | undefined =>
-      form.shows(part, empty)
-        ? t(part === "words" ? "office.writeQuestion" : "office.writeChoice")
-        : undefined,
+      form.shows(part, empty) ? says(part) : undefined,
   };
 }
 

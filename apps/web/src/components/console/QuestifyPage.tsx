@@ -15,7 +15,6 @@ import { useTab } from "#src/components/console/use-tab.ts";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
 import { textIn } from "#src/lib/console-daily.ts";
-import { dayOf } from "#src/lib/console-organizers.ts";
 import {
   METRIC_ART,
   QUESTIFY_API,
@@ -33,6 +32,7 @@ import {
 } from "#src/lib/console-questify.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { finishedIn, type Place } from "#src/lib/questify-becoming.ts";
+import { dayOf } from "#src/lib/saudi-time.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useNow } from "#src/lib/use-now.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
@@ -182,10 +182,14 @@ function Quests({
   const t = translatorFor(language);
   const { edit } = useDrawerAddress();
   const { campaign, now } = place;
+  // Under a campaign that is still written the line with Publish says it.
+  const saidBelow = campaign !== null && phaseOf(campaign, now) === "draft";
   return (
     <>
       {all.length === 0 ? (
-        <Muted>{t("console.questify.noQuests")}</Muted>
+        saidBelow ? null : (
+          <Muted>{t("console.questify.noQuests")}</Muted>
+        )
       ) : (
         <List ordered long label={name}>
           {all.map((quest) => (

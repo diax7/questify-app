@@ -1,7 +1,8 @@
 "use client";
 
-import { legalInForceSchema, organizerDocuments, type OrganizerDocument } from "@questify/shared";
+import { organizerDocuments, type OrganizerDocument } from "@questify/shared";
 import { useCallback, useEffect, useState } from "react";
+import { readLegalInForce } from "#src/lib/legal-in-force.ts";
 import { requestJson } from "#src/lib/post-json.ts";
 
 export type OrganizerDocuments =
@@ -23,15 +24,15 @@ export function useOrganizerDocuments(): OrganizerDocuments {
   useEffect(() => {
     let alive = true;
     void requestJson("GET", "/v1/legal").then((result) => {
-      const parsed = result.ok ? legalInForceSchema.safeParse(result.body) : undefined;
+      const inForce = result.ok ? readLegalInForce(result.body) : undefined;
       if (!alive) {
         return;
       }
-      if (parsed?.success !== true) {
+      if (inForce === undefined) {
         setFailed(true);
         return;
       }
-      setState({ kind: "ready", documents: organizerDocuments(parsed.data.documents) });
+      setState({ kind: "ready", documents: organizerDocuments(inForce) });
     });
     return () => {
       alive = false;

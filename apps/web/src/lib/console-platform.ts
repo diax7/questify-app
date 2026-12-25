@@ -17,8 +17,8 @@ import {
   type MessageKey,
   type PlatformNumbers,
 } from "@questify/shared";
-import { clockOf } from "#src/lib/console-organizers.ts";
 import type { Translate } from "#src/lib/language.ts";
+import { clockOf } from "#src/lib/saudi-time.ts";
 
 /** The console's platform pages (T-709): health, numbers, and the admin accounts with their sessions. */
 export const HEALTH_API = "/v1/admin/health";

@@ -1,6 +1,6 @@
 "use client";
 
-import type { Language } from "@questify/shared";
+import { asWritten, type Language } from "@questify/shared";
 import { useRef, useState } from "react";
 import { ActionDialog } from "#src/components/console/ActionDialog.tsx";
 import { MessageFields } from "#src/components/console/MessageFields.tsx";
@@ -152,7 +152,7 @@ export function PauseDialog({
   }>) {
   const t = translatorFor(language);
   const { whom, message: before } = asked;
-  const [message, setMessage] = useState<MessageDraft>(before ?? NO_MESSAGE);
+  const [message, setMessage] = useState<MessageDraft>(() => asWritten(before ?? NO_MESSAGE));
   const [tried, setTried] = useState(false);
   const { say, saved, failed } = useToast();
   const readNow = useReadNow(language);

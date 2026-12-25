@@ -153,11 +153,11 @@ describe("a template draft", () => {
     const draft = templateDraftOf(template);
     const notJson = checkTemplate({ ...draft, body: "{ not json" });
     expect(!notJson.ok && notJson.fields.has("body")).toBe(true);
-    const swapped = checkTemplate({ ...draft, name: { ar: "Conference", en: "Conference" } });
+    const swapped = checkTemplate({ ...draft, name: { ar: "Conference", en: "مؤتمر" } });
     expect(!swapped.ok && swapped.fields.has("name.ar")).toBe(true);
     const bidi = checkTemplate({ ...draft, name: { ar: "مؤتمر", en: "Con‮ference" } });
     expect(!bidi.ok && bidi.fields.has("name.en")).toBe(true);
-    const blank = checkTemplate({ ...draft, description: { ar: "  ", en: "Text" } });
+    const blank = checkTemplate({ ...draft, description: { ar: "  ", en: "" } });
     expect(!blank.ok && blank.fields.has("description.ar")).toBe(true);
     const empty = checkTemplate({ ...draft, body: "{}" });
     expect(!empty.ok && [...empty.fields].some((field) => field.startsWith("body"))).toBe(true);
@@ -231,19 +231,37 @@ describe("an achievement draft", () => {
     expect(!falling.ok && falling.fields.has("thresholds")).toBe(true);
   });
 
+  it("names falling thresholds beside a name in neither language, not one after the other", () => {
+    const draft = { ...achievementDraftOf(achievement), name: { ar: "", en: " " } };
+    const both = checkAchievement(achievement, { ...draft, bronze: "60" });
+    expect(!both.ok && [...both.fields].toSorted()).toEqual(["name.ar", "name.en", "thresholds"]);
+    const name = checkAchievement(achievement, draft);
+    expect(!name.ok && [...name.fields].toSorted()).toEqual(["name.ar", "name.en"]);
+  });
+
   it("refuses a blank, unsafe or swapped-language name", () => {
     const draft = achievementDraftOf(achievement);
     for (const [name, field] of [
       [{ ar: "ا\u0007", en: "A" }, "name.ar"],
       [{ ar: "ا", en: "A\u202e" }, "name.en"],
-      [{ ar: "   ", en: "A" }, "name.ar"],
-      [{ ar: "Name", en: "Name" }, "name.ar"],
+      [{ ar: "   ", en: "" }, "name.ar"],
+      [{ ar: "Name", en: "A" }, "name.ar"],
       [{ ar: "ا", en: "اسم" }, "name.en"],
       [{ ar: "ا٣", en: "A" }, "name.ar"],
     ] as const) {
       const checked = checkAchievement(achievement, { ...draft, name });
       expect(!checked.ok && checked.fields.has(field), JSON.stringify(name)).toBe(true);
     }
+  });
+
+  it("takes a name in one language, stores it for both, and opens it as it was written", () => {
+    const draft = { ...achievementDraftOf(achievement), name: { ar: "", en: "Explorer" } };
+    const checked = checkAchievement(achievement, draft);
+    const name = { ar: "Explorer", en: "Explorer" };
+    expect(checked.ok && checked.doc.name).toEqual(name);
+    const stored = { ...achievement, name };
+    expect(achievementDraftOf(stored).name).toEqual({ ar: "", en: "Explorer" });
+    expect(isAchievementDirty(stored, achievementDraftOf(stored))).toBe(false);
   });
 
   it("sends the item only when the draft changes it: left out, the API keeps it (T-404d)", () => {

@@ -401,7 +401,8 @@ function csvLine(
  */
 export function parseSessionsCsv(text: string, zone: string, window: SessionWindow): SessionImport {
   const clean = text.replace(/^\uFEFF/u, "");
-  const first = clean.split(/\r?\n/u, 1)[0] ?? "";
+  // The first line with text names the columns, and shows what stands between them.
+  const first = clean.split(/\r?\n/u).find((line) => line.trim() !== "") ?? "";
   // An empty row holds nothing to read, but the rows after it keep the number a spreadsheet gives them.
   const table = csvRows(clean, delimiterOf(first))
     .map((cells, at) => ({ cells, line: at + 1 }))

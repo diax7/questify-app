@@ -34,12 +34,12 @@ export const hasArt = (html: string, name: string): boolean => html.includes(`da
 const heard = (about: string, inside: string): string =>
   plain(
     /aria-label="([^"]*)"/u.exec(about)?.[1] ??
-      wordsOf(inside.replaceAll(/<(\w+)[^>]*aria-label="([^"]*)"[^>]*>.*?<\/\1>/gu, " $2 ")),
+      wordsOf(inside.replaceAll(/<(\w+)[^>]*aria-label="([^"]*)"[^>]*>.*?<\/\1>/gsu, " $2 ")),
   );
 
 /** Each button: what a screen reader calls it, and whether it can be pressed. */
 export const buttonsOf = (html: string): readonly (readonly [name: string, on: boolean])[] =>
-  [...html.matchAll(/<(button|div)((?=[^>]*role="button")[^>]*)>(.*?)<\/\1>/gu)].map(
+  [...html.matchAll(/<(button|div)((?=[^>]*role="button")[^>]*)>(.*?)<\/\1>/gsu)].map(
     ([, , about = "", inside = ""]) => [
       heard(about, inside),
       !about.includes('aria-disabled="true"'),

@@ -5,6 +5,7 @@ import {
   daysOf,
   historyArt,
   historyWords,
+  isSealed,
   movedBy,
   signed,
   tells,
@@ -44,25 +45,45 @@ describe("a line of the points history", () => {
   it("says what it was for, in either language (FR-410)", () => {
     expect(words(line())).toEqual({ title: "Find the lantern", about: null });
     expect(words(line(), "ar")).toEqual({ title: "ابحث عن الفانوس", about: null });
-    const tote = { title: { en: "Tote bag", ar: "حقيبة" } };
-    expect(words(about("redeem", tote)).title).toBe("Reserved: Tote bag");
-    expect(words(about("redeem_return", tote), "ar").title).toBe("استرداد: حقيبة");
     expect(words(about("session", { title: { en: "Opening", ar: null } }), "ar").title).toBe(
       "Opening",
     );
   });
 
-  it("says which prize the desk gave out, with its picture and no amount", () => {
+  it("is a prize by its name alone, and says under it what became of it", () => {
+    const tote = { title: { en: "Tote bag", ar: "حقيبة" } };
+    const said = (kind: string) => [
+      words(about(kind, tote)),
+      words(about(kind, tote), "ar"),
+      words(about(kind, { title: null })).title,
+    ];
+    // Without the prize's name it still says what happened.
+    expect(said("redeem")).toEqual([
+      { title: "Tote bag", about: "Reserved" },
+      { title: "حقيبة", about: "حجز" },
+      "Reserved",
+    ]);
+    expect(said("redeem_return")).toEqual([
+      { title: "Tote bag", about: "Returned" },
+      { title: "حقيبة", about: "استرداد" },
+      "Returned",
+    ]);
+    expect(said("handover")).toEqual([
+      { title: "Tote bag", about: "Picked up" },
+      { title: "حقيبة", about: "استلام" },
+      "Picked up",
+    ]);
+  });
+
+  it("has the picture of the prize the desk gave out and no amount: the seal stands there", () => {
     const pin = { en: "Brass pin", ar: "دبوس" };
     const given = about("handover", { title: pin, scoreDelta: 0, balanceDelta: 0 });
-    expect(words(given)).toEqual({ title: "Collected: Brass pin", about: null });
-    expect(words(given, "ar").title).toBe("استلام: دبوس");
     expect(art(given)).toBe("reward-pin");
     expect(movedBy(given)).toBeNull();
     expect(tells(given)).toBe(true);
-    // Without the prize's name it still says what happened.
+    expect(isSealed(given)).toBe(true);
+    expect(isSealed(about("redeem", { title: pin }))).toBe(false);
     const nameless = about("handover", { title: null, scoreDelta: 0, balanceDelta: 0 });
-    expect(words(nameless).title).toBe("Picked up");
     expect(art(nameless)).toBe("place-prizes");
   });
 
@@ -86,7 +107,7 @@ describe("a line of the points history", () => {
   });
 
   it("is a balance change when nobody says more, and keeps the name it has", () => {
-    expect(words(about("redeem", { title: null }))).toEqual({
+    expect(words(about("adjust", { title: null }))).toEqual({
       title: "Balance change",
       about: null,
     });
@@ -100,7 +121,9 @@ describe("a line of the points history", () => {
     expect(art(line(), "quiz")).toBe("quest-quiz");
     expect(art(line({ kind: "first_bonus", bonusSlots: 10 }), "vote")).toBe("quest-vote");
     expect(art(line())).toBe("backpack");
-    expect(art(line({ kind: "pending", points: 30 }), "quiz")).toBe("hourglass");
+    // An answer that waits is its quest's too: before the list of quests is there, one that is sent in.
+    expect(art(line({ kind: "pending", points: 30 }), "location")).toBe("quest-location");
+    expect(art(line({ kind: "pending", points: 30 }))).toBe("quest-submission");
     expect(art(about("redeem", { title: { en: "Brass pin", ar: "دبوس" } }))).toBe("reward-pin");
     expect(art(about("streak", { title: null }))).toBe("flame");
     expect(art(about("adjust", { title: null }))).toBe("coin-date");
@@ -133,7 +156,7 @@ describe("what a line moved", () => {
     const held = line({ kind: "pending", scoreDelta: 0, balanceDelta: 0, points: 150 });
     expect(waits(held)).toBe(true);
     expect(waits(line())).toBe(false);
-    expect(movedBy(held)).toEqual({ amount: 150, spendable: false, ranked: null });
+    expect(movedBy(held)).toBeNull();
   });
 
   it("is no line of the record when it is nothing: no kind but a handover tells anything then", () => {

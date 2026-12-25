@@ -30,8 +30,9 @@ const VERIFICATION: Readonly<Record<string, string>> = {
 
 /**
  * Daily and weekly category refresh in the database (T-304c, migration 0046, ADR-204): the repeat cap, "done", the
- * gates and the bonus counted inside the current period; the occurrence and the points kept for life; switches between
- * refresh modes; only repeatable types in a refreshing category. A day passing is played by moving rows back a day.
+ * gates, the bonus and what the list says was earned (0260), all counted inside the current period; the occurrence and
+ * the points kept for life; switches between refresh modes; only repeatable types in a refreshing category. A day
+ * passing is played by moving rows back a day.
  */
 describe.skipIf(TEST_DATABASE_URL === undefined)("category refresh (database)", () => {
   let db: TestDatabase;
@@ -161,6 +162,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("category refresh (database)", 
       [enrollment],
     );
   };
+  const takeBack = async (event: string, entry: string | undefined) =>
+    query(team(), "SELECT * FROM remove_award($1, $2, 'Counted twice', $3, $4)", [
+      event,
+      entry,
+      randomUUID(),
+      randomUUID(),
+    ]);
   const bonuses = async (enrollment: string) =>
     owner<{ score_delta: string }>(
       "SELECT score_delta FROM ledger_entry WHERE enrollment_id = $1 AND kind = 'bonus' ORDER BY id",
@@ -176,6 +184,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("category refresh (database)", 
         done: number;
         earned: string;
         lock: string | null;
+        bonus_earned: string;
         bonus_settled: boolean;
         refresh: string;
         resets_at: Date | null;
@@ -342,7 +351,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("category refresh (database)", 
   });
 
   describe("done and the gates", () => {
-    it("resets done each day while earned stays lifetime, and reads the refresh", async () => {
+    it("resets done and what it earned each day, and reads the refresh", async () => {
       const event = await newEvent();
       const quest = await newQuest(event, await newCategory(event));
       const { player, enrollment } = await member(event);
@@ -354,7 +363,76 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("category refresh (database)", 
         resets_at: await dayStart(event, 1),
       });
       await nextDay(enrollment);
-      expect(await readQuest(player, event, quest)).toMatchObject({ done: 0, earned: "10" });
+      expect(await readQuest(player, event, quest)).toMatchObject({ done: 0, earned: "0" });
+      await code(player, quest);
+      expect(await readQuest(player, event, quest)).toMatchObject({ done: 1, earned: "10" });
+      expect(await score(enrollment)).toBe("20");
+    });
+
+    it("adds up a week's finishes and leaves last week's out", async () => {
+      // The event began nine event days ago, so its second week began two days ago.
+      const event = await newEvent();
+      await owner(
+        `UPDATE event e SET starts_at = event_day_start(e, event_day(now(), e) - 9) + interval '6 hours'
+         WHERE e.id = $1`,
+        [event],
+      );
+      const quest = await newQuest(event, await newCategory(event, { refresh: "weekly" }), {
+        cap: 2,
+      });
+      const { player, enrollment } = await member(event);
+      await code(player, quest);
+      await nextDay(enrollment);
+      await code(player, quest);
+      expect(await readQuest(player, event, quest)).toMatchObject({ done: 2, earned: "20" });
+      // Two days on, the first finish lies three days back, in the week before.
+      await nextDay(enrollment);
+      await nextDay(enrollment);
+      expect(await readQuest(player, event, quest)).toMatchObject({ done: 1, earned: "10" });
+    });
+
+    it("keeps a later change of points and a removal with the day of their finish", async () => {
+      const event = await newEvent();
+      const quest = await newQuest(event, await newCategory(event));
+      const { player, enrollment } = await member(event);
+      await code(player, quest);
+      await nextDay(enrollment);
+      await code(player, quest);
+      // Both finishes go from 10 to 15 today: today says its own 15, and nothing of the five more for yesterday.
+      await owner("UPDATE quest SET points = 15 WHERE id = $1", [quest]);
+      await query(team(), "SELECT * FROM apply_past_points($1, $2, 10, $3, $4)", [
+        event,
+        quest,
+        randomUUID(),
+        randomUUID(),
+      ]);
+      expect(await score(enrollment)).toBe("30");
+      expect((await readQuest(player, event, quest))?.earned).toBe("15");
+      const [first, second] = await owner<{ id: string }>(
+        "SELECT id FROM ledger_entry WHERE enrollment_id = $1 AND kind = 'quest' ORDER BY id",
+        [enrollment],
+      );
+      await takeBack(event, first?.id);
+      expect(await score(enrollment)).toBe("15");
+      expect((await readQuest(player, event, quest))?.earned).toBe("15");
+      await takeBack(event, second?.id);
+      expect((await readQuest(player, event, quest))?.earned).toBe("0");
+    });
+
+    it("says the whole sum in a stage that never starts again, its bonus with it", async () => {
+      const event = await newEvent();
+      const group = await newCategory(event, { refresh: "none", bonus: 25 });
+      const quest = await newQuest(event, group, { cap: 3 });
+      const { player, enrollment } = await member(event);
+      await code(player, quest);
+      await nextDay(enrollment);
+      await code(player, quest);
+      expect(await readQuest(player, event, quest)).toMatchObject({
+        done: 2,
+        earned: "20",
+        bonus_earned: "25",
+        bonus_settled: true,
+      });
     });
 
     it("locks an in-order quest again on a new day", async () => {
@@ -410,9 +488,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("category refresh (database)", 
          VALUES ($1, $2, $3, $4, $5, $6)`,
         [ids.orgA, event, enrollment, group, entry?.id, yesterday],
       );
-      expect((await readQuest(player, event, quest))?.bonus_settled).toBe(false);
+      expect(await readQuest(player, event, quest)).toMatchObject({
+        bonus_settled: false,
+        bonus_earned: "0",
+      });
       await code(player, quest);
-      expect((await readQuest(player, event, quest))?.bonus_settled).toBe(true);
+      expect(await readQuest(player, event, quest)).toMatchObject({
+        bonus_settled: true,
+        bonus_earned: "25",
+      });
       expect(await bonuses(enrollment)).toHaveLength(2);
       const rows = await owner<{ entry_id: string; period_start: Date }>(
         "SELECT entry_id, period_start FROM category_bonus WHERE enrollment_id = $1 ORDER BY period_start",
@@ -423,6 +507,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("category refresh (database)", 
       expect(rows[1]?.entry_id).not.toBe(entry?.id);
       expect(await refusal(code(player, quest))).toBe("QD409:1");
       expect(await bonuses(enrollment)).toHaveLength(2);
+      // Yesterday's bonus taken back leaves today's as it is; today's taken back leaves nothing.
+      await takeBack(event, rows[0]?.entry_id);
+      expect((await readQuest(player, event, quest))?.bonus_earned).toBe("25");
+      await takeBack(event, rows[1]?.entry_id);
+      expect((await readQuest(player, event, quest))?.bonus_earned).toBe("0");
     });
 
     it("refuses a second bonus entry for the same period in the ledger itself", async () => {

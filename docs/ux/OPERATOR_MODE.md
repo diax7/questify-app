@@ -77,11 +77,11 @@ The operator holds the camera on the player's My QR; no button is needed. The an
 The tab shows the desk's place and hours, and under the thumb the two ways to a player: their code or the search. From there the desk goes round: camera or search, the player with what
 waits for them, **Hand over**, "Handed over" over the whole screen, camera again. It never awards points (FR-926), and it shows no price, score or balance.
 
-- **What waits** stands on the tab under the desk's place: how many, and of each prize its picture, its player and how long it has waited, the oldest first. Whoever has tapped Collect comes
-  before them, marked "Ready to collect"; "On hold" marks one that cannot be handed over now. A row opens that player's page; nothing is handed over from the list.
+- **What waits** stands on the tab under the desk's place: how many, and of each prize its picture, its player and how long it has waited, the oldest first. Whoever has tapped Show my QR on
+  the pickup pass comes before them, marked "Ready to collect"; "On hold" marks one that cannot be handed over now. A row opens that player's page; nothing is handed over from the list.
 - **The picture** is the organizer's photo of the prize, so staff find it on the table behind them. Without a photo it is a drawing of such a thing.
-- **The player confirms in their own app** (ADR-137), the way the owner chose (ADR-150). *Collect first* (default): the player taps Collect, then the operator hands over. *Desk offer*: the
-  operator offers, and the player accepts on My QR within 2 minutes.
+- **The player confirms in their own app** (ADR-137), the way the owner chose (ADR-150). *Collect first* (default): the player taps Show my QR on the pickup pass, then the operator
+  hands over. *Desk offer*: the operator offers, and the player accepts on My QR within 2 minutes.
 - **The main button is the next thing to do.** A player's only prize has its Hand over at the bottom, with "Next player" above it. Of several, each has its own button. "Next player" is
   the main one when nothing is left to hand over.
 - **One player at a time.** "Next player" and Back wait while a hand-over is on its way. An offer that the player accepts in the moment it is withdrawn counts as accepted.

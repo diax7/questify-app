@@ -12,13 +12,18 @@ export type Presence = Readonly<{
 
 /**
  * For a part that comes and goes. Without motion it is simply there, or not. `native` runs it on the UI thread, which can
- * move and fade a part but not change its size.
+ * move and fade a part but not change its size. Nothing moves either while the part is not `seen`: a motion ends with the
+ * last thing on the screen that shows it, and would never say that the part has gone.
  */
 export function usePresence(
   open: boolean,
-  { rise = beat.arrive, native = false }: Readonly<{ rise?: number; native?: boolean }> = {},
+  {
+    rise = beat.arrive,
+    native = false,
+    seen = true,
+  }: Readonly<{ rise?: number; native?: boolean; seen?: boolean }> = {},
 ): Presence {
-  const moves = useReduceMotion() === false;
+  const moves = useReduceMotion() === false && seen;
   const [value] = useState(() => new Animated.Value(open ? 1 : 0));
   const [drawn, setDrawn] = useState(open);
   if (open && !drawn) setDrawn(true);

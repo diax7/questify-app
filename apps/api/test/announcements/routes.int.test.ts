@@ -88,13 +88,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("announcements over HTTP", () =
       ...(payload === undefined ? {} : { payload }),
     });
 
-  it("previews, sends cleaned text once per key, lists and reads it as a member", async () => {
+  it("previews, sends cleaned text once per key, lists and reads it as a member, a title in one language for both", async () => {
     const preview = await dashboard("GET", path() + "/preview");
     expect(preview.statusCode).toBe(200);
     expect(preview.json()).toEqual({ members: 1, phase: "live" });
     expect(preview.headers["cache-control"]).toContain("no-store");
     const key = randomUUID();
-    const body = { ...GOOD, titleEn: "  Lunch\n is ready  " };
+    const body = { ...GOOD, titleAr: " ", titleEn: "  Lunch\n is ready  " };
     const made = await dashboard("POST", path(), body, cookie, key);
     expect(made.statusCode).toBe(201);
     expect(made.json()).toMatchObject({ status: "sent", replayed: false });
@@ -103,7 +103,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("announcements over HTTP", () =
     expect(replay.json().id).toBe(made.json().id);
     expect(replay.headers["idempotent-replayed"]).toBe("true");
     const rows = (await dashboard("GET", path())).json().announcements;
-    expect(rows[0]).toMatchObject({ titleEn: "Lunch is ready", status: "sent", delivering: true });
+    expect(rows[0]).toMatchObject({
+      titleAr: "Lunch is ready",
+      titleEn: "Lunch is ready",
+      bodyAr: GOOD.bodyAr,
+      status: "sent",
+      delivering: true,
+    });
     const mine = await test.app.inject({
       method: "GET",
       url: "/v1/events/" + event + "/announcements?size=3",
@@ -112,7 +118,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("announcements over HTTP", () =
     expect(mine.statusCode).toBe(200);
     expect(mine.json().announcements[0]).toMatchObject({
       id: made.json().id,
-      title: { en: "Lunch is ready" },
+      title: { ar: "Lunch is ready", en: "Lunch is ready" },
     });
     expect(mine.headers["cache-control"]).toContain("no-store");
   });
@@ -186,7 +192,6 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("announcements over HTTP", () =
     "filters every issue on %s with its field and issue",
     async (field) => {
       for (const [text, issue] of [
-        ["", "required"],
         ["x".repeat(501), "too_long"],
         ["example.com", "looks_like_address"],
         ["0555555555", "looks_like_phone"],
@@ -195,10 +200,19 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("announcements over HTTP", () =
         const refused = await dashboard("POST", path(), { ...GOOD, [field]: text });
         expect(codeOf(refused)).toEqual([422, "invalid_announcement"]);
         expect(refused.json().details).toEqual({ field, issue });
-        expect(refused.body).not.toContain(text === "" ? "never match this" : text);
+        expect(refused.body).not.toContain(text);
       }
     },
   );
+
+  it.each([
+    ["titleAr", { titleAr: "", titleEn: " " }],
+    ["bodyAr", { bodyAr: "", bodyEn: "" }],
+  ])("asks for a text that is in neither language, naming %s", async (field, blank) => {
+    const refused = await dashboard("POST", path(), { ...GOOD, ...blank });
+    expect(codeOf(refused)).toEqual([422, "invalid_announcement"]);
+    expect(refused.json().details).toEqual({ field, issue: "required" });
+  });
 
   it("rejects extra channel fields, absent key, bad time, rate limits and a closed event", async () => {
     expect(codeOf(await dashboard("POST", path(), { ...GOOD, channel: "sms" }))).toEqual([

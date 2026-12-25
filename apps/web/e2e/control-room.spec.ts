@@ -79,11 +79,13 @@ test("runs an event from the control room", async ({ page, request }, info) => {
   await expect(pausing).toContainText("ولا تُسحب أي نقاط");
   await pausing.getByRole("button", { name: "إلغاء" }).click();
   await expect(pausing).toHaveCount(0);
-  await expect(lion.getByText("إيقاف مؤقت")).toHaveCount(0);
+  // The closed menu of the row holds the same words, so only what is in sight counts.
+  const paused = lion.getByText("إيقاف مؤقت").filter({ visible: true });
+  await expect(paused).toHaveCount(0);
   await (await openMore(page, "الأسد 3")).getByRole("menuitem", { name: "إيقاف مؤقت" }).click();
   await pausing.getByRole("button", { name: "إيقاف مؤقت" }).click();
   await expect(said("أُوقف الإنجاز مؤقتًا")).toBeVisible();
-  await expect(lion.getByText("إيقاف مؤقت")).toBeVisible();
+  await expect(paused).toBeVisible();
   await expect(
     (await openMore(page, "الأسد 3")).getByRole("menuitem", { name: "استئناف" }),
   ).toBeVisible();

@@ -7,6 +7,9 @@ declare const styles: {
   readonly arts: string;
   readonly brings: string;
   readonly cover: string;
+  readonly found: string;
+  readonly gift: string;
+  readonly gives: string;
   readonly goals: string;
   readonly group: string;
   readonly groupHead: string;
@@ -19,8 +22,11 @@ declare const styles: {
   readonly medals: string;
   readonly offer: string;
   readonly offers: string;
+  readonly opens: string;
   readonly setup: string;
   readonly span: string;
+  readonly starts: string;
+  readonly tab: string;
   readonly takes: string;
   readonly with: string;
   readonly wrong: string;

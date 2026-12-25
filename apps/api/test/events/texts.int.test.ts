@@ -143,15 +143,16 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event labels over HTTP", () =>
     expect(outside.json<{ texts: unknown }>().texts).toEqual(NONE);
   });
 
-  it("falls back to the platform's text for a blank label, one language at a time", async () => {
+  it("names a label written in one language by it in both, and falls back to the platform's text when neither is", async () => {
     const { id, member } = await liveEvent();
     await put(id, PRIZES);
     const englishBlank = await put(id, {
       ar: PRIZES.ar,
       en: { "nav.rewards": "   " },
     });
-    expect(englishBlank.json()).toEqual({ texts: { ar: PRIZES.ar, en: {} } });
-    expect((await appConfig(id, member)).texts).toEqual({ ar: PRIZES.ar, en: {} });
+    const arabicOnly = { ar: PRIZES.ar, en: PRIZES.ar };
+    expect(englishBlank.json()).toEqual({ texts: arabicOnly });
+    expect((await appConfig(id, member)).texts).toEqual(arabicOnly);
     const allBlank = await put(id, { ar: { "nav.rewards": "" }, en: {} });
     expect(allBlank.json()).toEqual({ texts: NONE });
     expect((await appConfig(id, member)).texts).toEqual(NONE);
@@ -301,14 +302,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event labels over HTTP", () =>
       `UPDATE event SET config = jsonb_set(config, '{texts}', $2::jsonb, true) WHERE id = $1`,
       [id, JSON.stringify(damaged)],
     );
-    expect((await appConfig(id, member)).texts).toEqual({
-      ar: { "nav.rewards": "الهدايا" },
-      en: { "nav.ranking": "Board" },
-    });
-    expect((await eventView(id)).texts).toEqual({
-      ar: { "nav.rewards": "الهدايا" },
-      en: { "nav.ranking": "Board" },
-    });
+    // Each is usable in one language, whose words the other one shows too.
+    const usable = { "nav.rewards": "الهدايا", "nav.ranking": "Board" };
+    expect((await appConfig(id, member)).texts).toEqual({ ar: usable, en: usable });
+    expect((await eventView(id)).texts).toEqual({ ar: usable, en: usable });
   });
 
   it("reads a stored value that is not even an object as no renamed label", async () => {

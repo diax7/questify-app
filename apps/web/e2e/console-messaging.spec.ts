@@ -45,14 +45,14 @@ test("in English the one saved text of a push is checked, saved and put back", a
   await expect(english).toBeFocused();
   await expectNoSidewaysScroll(page);
 
-  await english.fill("A new offer is waiting for you.");
+  await english.fill("A fresh offer is waiting for you.");
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(drawer).toBeHidden();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
   await open();
-  await expect(english).toHaveValue("A new offer is waiting for you.");
-  await drawer.getByRole("button", { name: "More actions: Text of a group message" }).click();
+  await expect(english).toHaveValue("A fresh offer is waiting for you.");
+  await drawer.getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo the last change" }).click();
   await expect(drawer).toBeHidden();
   await expect
@@ -151,7 +151,10 @@ test("in Arabic a push to a group reads right to left and keeps each text in its
   await page.getByRole("button", { name: "إشعار جديد" }).click();
 
   const drawer = page.getByRole("dialog", { name: "إشعار جديد" });
-  await expect(drawer.getByLabel("رمز انضمام الفعالية")).toHaveAttribute("dir", "ltr");
+  await expect(drawer.getByRole("textbox", { name: "رمز انضمام الفعالية" })).toHaveAttribute(
+    "dir",
+    "ltr",
+  );
   await expect(drawer.getByLabel("العنوان بالعربية")).toHaveAttribute("dir", "rtl");
   await expect(drawer.getByLabel("العنوان بالإنجليزية")).toHaveAttribute("dir", "ltr");
   await drawer.getByRole("radio", { name: "المشتركون في العروض" }).check();

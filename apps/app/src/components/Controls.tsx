@@ -1,9 +1,11 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { sounds } from "#src/platform/sound.ts";
 import { EXPEDITION as c, type LocalizedText, type Theme } from "@questify/shared";
 import type { ReactNode } from "react";
 import {
   Image,
   Pressable,
+  StyleSheet,
   TextInput,
   View,
   type StyleProp,
@@ -14,6 +16,7 @@ import { ART } from "#src/art/registry.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { SpinningCoin } from "#src/components/motion.tsx";
 import { InfoTip } from "#src/components/InfoTip.tsx";
+import type { LineIcon } from "#src/components/Row.tsx";
 import { OnTone, useTone } from "#src/components/Tone.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { useTheme, useThemedStyles } from "#src/theme/theme.tsx";
@@ -31,6 +34,10 @@ type ButtonProps = Readonly<{
   busy?: boolean;
   /** Higher than the usual button, with larger words: for a thumb in a hurry, as at the prize desk. */
   tall?: 56 | 64 | 72;
+  /** A line icon before the words, in their colour. */
+  icon?: LineIcon | undefined;
+  /** With `text`: in quiet ink, for what a person rarely wants, such as cancelling. */
+  muted?: boolean;
   /** Draws what stands after the words, in their style, such as a price with its coin, which says its currency itself. */
   after?: ((words: StyleProp<TextStyle>) => ReactNode) | undefined;
   /** What a screen reader says when the visible label is not enough, such as one "Get" among many. */
@@ -47,6 +54,8 @@ export function Button({
   accessibilityLabel,
   busy = false,
   tall,
+  icon,
+  muted = false,
   after,
 }: ButtonProps) {
   const styles = useThemedStyles(makeStyles);
@@ -81,22 +90,42 @@ export function Button({
         disabled={disabled}
         busy={busy}
         large={tall !== undefined}
+        icon={icon}
+        muted={muted}
         after={after}
       />
     </Pressable>
   );
 }
 
+function Sign({
+  icon,
+  words,
+}: Pick<ButtonProps, "icon"> & Readonly<{ words: StyleProp<TextStyle> }>) {
+  if (icon === undefined) return null;
+  const ink = StyleSheet.flatten(words)?.color;
+  return <Ionicons name={icon} size={20} color={ink} aria-hidden />;
+}
+
 /** The colour of a button's words. Its own surface decides; a text button has none, so there the page does. */
-function wordsOf(styles: Styles, kind: Kind, night: boolean, dim: boolean) {
-  if (kind === "text" && night) return [styles.onNight, dim && styles.faint];
+function wordsOf(
+  styles: Styles,
+  {
+    kind,
+    night,
+    dim,
+    muted,
+  }: Readonly<Record<"night" | "dim" | "muted", boolean> & { kind: Kind }>,
+) {
+  if (kind === "text" && night)
+    return [styles.onNight, muted && styles.quietOnNight, dim && styles.faint];
   const words = {
     primary: styles.primaryText,
     quiet: styles.quietText,
     danger: styles.caution,
     text: styles.textOnly,
   }[kind];
-  return [words, dim && styles.muted];
+  return [words, muted && styles.quietInk, dim && styles.muted];
 }
 
 function ButtonFace({
@@ -105,16 +134,18 @@ function ButtonFace({
   disabled,
   busy,
   large,
+  icon,
+  muted,
   after,
-}: Required<Pick<ButtonProps, "kind" | "label" | "disabled" | "busy">> &
-  Pick<ButtonProps, "after"> &
+}: Required<Pick<ButtonProps, "kind" | "label" | "disabled" | "busy" | "muted">> &
+  Pick<ButtonProps, "icon" | "after"> &
   Readonly<{ large: boolean }>) {
   const styles = useThemedStyles(makeStyles);
   const night = useTone() === "night";
   const dim = disabled && !busy;
   const words = [
     styles.buttonText,
-    ...wordsOf(styles, kind, night, dim),
+    ...wordsOf(styles, { kind, night, dim, muted }),
     large && styles.largeText,
   ];
   return (
@@ -131,7 +162,7 @@ function ButtonFace({
           <View style={styles.rim} />
         </View>
       ) : null}
-      {busy ? <SpinningCoin size={22} /> : null}
+      {busy ? <SpinningCoin size={22} /> : <Sign icon={icon} words={words} />}
       <AppText variant="label" style={words}>
         {label}
       </AppText>
@@ -221,6 +252,8 @@ const makeStyles = (theme: Theme) => ({
   text: { borderWidth: 0, paddingHorizontal: 6 },
   textOnly: { color: theme.colors.focus, fontSize: 14 },
   onNight: { color: c.gleam, fontSize: 14 },
+  quietInk: { color: theme.colors.textMuted },
+  quietOnNight: { color: c.sand },
   faint: { opacity: 0.6 },
   primary: {
     backgroundColor: theme.colors.primaryAction,

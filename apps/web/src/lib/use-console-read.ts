@@ -49,10 +49,14 @@ export function useConsoleRead<T>(
   busy: boolean;
   reload: () => Promise<void>;
   refresh: () => Promise<void>;
+  /** Something was changed: the read that runs now may not know it, so its answer is dropped. A `refresh` must follow. */
+  outdate: () => void;
 }> {
   const [state, setState] = useState<ConsoleRead<T>>({ kind: "loading" });
   const [busy, setBusy] = useState(true);
   const running = useRef<Promise<void> | null>(null);
+  /** The read that ran when another one was asked for: what it brings may be older than the change that one is about. */
+  const overtaken = useRef<Promise<void> | null>(null);
   /** The path this page is about now: a late answer for the one before it is dropped. */
   const wanted = useRef(path);
   const start = useCallback(
@@ -62,7 +66,7 @@ export function useConsoleRead<T>(
           setBusy(true);
         }
         const result = await requestJson("GET", path, undefined, quiet ? FROM_A_TIMER : {});
-        if (wanted.current === path) {
+        if (wanted.current === path && overtaken.current !== asked) {
           setBusy(false);
           const value = result.ok ? read(result.body) : undefined;
           const gone = !result.ok && result.status === 404;
@@ -79,13 +83,17 @@ export function useConsoleRead<T>(
     },
     [path, read],
   );
-  /** After the read that runs now, which may have been asked before the change this one is about. */
+  const outdate = useCallback(() => {
+    overtaken.current = running.current;
+  }, []);
+  /** After the read that runs now, which may have been asked before the change this one is about: its answer is dropped. */
   const next = useCallback(
     async (quiet: boolean) => {
+      outdate();
       await running.current;
       await (running.current ?? start(quiet));
     },
-    [start],
+    [outdate, start],
   );
   const reload = useCallback(() => next(false), [next]);
   const refresh = useCallback(() => next(true), [next]);
@@ -99,5 +107,5 @@ export function useConsoleRead<T>(
       ? undefined
       : startBeat(() => void (running.current ?? start(true)), everyMs);
   }, [path, start, everyMs]);
-  return { state, busy, reload, refresh };
+  return { state, busy, reload, refresh, outdate };
 }

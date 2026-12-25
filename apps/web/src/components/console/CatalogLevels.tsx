@@ -64,7 +64,7 @@ function Curve({ language, rows }: Speaks & Readonly<{ rows: readonly XpRowDraft
     <LineChart
       points={points}
       ticks={axisTicks(top)}
-      name={t("console.catalog.tab.xp")}
+      name={t("hq.catalog.chart")}
       summary={t("hq.catalog.curve", {
         count: formatNumber(rows.length, language),
         xp: formatNumber(top, language),
@@ -74,7 +74,10 @@ function Curve({ language, rows }: Speaks & Readonly<{ rows: readonly XpRowDraft
   );
 }
 
-/** One level: its crest, where it starts and what it gives. The first is where everybody begins, so nothing opens. */
+/**
+ * One level: its crest, what it gives and where it starts, as a tile and on a phone as a row. The first is where everybody
+ * begins, so nothing opens, and it does not look as if it would.
+ */
 function LevelTile({
   language,
   row: { level, xpFrom, itemId },
@@ -94,16 +97,16 @@ function LevelTile({
         <Crest level={level} size={40} />
         {reward === undefined ? null : <ItemPicture {...reward} size={36} />}
       </span>
-      <span>
+      <span className={styles.gives}>
+        {reward === undefined ? null : textIn(reward.name, language)}
+      </span>
+      <span className={styles.starts}>
         {Number.isNaN(start) ? (
           <LookAgain />
         ) : (
           <bdi>{t("explore.xp", { xp: formatNumber(start, language) })}</bdi>
         )}
       </span>
-      {reward === undefined ? null : (
-        <ScreenReaderOnly> {textIn(reward.name, language)}</ScreenReaderOnly>
-      )}
     </>
   );
   return (
@@ -119,6 +122,9 @@ function LevelTile({
           onClick={() => edit(levelKey(level))}
         >
           {inside}
+          <span className={styles.opens}>
+            <Icon name="next" mirror />
+          </span>
         </button>
       )}
     </li>
@@ -256,11 +262,12 @@ function LevelsForm({
       items={[revertible && !unsaved && { label: t("hq.goBack"), icon: "undo", select }]}
     />
   );
-  const xp = t("console.catalog.tab.xp");
+  const xp = t("hq.catalog.chart");
   const names = t("console.catalog.tab.levels");
   return (
     <>
       <Split
+        sideLast
         side={
           <Section title={xp} look="sub" actions={menuOf(xp, table.revertible, backTable)}>
             <Curve language={language} rows={rows} />

@@ -948,8 +948,8 @@ export const abilityOff = make(
 export const notReady = make(
   409,
   "not_ready",
-  "يجب الضغط على «استلام» في التطبيق أولًا.",
-  "Collect has to be tapped in the app first.",
+  "يجب الضغط على «اعرض رمزي» في بطاقة الاستلام أولًا.",
+  "Show my QR has to be tapped on the pickup pass first.",
 );
 export const selfHandover = make(
   409,

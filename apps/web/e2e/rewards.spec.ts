@@ -25,8 +25,14 @@ test("the organizer builds the rewards shop", async ({ page }, info) => {
   // What is missing is said under its field: a name, and the prize desk's place for the first item (FR-1716).
   await add();
   await send.click();
-  await expect(drawer.getByText("اكتب الاسم بلغة واحدة على الأقل.")).toBeVisible();
-  await expect(drawer.getByText("اكتب مكان المكتب")).toBeVisible();
+  await expect(drawer.getByText("اكتبه بالعربية أو الإنجليزية.")).toHaveCount(2);
+  for (const pair of ["الاسم", "مكان المكتب"]) {
+    // oxlint-disable-next-line no-await-in-loop -- one form, each pair named when it is wrong.
+    await expect(drawer.getByLabel(`${pair} بالعربية`, { exact: true })).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+  }
   await expect(drawer.getByLabel("الاسم بالعربية")).toBeFocused();
 
   await drawer.getByLabel("الاسم بالعربية").fill("هودي الفعالية");

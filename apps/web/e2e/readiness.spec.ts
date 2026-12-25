@@ -90,7 +90,7 @@ test("the same checklist reads in English, asks Questify from its line, and is t
   await expect(needed.getByRole("button", { name: "Ask Questify: Activation" })).toBeVisible();
 
   await page.goto(`${event}/setup?step=review`);
-  await expect(page.getByRole("heading", { name: "Try your event, then review it" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rehearse and review" })).toBeVisible();
   await expect(page.getByTestId("readiness-counts")).toContainText("2 of 8 ready");
 });
 

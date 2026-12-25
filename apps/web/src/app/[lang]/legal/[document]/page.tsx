@@ -44,6 +44,7 @@ async function Published({
       size="page"
       art="guide-read"
       title={t("visit.unpublished")}
+      tab={name}
       fact={name}
       action={
         <ButtonLink variant="primary" href={`/${language}/contact`}>

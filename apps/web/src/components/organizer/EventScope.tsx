@@ -22,6 +22,8 @@ export type EventInfo = Readonly<{
   owner: boolean;
   /** An editor who is limited to some events cannot create one. */
   canCreate: boolean;
+  /** Questify has suspended the event, or its organizer (ADR-406): the shell says why, and nothing can be changed. */
+  suspended: boolean;
   /** The event's name, state and times; null when it could not be read. */
   facts: EventFacts | null;
   /** Where it stands with Questify; null when that could not be read. */

@@ -1,6 +1,4 @@
-import { eventDayOf, formatEventTime, formatLocalDate, type Language } from "@questify/shared";
 import { historyKeyOf } from "#src/lib/console-history.ts";
-import { SAUDI_ZONE } from "#src/lib/console-questify.ts";
 import { readSuspension, type Suspension } from "#src/lib/staff-api.ts";
 
 /** The console's organizers (T-701): its list, one organizer, and an event's suspension and support grants. */
@@ -284,11 +282,3 @@ export function readEventOversight(view: unknown): EventOversight | undefined {
     history: readHistory(view["history"]),
   };
 }
-
-/** A moment as every page of Questify shows one: weekday, date and 24-hour time, in Saudi time and saying so (CP21). */
-export const clockOf = (iso: string, language: Language): string =>
-  formatEventTime(new Date(iso), SAUDI_ZONE, language);
-
-/** A day as a fact beside other facts, where the hour says nothing: "24 Dec 2026", in Saudi time. */
-export const dayOf = (iso: string, language: Language): string =>
-  formatLocalDate(eventDayOf(new Date(iso), SAUDI_ZONE, 0), language);

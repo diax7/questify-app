@@ -3,7 +3,7 @@ import http.client
 import json
 import time
 
-from kit import base, catalogue, copies, docker, door, machine, pairs
+from kit import base, catalogue, copies, docker, door, machine, pairs, people
 from kit.base import Stop
 from kit.install import live_facts
 
@@ -132,7 +132,8 @@ def _alerts(settings, page):
     except (Stop, ValueError):
         page.line(False, "alerts", "the alert program does not answer")
         return
-    serious = [one for one in found if one["labels"].get("severity") != "info" and "Test" not in one["labels"]["alertname"]]
+    serious = [one for one in found if one["labels"].get("severity") != "info"
+               and not one["labels"]["alertname"].startswith(people.TEST_ALERT)]
     if not serious:
         page.line(True, "alerts", "none")
     for name in sorted({one["labels"]["alertname"] for one in serious}):

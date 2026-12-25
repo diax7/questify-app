@@ -10,6 +10,7 @@ declare const styles: {
   readonly panelBody: string;
   readonly panelFoot: string;
   readonly panelHead: string;
+  readonly panelPicture: string;
   readonly panelTitle: string;
   readonly saveBar: string;
   readonly saved: string;

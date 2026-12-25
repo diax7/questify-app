@@ -2,6 +2,7 @@ import { formatNumber, shownName, type Language, type NameDisplay } from "@quest
 import type { CSSProperties, ReactNode } from "react";
 import { WholeText } from "#src/components/VenueStage.tsx";
 import { medalPicture } from "#src/lib/venue-art.ts";
+import { ArtImage } from "#src/ui/ArtImage.tsx";
 import { Avatar } from "#src/ui/Avatar.tsx";
 import styles from "#src/components/board.module.css";
 import stage from "#src/components/venue.module.css";
@@ -42,9 +43,7 @@ export function Portrait({
   return (
     <span className={styles.portrait}>
       <Face {...face} />
-      {medal === null ? null : (
-        <img className={styles.medal} src={medal} alt="" draggable={false} />
-      )}
+      {medal === null ? null : <ArtImage className={styles.medal} src={medal} draggable={false} />}
     </span>
   );
 }

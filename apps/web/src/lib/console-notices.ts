@@ -1,4 +1,5 @@
 import {
+  asWritten,
   bannerBodySchema,
   eventMaintenanceBodySchema,
   noticesViewSchema,
@@ -7,8 +8,8 @@ import {
   type MessageKey,
   type NoticesView,
 } from "@questify/shared";
-import { SAUDI_ZONE } from "#src/lib/console-questify.ts";
 import { NO_MESSAGE, SWITCHES_API, type MessageDraft } from "#src/lib/console-switches.ts";
+import { SAUDI_ZONE } from "#src/lib/saudi-time.ts";
 
 /** The console's maintenance mode and banner (T-703b, FR-1771, FR-1772). */
 export const NOTICES_API = `${SWITCHES_API}/notices`;
@@ -54,7 +55,7 @@ export const bannerDraftOf = (banner: Banner | null): BannerDraft =>
   banner === null
     ? { message: NO_MESSAGE, startsAt: "", endsAt: "" }
     : {
-        message: banner.message,
+        message: asWritten(banner.message),
         startsAt: toLocalInput(new Date(banner.startsAt), SAUDI_ZONE),
         endsAt: toLocalInput(new Date(banner.endsAt), SAUDI_ZONE),
       };

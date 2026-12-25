@@ -23,6 +23,7 @@ export function LookStep({ info, facts }: Own) {
         <PageHeader
           titleId="event-title"
           title={<bdi>{nameFor(facts, language)}</bdi>}
+          primaryReads
           primary={
             <WayOn>
               <ButtonLink variant="primary" href={eventPages(info)}>

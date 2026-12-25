@@ -19,6 +19,7 @@ import { Icon, type IconName } from "#src/ui/Icon.tsx";
 import { Facts } from "#src/ui/ListRow.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
 
 /** The event as its own page knows it: who looks at it, and its name, state and times. */
@@ -79,6 +80,7 @@ export function useEventMenu({ info, facts }: Own) {
   const router = useRouter();
   const { change } = useChange(language, eventApi(info));
   const { ask, dialog } = useConfirmation(language);
+  const readOnly = useReadOnly();
   const name = nameFor(facts, language);
   const list = `/${language}/organizers/${organizerId}/events`;
   const copy = {
@@ -118,11 +120,13 @@ export function useEventMenu({ info, facts }: Own) {
           change({ method: "POST", path: "/end", payload: { confirm: true } }, t("events.ended")),
       }),
   } as const;
-  const items: MenuItems = [
-    canCreate && copy,
-    facts.statusNow === "draft" && remove,
-    owner && facts.statusNow === "live" && end,
-  ];
+  const items: MenuItems = readOnly
+    ? []
+    : [
+        canCreate && copy,
+        facts.statusNow === "draft" && remove,
+        owner && facts.statusNow === "live" && end,
+      ];
   return { items, dialog };
 }
 
@@ -150,8 +154,9 @@ export function EventHead({
   info,
   facts,
   primary,
+  primaryReads = false,
   menu,
-}: Own & Readonly<{ primary?: ReactNode; menu: MenuItems }>) {
+}: Own & Readonly<{ primary?: ReactNode; primaryReads?: boolean; menu: MenuItems }>) {
   const { language, organizerId, eventId } = info;
   const name = nameFor(facts, language);
   return (
@@ -169,7 +174,10 @@ export function EventHead({
       title={<bdi>{name}</bdi>}
       meta={<When facts={facts} language={language} />}
       primary={primary}
-      menu={<RowMenu language={language} title={name} items={menu} />}
+      primaryReads={primaryReads}
+      menu={
+        menu.length === 0 ? undefined : <RowMenu language={language} title={name} items={menu} />
+      }
     />
   );
 }

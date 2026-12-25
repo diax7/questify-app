@@ -13,24 +13,12 @@ import { ART } from "#src/art/registry.ts";
 import { pullControl } from "#src/components/pull-control.tsx";
 import { Enter } from "#src/motion/Enter.tsx";
 import { useReduceMotion } from "#src/motion/settings.ts";
+import { clothOf, entranceOf, type Size } from "#src/souk/entrance.ts";
 import { Strip } from "#src/souk/Strip.tsx";
 import { Ground, pieceOf } from "#src/trail/Ground.tsx";
 
-export type Size = Readonly<{ width: number; height: number }>;
 type Row = Readonly<{ key: string }>;
 type Missed = Readonly<{ index: number; highestMeasuredFrameIndex: number }>;
-
-/** The painted lane is twice as wide as high; a phone sees its middle, and no screen more of it than its own width. */
-const sceneOf = (width: number): Size => {
-  const height = Math.max(width / 2, Math.min(420, Math.round(width * 0.923)));
-  return { width: height * 2, height };
-};
-
-/** Where in the picture the stalls and the gate end. From here on there is only calm sand, for the cards to stand on. */
-const SAND = 0.45;
-
-/** The cloth over the lane is a little less deep on a short screen. */
-const clothOf = ({ height }: Size): number => (height < 460 ? 32 : 40);
 
 /** Where the list stands, and how high it is, so only the pieces of the wall that can be seen are there. */
 export function useWall(width: number) {
@@ -109,7 +97,7 @@ export function Lane<T extends Row>({
 }>) {
   const { width } = size;
   const { near, height, watches } = useWall(width);
-  const scene = sceneOf(width);
+  const { scene, cards } = entranceOf(size);
   const cloth = clothOf(size);
   return (
     <View style={s.lane}>
@@ -124,7 +112,7 @@ export function Lane<T extends Row>({
         // The light of a price reaches over the edge of its board.
         removeClippedSubviews={false}
         ListHeaderComponent={
-          <View style={{ paddingTop: scene.height * SAND }}>
+          <View style={{ paddingTop: cards }}>
             <View pointerEvents="none" style={[s.under, { width, height: scene.height }]}>
               <Ground
                 width={width}

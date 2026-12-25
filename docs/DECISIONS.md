@@ -2606,6 +2606,8 @@ as met), and the public event page never lists it. An owner's or editor's manual
 audience still applies) and reveals the category to that player; an operator scan does not.
 **Why:** FR-236, FR-1619, FR-237; one period helper used by every payer keeps "how many this period" in one place
 under the enrollment lock; played-once types have no meaning in a refresh.
+**Note (2026-12-25, migration 0260):** the points a quest and a stage's bonus have brought, as the player's list says them, count inside the current period too. A line of the points record belongs to the day of the finish it pays, changes or takes back,
+whenever it was written, and a bonus to its own period. The points themselves stay; only the list starts again. What the list says once the event is over: ADR-901.
 
 ## ADR-205 — Items as quest or category rewards: their own stock, a price-0 desk item, points only when out
 **Status:** Accepted (Dhia, 2026-10-24; T-304d). Q-169.
@@ -4634,7 +4636,7 @@ cannot be spent reads like money lost.
 **Trade-offs:** A player who wants to know their unspent leftover adds it up from the points record.
 
 ## ADR-339 — The recap card: what it shows, and sharing it as an image made on the phone
-**Status:** Accepted (developer, delegated by Dhia, 2026-10-27; T-410 plan; plan review 88 folded; Q-308). Specifies FR-752, F-141 under ADR-048. (2) changed by ADR-885: the picture names nobody.
+**Status:** Accepted (developer, delegated by Dhia, 2026-10-27; T-410 plan; plan review 88 folded; Q-308). Specifies FR-752, F-141 under ADR-048. (2) changed by ADR-885: the picture names nobody and shows one souvenir instead of three.
 **Decision:** (1) From the end, a member who played, as the passport counts it (not pending, declined, banned or
 removed; `joined_via IS DISTINCT FROM 'rehearsal'`; `left` included), may read the recap; active members open "Your
 recap" from Home. (2) It shows the event's name, local start date and city; the final rank once results are revealed
@@ -9663,6 +9665,8 @@ place to the first. After 12 seconds without an answer the screen says that it i
 person just finished, because that tells the hall where someone is.
 
 **Why:** in a hall the places 9 and 10 and the winners 8 to 10 were cut off, and an old ranking looked live.
+**Note (2026-12-25, ADR-888, 15):** the screen, the winners and the kiosk show the character a player wears, in its frame where the picture is large enough; until then they showed the free picture everybody starts with. Hidden, erased and
+blocked players stay hidden, their frame too.
 
 ## ADR-856 - What the store build of version 1 asks a phone for
 
@@ -10291,6 +10295,10 @@ approved photo, still arrives. Points already earned stay.
 7. **Going back before "Start" costs no try.** Leaving a running round asks first.
 8. A live poll counts seconds only in its last ten minutes. A poll that was open when the phone first opened the event does not open by itself.
 9. Under every seal stands a thumb up or down with a small skip.
+10. **A game whose tries are used up is not a finished one.** The server counts it as done, so its lantern is lit and the stage may pay its bonus, but no seal falls for it.
+11. **A text or a photo that did not get through stays too,** until it is sent, the app is closed or the player signs out; a card says so. An answer is never sent again by itself.
+12. **An answer in review names what it will pay,** a doubling included, and shows no "×2".
+13. What the phone says from its own list, that the event is over, is taken back as soon as the server's list knows better.
 
 **Why:** a player pays with their attention for one moment, the seal. It has to come every time, look the same every time, and never be taken back by a weak connection.
 
@@ -10344,11 +10352,27 @@ corner of its picture. The order of the destinations itself is the same in both 
 2. **The phone remembers the last place it showed the player in each event**: their own number and nothing else. So "you moved up" is seen once, also when the app was closed in between. The ranking itself is still never kept (ADR-870). Forgotten at sign-out.
 3. **The winners open by themselves once, and only on a phone that opened the event before they were known** (ADR-877, 4; until now once on every phone). They wait for a calm screen, and count as seen when they open, not when they are closed.
    The phone forgets at sign-out which events it waits for: after a new sign-in, winners that are already known do not open by themselves. They stand in the ranking, and the player's own place in the story too.
-   Who has no place sees the three medals and thanks, never "no rank".
-4. **The story is turned by hand**, page by page; nothing runs on by itself. It ends in one picture of 1080 × 1920, drawn on the phone: the event, date and city, the player's place, quests done and up to three souvenirs.
+   Nobody else is named or shown there, and no medal of others. The first three see "You won!", "2nd place" or "3rd place" under their own
+   large medal in a wide arch of lanterns, which belongs to them alone. A later place that was announced stands as a large number at the end
+   of the player's own trail of lanterns. Who has none sees their own evening: as many lanterns as they lit rise over the town, "14 lanterns
+   lit", and "See the winners" opens the final ranking; who did nothing is thanked. The scene stands still while the lights rise; a touch
+   and Reduce Motion show its last pose at once.
+4. **The story is turned by hand**, page by page; nothing runs on by itself. The lanterns a player lit rise as one trail from the gate to
+   the seal of the evening's last quest, with its title; from 24 on the trail is full and the number says the rest. It ends in one picture
+   of 1080 × 1920, drawn on the phone: the medal or the place's number large, the lanterns lit, the event, date and city, and **one**
+   souvenir with the line of who gave it. The collection stays on its own page.
    No name, points, code or address stands on it, and nothing is uploaded. Before the results are out the picture has no place on it and does not mention one; the story's page says that it comes with the results.
    In a browser it is saved or shared as the picture itself, no longer as a line of text.
-5. **Eleven rows always fit without scrolling (FR-603), so the height of a row follows the window.** With eleven rows it is 34 points on the smallest phone (320 × 568), 36 at 375 × 667, 41 at 390 × 763 and 48 from 390 × 844 on; a primary action keeps its 48 everywhere. The whole width of the row can be pressed.
+5. **Eleven rows always fit without scrolling (FR-603), so the height of a row follows the window.** With eleven rows it is 34 points on the
+   smallest phone (320 × 568), 35 to 40 at 375 × 667, 40 to 46 at 390 × 844 and 49 at 430 × 932; a primary action keeps its 48 everywhere.
+   The player's own step is up to 50 high, where the gate can give it. At least 8 points stay free under the last row, and in a high window
+   the stairs end after the last place. The whole width of the row can be pressed.
+6. **The player's own step says what is missing to the next place**: "86 to place 7", with the sign of the points. It is what one needs to
+   stand before them, one more than equal (FR-606), and names the place, never the player, whose name may be hidden. Only while the event
+   runs and shows points; in "Today" from today's points.
+7. **On the podium the place stands as a number on the stone**, under its medal. A name and a username have a line each, and the three
+   scores one line together. Where only places are shown, the level lies small on the picture's edge, where nobody takes it for a score.
+   After the end the page is called "Final ranking".
 
 **Why:** the place somebody reached is what they compare and what they show. It has to be seen at a glance, told once, and be safe to post.
 
@@ -10413,6 +10437,10 @@ corner of its picture. The order of the destinations itself is the same in both 
 12. **A player sees the photo they sent** in their own answers, through links of five minutes: none once it is gone, none while Questify holds it back (ADR-828 showed only whether it was deleted).
 13. **A logo has a public address of its own** (`/v1/public/logos/{logoId}`), beside the one door of ADR-854 (6): a stamp on another player's page names neither the code nor the id of its event, and must not.
 14. **Questify's quests are counted from the awards,** once in 30 seconds for all admins. A count that cannot be renewed is left out after a minute and never shown as 0.
+15. **What a player looks like is one rule of the database:** the character they wear, else the free picture they chose, and the frame they wear. Every answer that shows a player to somebody else uses it, as `avatar` and `frame`. Only where a player's whole
+    equipment stands beside it (an event's ranking in the app, a player's page) and in their own account is `avatar` still the free picture. A new read of the free picture fails a test until its reason is written down. The web goes live before the
+    migration (0256) or with it, never after.
+16. **What cannot be done yet says why:** the goal on Home says by the shop's own words why it cannot be reserved now, and a help article that somebody else changed in between is not overwritten: the save is refused and the page reads it again.
 
 **Why:** each of these was a wish of a page that is built now, and each is the smallest answer that keeps the page honest and quick on an evening with two thousand guests.
 
@@ -10572,3 +10600,84 @@ corner of its picture. The order of the destinations itself is the same in both 
 11. **Sign out comes first, leaving the event last and in red** (ADR-880).
 
 **Why:** these pages belong to the player and not to an event. They have to say truthfully what is theirs, also on a bad connection.
+
+## ADR-897 - Ten characters are a password
+
+**Status:** Accepted (owner, 2026-12-25, after a first try of the new version). Replaces the length and the words of our own in ADR-814 and in SECURITY.md.
+
+**Decision:** a staff password has at least 10 characters. Nothing else is asked for: no rule about our names, the name in the person's own address, digits or signs. What stays is quiet: a password that is known from a leak is refused with one friendly
+line. The emailed code at every sign-in, the pauses after wrong tries and the way passwords are stored stay as they are. Passwords that exist stay valid.
+
+**Trade-off:** ASVS 5.0 asks at level 2 for a list of words of our own (6.2.11). We leave it out on purpose: whoever guesses a password still needs the person's mailbox.
+
+**Why:** the rules met the owner on the first page of the first visit. People answer rules with passwords they write down.
+
+## ADR-898 - Two languages: both fields always there, one of them is enough
+
+**Status:** Accepted (owner, 2026-12-25). Changes OD-23 and every form that asked for the second language with a button; completes FR-223 and FR-404.
+
+**Decision:**
+1. Every text that an organizer or an admin writes for others has its Arabic and its English field from the start, the page's own language first.
+2. One of the two is enough, whichever it is, on the page and on the server.
+3. Each language shows its own text. When only one is written, that one shows in both, everywhere, in its own reading direction.
+4. A text that stands in one language only has a quiet mark in its form, and the checks before launch count such texts and lead to them. They never stop anything.
+5. Texts that Questify itself keeps for the product (the legal texts, the translations) keep their own rules.
+
+**Why:** a field behind a button is a field nobody fills. A player whose language is missing is better served by the other one than by an empty line.
+
+## ADR-899 - Building an event: what a row, a form and a filter may say
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Details of ADR-893's neighbours on the organizer's side: quests, codes, goals and planned changes.
+
+**Decision:**
+1. The row of a scan quest says where it is scanned in place of its kind, and that is the way there. QR codes accounts for every scan quest. "No device paired" is said only when neither an operator nor another device can scan it, and never after
+   the event.
+2. "Live" is said only of what is open now. Filters name kinds, also of what is over.
+3. A bonus that was given can neither change nor go, and the form says just that.
+4. What went wrong is said in the layer where it happened, and goes when the same thing is tried again.
+
+**Why:** an organizer reads these lists in the hour before the doors open. A line that is almost true costs a walk across the hall.
+
+## ADR-900 - The trail: how it stands, moves and speaks
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Details of ADR-845; the numbers stand in `docs/design/APP_PARTS.md` and in the code.
+
+**Decision:**
+1. **The trail stands at night;** its header, its list view, the quest's page and every other page stay on paper. Light can be seen only in the dark, and "locked" reads as dark, not as washed out.
+2. **A finished stop catches light where the player tapped it.** The view moves only if the next stop needs it, within 800 ms, and never once the player has moved the road; "Up next" leads back. A new list, a level or an achievement
+   waits until the lantern burns.
+3. **A lantern lights once,** also after the app was closed under the seal. The phone keeps which ones it has shown, without a player's id, and forgets them at sign-out. On a first visit the very first lantern lights in front of the player.
+4. **"×2" stands on a sign only while something in the stage can still be played.**
+5. **Words on the road grow to 1.4 of their size;** a phone set to larger words, or a screen reader, gets the list first. Titles on the road have two lines, on the quest's page all of them.
+6. A stage's gift and restart time are a picture and a name, without a sentence. The only stage of an event has its sign when it says more than its name.
+
+**Why:** the trail is what a player looks at between two quests. It has to answer "what is next?" at a glance and reward every return, without ever moving under a finger.
+
+## ADR-901 - The clock of an event's stages stops when the event ends
+
+**Status:** Accepted (coordinator, 2026-12-25, under the authority of ADR-844). Follows ADR-204 and its note; built with the server's second list of wishes.
+
+**Decision:** "the current day" and "the current week" of a stage that starts again are the ones of the earlier of now and the event's end. What is done, the points, the bonus and the lanterns of such a stage stay as they stood at the event's last
+moment, for good.
+
+**Why:** the list used to start again on the morning after the event, so somebody who finished the last day's quests found them empty and dark, with nothing left to do about it.
+
+## ADR-902 - Our own production server: one command, one live copy, two places for the copies
+
+**Status:** Proposed (developer, 2026-12-25; finish program; findings QD-01 to QD-04; reviewed, tier A).
+
+**Decision:**
+1. Production is one Ubuntu 24.04 machine with Docker Compose and one command, `questify` (`ops/server`, Python as Ubuntu brings it). Every word of it may be repeated, and stops with a sentence when something is missing.
+2. One copy of the API and one of the website serve everybody (Q-762). When a version or a setting changes, a second pair starts beside them, answers six questions, gets the visitors and is watched for 100 seconds. If pages fail, the door goes back by itself.
+3. Every change of the database leaves within a minute for two places, this machine's disk and a bucket in Saudi Arabia. Every day a whole copy. All of it locked with passphrases made on the machine, for 30 days. Every week both are brought back and counted.
+4. A restore goes into a database beside the live one. It is compared table by table, brought up to the live version, and repeats every erasure since, before it may go live. Invitations that were waiting then wait one more hour.
+5. A migration an older version cannot live with starts with `-- one-way: <why>`. `upgrade` then asks for `--one-way`, and the only way back is the older version together with its own data from the minute before. Every copy carries the list of its migrations and of the version that brought each.
+6. A release is a tag `release-YYYYMMDD-N` that never moves. The server refuses a tag that stands on another commit than before, and a ready-made image that our workflow did not sign.
+7. Every program we stand on is pinned by version and digest: the newest of its line that is at least a week old, or younger if it closes a hole.
+8. The door's log keeps the first part of the path and the first part of the address, for 7 days. No codes, no query, no headers.
+
+**Why:** the platform of today has neither a restore to a chosen minute nor a copy in a second place (ADR-107), and the owner decided on another server (Q-789). One person has to be able to run it without reading code, so there is no orchestrator and no second machine to understand.
+
+**Proof:** `ops/server/proof/README.md` (25 December 2026): an upgrade under 1,136 requests failed none; a version that breaks was taken back after 15 seconds; a destroyed database came back to a chosen minute in 65 seconds and was live 107 later; an empty second machine was live 4 minutes after it got the locked file; the copies were never more than 157 seconds behind.
+
+**Trade-offs:** one machine is one point of failure: when it is gone, a new one takes up to an hour. Installing a new PostgreSQL or Caddy interrupts the site for some seconds. One copy of the API is enough for about 2,000 players at one event.

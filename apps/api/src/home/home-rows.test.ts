@@ -89,6 +89,7 @@ const questRow = (fields: Record<string, unknown> = {}) => ({
   tip_ar: null,
   tip_en: null,
   live_poll: false,
+  skipped: false,
   ...fields,
 });
 
@@ -216,6 +217,23 @@ describe("the next quest (ADR-845)", () => {
       [0, null],
       [0, null],
     ]);
+  });
+
+  it("says when the event begins and ends, and which steps the team skipped", async () => {
+    const [starts_at, ends_at] = [
+      new Date("2026-11-01T09:00:00Z"),
+      new Date("2026-11-01T19:00:00Z"),
+    ];
+    const quests = [questRow({ skipped: true }), questRow({ quest_id: "q2" })];
+    const view = await memberQuests(
+      homeDeps({ quests, standing: { starts_at, ends_at } }),
+      PLAYER,
+      EVENT,
+    );
+    expect(view).toMatchObject({
+      event: { statusNow: "live", startsAt: starts_at, endsAt: ends_at },
+      categories: [{ quests: [{ skipped: true }, { skipped: false }] }],
+    });
   });
 
   it("asks for the answers only when the event has a quest that takes them", async () => {

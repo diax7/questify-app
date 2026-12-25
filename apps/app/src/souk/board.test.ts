@@ -1,5 +1,5 @@
 import { draw } from "#src/testing/draw.ts";
-import { buttonsOf } from "#src/testing/souk.ts";
+import { buttonsOf, wordsOf } from "#src/testing/souk.ts";
 import { DEFAULT_TERMS } from "@questify/shared";
 import { createElement as h } from "react";
 import { expect, it, vi } from "vitest";
@@ -30,11 +30,19 @@ const PRIZE = {
 };
 
 it.each([
-  ["en", "Popular Desk lantern 200 points 5 left 150 more to go"],
-  ["ar", "الأكثر طلبًا فانوس مكتب نقاط: 200 المتبقي: 5 ينقصك 150"],
+  [
+    "en",
+    "Popular Desk lantern 200 points 5 left 150 more to go",
+    "Popular Desk lantern 200 5 left 150 more to go",
+  ],
+  [
+    "ar",
+    "الأكثر طلبًا فانوس مكتب نقاط: 200 المتبقي: 5 ينقصك 150",
+    "الأكثر طلبًا فانوس مكتب 200 المتبقي: 5 ينقصك 150",
+  ],
 ] as const)(
-  "a prize on its board is called what can be read on it, once (%s)",
-  (language, name) => {
+  "a prize on its board is called what can be read on it, once, down to what is still to earn (%s)",
+  (language, name, written) => {
     const view = readShop({
       shop: { state: "open", desk: { state: "open" } },
       balance: 50,
@@ -54,5 +62,6 @@ it.each([
       { language },
     );
     expect(buttonsOf(html)).toEqual([[name, true]]);
+    expect(wordsOf(html)).toBe(written);
   },
 );

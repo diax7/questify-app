@@ -103,5 +103,15 @@ export function nameLook(name: string, { width, height }: NameRoom, largest = 15
   return lookOf(most, false, false);
 }
 
+/** How a text is written in one line, or null where its letters would get smaller than `least`. */
+export function inOneLine(
+  text: string,
+  width: number,
+  [largest, least]: readonly [number, number],
+): NameLook | null {
+  const look = nameLook(text, { width, height: lineOf(largest) }, largest);
+  return look.whole && look.lines === 1 && look.size >= least ? look : null;
+}
+
 /** The name with the places where a line may end after "_", which no system does by itself. */
 export const inParts = (name: string): string => name.replaceAll("_", "_\u200B");

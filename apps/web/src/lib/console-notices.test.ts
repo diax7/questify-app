@@ -59,6 +59,11 @@ describe("the banner", () => {
     });
   });
 
+  it("opens a message in one language as it was written", () => {
+    const one = { ...banner, message: { ar: "Back at 5.", en: "Back at 5." } };
+    expect(bannerDraftOf(one).message).toEqual({ ar: "", en: "Back at 5." });
+  });
+
   it("needs a start and an end that comes after it", () => {
     const wrongStart = "console.questify.invalid.startsAt";
     const wrongEnd = "console.questify.invalid.endsAt";

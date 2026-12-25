@@ -1,6 +1,6 @@
 "use client";
 
-import type { MessageKey } from "@questify/shared";
+import type { Language, MessageKey } from "@questify/shared";
 import { useEffect, type MouseEvent, type ReactNode } from "react";
 import {
   useDesign,
@@ -9,7 +9,6 @@ import {
 } from "#src/components/design/DesignDraft.tsx";
 import styles from "#src/components/design/design.module.css";
 import { eventPages } from "#src/components/organizer/EventScope.tsx";
-import { LanguageKeys } from "#src/components/phone/LanguageKeys.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { tabOf } from "#src/lib/design-draft.ts";
 import { Button } from "#src/ui/Button.tsx";
@@ -29,6 +28,8 @@ const TITLES: Readonly<Record<DesignTab, MessageKey>> = {
   layout: "design.layout",
   texts: "design.words",
 };
+
+const LANGUAGES: readonly Language[] = ["ar", "en"];
 
 /** Whether the focus is in something that takes words or a choice, which a look at the phone must not take it from. */
 const isFilling = (): boolean =>
@@ -58,31 +59,19 @@ export function PreviewButton() {
 }
 
 /**
- * The page's name, and at the end of its line everything about how it is seen: the one switch for the language of its
- * boxes and of the phone, the way to the phone where it is not beside, the page's menu. The line stays at the top while the
- * page scrolls under it, so the tabs, which go with the page, are not in it.
+ * The page's name, and at the end of its line the way to the phone where it is not beside, and the page's menu. The line
+ * stays at the top while the page scrolls under it, so the tabs, which go with the page, are not in it.
  */
 function Top({ tab, menu }: Readonly<{ tab: DesignTab; menu: ReactNode }>) {
-  const { language, read, phone } = useDesignFrame();
-  const closed = useDesignWhenRead()?.closed === true;
+  const { language, read } = useDesignFrame();
   const t = useTranslator(language);
-  // Look has no box to write in, and an archived event none on any page: there only the phone beside them has a language.
-  const written = tab !== "design" && !closed;
-  const full = menu !== undefined && !closed;
   return (
     <div className={styles.top}>
       <PageTabsScope tabs={null}>
         <PageHeader title={t(TITLES[tab])} />
       </PageTabsScope>
       {read === "failed" ? null : (
-        <div className={full ? `${styles.tools} ${styles.full}` : styles.tools}>
-          <div className={written ? undefined : styles.phoneKeys}>
-            <LanguageKeys
-              label={t("design.language")}
-              value={phone.language}
-              choose={phone.setLanguage}
-            />
-          </div>
+        <div className={styles.tools}>
           <PreviewButton />
           {read === "ready" ? menu : null}
         </div>
@@ -109,9 +98,16 @@ function Save() {
   );
 }
 
-/** One page's part of the draft as a form: Enter saves too, and what was found wrong takes the focus. */
+/** The language of the field somebody writes in; undefined where a field has none of its own. */
+const languageIn = (field: EventTarget): Language | undefined =>
+  field instanceof HTMLElement ? LANGUAGES.find((language) => language === field.lang) : undefined;
+
+/**
+ * One page's part of the draft as a form: Enter saves too, and what was found wrong takes the focus. The live phone speaks
+ * the language somebody writes in.
+ */
 function DesignForm({ tab, children }: Readonly<{ tab: DesignTab; children: ReactNode }>) {
-  const { closed, found, pointed, save } = useDesign();
+  const { closed, found, pointed, save, phone } = useDesign();
   useEffect(() => {
     if (found === null || found === pointed.current || tabOf(found.fault) !== tab) return;
     pointed.current = found;
@@ -120,6 +116,7 @@ function DesignForm({ tab, children }: Readonly<{ tab: DesignTab; children: Reac
   return (
     <Form
       noValidate
+      onInput={({ target }) => phone.setLanguage((now) => languageIn(target) ?? now)}
       onSubmit={(event) => {
         event.preventDefault();
         save();

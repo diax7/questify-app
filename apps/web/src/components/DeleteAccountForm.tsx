@@ -17,7 +17,7 @@ import { postJson } from "#src/lib/post-json.ts";
 import { waitIn, withoutWait } from "#src/lib/retry-after.ts";
 import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
 import { useFocusNew } from "#src/lib/use-focus-new.ts";
-import { Button, ButtonLink } from "#src/ui/Button.tsx";
+import { ButtonLink } from "#src/ui/Button.tsx";
 import { Muted } from "#src/ui/Feedback.tsx";
 import { Checkbox, Field, FieldGroup, Form, Input, Radio } from "#src/ui/Field.tsx";
 import { focusFirst } from "#src/ui/focus-first.ts";
@@ -118,13 +118,19 @@ function CodeStep({ language, state, busy, wrong, wait, submit }: StepProps<"cod
   );
 }
 
-function ConfirmStep({ language, state, busy, submit }: StepProps<"confirm">) {
+/** The box that gives up the prizes still waiting, and the way to it: its ring shows after a touch as well. */
+const FORFEIT = "deletion-forfeit";
+const showForfeit = () => document.getElementById(FORFEIT)?.focus({ focusVisible: true });
+
+function ConfirmStep({ language, state, busy, wait, submit }: StepProps<"confirm">) {
   const t = translatorFor(language);
   const [forfeit, setForfeit] = useState(false);
-  const blocked = state.pending.length > 0 && !forfeit;
+  const prizes = state.pending.length > 0;
+  // A prize won since the last step comes first: the refusal that names it leads to its box.
+  useFocusNew(prizes ? "prizes" : "none", `#${FORFEIT}`);
   return (
     <FieldGroup>
-      {state.pending.length === 0 ? null : (
+      {prizes ? (
         <Card as="section" aria-labelledby="pending-title">
           <SubHeading as="h2" id="pending-title">
             {t("deletion.pendingTitle")}
@@ -139,26 +145,29 @@ function ConfirmStep({ language, state, busy, submit }: StepProps<"confirm">) {
           </BulletList>
           <Muted>{t("deletion.pendingBody")}</Muted>
           <Checkbox
+            id={FORFEIT}
             checked={forfeit}
             onChange={(ticked) => setForfeit(ticked.target.checked)}
             disabled={busy}
             label={t("deletion.forfeit")}
           />
         </Card>
-      )}
+      ) : null}
       <SubHeading as="h2" id="deletion-confirm" tabIndex={-1}>
         {t("deletion.confirmTitle")}
       </SubHeading>
-      <Button
+      <WaitButton
+        language={language}
         variant="danger"
-        disabled={busy || blocked}
-        aria-busy={busy}
+        wait={wait}
+        busy={busy}
+        closed={prizes && !forfeit ? showForfeit : undefined}
         onClick={() =>
           void submit("/v1/deletion/confirm", { deletionToken: state.deletionToken, forfeit })
         }
       >
         {t("deletion.confirm")}
-      </Button>
+      </WaitButton>
     </FieldGroup>
   );
 }
@@ -259,7 +268,8 @@ export function DeleteAccountForm({ language }: Readonly<{ language: Language }>
         size="page"
         art="check"
         tab={t("visit.deleteTitle")}
-        title={<Said>{t("deletion.done")}</Said>}
+        title={t("deletion.done")}
+        said="status"
         action={
           <ButtonLink variant="primary" href={`/${language}`}>
             {t("visit.home")}

@@ -216,8 +216,8 @@ const TEAM: PreviewTeam = {
 const nothing = () => Promise.resolve();
 
 /** The app's own client and browser session, over the preview's answers: the very calls its screens make. */
-function phoneAt(standing: PreviewStanding) {
-  const bodies = previewBodies(TEAM, standing, new Date("2026-12-24T09:00:00.000Z")) ?? {};
+function phoneAt(standing: PreviewStanding, team = TEAM) {
+  const bodies = previewBodies(team, standing, new Date("2026-12-24T09:00:00.000Z")) ?? {};
   const client = createClient({
     baseUrl: "https://questify.test",
     deviceId: () => Promise.resolve("preview"),
@@ -225,6 +225,7 @@ function phoneAt(standing: PreviewStanding) {
     fetchImpl: previewFetch({
       answers: () => Promise.resolve(bodies),
       next: () => Promise.race<never>([]),
+      lookingAgain: () => false,
     }),
   });
   const session = createCookieSession({ client });
@@ -308,7 +309,8 @@ describe.each(PREVIEW_STANDINGS)("the app in a preview, %s", (standing) => {
     expect(show).toHaveBeenLastCalledWith(
       expect.objectContaining({
         branding: expect.objectContaining({ accent: "lagoon" }),
-        texts: { ar: {}, en: { "nav.rewards": "Souk" } },
+        // One language is enough: a name in English is the Arabic players' too.
+        texts: { ar: { "nav.rewards": "Souk" }, en: { "nav.rewards": "Souk" } },
       }),
     );
     expect(await loadTranslations({ client, store })).toBeDefined();
@@ -345,5 +347,19 @@ describe.each(PREVIEW_STANDINGS)("the app in a preview, %s", (standing) => {
         message: { ar: "هذه معاينة فقط", en: "This is only a preview" },
       });
     }
+  });
+});
+
+describe("the app in a preview of an event whose features are off", () => {
+  // The features' own answers, as the dashboard reads them; the platform has them on.
+  const off = ["ranking", "shop", "maps", "agenda"].map((key) => ({ key, state: "off" as const }));
+  const { session } = phoneAt("halfway", { ...TEAM, features: off });
+
+  it("reads that they are closed; an event that is gone would send the player out of it", async () => {
+    expect(await fetchRanking(session, EVENT)).toEqual({ kind: "off" });
+    expect(await fetchShop(session, EVENT)).toEqual({ kind: "network", refused: true });
+    expect(await fetchMaps(session, EVENT)).toEqual({ kind: "network" });
+    expect(await fetchAgenda(session, EVENT)).toEqual({ kind: "network" });
+    expect((await fetchHome(session, EVENT)).kind).toBe("home");
   });
 });

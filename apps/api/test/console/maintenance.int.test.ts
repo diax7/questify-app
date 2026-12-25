@@ -280,7 +280,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("maintenance mode and the banne
     expect(missing.statusCode).toBe(404);
     const half = await admin("PUT", `${SWITCHES}/maintenance/events`, {
       joinCode: "NAJD1",
-      message: { ar: "x", en: "" },
+      message: { ar: " ", en: "" },
     });
     expect(half.statusCode).toBe(422);
 
@@ -353,7 +353,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("maintenance mode and the banne
 
   it("pauses the whole platform: every play door answers 503, the config and the console stay up", async () => {
     expect(
-      (await admin("PUT", `${SWITCHES}/maintenance/global`, { message: { ar: "", en: "x" } }))
+      (await admin("PUT", `${SWITCHES}/maintenance/global`, { message: { ar: "", en: "" } }))
         .statusCode,
     ).toBe(422);
     expect(

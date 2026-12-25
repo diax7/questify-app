@@ -13,6 +13,7 @@ import { Badge } from "#src/ui/Feedback.tsx";
 import type { IconName } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
 import { ListRow } from "#src/ui/ListRow.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 
 type Known = Readonly<{ icon: IconName; page: string; says: MessageKey; about: MessageKey }>;
 
@@ -75,6 +76,7 @@ function askAgainDay(state: AskState, info: EventInfo): string | null {
 function Locked({ info, row, words }: Props) {
   const { language, owner } = info;
   const t = useTranslator(language);
+  const asks = owner && !useReadOnly();
   const known = KNOWN[row.key];
   const state = askState(row.request, Date.now());
   const day = askAgainDay(state, info);
@@ -90,7 +92,7 @@ function Locked({ info, row, words }: Props) {
         </>
       }
       facts={[day !== null && t("wizard.addon.askAgainAt", { date: day })]}
-      action={owner ? <Ask info={info} row={row} state={state} /> : undefined}
+      action={asks ? <Ask info={info} row={row} state={state} /> : undefined}
       menu={[{ label: t("contact.title"), icon: "mail", href: `/${language}/contact` }]}
     />
   );

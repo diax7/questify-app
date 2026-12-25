@@ -20,7 +20,6 @@ import { LongList } from "#src/components/console/LongList.tsx";
 import { useWhy } from "#src/components/console/use-why.tsx";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
-import { clockOf } from "#src/lib/console-organizers.ts";
 import {
   HOLDS_API,
   OUTCOME_KEYS,
@@ -35,6 +34,7 @@ import {
   targetPath,
 } from "#src/lib/console-reports.ts";
 import { isolate, translatorFor } from "#src/lib/language.ts";
+import { clockOf } from "#src/lib/saudi-time.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useNow } from "#src/lib/use-now.ts";
 import { Button, ButtonLink } from "#src/ui/Button.tsx";

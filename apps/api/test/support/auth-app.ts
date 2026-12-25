@@ -182,10 +182,12 @@ export async function startApp(
       | "storage"
       | "integrity"
     >
-  > & { rewardCodes?: AppConfig["rewardCodes"] } = {},
+  > &
+    Partial<Pick<AppConfig, "rewardCodes" | "qrSecret">> = {},
 ): Promise<TestApp> {
-  const { rewardCodes, ...options } = extra;
-  const config = testConfig(db.appUrl, auth);
+  const { rewardCodes, qrSecret, ...options } = extra;
+  const base = testConfig(db.appUrl, auth);
+  const config = { ...base, qrSecret: qrSecret ?? base.qrSecret };
   const pool = new Pool({ connectionString: db.appUrl, max: 8 });
   const mail = new RecordingEmailSender();
   const sms = new RecordingSmsSender();

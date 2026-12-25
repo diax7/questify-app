@@ -7,7 +7,6 @@ import type {
 } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
-  collectedInAll,
   eveningOf,
   fitted,
   given,
@@ -22,7 +21,7 @@ import {
   type Sources,
 } from "#src/lib/report-sheet.ts";
 import type { Shelf } from "#src/lib/reward-shelf.ts";
-import type { Place } from "#src/lib/prizes.ts";
+import type { Place, Results } from "#src/lib/prizes.ts";
 import type { RewardView } from "#src/lib/rewards.ts";
 import type { QuestList } from "#src/lib/room.ts";
 
@@ -88,6 +87,9 @@ const surveys = (count: number): Report["surveys"] => {
 
 const report = (change: Partial<Report>): Report => ({ surveys: [], ...change }) as Report;
 
+/** Nothing was handed over but the rewards of the shop. */
+const shopOnly = { results: { places: [] } as unknown as Results, items: [] };
+
 const lines = ({ rows, more }: Readonly<{ rows: readonly unknown[]; more: number }>): number =>
   rows.length + (more > 0 ? 1 : 0);
 
@@ -110,6 +112,7 @@ const sheet = (series: ActivityAnalytics["series"], done: readonly number[]) =>
     souvenirs: { rules: [] },
     prizes: { rankPrizes: false, prizes: [] },
     results: { state: "not_ended", places: [], claimUntil: null },
+    items: [],
   } as unknown as Sources);
 
 /** The first places, each with a prize that is still at the desk, with its winner, or was not collected in time. */
@@ -122,7 +125,12 @@ const thanked = (sponsors: readonly TeamSponsor[]) =>
     quests: quests([12]),
     economy: economy([]),
     souvenirs: { rules: [], due: 0, failed: 0, scanning: 0, archived: false },
+    ...shopOnly,
   });
+
+/** The rewards most people took home, of a shop that still shows these. */
+const taken = (sold: Economy, inShop: readonly Partial<RewardView>[] = []) =>
+  given({ economy: sold, shelf: shelf(inShop), ...shopOnly });
 
 /** The people of an event that eight joined, and so many took part in. */
 const people = (active: number) =>
@@ -172,11 +180,7 @@ describe("the short lists of the first sheet", () => {
       { redeemed: 20, unclaimed: 1 },
       { redeemed: 6, unclaimed: 6 },
     ]);
-    expect(collectedInAll(sold, { places: [] })).toBe(24);
-    expect(collectedInAll(sold, { places: places(["handed_over", "reserved", "expired"]) })).toBe(
-      25,
-    );
-    expect(given(sold, shelf([])).map(({ id, count }) => [id, count])).toEqual([
+    expect(taken(sold).map(({ id, count }) => [id, count])).toEqual([
       ["r1", 19],
       ["r0", 5],
     ]);
@@ -184,7 +188,7 @@ describe("the short lists of the first sheet", () => {
 
   it("show a reward as the shop does, and one that has left it by its name", () => {
     const inShop = { id: "r0", name: named("Wallpapers"), kind: "digital", image: "i1" } as const;
-    const [first, second] = given(economy([{ redeemed: 30 }, { redeemed: 20 }]), shelf([inShop]));
+    const [first, second] = taken(economy([{ redeemed: 30 }, { redeemed: 20 }]), [inShop]);
     expect(first?.reward.image).toBe("i1");
     expect(second?.reward).toEqual({
       name: named("Reward 1"),
@@ -195,8 +199,20 @@ describe("the short lists of the first sheet", () => {
   });
 
   it("never let a hidden number be worked out from the total", () => {
-    const rows = given(economy([{ redeemed: 30 }, { redeemed: 20 }, { redeemed: 2 }]), shelf([]));
+    const rows = taken(economy([{ redeemed: 30 }, { redeemed: 20 }, { redeemed: 2 }]));
     expect(rows.map(({ count }) => count)).toEqual([30, "more", "fewer"]);
+  });
+
+  it("nor how few prizes of the first ranks are in that total, on either sheet", () => {
+    const sold = economy([{ redeemed: 40 }, { redeemed: 20 }]);
+    const results = {
+      places: places(["handed_over", "handed_over", "handed_over"]),
+    } as unknown as Results;
+    const sources = { economy: sold, results, items: [] };
+    const listed = given({ ...sources, shelf: shelf([]) });
+    const tables = tablesOf({ ...sources, quests: quests([]), report: report({}) });
+    expect(listed.map(({ count }) => count)).toEqual([40, "more"]);
+    expect(tables.prizes.rows.map(({ collected }) => collected)).toEqual([40, "more"]);
   });
 
   it("thank every sponsor, the first ones with a mark and what they brought", () => {
@@ -306,6 +322,7 @@ describe("the tables", () => {
       quests: quests(Array.from({ length: many }, () => 40)),
       economy: economy(Array.from({ length: prizes }, () => ({ redeemed: 30 }))),
       report: report({ surveys: surveys(asked) }),
+      ...shopOnly,
     });
     expect(lines(tables.quests) + lines(tables.prizes) + asked * 4).toBeLessThanOrEqual(
       TABLE_LINES,
@@ -321,6 +338,7 @@ describe("the tables", () => {
         { redeemed: 9, removed: true },
       ]),
       report: report({}),
+      ...shopOnly,
     });
     expect(tables.quests.rows.map(({ done, percent }) => [done, percent])).toEqual([
       ["more", null],

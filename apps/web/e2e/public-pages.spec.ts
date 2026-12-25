@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openPage } from "#e2e/layout.ts";
+import { openPage, watchRequests } from "#e2e/layout.ts";
 import { freshAddress } from "#e2e/mail.ts";
 import { PUBLIC_PAGES } from "#e2e/pages/index.ts";
 
@@ -31,6 +31,7 @@ test("every page without a sign-in has a name of its own, and keeps it after loa
 }, info) => {
   test.skip(info.project.name !== "desktop", "A title is the same at every width");
   test.setTimeout(300_000);
+  watchRequests(page);
   await freshAddress(page);
   for (const { name, path, ready } of PUBLIC_PAGES) {
     for (const language of LANGUAGES) {

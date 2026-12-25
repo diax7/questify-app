@@ -106,6 +106,12 @@
   }
 }
 
+/* In the place of a setting's button: that it stays as it is, and why. */
+.fixed {
+  display: inline-flex;
+  align-items: center;
+}
+
 /* The whole number or email, and the press that looks for it. */
 .find {
   display: flex;

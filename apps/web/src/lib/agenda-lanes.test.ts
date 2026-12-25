@@ -5,6 +5,7 @@ import {
   columnsOf,
   laneOf,
   lanesOf,
+  placeOfLane,
   placesOf,
   samePlace,
 } from "#src/lib/agenda-lanes.ts";
@@ -48,6 +49,24 @@ describe("lanes", () => {
     expect(laneOf(lanes, lost)).toBe(1);
     expect(lanesOf([talk, lost], [timed(talk, 0, 60)])).toHaveLength(1);
     expect(lanesOf([], []).map(({ key }) => key)).toEqual([""]);
+  });
+
+  it("stands for its place with both its names, when the sessions name it in one language and a pin in both", () => {
+    const talk = inPlace("talk", { ar: HALL.ar, en: null });
+    const [lane] = lanesOf([talk], [timed(talk, 0, 60)]);
+    const places = placesOf([TENT, HALL, { ar: HALL.ar, en: null }]);
+    expect(placeOfLane(lane?.key ?? "", [talk], places)).toEqual(HALL);
+    // A pin that calls it otherwise in the other language is still the same place.
+    const renamed = { ar: HALL.ar, en: "Grand hall" };
+    const both = inPlace("both", HALL);
+    expect(placeOfLane("main hall", [both], placesOf([renamed, HALL]))).toEqual(renamed);
+    expect(placeOfLane("main hall", [both], [])).toEqual(HALL);
+  });
+
+  it("stands for no place when it has none, or when its place is gone", () => {
+    const lost = inPlace("lost", { ar: null, en: null });
+    expect(placeOfLane("", [lost], [HALL])).toBeUndefined();
+    expect(placeOfLane("main hall", [lost], [HALL])).toBeUndefined();
   });
 
   it("shows only the places a day uses once there are many", () => {

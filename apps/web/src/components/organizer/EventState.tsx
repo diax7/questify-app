@@ -21,9 +21,12 @@ type Standing = Readonly<{
 }>;
 
 /** Where the event stands, in one word; null when it could not be read. */
-function standingOf({ facts, activation }: EventInfo): Standing | null {
+function standingOf({ facts, activation, suspended }: EventInfo): Standing | null {
   if (facts === null) {
     return null;
+  }
+  if (suspended) {
+    return { says: "studio.state.suspended", tone: "warning", closed: false };
   }
   const { statusNow } = facts;
   if (statusNow !== "draft" || activation === null || activation === "activated") {

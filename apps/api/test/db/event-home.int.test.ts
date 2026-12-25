@@ -152,6 +152,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the event home (database)", ()
           "community_lock",
           "category_community_lock",
           "live_poll",
+          "skipped",
           "flash_closes_at",
           "boost",
           "title_ar",

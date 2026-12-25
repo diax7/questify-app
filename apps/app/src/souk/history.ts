@@ -13,9 +13,12 @@ export const waits = ({ points }: ActivityEntry): boolean => points !== undefine
 /** The desk gave a prize out. It was paid for when it was reserved, so nothing moves with it. */
 const HANDOVER = "handover";
 
+/** Whether the desk's seal stands where another line has its amount: the prize is in the player's hands. */
+export const isSealed = ({ kind }: ActivityEntry): boolean => kind === HANDOVER;
+
 /** Whether an entry has something to tell: that points moved, that some wait, or that a prize was collected. */
 export const tells = (entry: ActivityEntry): boolean =>
-  entry.scoreDelta !== 0 || entry.balanceDelta !== 0 || waits(entry) || entry.kind === HANDOVER;
+  entry.scoreDelta !== 0 || entry.balanceDelta !== 0 || waits(entry) || isSealed(entry);
 
 /**
  * The record after its first page was read again. What was read below that page stays as long as the two still meet, so a
@@ -48,17 +51,16 @@ export function daysOf(entries: readonly ActivityEntry[], zone: string): readonl
   return [...days].map(([day, lines]) => ({ day, entries: lines }));
 }
 
-/** The kinds that are said together with the name of the prize. */
-const SENTENCES: Readonly<Record<string, MessageKey>> = {
-  redeem: "history.redeem",
-  redeem_return: "history.redeemReturn",
-  [HANDOVER]: "souk.collected",
+/** What became of a prize. It stands under its name. */
+const PRIZE: Readonly<Record<string, MessageKey>> = {
+  redeem: "souk.lineReserved",
+  redeem_return: "souk.lineReturned",
+  [HANDOVER]: "souk.linePickedUp",
 };
 
 /** The picture of a line that is not about a quest or a prize. */
 const KIND_ART: Readonly<Record<string, ArtName>> = {
   [HANDOVER]: IDEA_ART.prizeDesk,
-  pending: IDEA_ART.time,
   streak: IDEA_ART.streak,
   session: IDEA_ART.agenda,
   welcome: IDEA_ART.invitation,
@@ -69,14 +71,17 @@ const KIND_ART: Readonly<Record<string, ArtName>> = {
 
 /** The prize, the quest or the kind of change it was, and the event's own coin where none of them says more. */
 export function historyArt(
-  { kind, title, questId }: ActivityEntry,
+  entry: ActivityEntry,
   typeOf: (questId: string) => string | undefined,
   coin: ArtName,
 ): ArtName {
-  if (SENTENCES[kind] !== undefined && title !== null) return prizeArt(title);
+  const { kind, title, questId } = entry;
+  if (PRIZE[kind] !== undefined && title !== null) return prizeArt(title);
   const named = KIND_ART[kind];
-  if (named !== undefined || questId === undefined) return named ?? coin;
-  return questArt(typeOf(questId) ?? "").icon;
+  if (named !== undefined) return named;
+  if (questId === undefined) return coin;
+  // Only what a player sends in is looked at before it counts.
+  return questArt(typeOf(questId) ?? (waits(entry) ? "submission" : "")).icon;
 }
 
 /** The kinds with words of their own (migration 0030): the staff's reason is never shown to the player. */
@@ -91,10 +96,10 @@ const WORDS: Readonly<Record<string, MessageKey>> = {
 const NAMED: ReadonlySet<string> = new Set(["quest", "session", "bonus", "pending"]);
 
 /** What a line says whatever it was for; null when its name has to say it. */
-function fixedWords(entry: ActivityEntry, t: Translate, slots: string) {
-  const { kind, bonusSlots, streakDays, title } = entry;
-  if (kind === HANDOVER && title === null) return t("souk.pickedUp");
-  if (kind === "first_bonus" && bonusSlots !== null) return t("history.firstBonus", { slots });
+function fixedWords(entry: ActivityEntry, t: Translate, language: Language) {
+  const { kind, bonusSlots, streakDays } = entry;
+  if (kind === "first_bonus" && bonusSlots !== null)
+    return t("history.firstBonus", { slots: formatNumber(bonusSlots, language) });
   if (kind === "streak" && streakDays !== null) return streakHistoryLabel(t, streakDays);
   const words = WORDS[kind];
   return words === undefined ? null : t(words);
@@ -106,13 +111,13 @@ export function historyWords(
   t: Translate,
   language: Language,
 ): Readonly<{ title: string; about: string | null }> {
-  const { kind, bonusSlots } = entry;
+  const { kind } = entry;
   const name = entry.title === null ? null : textIn(entry.title, language);
-  const fixed = fixedWords(entry, t, formatNumber(bonusSlots ?? 0, language));
+  const fixed = fixedWords(entry, t, language);
   if (fixed !== null) return { title: fixed, about: name };
-  const sentence = SENTENCES[kind];
-  if (name === null) return { title: t("history.other"), about: null };
-  if (sentence !== undefined) return { title: t(sentence, { title: name }), about: null };
+  const prize = PRIZE[kind];
+  if (name === null) return { title: t(prize ?? "history.other"), about: null };
+  if (prize !== undefined) return { title: name, about: t(prize) };
   if (!NAMED.has(kind)) return { title: t("history.other"), about: name };
   return { title: name, about: kind === "bonus" ? t("town.stageDone") : null };
 }
@@ -133,9 +138,8 @@ export type Moved = Readonly<{
   ranked: number | null;
 }>;
 
-/** Null when nothing moved: a zero is not an amount. */
-export function movedBy({ scoreDelta, balanceDelta, points }: ActivityEntry): Moved | null {
-  if (points !== undefined) return { amount: points, spendable: false, ranked: null };
+/** Null when nothing moved: a zero is not an amount, and what waits for review is not booked yet. */
+export function movedBy({ scoreDelta, balanceDelta }: ActivityEntry): Moved | null {
   if (scoreDelta === 0 && balanceDelta === 0) return null;
   if (balanceDelta === 0) return { amount: scoreDelta, spendable: false, ranked: null };
   const other = scoreDelta !== 0 && scoreDelta !== balanceDelta;

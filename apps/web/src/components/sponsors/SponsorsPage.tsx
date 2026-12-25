@@ -12,7 +12,6 @@ import { useDropDeadLink, useOpened } from "#src/components/inbox/use-opened.ts"
 import { Awaited } from "#src/components/organizer/Awaited.tsx";
 import { explainItem } from "#src/components/organizer/explain-item.ts";
 import { useRemoval } from "#src/components/organizer/use-removal.tsx";
-import { useStage } from "#src/components/organizer/use-stage.ts";
 import type { Place } from "#src/components/quests/ItemSelect.tsx";
 import { SponsorDrawer } from "#src/components/sponsors/SponsorDrawer.tsx";
 import { TierList } from "#src/components/sponsors/TierList.tsx";
@@ -111,14 +110,22 @@ function useOpenSponsor({ needs, sponsors, changes }: EventSponsors) {
 /** What follows the answer of an open sponsor, and what can be done with each. */
 function useSponsorActions(
   place: Place,
-  { api, choices, changes }: EventSponsors,
+  { api, choices, changes, refresh }: EventSponsors,
   { open, close }: ReturnType<typeof useOpenSponsor>,
 ) {
   const { language } = place;
   const t = useTranslator(language);
   const { say } = useToast();
   const answered = useAnswered(open, close);
-  const done = (says: string) => (open ? answered({ says }) : say(says));
+  const done = (says: string) => {
+    // Whoever opens it again at once finds what was just saved.
+    void refresh();
+    if (open) {
+      answered({ says, settled: true });
+    } else {
+      say(says);
+    }
+  };
   const { remove, dialog } = useRemoval(language, api, done);
   const losses = useLosses(place, choices);
   const menuOf = (sponsor: TeamSponsor): MenuItems => [
@@ -166,8 +173,7 @@ export function SponsorsPage(place: Place) {
   const shown = useOpenSponsor(here);
   const { add, opened } = shown;
   const { done, menuOf, dialog } = useSponsorActions(place, here, shown);
-  const live = useStage().stage === "live";
-  const moves = useTierMoves({ language, api, sponsors, refresh, live });
+  const moves = useTierMoves({ language, api, sponsors, refresh });
   const addUsual = add && (() => add(USUAL));
   const parts = { here, current: opened && opened.id, hrefOf: shown.hrefOf, menuOf, add };
   return (

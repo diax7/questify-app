@@ -313,7 +313,6 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff password reset and chang
 
     it.each([
       ["too_short", "short one"],
-      ["context_word", "my questify pass phrase"],
       ["breached", BREACHED_PASSWORD],
     ])("refuses a %s password and keeps the link usable", async (reason, password) => {
       const email = newEmail();
@@ -326,12 +325,12 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("staff password reset and chang
       expect((await confirm(token)).statusCode).toBe(204);
     });
 
-    it("refuses the account's own email as the password", async () => {
+    it("takes a password of 10 characters, whatever words are in it (ADR-897)", async () => {
       const email = newEmail();
       await createStaff(db.owner, { email });
       await requestReset(email);
-      const refused = await confirm(linkToken(email), email.toUpperCase());
-      expect(refused.json()).toMatchObject({ details: { reason: "same_as_email" } });
+      expect((await confirm(linkToken(email), "questify26")).statusCode).toBe(204);
+      expect((await postPassword(test, email, "questify26")).statusCode).toBe(200);
     });
 
     it("changes nothing when the breach check cannot answer, and asks to retry", async () => {

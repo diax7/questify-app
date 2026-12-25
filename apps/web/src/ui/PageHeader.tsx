@@ -1,9 +1,10 @@
 import type { ReactNode, Ref } from "react";
 import { AppLink } from "#src/ui/AppLink.tsx";
 import { given } from "#src/ui/given.ts";
-import { nameInfo } from "#src/ui/name-info.ts";
+import { MainAction } from "#src/ui/MainAction.tsx";
 import { PageState, SisterPages } from "#src/ui/PageState.tsx";
 import styles from "#src/ui/surface.module.css";
+import { Titled } from "#src/ui/Titled.tsx";
 
 type HeaderProps = Readonly<{
   /** The picture of what the page is about, when it has one: an event's cover. A strip over the title on a phone. */
@@ -25,8 +26,12 @@ type HeaderProps = Readonly<{
   meta?: ReactNode;
   /** The page's one main action, a primary `Button`. On a phone it stays at the bottom edge while the page scrolls. */
   primary?: ReactNode;
+  /** It changes nothing (it prints, copies or leads on), so it stays where nothing can be changed. */
+  primaryReads?: boolean;
   /** Other actions beside it, on pages that still show several; a rebuilt page puts them into `menu`. */
   actions?: ReactNode;
+  /** A search over all the page holds, its own tabs included; on a phone it has a line to itself, under the title. */
+  search?: ReactNode;
   /** A `RowMenu` with everything else that can be done with the page. */
   menu?: ReactNode;
   /**
@@ -45,8 +50,10 @@ type HeaderProps = Readonly<{
 export function PageHeader({
   back,
   picture,
+  search,
   actions,
   primary,
+  primaryReads = false,
   menu,
   compact = false,
   ...text
@@ -62,19 +69,27 @@ export function PageHeader({
       )}
       {given(picture) ? <div className={styles.headerPicture}>{picture}</div> : null}
       <HeaderText {...text} />
-      <HeaderTools actions={actions} primary={primary} menu={menu} compact={compact} />
+      {given(search) ? <div className={styles.headerSearch}>{search}</div> : null}
+      <HeaderTools
+        actions={actions}
+        primary={primary}
+        primaryReads={primaryReads}
+        menu={menu}
+        compact={compact}
+      />
       <SisterPages />
     </header>
   );
 }
 
-/** `data-primary-action` marks a main action that stands at a phone's bottom edge: the shell ends the page above it. */
 function HeaderTools({
   actions,
   primary,
+  primaryReads,
   menu,
   compact,
-}: Readonly<{ compact: boolean }> & Pick<HeaderProps, "actions" | "primary" | "menu">) {
+}: Readonly<{ compact: boolean; primaryReads: boolean }> &
+  Pick<HeaderProps, "actions" | "primary" | "menu">) {
   if (![actions, primary, menu].some(given)) {
     return null;
   }
@@ -82,9 +97,9 @@ function HeaderTools({
     <div className={given(actions) ? styles.toolbar : `${styles.toolbar} ${styles.headerTools}`}>
       {actions}
       {given(primary) ? (
-        <div className={styles.primaryAction} data-primary-action={compact ? undefined : ""}>
+        <MainAction compact={compact} reads={primaryReads}>
           {primary}
-        </div>
+        </MainAction>
       ) : null}
       {given(menu) ? <div className={styles.headerMenu}>{menu}</div> : null}
     </div>
@@ -99,14 +114,18 @@ function HeaderText({
   state,
   info,
   meta,
-}: Omit<HeaderProps, "back" | "picture" | "actions" | "primary" | "menu" | "compact">) {
+}: Omit<
+  HeaderProps,
+  "back" | "picture" | "actions" | "primary" | "primaryReads" | "menu" | "compact"
+>) {
   return (
     <div className={styles.headerText}>
       <div className={styles.titleRow}>
-        <h1 id={titleId} className={styles.title} ref={titleRef} tabIndex={-1} data-tab={tab}>
-          {title}
-        </h1>
-        {nameInfo(info, title)}
+        <Titled info={info} title={title}>
+          <h1 id={titleId} className={styles.title} ref={titleRef} tabIndex={-1} data-tab={tab}>
+            {title}
+          </h1>
+        </Titled>
         {state === undefined ? <PageState /> : state}
       </div>
       {given(meta) ? <div className={styles.meta}>{meta}</div> : null}

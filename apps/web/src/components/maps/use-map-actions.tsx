@@ -6,11 +6,13 @@ import type { EventMaps } from "#src/components/maps/use-event-maps.ts";
 import type { OpenMap } from "#src/components/maps/use-open-map.ts";
 import type { Change } from "#src/components/organizer/use-change.ts";
 import { useLiveChange } from "#src/components/organizer/use-live-change.tsx";
+import { useReadNow } from "#src/components/organizer/use-read-now.ts";
 import { useRemoval } from "#src/components/organizer/use-removal.tsx";
 import type { Translate } from "#src/lib/language.ts";
 import { mapBody, mapTyped } from "#src/lib/map-form.ts";
-import { mapName } from "#src/lib/maps.ts";
+import { mapName, readMaps } from "#src/lib/maps.ts";
 import { pinName, pinTyped } from "#src/lib/pin-form.ts";
+import type { PostResult } from "#src/lib/post-json.ts";
 import type { MenuItem, MenuItems } from "#src/ui/Menu.tsx";
 
 /** The maps' ids with one of them carried `by` places. */
@@ -80,49 +82,74 @@ function useMapRemoval({ api, naming }: EventMaps, done: (says: string) => void)
   };
 }
 
+/** The order of the maps and the picture under each: saved with one press, and with the way back from it. */
+function useMapChanges({ api, maps, naming: { language }, refresh }: EventMaps) {
+  const { apply, dialog } = useLiveChange(language, api);
+  const mapsNow = useReadNow(language, `${api}/maps`, readMaps);
+  const order = maps.map(({ id }) => id);
+  /** What was refused may be about what somebody else has changed: the maps are read again. */
+  const settled = (answer: PostResult | null): void => {
+    if (answer === null) {
+      void refresh();
+    }
+  };
+  /** Puts another picture under a map's pins, or takes its picture away. `before` is the one it had. */
+  const picture = (map: TeamMap, image: string | null, before = map.image?.id ?? null): void =>
+    apply({
+      asked: async () => {
+        const now = await mapsNow();
+        return now && withPicture(now.find(({ id }) => id === map.id) ?? map, image);
+      },
+      back: () => void picture(map, before, image),
+      settled,
+    });
+  return {
+    order,
+    carry: (id: string, by: 1 | -1) =>
+      apply({ asked: inOrder(moved(maps, id, by)), back: () => inOrder(order), settled }),
+    picture,
+    dialog,
+  };
+}
+
 /** What can be done with a map and with a pin beside changing them, and what follows once something was saved. */
 export function useMapActions(here: EventMaps, { open, close, show, hrefOf }: OpenMap) {
-  const { api, maps, naming, changes } = here;
-  const { language, t } = naming;
+  const { t } = here.naming;
   const answered = useAnswered(open !== null, close);
-  const done = (says: string) => answered({ says });
-  const removal = useMapRemoval(here, done);
-  const { apply, dialog } = useLiveChange(language, api);
-  const order = maps.map(({ id }) => id);
-  const carry = (id: string, by: 1 | -1) =>
-    apply({ asked: inOrder(moved(maps, id, by)), back: () => inOrder(order) });
-  /** Puts another picture under a map's pins, or takes its picture away. */
-  const picture = (map: TeamMap, image: string | null) =>
-    apply({
-      asked: withPicture(map, image),
-      back: () => withPicture(map, map.image?.id ?? null),
-    });
-  const itemsOf = (map: TeamMap, replace: (() => void) | undefined): MenuItems => {
-    const { id } = map;
-    return [
-      { label: t("maps.page.rename"), icon: "edit", href: hrefOf(map) },
-      id !== order.at(0) && {
-        label: t("liveOps.earlier"),
-        icon: "arrowUp",
-        select: () => carry(id, -1),
-      },
-      id !== order.at(-1) && {
-        label: t("liveOps.later"),
-        icon: "arrowDown",
-        select: () => carry(id, 1),
-      },
-      ...pictureItems(t, map, replace, () => picture(map, null)),
-      deletion(t, () => removal.map(map)),
-    ];
+  const done = (says: string, after?: () => void) => {
+    // Whoever opens it again at once finds what was just saved.
+    void here.refresh();
+    answered({ says, settled: true, ...(after && { after }) });
   };
+  const removal = useMapRemoval(here, done);
+  const { order, carry, picture, dialog } = useMapChanges(here);
+  const orderItems = ({ id }: TeamMap): MenuItems => [
+    id !== order.at(0) && {
+      label: t("liveOps.earlier"),
+      icon: "arrowUp",
+      select: () => carry(id, -1),
+    },
+    id !== order.at(-1) && {
+      label: t("liveOps.later"),
+      icon: "arrowDown",
+      select: () => carry(id, 1),
+    },
+  ];
   return {
     done,
     /** Hears which map was saved, so the page shows it. */
-    saved: (says: string, id: string) => answered({ says, after: () => show(id) }),
+    saved: (says: string, id: string) => done(says, () => show(id)),
     picture,
-    /** Nothing for a new one, and nothing in an archived event. `replace` asks for another picture, where one can be sent. */
-    menuOf: (map: TeamMap | null, replace?: () => void): MenuItems =>
-      map === null || !changes ? [] : itemsOf(map, replace),
+    /** Behind the "⋯" over a map. `replace` asks for another picture, where one can be sent. */
+    menuOf: (map: TeamMap, replace: (() => void) | undefined): MenuItems => [
+      { label: t("maps.page.rename"), icon: "edit", href: hrefOf(map) },
+      ...orderItems(map),
+      ...pictureItems(t, map, replace, () => picture(map, null)),
+      deletion(t, () => removal.map(map)),
+    ],
+    /** In its own drawer, whose form has the name and the picture; nothing for a new one. */
+    drawerMenuOf: (map: TeamMap | null): MenuItems =>
+      map === null ? [] : [...orderItems(map), deletion(t, () => removal.map(map))],
     pinMenuOf: (map: TeamMap, pin: TeamMapPin | null): MenuItems =>
       pin === null ? [] : [deletion(t, () => removal.pin(map, pin))],
     dialogs: (

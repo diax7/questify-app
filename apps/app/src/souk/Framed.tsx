@@ -7,8 +7,8 @@ import type { Prize } from "#src/souk/shelves.ts";
 
 const RIM = 2;
 
-/** How much of its light a prize has: all of it when it can be had, a little less when it cannot, none when it is gone. */
-const shadeOf = ({ glows, mine, gone }: Prize): number => (glows || mine ? 0 : gone ? 0.64 : 0.24);
+/** How much light a prize has lost: none when it can be had, a little when it cannot, and half when it is gone. */
+const shadeOf = ({ glows, mine, gone }: Prize): number => (glows || mine ? 0 : gone ? 0.49 : 0.24);
 
 /** A prize in its frame of wood; gold, with light around it, once the player can have it. */
 export function Framed({

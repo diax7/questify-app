@@ -1,6 +1,7 @@
 "use client";
 
 import { formatNumber, type Language } from "@questify/shared";
+import type { ReactNode } from "react";
 import { eventApi, type EventInfo } from "#src/components/organizer/EventScope.tsx";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import { useCopy } from "#src/components/organizer/use-copy.ts";
@@ -24,6 +25,7 @@ import { Icon } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
 import { Facts } from "#src/ui/ListRow.tsx";
 import { QrImage } from "#src/ui/QrImage.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
 import { Section } from "#src/ui/Section.tsx";
 import { Skeleton } from "#src/ui/Skeleton.tsx";
@@ -117,6 +119,26 @@ function TryMenu({ info, view }: Readonly<{ info: EventInfo; view: RehearsalView
   );
 }
 
+/** The card and its name, with whatever has come of it so far. */
+function TryCard({
+  language,
+  actions,
+  children,
+}: Readonly<{ language: Language; actions?: ReactNode; children: ReactNode }>) {
+  const t = useTranslator(language);
+  return (
+    <Section
+      titleId={TRY_ID}
+      title={t("studio.tryPhone")}
+      look="sub"
+      info={infoTip(t, "studio.try.info")}
+      actions={actions}
+    >
+      {children}
+    </Section>
+  );
+}
+
 /**
  * The rehearsal (FR-1721, FR-1722): the code the team joins with on its own phones, and what it has done so far. All of
  * it goes when the event starts; the info button says so. Nothing is here once the code no longer opens the event.
@@ -124,30 +146,30 @@ function TryMenu({ info, view }: Readonly<{ info: EventInfo; view: RehearsalView
 export function TryOnPhone({ info }: Readonly<{ info: EventInfo }>) {
   const { language } = info;
   const t = useTranslator(language);
+  const readOnly = useReadOnly();
   const path = `${eventApi(info)}/rehearsal`;
   const { state, reload } = useEventRead(path, tryOf, path);
-  const known = state.kind === "ready" ? state.value : null;
-  if (known?.code === null) {
-    return null;
+  if (state.kind !== "ready") {
+    return (
+      <TryCard language={language}>
+        {state.kind === "loading" ? (
+          <Skeleton label={t("common.loading")} shape="form" />
+        ) : (
+          <NotLoaded language={language} retry={() => void reload()} />
+        )}
+      </TryCard>
+    );
   }
-  return (
-    <Section
-      titleId={TRY_ID}
-      title={t("studio.tryPhone")}
-      look="sub"
-      info={infoTip(t, "studio.try.info")}
-      actions={known === null ? undefined : <TryMenu info={info} view={known.view} />}
+  const { code, view } = state.value;
+  return code === null ? null : (
+    <TryCard
+      language={language}
+      actions={readOnly ? undefined : <TryMenu info={info} view={view} />}
     >
-      {state.kind === "loading" ? <Skeleton label={t("common.loading")} shape="form" /> : null}
-      {state.kind === "failed" ? (
-        <NotLoaded language={language} retry={() => void reload()} />
-      ) : null}
-      {known === null ? null : (
-        <div className={styles.code}>
-          <TheCode language={language} code={known.code} />
-          <Held language={language} view={known.view} />
-        </div>
-      )}
-    </Section>
+      <div className={styles.code}>
+        <TheCode language={language} code={code} />
+        <Held language={language} view={view} />
+      </div>
+    </TryCard>
   );
 }

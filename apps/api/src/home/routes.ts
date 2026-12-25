@@ -68,6 +68,7 @@ const questView = (quest: ListedQuest) => ({
   waiting: quest.waiting,
   waitingPoints: quest.waitingPoints,
   livePoll: quest.livePoll,
+  skipped: quest.skipped,
   lock: quest.lock,
   steps: quest.steps,
   item: quest.item,

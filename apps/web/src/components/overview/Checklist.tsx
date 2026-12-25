@@ -102,13 +102,17 @@ function LineStep({
 /** One line: where it stands, what it reads now, and the one press that moves it on. */
 export function CheckLine({ row, ...around }: Around & Readonly<{ row: CheckRow }>) {
   const { info, standing, here } = around;
-  const { language, owner } = info;
+  const { language } = info;
   const t = useTranslator(language);
   const { item, step, waitsFor } = row;
   const onThisPage = isActivation(row) || (step !== null && here[step.path] !== undefined);
   const menu: MenuItems = [
     waitsFor === "questify" &&
-      owner && { label: t("activation.withdraw"), icon: "undo", select: standing.withdraw },
+      standing.withdraw !== null && {
+        label: t("activation.withdraw"),
+        icon: "undo",
+        select: standing.withdraw,
+      },
   ];
   return (
     <ListRow

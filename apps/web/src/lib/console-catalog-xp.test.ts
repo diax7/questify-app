@@ -177,8 +177,11 @@ describe("the titles over the levels", () => {
       "2.levelFrom",
     ]);
     expect([
+      ...wrongTitles([right, { levelFrom: "3", name: { ar: "مستكشف", en: "Path\u202efinder" } }]),
+    ]).toEqual(["1.name.en"]);
+    expect([
       ...wrongTitles([right, { levelFrom: "3", name: { ar: "", en: "Pathfinder" } }]),
-    ]).toEqual(["1.name.ar"]);
+    ]).toEqual([]);
   });
 
   it("asks for all of an empty title only while that one is open", () => {

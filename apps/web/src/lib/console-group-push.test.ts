@@ -98,8 +98,9 @@ describe("the form's check", () => {
   });
 
   it("says why a text is refused, per field, in messages that exist", () => {
-    expect(problemsOf(event({ titleAr: "" }))).toEqual({
+    expect(problemsOf(event({ titleAr: "", titleEn: " " }))).toEqual({
       "title.ar": [GROUP_PUSH_ISSUE_KEYS.required],
+      "title.en": [GROUP_PUSH_ISSUE_KEYS.required],
     });
     expect(problemsOf(event({ bodyEn: "x".repeat(141) }))).toEqual({
       "body.en": [GROUP_PUSH_ISSUE_KEYS.tooLong],
@@ -116,10 +117,16 @@ describe("the form's check", () => {
   });
 
   it("reports an audience problem and a text problem together", () => {
-    expect(Object.keys(problemsOf(event({ joinCode: "", titleEn: "" }))).toSorted()).toEqual([
-      "joinCode",
-      "title.en",
-    ]);
+    const both = event({ joinCode: "", titleEn: "x".repeat(61) });
+    expect(Object.keys(problemsOf(both)).toSorted()).toEqual(["joinCode", "title.en"]);
+  });
+
+  it("takes a text in one language and sends it to the players of both", () => {
+    const { titleAr, bodyEn } = TEXT;
+    expect(checkPush(event({ titleEn: "", bodyAr: "" }))).toMatchObject({
+      ok: true,
+      body: { title: { ar: titleAr, en: titleAr }, body: { ar: bodyEn, en: bodyEn } },
+    });
   });
 
   it("knows a blank form, which shows no refusals yet", () => {
@@ -146,6 +153,8 @@ describe("the saved promotional push", () => {
       bodyAr: "عرض جديد بانتظارك.",
       bodyEn: "A new offer is waiting for you.",
     });
+    const one = { ...row("promo_push", true), title: { ar: "Questify", en: "Questify" } };
+    expect(savedPushText([one])).toMatchObject({ titleAr: "", titleEn: "Questify" });
     expect(savedPushText([row("promo_email", true)])).toBeUndefined();
     expect(savedPushText([row("promo_push", false)])).toBeUndefined();
     expect(savedPushText([])).toBeUndefined();

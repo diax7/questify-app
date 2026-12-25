@@ -33,6 +33,17 @@ export const settleDrawer = (): void => {
   window.dispatchEvent(new Event(SETTLED));
 };
 
+const ALWAYS = (): boolean => true;
+
+/** Holds a way of leaving back only while the edits are still there at that moment. */
+const onlyWhile =
+  <Leaving extends Event>(holds: () => boolean, hold: (event: Leaving) => void) =>
+  (event: Leaving): void => {
+    if (holds()) {
+      hold(event);
+    }
+  };
+
 const PLAIN_LEFT_CLICK = (event: MouseEvent): boolean =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
@@ -40,12 +51,35 @@ const PLAIN_LEFT_CLICK = (event: MouseEvent): boolean =>
 export const leavesEdits = (from: string, to: string, across: readonly string[]): boolean =>
   from !== to && !(across.includes(from) && across.includes(to));
 
+type Address = Pick<URL, "pathname" | "search">;
+
+/**
+ * Whether a link leads away from what is typed in a drawer. What follows the path says which drawer is open, so a link
+ * that only changes that leaves it as well: "Duplicate" in its own menu opens another one in its place.
+ */
+export const leavesDrawer = (from: Address, to: Address): boolean =>
+  from.pathname !== to.pathname || from.search !== to.search;
+
+/** Where a press on a link of this app goes in this tab; another site is left through the browser's own prompt. */
+function pressedLink(event: MouseEvent): URL | undefined {
+  const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  const here = link instanceof HTMLAnchorElement && link.target !== "_blank";
+  if (!here || event.defaultPrevented || !PLAIN_LEFT_CLICK(event)) {
+    return undefined;
+  }
+  const url = new URL(link.href);
+  return url.origin === window.location.origin ? url : undefined;
+}
+
 /**
  * While `dirty`, the browser asks before the tab closes or reloads, and the two ways of leaving inside the app are held
  * back and handed to `ask`, which gets the way to carry on once the person has chosen (FR-1757: asked to save or discard
  * when leaving with an edit that is not saved): a click on a link that leaves this page, and the browser's Back button.
- * A `page` is left when its path changes; a `drawer` lives in the address after the path, so any step back leaves it.
+ * A `page` is left when its path changes; a `drawer` lives in the address after the path, so any other address leaves it.
  * Sister pages that edit one draft together name their paths in `across`: going from one to the other leaves nothing.
+ *
+ * `holds` knows at once whether anything is still unsaved, where `dirty` is only as new as the last drawing: a form that
+ * was saved closes its drawer in the same breath, and the browser's step back arrives before the page is drawn again.
  *
  * It returns `release`: call it before the page itself changes the address with the edits still in the form (a drawer
  * that closes because the person chose to discard), so that this one change passes without a question.
@@ -55,6 +89,7 @@ export function useLeaveGuard(
   ask: (leave: () => void) => void,
   what: "page" | "drawer" = "page",
   across: readonly string[] = [],
+  holds: () => boolean = ALWAYS,
 ): () => void {
   useHeldEdits(dirty);
   const router = useRouter();
@@ -63,11 +98,13 @@ export function useLeaveGuard(
   const released = useRef(false);
   const asking = useRef(ask);
   const sisters = useRef(across);
+  const still = useRef(holds);
   /** The browser's own entry for the place the edits are in, to put it back when Back has already left it. */
   const place = useRef<Readonly<{ address: string; entry: unknown }> | null>(null);
   useEffect(() => {
     asking.current = ask;
     sisters.current = across;
+    still.current = holds;
   });
   useEffect(() => {
     place.current = { address: window.location.href, entry: window.history.state };
@@ -82,25 +119,22 @@ export function useLeaveGuard(
         released.current = true;
         leave();
       });
-    const beforeUnload = (event: BeforeUnloadEvent): void => event.preventDefault();
-    const onClick = (event: MouseEvent): void => {
-      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank") {
-        return;
-      }
-      const url = new URL(link.href);
-      const here = window.location;
-      // Another site is left through the browser's own prompt (`beforeunload`); only this app's pages are held back here.
-      const leaves =
-        url.origin === here.origin && leavesEdits(here.pathname, url.pathname, sisters.current);
-      if (event.defaultPrevented || !PLAIN_LEFT_CLICK(event) || !leaves) {
+    const unsaved = (): boolean => still.current();
+    const beforeUnload = onlyWhile(unsaved, (event: BeforeUnloadEvent) => event.preventDefault());
+    const leaves = (to: URL): boolean =>
+      what === "drawer"
+        ? leavesDrawer(window.location, to)
+        : leavesEdits(window.location.pathname, to.pathname, sisters.current);
+    const onClick = onlyWhile(unsaved, (event: MouseEvent) => {
+      const url = pressedLink(event);
+      if (url === undefined || !leaves(url)) {
         return;
       }
       event.preventDefault();
       event.stopPropagation();
       hold(() => router.push(`${url.pathname}${url.search}${url.hash}`));
-    };
-    const onBack = (event: Event): void => {
+    });
+    const onBack = onlyWhile(unsaved, (event: Event) => {
       const kept = place.current;
       if (released.current || kept === null) {
         return;
@@ -113,7 +147,7 @@ export function useLeaveGuard(
       event.preventDefault();
       window.history.pushState(kept.entry, "", kept.address);
       hold(() => window.history.back());
-    };
+    });
     const onSettled = (): void => {
       released.current ||= what === "drawer";
     };

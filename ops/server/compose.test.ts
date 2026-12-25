@@ -55,6 +55,28 @@ describe("the containers", () => {
     expect(text).not.toMatch(/docker\.sock/);
   });
 
+  it("let the keeper's words take their turn wherever the kit asks for one, though nothing else can be written there", () => {
+    const kit = globSync("kit/*.py", { cwd: KIT }).map((file) =>
+      readFileSync(join(KIT, file), "utf8"),
+    );
+    const asked = new Set(
+      Array.from(
+        kit.join("\n").matchAll(/inside\("(\w+)", "keeper"/g),
+        ([, service = ""]) => service,
+      ),
+    );
+    expect([...asked].toSorted()).toEqual(["keeper", "restored"]);
+    for (const service of asked) {
+      expect(compose.services[service]?.["tmpfs"], service).toContain(
+        "/run/keeper:size=1m,uid=70,gid=70",
+      );
+      // Without it a new machine forgets the oldest erasures when copies are kept for longer than usual.
+      expect(compose.services[service]?.["environment"], service).toMatchObject({
+        BACKUP_LIST_DAYS: "${QUESTIFY_BACKUP_LIST_DAYS}",
+      });
+    }
+  });
+
   it.each(services)(
     "%s has no rights, no room to write and no way to take the whole machine",
     (name, service) => {

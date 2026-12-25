@@ -77,3 +77,69 @@ test("counts a wait down on the button, which keeps the focus and works again af
   await expect(page.getByRole("textbox", { name: "Code" })).toBeFocused();
   expect(asked).toBe(2);
 });
+
+/** An answer that refuses, with made-up words. */
+const refused = (code: string, details = {}) => ({
+  code,
+  message: { ar: "تعذّر ذلك.", en: "Not possible now." },
+  requestId: "e2e",
+  details,
+});
+
+/** A prize that was bought and not handed over yet. */
+const PRIZE = {
+  redemptionId: "4b7e2c1a-9d3f-4a58-8c06-2f1e5d7a9b30",
+  event: { ar: "مهرجان", en: "Tech Fest" },
+  item: { ar: "كوب", en: "Mug" },
+  rankPrize: false,
+};
+
+test("keeps the focus on the last step, and leads to the box while a prize waits", async ({
+  page,
+}) => {
+  await freshAddress(page);
+  const answers = [
+    { status: 503, json: refused("unavailable") },
+    { status: 409, json: refused("handover_pending", { pending: [PRIZE] }) },
+    { status: 200, json: {} },
+  ];
+  const sent: unknown[] = [];
+  await page.route("**/v1/deletion/code", (route) =>
+    route.fulfill({ json: { challengeToken: "c".repeat(43), expiresInSeconds: 600 } }),
+  );
+  await page.route("**/v1/deletion/verify", (route) =>
+    route.fulfill({ json: { deletionToken: "d".repeat(43), expiresInSeconds: 600, pending: [] } }),
+  );
+  await page.route("**/v1/deletion/confirm", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill(answers[sent.length - 1] ?? { status: 500 });
+  });
+
+  await page.goto("/en/delete-account");
+  await page.getByRole("textbox", { name: "Mobile number" }).fill("0551234567");
+  await page.keyboard.press("Enter");
+  await page.getByRole("textbox", { name: "Code" }).fill("123456");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Delete your account for good?" })).toBeFocused();
+
+  // Refused: the same button can be pressed again at once.
+  const last = page.getByRole("button", { name: "Delete my account" });
+  await last.press("Enter");
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(last).toHaveAttribute("aria-busy", "false");
+  await expect(last).toBeFocused();
+
+  // A prize came in the meantime: it is decided first, whatever is pressed.
+  await last.press("Enter");
+  const box = page.getByRole("checkbox");
+  await expect(box).toBeFocused();
+  await expect(last).toHaveAttribute("aria-disabled", "true");
+  await last.press("Enter");
+  await expect(box).toBeFocused();
+  expect(sent).toHaveLength(2);
+
+  await page.keyboard.press("Space");
+  await last.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Your account is deleted.");
+  expect(sent.at(-1)).toMatchObject({ forfeit: true });
+});

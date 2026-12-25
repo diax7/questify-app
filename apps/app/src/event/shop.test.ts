@@ -828,6 +828,13 @@ describe("the desk's calls (T-206)", () => {
     });
   });
 
+  it("believes that the desk was told only by the server's own word, which has the time in it", async () => {
+    for (const body of [undefined, "<html>", {}, { collectUntil: null }]) {
+      const { session } = sessionAnswering({ kind: "ok", status: 200, body, headers });
+      expect(await startCollect(session, "d1")).toEqual({ kind: "network" });
+    }
+  });
+
   it("reads My QR's desk items and whether to keep asking", async () => {
     const ok = sessionAnswering({
       kind: "ok",

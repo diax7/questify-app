@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { readEventTerms, type CurrencyIcon } from "#src/config/terms";
+import type { CurrencyIcon } from "#src/config/terms";
+import { readEventTerms } from "#src/config/terms-input";
 import { isAccentKey, type AccentKey } from "#src/design/accents";
-import { inSize, type ImageSize } from "#src/images/images";
 
 /**
  * What an event's public card carries for the event page and the join screen (ADR-854): `GET /v1/public/events/{joinCode}`
@@ -112,13 +112,3 @@ export function readEventInvitation(event: unknown): EventInvitation {
     currency: { icon: readEventTerms({ currency: parts["currency"] }).currency.icon },
   };
 }
-
-/** A picture of the public door: the event's own, a sponsor's logo or the picture of a listed reward. */
-export type PublicPicture = "banner" | "logo" | `sponsor-${string}` | `prize-${string}`;
-
-/** The one public picture door (ADR-854 point 6): the server finds the picture, no image id is ever sent. */
-export const publicPicturePath = (
-  joinCode: string,
-  picture: PublicPicture,
-  size?: ImageSize,
-): string => inSize(`/v1/public/events/${joinCode}/images/${picture}`, size);

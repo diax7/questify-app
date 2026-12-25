@@ -1,5 +1,6 @@
 import { announcementRenderable } from "#src/announcements/announcements";
-import { DEFAULT_TERMS, readEventTerms, wordParams } from "#src/config/terms";
+import { DEFAULT_TERMS, wordParams } from "#src/config/terms";
+import { readEventTerms } from "#src/config/terms-input";
 import { toWesternDigits, type Language } from "#src/i18n/digits";
 import { MESSAGES, type Messages } from "#src/i18n/messages";
 import { interpolate, placeholdersOf } from "#src/i18n/placeholders";

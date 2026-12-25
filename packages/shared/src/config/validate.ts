@@ -13,7 +13,7 @@ import { readComposedLayout } from "#src/layout/layout";
 import { readComposedPlayerIntro } from "#src/layout/player-intro";
 import { readComposedQuestifyHome } from "#src/layout/questify-home";
 import { readBanner, readNoticeMessage } from "#src/maintenance/notices";
-import { readEventTerms } from "./terms";
+import { readEventTerms } from "./terms-input";
 import { readEventTexts } from "./texts";
 
 export type ConfigIssue = Readonly<{
@@ -179,7 +179,7 @@ const composedShape = z.object({
   questifyHome: z.unknown().optional().transform(readComposedQuestifyHome),
   // Read tolerantly as well: a copy saved before T-802b has none, and a list with no card this app knows is the shipped intro.
   playerIntro: z.unknown().optional().transform(readComposedPlayerIntro),
-  // Read tolerantly as well: a copy saved before T-703b has neither, and a half message or a backwards window shows nothing.
+  // Read tolerantly as well: a copy saved before T-703b has neither, and a message without words or a backwards window shows nothing.
   maintenance: z
     .unknown()
     .optional()

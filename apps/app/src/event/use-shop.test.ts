@@ -111,6 +111,7 @@ beforeEach(() => {
   screen.shown();
   reach.report(true);
   router.replace.mockReset();
+  router.push.mockReset();
   server.asked.length = 0;
   server.says = {};
   event.paidCount = 0;
@@ -216,6 +217,14 @@ describe("a purchase in a crowded hall", () => {
     expect(hook.now().actions).toMatchObject({ step: undefined, problem: { en: "Error" } });
     // A refusal decided it: the next tap is a new wish.
     expect(new Set(keys()).size).toBe(2);
+    await hook.leaves();
+  });
+
+  it("says in general words what the server's no does not explain, not that the shop is missing", async () => {
+    const { hook, reserve } = await market();
+    server.says["POST reserve"] = () => refused(409, "sold_out", {}, null);
+    await reserve();
+    expect(hook.now().actions.problem).toEqual(MESSAGES["error.generic"]);
     await hook.leaves();
   });
 
@@ -358,6 +367,31 @@ describe("what else a player changes in the shop", () => {
       problem: { en: "Error" },
     });
     expect(view().redemptions).toMatchObject([{ id: "pass", status: "handed_over" }]);
+    await hook.leaves();
+  });
+
+  it("tells the desk and opens My QR, and the ticket lies there again when the player comes back", async () => {
+    const mine = { ...redemption, rewardId: "lantern" };
+    const { hook, view } = await market(() => shop(500, [mine]));
+    const show = () => hook.does(() => hook.now().actions.collect(view().redemptions[0]!));
+    await hook.does(() => hook.now().actions.open({ stage: "ticket", id: "pass" }));
+    // The desk is closed: nothing opens, and the ticket says why.
+    server.says["POST collect"] = () => refused(403, "desk_closed");
+    await show();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(hook.now().actions).toMatchObject({
+      step: { stage: "ticket", id: "pass" },
+      problem: { en: "Error" },
+    });
+    server.says["POST collect"] = () => answered({ collectUntil: "2030-01-01T10:05:00Z" });
+    await show();
+    expect(router.push.mock.calls).toEqual([["/my-qr"]]);
+    // The sheet falls by itself while another page is in front, and rises again with what it held.
+    expect(hook.now().actions).toMatchObject({
+      step: { stage: "ticket", id: "pass" },
+      pending: null,
+      problem: null,
+    });
     await hook.leaves();
   });
 

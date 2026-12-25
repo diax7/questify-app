@@ -16,8 +16,11 @@ const TOKEN_TEXT = /^[A-Za-z0-9_-]{46}$/;
  */
 export function channelOfToken(token: string | undefined): MarketingChannel | null {
   if (token === undefined || !TOKEN_TEXT.test(token)) return null;
-  const bytes = Buffer.from(token, "base64url");
-  return bytes.length === TOKEN_BYTES ? (MARKETING_CHANNELS[bytes[ID_BYTES] ?? -1] ?? null) : null;
+  // `atob` and not `Buffer`: a browser has none, and the stand-in for it weighs more than the whole page.
+  const bytes = atob(token.replaceAll("-", "+").replaceAll("_", "/"));
+  return bytes.length === TOKEN_BYTES
+    ? (MARKETING_CHANNELS[bytes.charCodeAt(ID_BYTES)] ?? null)
+    : null;
 }
 
 export type OptOutResult = "done" | "invalid" | "too_many" | "network";

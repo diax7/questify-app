@@ -101,7 +101,10 @@ export const APP_MESSAGES = {
     en: "Your points and the quests you complete in this event",
   },
   "joinCard.handovers": { ar: "الجوائز التي تستلمها", en: "The prizes you collect" },
-  "joinCard.answers": { ar: "إجاباتك عن أسئلة الفعالية", en: "Your answers to the event's questions" },
+  "joinCard.answers": {
+    ar: "إجاباتك عن أسئلة الفعالية",
+    en: "Your answers to the event's questions",
+  },
   "joinCard.optional": { ar: "(اختياري)", en: "(optional)" },
   "joinCard.fillField": { ar: "املأ هذا الحقل للانضمام.", en: "Fill in this field to join." },
   "joinCard.inviteOnly": {
@@ -785,10 +788,10 @@ export const APP_MESSAGES = {
     ar: "اعرض رمزك عند المكتب لتستبدلها.",
     en: "Show My QR at the desk to redeem it.",
   },
-  "shop.collect": { ar: "استلام", en: "Collect" },
+  "shop.collect": { ar: "اعرض رمزي", en: "Show my QR" },
   "shop.collectHint": {
-    ar: "اضغط «استلام» عندما تكون عند المكتب.",
-    en: "Tap Collect once you're at the desk.",
+    ar: "اضغط «اعرض رمزي» عندما تكون عند المكتب.",
+    en: "Tap Show my QR once you're at the desk.",
   },
   "shop.offerHint": {
     ar: "اعرض رمزك عند المكتب، ثم اقبل التسليم من «رمزي».",
@@ -1062,8 +1065,8 @@ export const APP_MESSAGES = {
   "operator.desk.cancelled": { ar: "أُلغي الحجز.", en: "Reservation cancelled." },
   "operator.desk.ended": { ar: "انتهى هذا الحجز.", en: "This reservation has ended." },
   "operator.desk.notReady": {
-    ar: "اطلب من {player} الضغط على «استلام» في تطبيقه.",
-    en: "Ask {player} to tap Collect in their app.",
+    ar: "اطلب من {player} الضغط على «اعرض رمزي» في بطاقة الاستلام.",
+    en: "Ask {player} to tap Show my QR on the pickup pass.",
   },
   "operator.desk.waitingAccept": {
     ar: "بانتظار قبول {player}…",
@@ -1276,7 +1279,7 @@ export const APP_MESSAGES = {
   },
   "win.questReward": { ar: "هدية من {questOne}", en: "{questOneCap} item" },
   "heldPrizes.title": { ar: "جوائز بانتظار الاستلام", en: "Prizes to collect" },
-  "heldPrizes.openMyQr": { ar: "افتح رمزي", en: "Open My QR" },
+  "heldPrizes.openMyQr": { ar: "اعرض رمزي", en: "Show my QR" },
   "info.rules": { ar: "القواعد الرسمية", en: "Official rules" },
   "level.up": { ar: "ارتقيت إلى مستوى أعلى!", en: "Level up!" },
   "level.number": { ar: "المستوى {level}", en: "Level {level}" },

@@ -4,18 +4,19 @@ import {
   DAILY_LANGUAGES,
   formatNumber,
   type AdminDailyQuestion,
-  type DailyLanguage,
   type Language,
 } from "@questify/shared";
 import { useEffect, useRef, useState } from "react";
 import { Answer } from "#src/components/console/Answer.tsx";
 import styles from "#src/components/console/daily.module.css";
 import { Answers } from "#src/components/console/DailyParts.tsx";
+import { InBoth } from "#src/components/console/InBoth.tsx";
 import { LongList } from "#src/components/console/LongList.tsx";
 import { Part } from "#src/components/console/Parts.tsx";
 import { useSaving } from "#src/components/console/use-saving.ts";
 import { DrawerPart } from "#src/components/organizer/DrawerPart.tsx";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
+import { PairRow } from "#src/components/organizer/PairRow.tsx";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
 import {
@@ -43,7 +44,7 @@ import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import { Drawer } from "#src/ui/Drawer.tsx";
 import { Badge, ScreenReaderOnly } from "#src/ui/Feedback.tsx";
-import { Field, FieldGroup, Input, Textarea } from "#src/ui/Field.tsx";
+import { FieldGroup } from "#src/ui/Field.tsx";
 import { focusFirst } from "#src/ui/focus-first.ts";
 import { Icon } from "#src/ui/Icon.tsx";
 import { IconButton } from "#src/ui/IconControl.tsx";
@@ -55,18 +56,15 @@ import { useToast } from "#src/ui/Toast.tsx";
 
 type Speaks = Readonly<{ language: Language }>;
 
+const NO_TEXT = { ar: "", en: "" } as const;
+
 const DIRECTION = { ar: "rtl", en: "ltr" } as const;
-const PROMPT = { ar: "promptAr", en: "promptEn" } as const;
-const PROMPT_LABEL = {
-  ar: "console.daily.field.promptAr",
-  en: "console.daily.field.promptEn",
-} as const;
 const OPTION_LABEL = {
   ar: "console.daily.field.optionAr",
   en: "console.daily.field.optionEn",
 } as const;
 
-/** What is written of a question, which of its texts are missing, and its save. */
+/** What is written of a question, which of its texts are in neither language, and its save. */
 function useQuestion(
   language: Language,
   question: AdminDailyQuestion | null,
@@ -118,7 +116,7 @@ function Option({
   const t = translatorFor(language);
   const n = formatNumber(at + 1, language);
   const place = String(at + 1);
-  const write = (lang: DailyLanguage, text: string) =>
+  const write = (lang: Language, text: string) =>
     change({
       options: draft.options.map((option, index) =>
         index === at ? { ...option, [lang]: text } : option,
@@ -140,24 +138,16 @@ function Option({
         />
         <Icon name="check" />
       </label>
-      <div className={styles.texts}>
-        {DAILY_LANGUAGES.map((lang) => (
-          <Input
-            key={lang}
-            dir={DIRECTION[lang]}
-            lang={lang}
-            maxLength={120}
-            aria-label={t(OPTION_LABEL[lang], { n })}
-            placeholder={t(LANGUAGE_NAME_KEY[lang])}
-            {...(gaps.includes(`${at}-${lang}`)
-              ? { "aria-invalid": true, "aria-describedby": `${name}-missing` }
-              : {})}
-            value={draft.options[at]?.[lang] ?? ""}
-            readOnly={busy}
-            onChange={(typed) => write(lang, typed.target.value)}
-          />
-        ))}
-      </div>
+      <PairRow
+        language={language}
+        className={styles.texts}
+        nameOf={(lang) => t(OPTION_LABEL[lang], { n })}
+        texts={draft.options[at] ?? NO_TEXT}
+        neither={gaps.includes(at) ? `${name}-missing` : undefined}
+        limit={120}
+        readOnly={busy}
+        change={write}
+      />
       {remove === undefined ? (
         <span />
       ) : (
@@ -195,7 +185,7 @@ function Options({ language, name, form }: Speaks & Readonly<{ name: string; for
       answer: String(right > at + 1 || right === count ? right - 1 : right),
     });
   };
-  const missing = gaps.some((gap) => gap !== PROMPT.ar && gap !== PROMPT.en);
+  const missing = gaps.some((gap) => gap !== "prompt");
   return (
     <FieldGroup legend={t("hq.daily.options")}>
       <ul ref={list} className={styles.options}>
@@ -214,7 +204,7 @@ function Options({ language, name, form }: Speaks & Readonly<{ name: string; for
       </ul>
       {missing ? (
         <p id={`${name}-missing`} role="alert" className={styles.error}>
-          {t("hq.daily.both")}
+          {t("studio.pair.neither")}
         </p>
       ) : null}
       {count < MAX_OPTIONS ? (
@@ -255,25 +245,16 @@ function QuestionForm({
       close={close}
       send={form.send}
     >
-      {DAILY_LANGUAGES.map((lang) => (
-        <Field
-          key={lang}
-          label={t(PROMPT_LABEL[lang])}
-          error={form.gaps.includes(PROMPT[lang]) ? t("hq.daily.both") : undefined}
-        >
-          <Textarea
-            dir={DIRECTION[lang]}
-            lang={lang}
-            rows={2}
-            maxLength={300}
-            value={form.draft[PROMPT[lang]]}
-            readOnly={form.busy}
-            onChange={(typed) =>
-              form.change({ [PROMPT[lang]]: typed.target.value.replaceAll(/\s*\n\s*/g, " ") })
-            }
-          />
-        </Field>
-      ))}
+      <InBoth
+        language={language}
+        labels={{ ar: t("console.daily.field.promptAr"), en: t("console.daily.field.promptEn") }}
+        value={{ ar: form.draft.promptAr, en: form.draft.promptEn }}
+        errors={form.gaps.includes("prompt") ? { ar: t("studio.pair.neither") } : {}}
+        limit={300}
+        grows
+        busy={form.busy}
+        change={({ ar, en }) => form.change({ promptAr: ar, promptEn: en })}
+      />
       <Options language={language} name={question?.id ?? "new"} form={form} />
     </FormDrawer>
   );
@@ -306,7 +287,7 @@ function QuestionRead({
       {DAILY_LANGUAGES.map((lang) => (
         <DrawerPart key={lang} title={t(LANGUAGE_NAME_KEY[lang])}>
           <div lang={lang} dir={DIRECTION[lang]}>
-            <Prose>{question.prompt[lang]}</Prose>
+            <Prose dir="auto">{question.prompt[lang]}</Prose>
             <Answers language={lang} question={question} />
           </div>
         </DrawerPart>

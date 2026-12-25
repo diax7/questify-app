@@ -1,9 +1,9 @@
 import type { ComposedConfig } from "#src/config/compose";
-import { readEventTerms } from "#src/config/terms";
+import { readEventTerms } from "#src/config/terms-input";
 import { readEventTexts } from "#src/config/texts";
 import { parseComposedConfig } from "#src/config/validate";
 import { readBranding } from "#src/design/accents";
-import { eventImagePath } from "#src/images/images";
+import { eventImagePath } from "#src/images/paths";
 import { composedLayoutOf, readEventLayout } from "#src/layout/layout";
 import { scoresHidden } from "#src/layout/looks";
 import { EMPTY_EQUIPMENT } from "#src/players/items";
@@ -80,6 +80,15 @@ const myEventsBody = ({ event }: PreviewTeam, sample: Sample) => ({
       endsAt: sample.at(event.endsAt),
     },
   ],
+});
+
+/** What the list of quests says about the event itself. */
+const questsEvent = ({ event }: PreviewTeam, sample: Sample) => ({
+  statusNow: sample.statusNow,
+  timezone: event.timezone,
+  rehearsal: false,
+  startsAt: sample.at(event.startsAt),
+  endsAt: sample.at(event.endsAt),
 });
 
 /** One announcement from the event itself, so the block that holds them can be seen in its place on Home. */
@@ -181,12 +190,12 @@ export function previewBodies(
   const on = (feature: string) => config.features[feature]?.enabled === true;
   const sample = sampleOf(team.event, standing, now);
   const quests = playerQuests(team.categories, on, sample);
-  const { id, joinCode, timezone } = team.event;
+  const { id, joinCode } = team.event;
   const event: PreviewAnswers = {
     config,
     home: homeBody(team, sample, quests, on),
     quests: {
-      event: { statusNow: sample.statusNow, timezone, rehearsal: false },
+      event: questsEvent(team, sample),
       upNextId: quests.next?.id ?? null,
       categories: quests.categories,
     },

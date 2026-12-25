@@ -195,6 +195,7 @@ function questView(quest: PreviewQuest, lock: Lock | null, done: boolean, sample
     waitingPoints: null,
     // Never one here: `isListed` leaves the live polls out.
     livePoll: false,
+    skipped: quest.skipped === true,
     lock,
     item: null,
     ...facts,

@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { NewPasswordFields } from "#src/components/NewPasswordFields.tsx";
 import { SignTitle } from "#src/components/PasswordStep.tsx";
 import { Said } from "#src/components/public/LinkStates.tsx";
+import { WaitButton } from "#src/components/public/WaitButton.tsx";
 import { useNewPassword } from "#src/components/use-new-password.ts";
 import { tokenFromHash } from "#src/lib/invite-link.ts";
 import { translatorFor } from "#src/lib/language.ts";
@@ -13,7 +14,7 @@ import { postJson } from "#src/lib/post-json.ts";
 import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
 import { useFocusNew } from "#src/lib/use-focus-new.ts";
 import { useFragmentLink, type FragmentLink } from "#src/lib/use-fragment-link.ts";
-import { Button, ButtonLink } from "#src/ui/Button.tsx";
+import { ButtonLink } from "#src/ui/Button.tsx";
 import { Notice } from "#src/ui/Feedback.tsx";
 import { Form } from "#src/ui/Field.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
@@ -67,7 +68,8 @@ const Saved = ({ language }: Readonly<{ language: Language }>) => {
       size="page"
       art="check"
       tab={t("staff.newPasswordTitle")}
-      title={<Said>{t("office.passwordSaved")}</Said>}
+      title={t("office.passwordSaved")}
+      said="status"
       action={
         <ButtonLink variant="primary" href={`/${language}/sign-in`}>
           {t("staff.signIn")}
@@ -134,9 +136,9 @@ function ResetLink({ language, link }: Readonly<{ language: Language; link: Frag
             {problem}
           </Notice>
         )}
-        <Button type="submit" variant="primary" disabled={busy} aria-busy={busy}>
+        <WaitButton language={language} variant="primary" wait={null} busy={busy}>
           {t("staff.savePassword")}
-        </Button>
+        </WaitButton>
       </Form>
     </Card>
   );

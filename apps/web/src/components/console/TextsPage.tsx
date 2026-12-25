@@ -9,6 +9,7 @@ import { TextName, TextRows } from "#src/components/console/TextRows.tsx";
 import styles from "#src/components/console/texts.module.css";
 import { useTab } from "#src/components/console/use-tab.ts";
 import {
+  useBarHeight,
   useFocusOnRow,
   useFromTheTop,
   useListing,
@@ -24,6 +25,7 @@ import {
 } from "#src/lib/console-texts.ts";
 import { revertBody } from "#src/lib/console-translations.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { partsOf, type Part } from "#src/lib/text-screens.ts";
 import { useChangedTexts } from "#src/lib/use-changed-texts.ts";
 import { Button } from "#src/ui/Button.tsx";
 import { infoTip } from "#src/ui/info.tsx";
@@ -79,28 +81,32 @@ function NoneHere({
   );
 }
 
-/** The rows with the open one among them: at its place, or `first` once the list was narrowed to something else. */
+/** The texts with the open one among them: at its place, or `first` once the list was narrowed to something else. */
 function withOpen(
-  rows: readonly MatrixRow[],
+  place: Place,
+  found: readonly Part[],
   open: MatrixRow | undefined,
   first: boolean,
-): readonly MatrixRow[] {
+): readonly Part[] {
+  const rows = found.flatMap((part) => part.rows);
   if (open === undefined || (!first && rows.some(({ key }) => key === open.key))) {
-    return rows;
+    return found;
   }
-  return [open, ...rows.filter(({ key }) => key !== open.key)];
+  return partsOf(place, [open, ...rows.filter(({ key }) => key !== open.key)]);
 }
 
 /** The search and the filters, which stay in sight, and the texts of the open place. */
 function TextList({
   language,
+  place,
   read,
-  listed: { texts, listing, name },
+  listed: { texts, listing, parts: found, words, name },
   list,
   opened: { open, first, show, close, setTyped, guarded },
   turnTo,
 }: Speaks &
   Readonly<{
+    place: Place;
     read: ReturnType<typeof useChangedTexts>;
     listed: Listed;
     list: ListFilter;
@@ -109,9 +115,10 @@ function TextList({
   }>) {
   const t = translatorFor(language);
   const top = useFromTheTop(name);
+  const bar = useBarHeight();
   const openRow = open === null ? undefined : texts.rows.find(({ key }) => key === open);
-  const rows = withOpen(listing.rows, openRow, first);
-  const focusOn = useFocusOnRow(rows);
+  const shown = withOpen(place, found, openRow, first);
+  const focusOn = useFocusOnRow(shown);
   const leave = (key: string) => {
     close(key);
     focusOn(key);
@@ -125,11 +132,12 @@ function TextList({
   const edit = useCallback((key: string) => guarded(() => show(key)), [guarded, show]);
   return (
     <div ref={top} className={styles.texts}>
-      <div className={styles.tools}>
+      <div ref={bar} className={styles.tools}>
         <ListToolbar
           language={language}
           list={list}
           total={texts.rows.length}
+          oneChoice
           filters={[
             { key: "all", label: t("studio.list.all") },
             {
@@ -145,13 +153,13 @@ function TextList({
           ]}
         />
       </div>
-      {rows.length === 0 ? (
+      {shown.length === 0 ? (
         <NoneHere language={language} listing={listing} list={list} show={turnTo} />
       ) : (
         <TextRows
           language={language}
-          rows={rows}
-          name={name}
+          parts={shown}
+          words={words}
           open={open}
           busy={busy}
           edit={edit}
@@ -175,7 +183,7 @@ function TextList({
 
 /** The texts once they are read, and what the page shows of them. */
 type Listed = {
-  [Part in keyof ReturnType<typeof useListing>]: NonNullable<ReturnType<typeof useListing>[Part]>;
+  [Name in keyof ReturnType<typeof useListing>]: NonNullable<ReturnType<typeof useListing>[Name]>;
 };
 
 /**
@@ -187,11 +195,13 @@ export function TextsPage({ language }: Speaks) {
   const read = useChangedTexts();
   const list = useListFilter();
   const [place, show] = useTab(PLACES);
-  const { texts, listing, name } = useListing(
-    read.state.kind === "ready" ? read.state.value : null,
-    place,
-    list,
-  );
+  const {
+    texts,
+    listing,
+    parts: found,
+    words,
+    name,
+  } = useListing(language, read.state.kind === "ready" ? read.state.value : null, place, list);
   const opened = useOpenText(language, name);
   const turnTo = (next: Place) => {
     if (next !== place) {
@@ -218,11 +228,12 @@ export function TextsPage({ language }: Speaks) {
       />
       <Answer language={language} read={read}>
         {() =>
-          texts === null || listing === null ? null : (
+          texts === null || listing === null || found === null ? null : (
             <TextList
               language={language}
+              place={place}
               read={read}
-              listed={{ texts, listing, name }}
+              listed={{ texts, listing, parts: found, words, name }}
               list={list}
               opened={opened}
               turnTo={turnTo}

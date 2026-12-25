@@ -65,6 +65,9 @@ export type ShowDeps = Readonly<{
 /** What one read found: something to show, nothing to show, no answer, a request to slow down, or no pairing. */
 type Found = "full" | "empty" | "failed" | "slowed" | "gone";
 
+/** Whether a scene may be looked at again. One set aside for longer than ever happens: the device's clock was put back. */
+const isReady = (until: number, now: number): boolean => until <= now || until > now + ASIDE_MS;
+
 /**
  * The scenes to look at for the next turn, in the picked order after the open one. One found empty a moment ago is left
  * out. With no scene up, the one that has waited longest is looked at, so the screen always knows within seconds.
@@ -77,7 +80,7 @@ export function aheadOf(
 ): readonly RunningScene[] {
   const start = open === undefined ? -1 : scenes.indexOf(open);
   const others = [...scenes.slice(start + 1), ...scenes.slice(0, Math.max(start, 0))];
-  const ready = others.filter((scene) => (aside[scene] ?? 0) <= now);
+  const ready = others.filter((scene) => isReady(aside[scene] ?? 0, now));
   if (ready.length > 0 || open !== undefined) {
     return ready;
   }
@@ -292,7 +295,9 @@ export class ShowRunner {
 
   async #next(): Promise<Found> {
     const { open } = this.#show;
-    const over = open === undefined || this.#deps.now() - this.#since >= SCENE_MS;
+    const up = this.#deps.now() - this.#since;
+    // Up for less than no time: the device's clock was put back, by hours perhaps, and the turn would last as long.
+    const over = open === undefined || up < 0 || up >= SCENE_MS;
     const found = over ? "empty" : await this.#look(open);
     return found === "empty" ? this.#turn() : found;
   }

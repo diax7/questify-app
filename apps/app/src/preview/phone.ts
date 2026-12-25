@@ -34,8 +34,10 @@ function modeOf(window: Page): "app" | "preview" | "alone" {
   return (window.parent as unknown) === window ? "alone" : "preview";
 }
 
+type ComeBack = Pick<AnswerBook, "lookingAgain"> & Readonly<{ changed: () => void }>;
+
 /** Keeps what the dashboard sends, for whoever asks, and says when it has changed. */
-function answerBook(bridge: Bridge, changed: () => void): AnswerBook {
+function answerBook(bridge: Bridge, { changed, lookingAgain }: ComeBack): AnswerBook {
   let given: PreviewAnswers | undefined;
   const waiting = new Set<(answers: PreviewAnswers) => void>();
   bridge.listen((message) => {
@@ -46,7 +48,8 @@ function answerBook(bridge: Bridge, changed: () => void): AnswerBook {
     changed();
   });
   const next = () => new Promise<PreviewAnswers>((resolve) => void waiting.add(resolve));
-  return { next, answers: () => (given === undefined ? next() : Promise.resolve(given)) };
+  const answers = () => (given === undefined ? next() : Promise.resolve(given));
+  return { next, answers, lookingAgain };
 }
 
 /**
@@ -54,14 +57,21 @@ function answerBook(bridge: Bridge, changed: () => void): AnswerBook {
  * its way still brings the answers from before, and the app starts no second one beside it: so once more when the
  * changes have stopped.
  */
-function comeBack(window: Page): () => void {
+function comeBack(window: Page): ComeBack {
   let later: ReturnType<typeof setTimeout> | undefined;
-  const tell = () => window.document.dispatchEvent(new window.Event("visibilitychange"));
-  return () => {
+  let telling = false;
+  const tell = () => {
+    telling = true;
+    window.document.dispatchEvent(new window.Event("visibilitychange"));
+    // The screens ask within this very task.
+    setTimeout(() => (telling = false));
+  };
+  const changed = () => {
     clearTimeout(later);
     later = setTimeout(tell, SETTLED_MS);
     tell();
   };
+  return { changed, lookingAgain: () => telling };
 }
 
 /**

@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  eventInvitationSchema,
-  publicPicturePath,
-  readEventInvitation,
-} from "#src/join/invitation";
+import { publicPicturePath } from "#src/images/paths";
+import { eventInvitationSchema, readEventInvitation } from "#src/join/invitation";
 
 const FULL = {
   organizer: { name: "Najd Expo" },

@@ -12,7 +12,7 @@ import { TeamList } from "#src/components/team/TeamList.tsx";
 import { useTeamActs } from "#src/components/team/use-team-acts.tsx";
 import { useTeam } from "#src/components/team/use-team.ts";
 import { useTranslator } from "#src/components/TermsScope.tsx";
-import type { Seat } from "#src/lib/team.ts";
+import type { Member, Seat } from "#src/lib/team.ts";
 import { useKeptFocus } from "#src/lib/use-kept-focus.ts";
 import { useAddress, useDrawerAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
@@ -51,7 +51,9 @@ function usePeople({ language, organizerId, myRole }: Reader) {
     opened,
     inviting,
     add,
-    editHref,
+    /** An editor's events, which only the owner chooses. */
+    opens: ({ id, role }: Member) =>
+      owner && role === "editor" ? { href: editHref(id), open: () => edit(id) } : undefined,
     acts,
     form: { language, api, close, done },
   };
@@ -62,7 +64,7 @@ type PeopleView = ReturnType<typeof usePeople>;
 /** Everybody on the team, and the drawer one of them or the button in the header opens. */
 function People({
   reader: { language, myEmail },
-  people: { owner, team, opened, inviting, editHref, acts, form },
+  people: { owner, team, opened, inviting, opens, acts, form },
 }: Readonly<{ reader: Reader; people: PeopleView }>) {
   const { read, members, invites, events } = team;
   return (
@@ -73,7 +75,7 @@ function People({
           team={{ members, invites, events: owner ? events.list : [] }}
           myEmail={myEmail}
           acts={acts}
-          hrefOf={({ id, role }) => (owner && role === "editor" ? editHref(id) : undefined)}
+          opens={opens}
         />
       </Awaited>
       {inviting ? <InviteDrawer {...form} events={events} /> : null}

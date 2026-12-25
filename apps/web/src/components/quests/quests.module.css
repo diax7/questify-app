@@ -84,15 +84,26 @@
   font-variant-numeric: tabular-nums lining-nums;
   line-height: 1;
   color: var(--ink);
+  background: var(--brass);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px var(--cream),
+    0 0 0 4px color-mix(in srgb, var(--brass) 70%, var(--ink));
+  isolation: isolate;
+}
+
+/* The light on the coin lies under the number, which is dark: it only ever reads better there than on the brass. */
+.number::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background: radial-gradient(
     circle at 34% 28%,
     color-mix(in srgb, var(--gleam) 70%, var(--brass)),
     var(--brass) 72%
   );
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 3px var(--cream),
-    0 0 0 4px color-mix(in srgb, var(--brass) 70%, var(--ink));
+  border-radius: inherit;
 }
 
 .stageName {

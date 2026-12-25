@@ -4,7 +4,12 @@ import { PATIENCE_MS, PHONE_SANDBOX, createPhone, phoneAddress } from "./phone-l
 import { isPlayPreview, playContentSecurityPolicy, playPreviewPolicy } from "./security-headers.ts";
 
 const EVENT = "9a979d74-a3cb-4b69-9f4b-a3538e4f760f";
-const ANSWERS = { "/v1/me": { player: null } };
+/** An event with a shop and a ranking, and without an agenda. */
+const ANSWERS = {
+  "/v1/me": { player: null },
+  [`/v1/events/${EVENT}/shop`]: {},
+  [`/v1/events/${EVENT}/ranking`]: {},
+};
 
 type Listener = (event: Readonly<{ source: unknown; data: unknown }>) => void;
 
@@ -135,6 +140,7 @@ describe("the line to the phone", () => {
 
   it("keeps the last wish and the celebration until the app has drawn itself, and asks each once", () => {
     const { phone, say, told } = standingPhone();
+    phone.bring(ANSWERS);
     phone.open({ screen: "quests" });
     phone.celebrate();
     phone.open({ screen: "ranking" });
@@ -150,6 +156,20 @@ describe("the line to the phone", () => {
     phone.open({ screen: "home" });
     phone.celebrate();
     expect(told()).toHaveLength(4);
+  });
+
+  it("is never sent to a screen that the event has switched off", () => {
+    const { phone, say, told } = standingPhone();
+    phone.bring(ANSWERS);
+    phone.open({ screen: "agenda" });
+    say({ type: "ready" });
+    expect(told()).toEqual([]);
+    phone.open({ screen: "agenda" });
+    phone.open({ screen: "ranking" });
+    expect(told()).toMatchObject([{ type: "open", place: { screen: "ranking" } }]);
+    phone.bring({ "/v1/me": { player: null } });
+    phone.open({ screen: "ranking" });
+    expect(told()).toHaveLength(1);
   });
 
   it("comes back to its place when it starts again in the other language", () => {
@@ -172,6 +192,7 @@ describe("the line to the phone", () => {
   it("comes back to the quest it was sent to, and to no place it never named", () => {
     const place = { screen: "quests", questId: EVENT } as const;
     const { phone, say, told } = standingPhone();
+    phone.bring(ANSWERS);
     say({ type: "ready" });
     phone.open(place);
     say({ type: "at", screen: "quests" });

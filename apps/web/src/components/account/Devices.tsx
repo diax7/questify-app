@@ -8,8 +8,8 @@ import type { Change } from "#src/components/organizer/use-change.ts";
 import { useEventRead } from "#src/components/organizer/use-event-read.ts";
 import { useFreshChange } from "#src/components/organizer/use-fresh-change.tsx";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
-import { clockOf } from "#src/lib/console-organizers.ts";
 import { isolate, translatorFor } from "#src/lib/language.ts";
+import { clockOf } from "#src/lib/saudi-time.ts";
 import {
   deviceIcon,
   deviceIn,

@@ -7,8 +7,8 @@ import {
   type MessageKey,
 } from "@questify/shared";
 import { clockIn } from "#src/lib/clock.ts";
-import { SAUDI_ZONE } from "#src/lib/console-questify.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { SAUDI_ZONE } from "#src/lib/saudi-time.ts";
 
 /** A server one version older names no parts. */
 const todaySchema = consoleOverviewAnswerSchema.partial({ parts: true });

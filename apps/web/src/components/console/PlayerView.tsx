@@ -1,3 +1,5 @@
+"use client";
+
 import {
   INTERESTS_METRIC,
   formatNumber,
@@ -6,23 +8,26 @@ import {
   type Language,
   type QuestifyMetric,
 } from "@questify/shared";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Both } from "#src/components/console/InBoth.tsx";
 import styles from "#src/components/console/player-view.module.css";
-import { MEDAL_ART, badgeArt, characterArt, crestArt, frameArt } from "#src/lib/art-meaning.ts";
-import { WEB_ART, type WebArtName } from "#src/lib/art-names.ts";
+import { Segments } from "#src/components/event/Choices.tsx";
+import { MEDAL_ART, badgeArt, characterArt, crestArt } from "#src/lib/art-meaning.ts";
+import { WEB_ART } from "#src/lib/art-names.ts";
+import { textIn } from "#src/lib/console-daily.ts";
 import { METRIC_ART } from "#src/lib/console-questify.ts";
 import { directionOf, otherLanguage, translatorFor } from "#src/lib/language.ts";
-import { crestLook, faceLook } from "#src/lib/player-look.ts";
+import { crestLook } from "#src/lib/player-look.ts";
 import { ArtImage } from "#src/ui/ArtImage.tsx";
+import { Avatar } from "#src/ui/Avatar.tsx";
 import { Meter } from "#src/ui/Feedback.tsx";
-import { Icon } from "#src/ui/Icon.tsx";
 
 /** What a player sees, in both languages side by side, the page's own first. */
 export function InBothViews({
   language,
   label = translatorFor(language)("hq.asSeen"),
   wide = false,
+  oneByOne = false,
   view,
 }: Readonly<{
   language: Language;
@@ -30,12 +35,40 @@ export function InBothViews({
   label?: string;
   /** For something that needs the width: a name that is a sentence. */
   wide?: boolean;
+  /** For something with a picture as wide as a phone: there one language at a time, with the choice over it. */
+  oneByOne?: boolean;
   view: (language: Language) => ReactNode;
 }>) {
+  const [shown, setShown] = useState(language);
+  const both = [language, otherLanguage(language)];
+  const t = translatorFor(language);
   return (
-    <div className={styles.views} role="group" aria-label={label} data-wide={wide ? "" : undefined}>
-      {[language, otherLanguage(language)].map((code) => (
-        <div key={code} className={styles.view} lang={code} dir={directionOf(code)}>
+    <div
+      className={styles.views}
+      role="group"
+      aria-label={label}
+      data-wide={wide ? "" : undefined}
+      data-one={oneByOne ? "" : undefined}
+    >
+      {oneByOne ? (
+        <div className={styles.which}>
+          <Segments
+            legend={t("console.wordLists.language")}
+            options={both.map((code) => ({ value: code, label: t(`texts.language.${code}`) }))}
+            value={shown}
+            disabled={false}
+            change={setShown}
+          />
+        </div>
+      ) : null}
+      {both.map((code) => (
+        <div
+          key={code}
+          className={styles.view}
+          lang={code}
+          dir={directionOf(code)}
+          data-shown={code === shown ? "" : undefined}
+        >
           {view(code)}
         </div>
       ))}
@@ -48,7 +81,9 @@ export function Name({ children }: Readonly<{ children: string }>) {
   return children.trim() === "" ? (
     <span className={styles.blank} aria-hidden="true" />
   ) : (
-    <span className={styles.name}>{children}</span>
+    <span className={styles.name}>
+      <bdi>{children}</bdi>
+    </span>
   );
 }
 
@@ -77,7 +112,7 @@ export function QuestCard({
     <div className={styles.quest}>
       <div className={styles.questHead}>
         <img src={WEB_ART[METRIC_ART[metric]]} alt="" width={46} height={46} />
-        <Name>{title[language]}</Name>
+        <Name>{textIn(title, language)}</Name>
       </div>
       <Meter share={0} />
       <div className={styles.questEnd}>
@@ -91,37 +126,7 @@ export function QuestCard({
 }
 
 /** Who wears an item in a picture of it. */
-const WEARER = "avatar-fox";
-
-/** A character in its round, inside the frame it wears (`Avatar` in the app), or nobody's: the outline of a person. */
-function Face({
-  character,
-  frame,
-  size,
-}: Readonly<{ character: WebArtName | null; frame: WebArtName | null; size: number }>) {
-  const { round, tall, drop } = faceLook(character ?? WEARER, size, frame !== null);
-  return (
-    <span className={styles.face} style={{ inlineSize: size, blockSize: size }}>
-      <span
-        className={styles.round}
-        data-bare={frame === null ? "" : undefined}
-        style={{ inlineSize: round, blockSize: round }}
-      >
-        {character === null ? (
-          <Icon name="user" />
-        ) : (
-          <ArtImage
-            src={WEB_ART[character]}
-            style={{ blockSize: tall, transform: `translateY(${drop}px)` }}
-          />
-        )}
-      </span>
-      {frame === null ? null : (
-        <ArtImage className={styles.frame} src={WEB_ART[frame]} width={size} height={size} />
-      )}
-    </span>
-  );
-}
+const WEARER = "fox";
 
 /** What an item is and how it looks: a title has no picture of its own. */
 export type Look = Readonly<{ kind: ItemKind; visualKey: string | null }>;
@@ -159,14 +164,10 @@ export function ItemPicture({
     );
   }
   const worn = visualKey ?? "";
-  return (
-    <span className={styles.picture} aria-hidden="true">
-      {kind === "frame" ? (
-        <Face character={plain ? null : WEARER} frame={frameArt(worn)} size={size} />
-      ) : (
-        <Face character={characterArt(worn) ?? WEARER} frame={null} size={size} />
-      )}
-    </span>
+  return kind === "frame" ? (
+    <Avatar name={plain ? "" : WEARER} username="" frame={worn} size={size} />
+  ) : (
+    <Avatar name={characterArt(worn) === null ? WEARER : worn} username="" size={size} />
   );
 }
 
@@ -179,11 +180,11 @@ export function ItemCard({
   return (
     <div className={styles.show}>
       {look.kind === "title" ? (
-        <NamePlate words={name[language]} />
+        <NamePlate words={textIn(name, language)} />
       ) : (
         <>
           <ItemPicture {...look} size={96} />
-          <Name>{name[language]}</Name>
+          <Name>{textIn(name, language)}</Name>
         </>
       )}
     </div>

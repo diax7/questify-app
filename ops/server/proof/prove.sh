@@ -236,6 +236,8 @@ door() {
   say "The door"
   same "only the door has open ports" edge "$(docker ps --filter label=com.docker.compose.project=qx-ops \
     --format '{{.Label "com.docker.compose.service"}} {{.Ports}}' | grep -e '->' | cut -d' ' -f1)"
+  # Here it is given its certificates; a real one asks for them and has to keep them.
+  expect "it can keep certificates of its own" docker exec "$(container edge)" sh -c 'touch /data/caddy/proof && rm /data/caddy/proof'
   leads_to_https 8480
   same "HTTP/2" 2 "$(browse play /en/sign-in -o /dev/null -w '%{http_version}')"
   same "HTTP/3" 200 "$(over_http3)"
@@ -364,10 +366,11 @@ not_locked() {
   in_the_store | grep -vE '^53616c7465645f5f |(/bundle/[0-9]+|\.pgbi)$'
   in_the_store | grep '^28b52ffd'
 }
+rows() { jq '[.questify, .questify_media | .[]] | add' "$LOGS/counts-$1.json"; } # NAME: how many there were at that moment
+rows_back() { sed -n 's/.*tables came back, with \([0-9,]*\) rows.*/\1/p' "$LOGS/last.log" | tr -d ,; }
 came_back() { # NAME PLAYERS STAFF: how many were erased after that moment
   expect "every table fits what was counted just before and just after that moment" said "tables fit$"
-  same "as many rows as there were" "$(jq '[.questify, .questify_media | .[]] | add' "$LOGS/counts-$1.json")" \
-    "$(sed -n 's/.*tables came back, with \([0-9,]*\) rows.*/\1/p' "$LOGS/last.log" | tr -d ,)"
+  same "as many rows as there were" "$(rows "$1")" "$(rows_back)"
   expect "players erased after that moment are erased again: $2" said "Players: Erased again: $2"
   expect "and staff: $3" said "Staff: erased again: $3"
   keeper counts restored >"$LOGS/counts-restored.json"
@@ -553,7 +556,7 @@ second_place_away() {
 # A store that goes away while the keeper reads its copies for the test would make that test fail, and rightly so.
 TRIED_OUT="the copies of this line of history came back in a test, and nobody is testing now"
 tried_out() {
-  [ "$(noted test.line) $(noted test.good)" = "$(sql 'SELECT timeline_id FROM pg_control_checkpoint()') $(noted test.at)" ] && [ -z "$(keeper busy)" ]
+  [ "$(noted test.line) $(noted test.ok)" = "$(sql 'SELECT timeline_id FROM pg_control_checkpoint()') 1" ] && [ -z "$(keeper busy)" ]
 }
 late() { ! holds 2 300; }
 left_out() { docker exec "$(container keeper)" test -e /backups/kept/keeper/away.2; }
@@ -597,6 +600,9 @@ costs() {
 # the second place. Only the images are carried over, instead of being built a second time.
 second_machine() {
   say "The whole machine is lost, and a fresh Ubuntu 24.04 takes over"
+  local moment
+  moment=$(this_moment machine)
+  act event.mjs players 71 72
   in_machine "$W/usr/local/bin/questify" recovery-kit "$W/kit.locked" >"$LOGS/kit.log" || fail "the recovery kit"
   keeper send >/dev/null
   keeper counts >"$LOGS/counts-first-machine.json"
@@ -612,22 +618,31 @@ $(sed -nE 's/^ *image: ((caddy|redis):.*)/\1/p' "$HERE/../compose.yaml")"
     -v qx-ops-second:/var/lib/docker qx-ops-machine sh -c "$START_DOCKER" >/dev/null
   wait_for 900 "its Docker runs" second docker version
   carry "$images"
-  docker cp -q "$CLONE" qx-ops-second:/opt/questify
-  docker cp -q "$W/kit.locked" qx-ops-second:/root/kit.locked
-  docker cp -q "$W/world/ca.crt" qx-ops-second:/root/ca.crt
-  second git -c safe.directory=/opt/questify -C /opt/questify checkout -q "$FIRST"
+  docker cp -q "$CLONE" qx-ops-second:/opt/questify || fail "the release on the new machine"
+  docker cp -q "$W/world/ca.crt" qx-ops-second:/root/ca.crt || fail "the pretended authority on the new machine"
+  # The locked file belongs to root, here as on a real server.
+  in_machine cat "$W/kit.locked" | second sh -c 'umask 077; cat >/root/kit.locked' || fail "the recovery kit on the new machine"
+  second git -c safe.directory=/opt/questify -C /opt/questify checkout -q "$FIRST" || fail "the version of the first machine"
 
-  began=$(date +%s)
   sed -n 's/.*Passphrase: *//p' "$LOGS/kit.log" | on_second /opt/questify/ops/server/questify open-recovery-kit /root/kit.locked ||
     fail "opening the recovery kit"
   second_override | second sh -c 'cat >/etc/questify/compose.override.yaml; sed -Ei "s/^(HTTPS?_PORT)=.*/\1=/" /etc/questify/settings.env'
+  # First to a moment before the loss, as on a day when the data was spoiled as well: the machine has to find out by itself who was erased and
+  # which line of history was live then. Afterwards it is made to know nothing again.
+  on_second /opt/questify/ops/server/questify restore "$moment" --from second || fail "bringing an earlier moment back from the second place"
+  expect "every table fits what was counted then" said "tables fit$"
+  same "as many rows as there were" "$(rows machine)" "$(rows_back)"
+  on_second /opt/questify/ops/server/questify restore --drop || fail "throwing it away"
+  second rm /var/lib/questify/backups/kept/counts.jsonl /var/lib/questify/backups/kept/erased.txt || fail "forgetting what it learnt"
+
+  began=$(date +%s)
   on_second /opt/questify/ops/server/questify restore latest --from second || fail "bringing the data back from the second place"
   on_second /opt/questify/ops/server/questify restore --go-live --yes || fail "putting it live"
   copied_at_the_end
   # shellcheck disable=SC2034 # lib.sh reads them
   AT=10.213.0.12 PORT=443
   visits "$FIRST"
-  say "  from the locked file to a live site: $((($(date +%s) - began) / 60)) minutes"
+  say "  from the first word to a live site: $((($(date +%s) - began) / 60)) minutes"
   leads_to_https 80
   second docker exec questify-keeper-1 keeper counts >"$LOGS/counts-second-machine.json"
   same "every table holds the rows it held" "$(jq '[.questify, .questify_media | length] | add' "$LOGS/counts-first-machine.json") tables" \
@@ -639,6 +654,7 @@ $(sed -nE 's/^ *image: ((caddy|redis):.*)/\1/p' "$HERE/../compose.yaml")"
   say "It is switched off and on again"
   docker restart -t 120 qx-ops-second >/dev/null
   wait_for 900 "everything starts again by itself" all_visits
+  wait_for 600 "the dashboard and the alerts too" nothing_starting
   on_second /usr/local/bin/questify status
   same "nothing is wrong with it but this shared disk" "" "$(grep -E '^  BAD' "$LOGS/last.log" | grep -v ' disk ')"
 }
@@ -649,6 +665,7 @@ compared() {
     | "\(length) tables" + ([.[] | select(.a != .b) | ", \(.t) \(.a)→\(.b)"] | join(""))'
 }
 all_visits() { [ "$(status_of play /en/sign-in) $(status_of console /en/sign-in) $(status_of api /readyz)" = "200 200 200" ]; }
+nothing_starting() { [ -z "$(second docker ps --quiet --filter health=starting </dev/null || echo unknown)" ]; }
 # Nothing is built there, so it asks for the room of ready-made images.
 second() { docker exec -i -e SSL_CERT_FILE=/root/ca.crt -e QUESTIFY_MEMORY_MB=6144 -e QUESTIFY_ROOM_GB=5 qx-ops-second "$@"; }
 on_second() {
@@ -692,11 +709,14 @@ YAML
 
 # Every alert of the whole run, for whoever reads the record: one that rings for nothing is a fault too.
 rang() {
+  local rang
   say "What rang in this run, and since when (a disk that fills up is this shared machine's own)"
-  jq -r 'select(.kind == "webhook") | .text | fromjson | .alerts[] | select(.status == "firing") |
+  # Only what says "firing": that an alert is over names it as well.
+  rang=$(jq -r 'select(.kind == "webhook") | .text | fromjson | .alerts[] | select(.status == "firing") |
     "\(.startsAt | sub("\\.[0-9]+"; "") | fromdate + 10800 | strftime("%d.%m. %H:%M:%S"))  \(.labels.alertname) \(.labels | .place // .disk // .questify_event // "")"' \
-    "$W/world/inbox.jsonl" | sort -u | note
-  same "no restore test failed" 0 "$(grep -c QuestifyServerRestoreTestFailed "$W/world/inbox.jsonl")"
+    "$W/world/inbox.jsonl" | sort -u)
+  note <<<"$rang"
+  same "no restore test failed" 0 "$(grep -c QuestifyServerRestoreTestFailed <<<"$rang")"
 }
 
 # Everything Docker holds of the proof, by its name; nothing else on this machine is looked at. The folder stays, for you to delete.

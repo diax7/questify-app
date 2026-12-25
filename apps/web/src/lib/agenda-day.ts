@@ -147,13 +147,22 @@ export const openOn = (day: string, { zone, startsAt, endsAt }: EventClock): Spa
 const MORNING = 8 * HOUR;
 const LONG = 14 * HOUR;
 
+/**
+ * Whether an event is open round the clock. One that opens at midnight has a date for its beginning, not an hour, so there
+ * less than a whole day says it already.
+ */
+const neverCloses = ({ from, to }: Span): boolean =>
+  to <= from || to - from >= DAY || (from === 0 && to > LONG);
+
 /** The hours an evening of this event usually has: from the hour it opens at to the hour it closes at. */
 function usualHours(clock: EventClock): Span {
   const { zone, startsAt, endsAt } = clock;
   const { first, last } = endDays(clock);
-  const from = hourBefore(minuteOf(first, startsAt, zone));
-  const to = hourAfter(minuteOf(last, endsAt, zone));
-  return to > from && to - from <= LONG ? { from, to } : { from: MORNING, to: MORNING + LONG };
+  const hours = {
+    from: hourBefore(minuteOf(first, startsAt, zone)),
+    to: hourAfter(minuteOf(last, endsAt, zone)),
+  };
+  return neverCloses(hours) ? { from: MORNING, to: MORNING + LONG } : hours;
 }
 
 /** The hours of a day that are drawn: the event's usual ones, and those of every session. */

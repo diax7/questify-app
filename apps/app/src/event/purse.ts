@@ -6,6 +6,7 @@ import { perEvent } from "#src/event/per-event.ts";
  */
 export const {
   note: noteBalance,
+  asks: asksBalance,
   of: balanceOf,
   use: useBalance,
   empty: emptyPurses,

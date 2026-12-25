@@ -12,7 +12,6 @@ declare const styles: {
   readonly bar: string;
   readonly behind: string;
   readonly blank: string;
-  readonly by: string;
   readonly catches: string;
   readonly cheers: string;
   readonly cheersClock: string;

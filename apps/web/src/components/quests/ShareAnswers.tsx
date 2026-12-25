@@ -73,12 +73,8 @@ export function ShareAnswers({
   return (
     <DrawerPart
       title={t("surveyResults.share.title")}
-      info={
-        <>
-          {infoTip(t, "surveyResults.share.info")}
-          {shared ? <Badge tone="success">{t("surveyResults.share.active")}</Badge> : null}
-        </>
-      }
+      info={infoTip(t, "surveyResults.share.info")}
+      state={shared ? <Badge tone="success">{t("surveyResults.share.active")}</Badge> : null}
     >
       {link === null ? null : (
         <Field label={t("surveyResults.share.link")} info={infoTip(t, "surveyResults.share.once")}>

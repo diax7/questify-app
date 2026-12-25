@@ -11,6 +11,8 @@ import type { OfficialRules } from "#src/results/rules";
 import { memberSessionListSchema } from "#src/sessions/sessions";
 import { memberSponsorsSchema } from "#src/sponsors/sponsors";
 import { previewBodies } from "./bodies";
+import { hasScreen, previewRefusalOf } from "./closed";
+import { PREVIEW_MISSING, PREVIEW_SCREENS } from "./messages";
 import { PREVIEW_STANDINGS, type PreviewStanding } from "./sample";
 import type { PreviewShop, PreviewTeam } from "./team";
 
@@ -181,6 +183,12 @@ const bodies = (standing: PreviewStanding, change: Partial<PreviewTeam> = {}) =>
   return (part: string): Body | undefined => answers[`/v1/events/${EVENT}/${part}`] as Body;
 };
 
+/** The screens the phone can be sent to in an event. */
+const screensOf = (change: Partial<PreviewTeam>) => {
+  const answers = previewBodies({ ...TEAM, ...change }, "first", NOW) ?? {};
+  return PREVIEW_SCREENS.filter((screen) => hasScreen(answers, screen));
+};
+
 /** The same value with a field nobody asked for beside every object in it, at every depth. */
 function withStrangers(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withStrangers);
@@ -275,12 +283,28 @@ describe("the event's configuration on the phone", () => {
     expect(config?.features["ranking"]?.enabled).toBe(true);
   });
 
-  it("gives a screen that is switched off no answer, as the server does", () => {
-    const part = bodies("first", { features: [], config: allOff() });
+  it("closes the screens of the features that are off, and no other", () => {
+    const off = { features: [], config: allOff() };
+    const part = bodies("first", off);
     for (const closed of ["shop", "held-prizes", "ranking", "maps", "sessions"]) {
       expect(part(closed), closed).toBeUndefined();
     }
     expect(part("home")).toMatchObject({ rankingOn: false, goal: null, shopWindow: null });
+    expect(screensOf({})).toEqual(PREVIEW_SCREENS);
+    expect(screensOf(off)).toEqual(["home", "quests", "info", "page", "sponsor"]);
+  });
+
+  it("has the server's reason for a read that is closed, and none for one that is not there", () => {
+    const event = `/v1/events/${EVENT}`;
+    const hidden = { status: 404, body: { code: "ranking_off" } };
+    expect(previewRefusalOf(`${event}/ranking`)).toMatchObject(hidden);
+    for (const part of ["shop", "maps", "sessions"]) {
+      const off = { status: 403, body: { code: "feature_off" } };
+      expect(previewRefusalOf(`${event}/${part}`), part).toMatchObject(off);
+    }
+    for (const path of [`${event}/recap`, `${event}/constructor`, "/v1/me"]) {
+      expect(previewRefusalOf(path), path).toBe(PREVIEW_MISSING);
+    }
   });
 });
 
@@ -314,6 +338,18 @@ describe("Home on the phone", () => {
       upNext: null,
       goal: null,
     });
+  });
+
+  it("gives the list of quests the same times as Home", () => {
+    for (const standing of ["before", "halfway", "after"] as const) {
+      const part = bodies(standing);
+      const { event } = part("home") as unknown as { event: Record<string, unknown> };
+      const { statusNow, timezone, startsAt, endsAt } = event;
+      expect(part("quests")).toMatchObject({
+        event: { statusNow, timezone, rehearsal: false, startsAt, endsAt },
+      });
+      expect([startsAt, endsAt]).not.toContain(undefined);
+    }
   });
 
   it("says of the next prize what its shop would say: nothing, or why it cannot be reserved yet", () => {

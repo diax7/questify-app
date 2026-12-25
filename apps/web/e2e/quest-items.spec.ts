@@ -40,7 +40,7 @@ test("the organizer adds a quest item and gives it with a quest and a category",
   await form.getByLabel("الاسم بالعربية", { exact: true }).fill("قميص الفعالية");
   await form.getByLabel("الكمية").fill("5");
   await form.getByRole("button", { name: "إضافة هدية" }).click();
-  await expect(form.getByText("اكتب مكان المكتب")).toBeVisible();
+  await expect(form.getByText("اكتبه بالعربية أو الإنجليزية.")).toBeVisible();
   await form.getByLabel("مكان المكتب بالعربية").fill("القاعة ب");
   await form.getByRole("button", { name: "إضافة هدية" }).click();
   await expect(form).toHaveCount(0);

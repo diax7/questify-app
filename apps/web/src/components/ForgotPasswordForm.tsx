@@ -4,11 +4,12 @@ import type { Language } from "@questify/shared";
 import { useState, type FormEvent } from "react";
 import { SignTitle } from "#src/components/PasswordStep.tsx";
 import { Said } from "#src/components/public/LinkStates.tsx";
+import { WaitButton } from "#src/components/public/WaitButton.tsx";
 import { translatorFor } from "#src/lib/language.ts";
 import { postJson } from "#src/lib/post-json.ts";
 import { describeProblem } from "#src/lib/sign-in-errors.ts";
 import { useFocusNew } from "#src/lib/use-focus-new.ts";
-import { Button, ButtonLink } from "#src/ui/Button.tsx";
+import { ButtonLink } from "#src/ui/Button.tsx";
 import { Field, Form, Input } from "#src/ui/Field.tsx";
 import { Notice } from "#src/ui/Feedback.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
@@ -78,9 +79,9 @@ export function ForgotPasswordForm({ language }: Readonly<{ language: Language }
             {problem}
           </Notice>
         )}
-        <Button type="submit" variant="primary" disabled={busy} aria-busy={busy}>
+        <WaitButton language={language} variant="primary" wait={null} busy={busy}>
           {t("staff.sendLink")}
-        </Button>
+        </WaitButton>
         <TextLink href={`/${language}/sign-in`}>{t("staff.backToSignIn")}</TextLink>
       </Form>
     </Card>

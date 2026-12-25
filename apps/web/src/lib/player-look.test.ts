@@ -2,7 +2,7 @@ import { AVATARS } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import { AVATAR_ART, EARNED_CHARACTERS } from "#src/lib/art-meaning.ts";
 import { WEB_ART } from "#src/lib/art-names.ts";
-import { crestLook, faceLook, playerLook } from "#src/lib/player-look.ts";
+import { crestLook, playerLook } from "#src/lib/player-look.ts";
 
 const FOX = { name: "fox", username: "sara" };
 const FOX_ART = WEB_ART["avatar-fox"];
@@ -75,24 +75,6 @@ describe("what stands for a player", () => {
       expect(0.5 + drop - tall / 2, key).toBeGreaterThanOrEqual(0);
       expect(0.5 + drop + tall / 2, key).toBeGreaterThan(1);
     }
-  });
-});
-
-describe("a character in its round", () => {
-  it("fills the picture alone, and leaves a frame its ring", () => {
-    expect(faceLook("avatar-fox", 100, false).round).toBe(100);
-    expect(faceLook("avatar-fox", 100, true).round).toBeCloseTo(71);
-  });
-
-  it("rises from the lower edge as a bust, and hangs in the middle as a thing", () => {
-    const bust = faceLook("avatar-horse", 100, false);
-    expect(bust.tall / 2 + bust.drop).toBeGreaterThan(bust.round / 2);
-    const thing = faceLook("avatar-lantern", 100, false);
-    expect(thing).toMatchObject({ tall: 80, drop: 0 });
-  });
-
-  it("stands smaller in the middle when nobody has said how it stands", () => {
-    expect(faceLook("backpack", 50, false)).toEqual({ round: 50, tall: 36, drop: 0 });
   });
 });
 

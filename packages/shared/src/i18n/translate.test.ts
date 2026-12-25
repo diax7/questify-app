@@ -52,7 +52,11 @@ describe("the shipped messages", () => {
 
   it("names keys in lower-case dotted words", () => {
     for (const [key] of entries) {
-      expect(key).toMatch(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/);
+      // The history's lines end in the server's own name for what was done, such as `rank_prize.create`.
+      const named = key.startsWith("office.log.")
+        ? key.replaceAll(/(?<=[a-z])_(?=[a-z])/g, "")
+        : key;
+      expect(named).toMatch(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/);
     }
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysText, startText, whenText } from "#src/event/when.ts";
+import { dateText, daysText, startText, whenText } from "#src/event/when.ts";
 
 const RIYADH = "Asia/Riyadh";
 // Thursday 24 December 2026, 20:00 in Riyadh.
@@ -31,6 +31,15 @@ describe("startText", () => {
   it("always names the date, also today", () => {
     expect(startText("2026-12-24T18:30:00Z", RIYADH, "en")).toMatch(/^Thu,? 24 Dec, 21:30$/);
     expect(startText("2026-12-24T21:15:00Z", RIYADH, "ar")).toBe("الجمعة، 25 ديسمبر، 00:15");
+  });
+});
+
+describe("dateText", () => {
+  it("names the day of the month and the time of what is over, and never breaks between them", () => {
+    expect(dateText("2026-12-24T10:28:00Z", RIYADH, "en")).toBe("24\u00a0Dec\u00a0·\u00a013:28");
+    expect(dateText("2026-12-24T10:28:00Z", RIYADH, "ar")).toBe("24\u00a0ديسمبر\u00a0·\u00a013:28");
+    // Still the 24th in London.
+    expect(dateText("2026-12-24T21:15:00Z", RIYADH, "en")).toBe("25\u00a0Dec\u00a0·\u00a000:15");
   });
 });
 

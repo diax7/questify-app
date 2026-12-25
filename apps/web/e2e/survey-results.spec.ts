@@ -4,7 +4,7 @@ import { openBuilder } from "#e2e/builder.ts";
 import { openMore } from "#e2e/nav.ts";
 import { eventOf, makeQuest } from "#e2e/new-event.ts";
 import { API_ORIGIN, CONTROL_PORT } from "#e2e/paths.ts";
-import { questRow } from "#e2e/quest-form.ts";
+import { openFold, questRow } from "#e2e/quest-form.ts";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 
@@ -150,19 +150,23 @@ test("opens a session's survey results from its row on the agenda", async ({ pag
   await makeQuest(page, eventOf(page), { ar: "رأيك في الجلسة" }, asked);
 
   await page.goto(base + "/sessions");
-  await page.getByRole("button", { name: "Add a session" }).click();
-  await page.getByLabel("Title in English").fill("Closing talk");
-  await page.getByLabel(/^Starts/).fill("2030-11-01T10:00");
-  await page.getByLabel(/^Ends/).fill("2030-11-01T11:00");
-  await page.getByLabel(/^Linked/).selectOption({ label: "رأيك في الجلسة" });
-  await page.getByRole("button", { name: "Save" }).click();
-  const row = page.getByRole("listitem").filter({ hasText: "Closing talk" });
-  await expect(row).toBeVisible();
+  await page.getByRole("button", { name: "Add a session" }).first().click();
+  const added = page.getByRole("dialog", { name: "Add a session" });
+  await added.getByLabel("Title in English").fill("Closing talk");
+  await added.getByLabel(/^Starts/).fill("2030-11-01T10:00");
+  await added.getByLabel(/^Ends/).fill("2030-11-01T11:00");
+  await openFold(added, "More options");
+  await added.getByLabel(/^Linked/).selectOption({ label: "رأيك في الجلسة" });
+  await added.getByRole("button", { name: "Add a session" }).click();
+  await expect(added).toHaveCount(0);
 
-  await row.getByRole("button", { name: "Survey results" }).click();
-  await expect(row.getByRole("heading", { name: "Survey results" })).toBeVisible();
-  await expect(row.getByText("0 responses.")).toBeVisible();
-  await expect(row.getByRole("heading", { name: "Share with the speaker" })).toBeVisible();
-  await row.getByRole("button", { name: "Survey results" }).click();
-  await expect(row.getByRole("heading", { name: "Survey results" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Closing talk" }).click();
+  const session = page.getByRole("dialog", { name: "Closing talk" });
+  await session.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Survey results" }).click();
+  const results = page.getByRole("dialog", { name: "رأيك في الجلسة" });
+  await expect(results.getByText("No answers yet")).toBeVisible();
+  await expect(results.getByRole("heading", { name: "Share with the speaker" })).toBeVisible();
+  await results.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(results).toHaveCount(0);
 });

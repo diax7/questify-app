@@ -1,7 +1,8 @@
 import { EXPEDITION as c } from "@questify/shared";
 import type { ReactNode } from "react";
-import { Animated, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Animated, StyleSheet, View } from "react-native";
 import { Art } from "#src/art/Art.tsx";
+import { useSmallPhone } from "#src/components/small-phone.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { Stamp } from "#src/motion/Stamp.tsx";
 import { useAloud } from "#src/souk/aloud.ts";
@@ -106,13 +107,16 @@ type Width = number | undefined;
 
 /** The width of the small piece beside the other one: on a small phone the prize's name needs the room more. */
 function useSmallWidth(along: Along): Width {
-  const { width } = useWindowDimensions();
+  const small = useSmallPhone();
   if (along === "across") return undefined;
-  return width < 360 ? 78 : 92;
+  return small ? 78 : 92;
 }
 
 /** How large the seal is on either ticket. */
 const SEALS = { down: 60, across: 72 } as const;
+/** How far the seal of a large ticket stands from its end, and what the last line of its words leaves free for it. */
+const SEAL_END = 18;
+export const SEAL_ROOM = SEAL_END + SEALS.across + 12;
 
 /**
  * A ticket: the piece the player keeps, and the small one the desk takes. Green while it waits and cream, torn and sealed
@@ -203,7 +207,7 @@ const LIES = {
     room: {},
     beyond: {},
     // Over the torn edge, below the line with the name.
-    seal: { bottom: -28, end: 18 },
+    seal: { bottom: -28, end: SEAL_END },
     kept: {
       borderTopStartRadius: OUTER,
       borderTopEndRadius: OUTER,

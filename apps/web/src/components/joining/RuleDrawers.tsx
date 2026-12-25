@@ -22,6 +22,7 @@ import {
   MOST_WELCOME,
   domainsOf,
   hasFullName,
+  isWelcome,
   namedFor,
   namesEveryone,
   wrongDomain,
@@ -106,8 +107,7 @@ export function WelcomeDrawer({ language, api, setup, close, done }: JoinForm) {
   const t = useTranslator(language);
   const form = useTyped<{ points: number }, "points">(
     () => ({ points: setup.rules.welcomePoints ?? Number.NaN }),
-    ({ points }) =>
-      Number.isNaN(points) || (points >= 1 && points <= MOST_WELCOME) ? [] : ["points"],
+    ({ points }) => (isWelcome(points) ? [] : ["points"]),
   );
   const { busy, taken, save } = useSteps(language, api, done);
   const { points } = form.typed;

@@ -28,7 +28,7 @@ test("adds, edits, closes, duplicates, imports, exports and deletes sessions, in
   await page.getByRole("button", { name: "Add a session" }).first().click();
   const added = page.getByRole("dialog", { name: "Add a session" });
   await added.getByRole("button", { name: "Add a session" }).click();
-  await expect(added.getByText("Write a title in at least one language.")).toBeVisible();
+  await expect(added.getByText("Write it in Arabic or English.")).toBeVisible();
   await expect(added.getByLabel("Title in English")).toBeFocused();
   await added.getByLabel("Title in English").fill("Opening talk");
   await added.getByLabel("Starts").fill("2030-11-01T10:00");
@@ -73,16 +73,28 @@ test("adds, edits, closes, duplicates, imports, exports and deletes sessions, in
   await page.getByRole("menuitem", { name: "Export report" }).click();
   expect((await download).suggestedFilename()).toBe("sessions.csv");
 
+  // One more like it opens in place of this one, so what is typed here is asked about first.
   await page.getByRole("link", { name: "Opening talk" }).click();
+  await drawer.getByLabel("Title in English").fill("Opening words");
   await choose(drawer, "Duplicate");
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText("Discard unsaved changes?");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer.getByLabel("Title in English")).toHaveValue("Opening words");
+  await choose(drawer, "Duplicate");
+  await question.getByRole("button", { name: "Discard" }).click();
   await expect(added.getByLabel("Starts")).toHaveValue("2030-11-01T11:30");
   await added.getByLabel("Title in English").fill("Closing talk");
   await added.getByRole("button", { name: "Add a session" }).click();
   await expect(row(page, "Closing talk")).toBeVisible();
 
+  // What is deleted takes what is typed about it along, without another question.
   await page.getByRole("link", { name: "Opening talk" }).click();
+  await drawer.getByLabel("Title in English").fill("Opening words");
   await choose(drawer, "Delete");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await question.getByRole("button", { name: "Delete" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(question).toHaveCount(0);
   await expect(row(page, "Opening talk")).toHaveCount(0);
 
   await page.goto(base.replace("/en/", "/ar/") + "/sessions");

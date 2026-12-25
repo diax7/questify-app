@@ -72,6 +72,12 @@ export const movedBody = (sponsor: TeamSponsor, tier: SponsorTier): SponsorBody 
 export const sameSponsor = (one: SponsorTyped, other: SponsorTyped): boolean =>
   JSON.stringify(sponsorBody(one)) === JSON.stringify(sponsorBody(other));
 
+/** The form with what is chosen in the list of items, also before "Add" is pressed: a choice is never dropped. */
+export const withPicked = (typed: SponsorTyped, picked: Given | null): SponsorTyped =>
+  picked === null || typed.presents.includes(picked)
+    ? typed
+    : { ...typed, presents: [...typed.presents, picked] };
+
 /** The call that gives an item to a sponsor, or to none, and the item it is about. */
 const handOver = (given: Given, holder: string | null) => ({
   given,

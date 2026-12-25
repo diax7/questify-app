@@ -208,7 +208,7 @@ async function acceptNew(
   if (found === undefined) {
     return { kind: "invalid" };
   }
-  const policy = checkPasswordPolicy(input.password, found.email);
+  const policy = checkPasswordPolicy(input.password);
   if (!policy.ok) {
     return { kind: "weak", reason: policy.reason };
   }

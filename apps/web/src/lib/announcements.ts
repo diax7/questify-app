@@ -7,6 +7,7 @@ import {
   announcementTextIssue,
   checkAnnouncement,
   cleanAnnouncementText,
+  fieldsToCheck,
   toInstant,
   type AnnouncementBody,
   type AnnouncementField,
@@ -57,20 +58,6 @@ export const blankAnnouncement = (): AnnouncementBody => ({
   bodyEn: "",
 });
 
-/** The four texts, language by language, the dashboard's own first. */
-export const announcementOrder = (
-  language: Language,
-): readonly (readonly [AnnouncementField, AnnouncementField])[] =>
-  language === "ar"
-    ? [
-        ["titleAr", "bodyAr"],
-        ["titleEn", "bodyEn"],
-      ]
-    : [
-        ["titleEn", "bodyEn"],
-        ["titleAr", "bodyAr"],
-      ];
-
 /** The most characters of one of the texts. */
 export const announcementMax = (field: AnnouncementField): number =>
   field.startsWith("title") ? ANNOUNCEMENT_TITLE_MAX : ANNOUNCEMENT_BODY_MAX;
@@ -91,9 +78,32 @@ const ISSUE_KEYS: Readonly<Record<string, MessageKey>> = {
 export const announcementIssueKey = (issue: string): MessageKey =>
   ISSUE_KEYS[issue] ?? "announcements.page.issue.required";
 
-/** What is wrong with one of the texts as it stands, or null. */
+type FourTexts = Readonly<Record<AnnouncementField, string>>;
+
+/** The four texts of a message as they are sent: no doubled or hidden characters, Western digits. */
+export const cleanTexts = (draft: FourTexts): FourTexts => ({
+  titleAr: cleanAnnouncementText(draft.titleAr),
+  titleEn: cleanAnnouncementText(draft.titleEn),
+  bodyAr: cleanAnnouncementText(draft.bodyAr),
+  bodyEn: cleanAnnouncementText(draft.bodyEn),
+});
+
+/**
+ * What `issueOf` finds wrong with one of the texts as it stands, or null; also null for one that is not written while its
+ * other language is.
+ */
+export function problemIn<Issue>(
+  draft: FourTexts,
+  field: AnnouncementField,
+  issueOf: (text: string, field: AnnouncementField) => Issue | null,
+): Issue | null {
+  const texts = cleanTexts(draft);
+  return fieldsToCheck(texts).includes(field) ? issueOf(texts[field], field) : null;
+}
+
+/** What is wrong with one of the texts of an announcement as it stands, or null. */
 export const textProblemOf = (draft: AnnouncementBody, field: AnnouncementField): string | null =>
-  announcementTextIssue(cleanAnnouncementText(draft[field]), field);
+  problemIn(draft, field, announcementTextIssue);
 
 /** What is wrong with the time an announcement is to go out: none chosen, or one that comes too soon; else null. */
 export function timeProblemOf(local: string, zone: string, now: number): string | null {

@@ -32,6 +32,8 @@ const place = z.strictObject({
   screen: z.enum(PREVIEW_SCREENS),
   /** Opens this quest's own sheet over the Quests screen. */
   questId: z.uuid().optional(),
+  /** The quests as a list: it alone wears the look chosen for them, and players see the trail first. */
+  view: z.literal("list").optional(),
   /** Whose page the sponsor's screen is. */
   sponsorId: z.uuid().optional(),
   /** The map that is shown, and the pin on it whose card is open. */
@@ -91,7 +93,7 @@ export const PREVIEW_REFUSAL = {
   body: apiError("preview_only", { ar: "هذه معاينة فقط", en: "This is only a preview" }),
 } as const;
 
-/** And for a read the dashboard gave no answer to: the server's own words for what is not there. */
+/** And for a read of something that is not there: the server's own words. */
 export const PREVIEW_MISSING = {
   status: 404,
   body: apiError("not_found", { ar: "لم نجد ما تبحث عنه.", en: "We couldn't find that." }),

@@ -28,6 +28,7 @@ updates:
     directories:
       - /
       - /ops/monitoring/stack
+      - /ops/server/database
     schedule:
       interval: monthly
     cooldown:
@@ -37,8 +38,23 @@ updates:
     ignore:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+      # A new major version of the database is a project of its own.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
     groups:
       docker:
+        patterns: ["*"]
+  # Caddy and Redis of our own server (docs/SERVER.md, "Updates").
+  - package-ecosystem: docker-compose
+    directory: /ops/server
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    rebase-strategy: disabled
+    groups:
+      server:
         patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /

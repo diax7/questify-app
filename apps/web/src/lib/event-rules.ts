@@ -97,12 +97,38 @@ export function clausesOf(lines: readonly string[], language: Language): readonl
   );
 }
 
+/** Short forms that stand before what they belong to, in small letters: their dot ends no sentence. */
+const SHORT_FORMS = new Set(
+  "mrs prof eng vs approx max min tel mon tue wed thu fri sat sun jan feb mar apr jun jul aug sep sept oct nov dec".split(
+    " ",
+  ),
+);
+
+/**
+ * Whether what stands so far needs the words after it: a condition's number ("2."), an initial or a title («د.», «ود.»,
+ * "St."), or another short form ("Dec. 29").
+ */
+function goesOn(begun: string): boolean {
+  if (!/\p{L}/u.test(begun)) return true;
+  const last = /[\p{L}\p{M}\p{N}'’]+(?=\.$)/u.exec(begun)?.[0] ?? "";
+  return /^(?:\u0648?\p{L}|\p{Lu}\p{Ll})$/u.test(last) || SHORT_FORMS.has(last.toLowerCase());
+}
+
 /**
  * The organizer's text as its conditions: one paragraph is broken after each sentence, and a text with line breaks of its
- * own stays as it was typed.
+ * own stays as it was typed. In doubt two sentences share a line, rather than one being torn.
  */
 export function conditionsOf(text: string, language: Language): readonly string[] {
   if (/\n/u.test(text.trim())) return [text];
-  const sentences = new Intl.Segmenter(language, { granularity: "sentence" }).segment(text);
-  return Array.from(sentences, ({ segment }) => segment.trim()).filter((said) => said !== "");
+  const pieces = new Intl.Segmenter(language, { granularity: "sentence" }).segment(text);
+  const conditions: string[] = [];
+  let begun = "";
+  for (const { segment } of pieces) {
+    begun += segment;
+    if (!goesOn(begun.trim())) {
+      conditions.push(begun.trim());
+      begun = "";
+    }
+  }
+  return begun.trim() === "" ? conditions : [...conditions, begun.trim()];
 }

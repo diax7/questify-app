@@ -12,10 +12,10 @@ import {
   type InvitationChannel,
   type MessageKey,
 } from "@questify/shared";
-import { SAUDI_ZONE } from "#src/lib/console-questify.ts";
 import { wholeNumber } from "#src/lib/invitations.ts";
 import { isRecord } from "#src/lib/is-record.ts";
 import type { Translate } from "#src/lib/language.ts";
+import { SAUDI_ZONE } from "#src/lib/saudi-time.ts";
 import { errorCodeOf } from "#src/lib/sign-in-errors.ts";
 
 export const INVITATIONS_API = "/v1/admin/invitation-campaigns";

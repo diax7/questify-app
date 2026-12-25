@@ -7,7 +7,9 @@ const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 
 /**
  * The console's catalog (T-709b to T-709d, FR-1403, FR-1746), desktop and phone, English and Arabic: achievements, levels,
- * items, event templates and amounts, each a list that opens to a drawer. The database is shared by the runs, so each
+ * items, event templates and amounts, each a list that opens to a drawer, and one search over all of them. Over the button
+ * of a form stands what becomes what and whom it reaches, and it is read with the button. A name in one of the two
+ * languages is enough (ADR-898). The database is shared by the runs, so each
  * project edits its own rows and every test leaves them as shipped (it takes back what it saved, which also proves the way
  * back). Nothing new is made: a template or an item can never be deleted again.
  */
@@ -57,6 +59,10 @@ async function open(page: Page, name: string): Promise<Locator> {
   return drawerOf(page);
 }
 
+/** The one search of the page, in its head. */
+const searchOf = (page: Page): Locator =>
+  page.getByRole("main").getByRole("searchbox", { name: /^(Search catalog|بحث في الكتالوج)$/ });
+
 /** "Undo the last change" in the menu of a row or a part. */
 async function goBack(page: Page, about: string): Promise<void> {
   const menu = await openMore(page, about);
@@ -76,14 +82,15 @@ test("in English a template shows its card, says what is wrong with it, is saved
   await page.getByRole("button", { name: "Event templates" }).click();
   await expect(page).toHaveURL(/tab=templates/);
   await expect(rowOf(page, own)).toContainText(/Quests: \d+\s*Rewards: \d+/);
-  await expect(rowOf(page, own).getByRole("switch")).toBeChecked();
+  await expect(rowOf(page, own).getByRole("checkbox")).toBeChecked();
   await expectNoSidewaysScroll(page);
 
   // The keyboard opens it, Escape closes it, and the focus is where it was.
   const link = rowOf(page, own).getByRole("link");
   await link.press("Enter");
   const drawer = drawerOf(page);
-  const card = drawer.getByRole("group", { name: "Offered to organizers" });
+  const card = drawer.getByRole("group", { name: "As organizers see it" });
+  const save = drawer.getByRole("button", { name: "Save", exact: true });
   await expect(card).toContainText(own);
   await page.keyboard.press("Escape");
   await expect(drawer).toHaveCount(0);
@@ -94,13 +101,16 @@ test("in English a template shows its card, says what is wrong with it, is saved
   const setup = drawer.getByRole("textbox", { name: "Setup (JSON)" });
   const stored = await setup.inputValue();
   await setup.fill("{ not json");
-  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await save.click();
   await expect(drawer.getByText("This setup can't be saved:")).toBeVisible();
   await expect(setup).toBeFocused();
   await setup.fill(stored);
   await drawer.getByLabel("Name in English").fill(`${own} Plus`);
   await expect(card).toContainText(`${own} Plus`);
-  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(save).toHaveAccessibleDescription(
+    new RegExp(`^${own} then ${own} Plus New events only$`),
+  );
+  await save.click();
   await expect(drawer).toHaveCount(0);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect(rowOf(page, `${own} Plus`)).toBeVisible();
@@ -110,10 +120,10 @@ test("in English a template shows its card, says what is wrong with it, is saved
   await expect(rowOf(page, own)).toBeVisible();
   await expectNoSidewaysScroll(page);
 
-  // A new one asks for its names, and a mistaken press loses nothing that was typed.
+  // A new one asks for its texts, each once for its two languages, and a mistaken press loses nothing that was typed.
   await page.getByRole("button", { name: "New template" }).click();
-  await drawer.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(drawer.getByText("Write it in English, up to 120 characters.")).toBeVisible();
+  await save.click();
+  await expect(drawer.getByText("Write it in Arabic or English.")).toHaveCount(2);
   await expect(drawer.getByLabel("Name in English")).toBeFocused();
   await drawer.getByLabel("Name in English").fill("National Day");
   await page.keyboard.press("Escape");
@@ -130,6 +140,8 @@ test("in Arabic an achievement's name and numbers are edited, and what pays play
   await page.goto("/ar/console/catalog");
   await expect(page.getByRole("heading", { name: "الكتالوج", level: 1 })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  // What it gives comes with the list of items, a moment after the row itself.
+  await expect(rowOf(page, own)).toContainText("العنصر الذي يفتحه");
   const shown = await rowOf(page, own).innerText();
 
   const drawer = await open(page, own);
@@ -138,18 +150,24 @@ test("in Arabic an achievement's name and numbers are edited, and what pays play
   const bronze = drawer.getByLabel("برونزية", { exact: true });
   const storedBronze = await bronze.inputValue();
   const name = drawer.getByLabel("الاسم بالعربية");
+  const english = drawer.getByLabel("الاسم بالإنجليزية");
+  const storedEnglish = await english.inputValue();
   const save = drawer.getByRole("button", { name: "حفظ", exact: true });
   await bronze.fill(String(storedGold));
   await name.fill("");
+  await english.fill("");
   await save.click();
   await expect(
     drawer.getByText("اكتب أعدادًا صحيحة تتصاعد من البرونزية إلى الذهبية."),
   ).toBeVisible();
-  await expect(drawer.getByText("اكتب النص بالعربية. أقصى عدد للأحرف: 60.")).toBeVisible();
+  await expect(drawer.getByText("اكتبه بالعربية أو الإنجليزية.")).toBeVisible();
   await expect(name).toBeFocused();
   await bronze.fill(storedBronze);
   await name.fill(`${own} جدًا`);
+  await english.fill(storedEnglish);
   await gold.fill(String(storedGold + 1));
+  // A higher number takes nothing from the players who have the medal, and the button says so.
+  await expect(save).toHaveAccessibleDescription(/تبقى لمن حصل عليها/);
   await save.click();
   await expect(drawer).toHaveCount(0);
   const changed = rowOf(page, `${own} جدًا`);
@@ -187,6 +205,8 @@ for (const language of ["en", "ar"] as const) {
     await page.goto(`/${language}/console/catalog`);
     await expect(page.locator("html")).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr");
     const row = rowOf(page, own);
+    // What it gives comes with the list of items, a moment after the row itself.
+    await expect(row).toContainText(words.unlocks);
     const stored = await row.innerText();
 
     const drawer = await open(page, own);
@@ -279,14 +299,14 @@ test("the levels stand under their titles, and an edit waits in the page until i
   await page.getByRole("button", { name: "Levels and XP" }).click();
   await expect(page.getByRole("button", { name: /^Level \d+ / })).toHaveCount(29);
   await expect(page.getByRole("region", { name: "Pathfinder" })).toContainText("Levels 6 to 10");
-  await expect(page.getByRole("group", { name: "XP table" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "XP chart" })).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   const drawer = drawerOf(page);
   await page.getByRole("button", { name: "Add a title" }).click();
   await drawer.getByLabel("From level").fill("6");
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(drawer.getByText("Write it in English, up to 40 characters.")).toBeVisible();
+  await expect(drawer.getByText("Write it in Arabic or English.")).toBeVisible();
   await expect(drawer.getByLabel("Name in English")).toBeFocused();
   await drawer.getByLabel("Name in English").fill("Ranger");
   await drawer.getByLabel("Name in Arabic").fill("جوّال");
@@ -326,7 +346,9 @@ test("a level is moved after the question what that does to players; a way back 
   ).toBeVisible();
   await expect(start).toBeFocused();
   await start.fill(String(stored + 1));
-  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  const save = drawer.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toHaveAccessibleDescription(/Every player, when they next open the app$/);
+  await save.click();
   await expect(question).toContainText("Save the XP table?");
   await question.getByRole("button", { name: "Save", exact: true }).click();
   await expect(drawer).toHaveCount(0);
@@ -334,7 +356,7 @@ test("a level is moved after the question what that does to players; a way back 
   await expect(top).toContainText((stored + 1).toLocaleString("en"));
 
   // The way back names the levels it lowers (the API's refusal), not only that it cannot be undone.
-  await goBack(page, "XP table");
+  await goBack(page, "XP chart");
   await expect(question).toContainText("levels 30 start");
   await question.getByRole("button", { name: "Go back", exact: true }).click();
   await expect(page.getByText("Went back to the earlier version.")).toBeVisible();
@@ -350,21 +372,24 @@ test("in Arabic an item is found, renamed and taken back; one that an achievemen
   await asAdmin(page, info.project.name);
   await page.goto("/ar/console/catalog");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await page.getByRole("button", { name: "العناصر", exact: true }).click();
-  const search = page.getByRole("searchbox", { name: "بحث" });
+  // One search for the whole catalog, from any tab.
+  const search = searchOf(page);
   await search.fill("حلقة البوصلة");
   await expect(rowOf(page, "حلقة البوصلة")).toContainText("رحّالة");
   await search.fill(own.en);
   await expect(rowOf(page, own.ar)).toContainText(own.level);
   await expectNoSidewaysScroll(page);
 
+  // It opens on its own tab, which is there once the drawer closes; the last items are one press further down.
   const drawer = await open(page, own.ar);
+  await expect(page).toHaveURL(/tab=items/);
   const english = drawer.getByLabel("الاسم بالإنجليزية");
   await english.fill(`${own.en} II`);
   await expect(drawer.getByRole("group", { name: "في التطبيق" })).toContainText(`${own.en} II`);
   await drawer.getByRole("button", { name: "حفظ", exact: true }).click();
   await expect(drawer).toHaveCount(0);
   await expect(page.getByText("حُفظت", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "المزيد", exact: true }).click();
   await goBack(page, own.ar);
   await expect(page.getByText("عدنا إلى ما قبل التغيير.")).toBeVisible();
   await open(page, own.ar);
@@ -380,6 +405,39 @@ test("in Arabic an item is found, renamed and taken back; one that an achievemen
   await drawer.getByRole("radio", { name: "لقب" }).check();
   await expect(drawer.getByRole("group", { name: "الشكل" })).toHaveCount(0);
   await expectNoSidewaysScroll(page);
+});
+
+test("one search looks through every tab; what it finds opens on its own, and Back leads to the words again", async ({
+  page,
+}, info) => {
+  await asAdmin(page, info.project.name);
+  await page.goto("/en/console/catalog?tab=templates");
+  const search = searchOf(page);
+  await search.fill("compass ring");
+  const partOf = (name: string): Locator => page.getByRole("region", { name });
+  // The item under the name of its tab, and the achievement that gives it under that of its own.
+  const item = partOf("Items").getByRole("link", { name: "Compass ring", exact: true });
+  await expect(item).toBeVisible();
+  await expect(partOf("Achievements")).toContainText("Compass ring");
+  await expect(page.getByRole("button", { name: "New template" })).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+
+  await item.click();
+  const drawer = drawerOf(page);
+  await expect(drawer.getByRole("heading", { name: "Compass ring", level: 2 })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(/tab=items/);
+  await expect(search).toHaveValue("");
+  await expect(page.getByRole("button", { name: "New item" })).toBeVisible();
+  await page.goBack();
+  await expect(search).toHaveValue("compass ring");
+  await expect(item).toBeVisible();
+
+  await search.fill("no such thing");
+  await expect(page.getByRole("main").getByText("No matches", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Clear the search" }).click();
+  await expect(search).toHaveValue("");
 });
 
 test("an organizer who is not a Questify admin does not find the catalog", async ({

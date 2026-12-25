@@ -13,6 +13,7 @@ import { readInterests } from "#src/lib/interests.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { Failed } from "#src/ui/Failed.tsx";
 import { Form } from "#src/ui/Field.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import { SaveBar } from "#src/ui/SaveBar.tsx";
 import { Skeleton } from "#src/ui/Skeleton.tsx";
 
@@ -71,6 +72,7 @@ function Edit({
 }>) {
   const { language } = info;
   const form = useDetails(info, read, again);
+  const readOnly = useReadOnly();
   const { event, details, saving, asking } = form;
   return (
     <Form
@@ -86,7 +88,7 @@ function Edit({
         event={event}
         basics={details}
         problems={form.problems}
-        disabled={saving}
+        disabled={saving || readOnly}
         change={form.change}
         left={form.left}
       />

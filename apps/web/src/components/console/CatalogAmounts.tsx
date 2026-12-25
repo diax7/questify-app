@@ -7,7 +7,7 @@ import {
   type AmountsAdmin,
   type Language,
 } from "@questify/shared";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Answer } from "#src/components/console/Answer.tsx";
 import styles from "#src/components/console/catalog.module.css";
 import { Part } from "#src/components/console/Parts.tsx";
@@ -29,6 +29,7 @@ import {
 } from "#src/lib/console-catalog.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
+import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Input } from "#src/ui/Field.tsx";
 import { focusFirst } from "#src/ui/focus-first.ts";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
@@ -40,7 +41,7 @@ type Speaks = Readonly<{ language: Language }>;
 type Amount = (typeof XP_AMOUNTS)[number];
 
 /** What pays each of them, as the app draws it. */
-const ART: Readonly<Record<Amount, WebArtName>> = {
+export const AMOUNT_ART: Readonly<Record<Amount, WebArtName>> = {
   questXp: TAB_ART.quests,
   dailyFinishXp: IDEA_ART.dailyChallenge,
   dailyRightXp: "check",
@@ -67,6 +68,20 @@ function questionOf(
   return { ...asks, body: first, facts: others.map((line) => <p key={line}>{line}</p>) };
 }
 
+/** The field of one amount. The catalog's search leads to it by its address, as to a drawer: it takes the focus instead. */
+function useSought(amount: Amount) {
+  const field = useRef<HTMLInputElement>(null);
+  const { editing, close } = useDrawerAddress();
+  const sought = editing === amount;
+  useEffect(() => {
+    if (sought) {
+      field.current?.focus();
+      close();
+    }
+  });
+  return field;
+}
+
 /** One amount: what pays it, and the number, held as typed until the save checks it. */
 function AmountRow({
   language,
@@ -85,18 +100,20 @@ function AmountRow({
   }>) {
   const t = translatorFor(language);
   const id = useId();
+  const field = useSought(amount);
   const name = t(amountLabel("xp", amount));
   const [min, max] = AMOUNT_RANGES.xp[amount];
   return (
     <ListRow
       tight
       language={language}
-      art={ART[amount]}
+      art={AMOUNT_ART[amount]}
       title={name}
       action={
         <span className={styles.amount}>
           <span>
             <Input
+              ref={field}
               inputMode="numeric"
               autoComplete="off"
               dir="ltr"

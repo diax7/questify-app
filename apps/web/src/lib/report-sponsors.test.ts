@@ -1,5 +1,6 @@
 import type { Economy, QuestsAnalytics, SouvenirList, SponsorTagKind } from "@questify/shared";
 import { describe, expect, it } from "vitest";
+import type { Place } from "#src/lib/prizes.ts";
 import { broughtBy } from "#src/lib/report-sponsors.ts";
 
 const named = (en: string) => ({ ar: `${en} ع`, en });
@@ -56,11 +57,18 @@ function told(figures: Parameters<typeof broughtBy>[0], links: readonly Link[]) 
   return brought === null ? null : { ...brought, names: brought.names.map(({ en }) => en) };
 }
 
-const nothing = { quests: quests(), economy: economy({}), souvenirs: souvenirs({}) };
+const nothing = {
+  quests: quests(),
+  economy: economy({}),
+  souvenirs: souvenirs({}),
+  results: { places: [] },
+  items: [],
+};
 
 describe("what a sponsor brought", () => {
   it("names everything it is linked to, the largest first, and counts each kind on its own", () => {
     const figures = {
+      ...nothing,
       quests: quests(category("souk", { game: 17, stamps: 9 }), category("oasis", { stars: 11 })),
       economy: economy({ scarf: [9, 2] }),
       souvenirs: souvenirs({ frame: 27 }),
@@ -110,6 +118,18 @@ describe("what a sponsor brought", () => {
         ["category", "oasis"],
       ])?.completions,
     ).toBe(52);
+  });
+
+  it("tells no number that the list of rewards hides because of the prizes of the ranks", () => {
+    // The paper says 40 and "5 or more" beside 63 in all: a 20 here would say 3.
+    const cup = { prize: { id: "cup" }, prizeStatus: "handed_over" } as unknown as Place;
+    const figures = {
+      ...nothing,
+      economy: economy({ scarf: [40, 0], pin: [20, 0] }),
+      results: { places: [cup, cup, cup] },
+    };
+    expect(told(figures, [["reward", "pin"]])?.collected).toBe("more");
+    expect(told(figures, [["reward", "scarf"]])?.collected).toBe(40);
   });
 
   it("says nothing of a sponsor that is linked to nothing, or only to what is gone", () => {

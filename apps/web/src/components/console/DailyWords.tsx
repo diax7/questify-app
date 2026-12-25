@@ -252,6 +252,7 @@ function WordTable({
       rows={periods}
       first={firstPeriods(
         periods.map(({ words }) => words?.ar !== undefined && words.en !== undefined),
+        periods.filter(({ startsOn }) => hasStarted(startsOn, today)).length,
       )}
       frame={(rows) => (
         <Sheet

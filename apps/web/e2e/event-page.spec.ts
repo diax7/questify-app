@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { coverArt } from "@questify/shared";
 import { openBuilder } from "#e2e/builder.ts";
-import { eventOf, makeQuest } from "#e2e/new-event.ts";
+import { eventOf, makeQuest, send } from "#e2e/new-event.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
 /**
@@ -58,9 +59,14 @@ test("says what there is to do, and leads on to other events once it is over", a
   await openBuilder(page, info.project.name);
   const event = eventOf(page);
   await makeQuest(page, event, { ar: "ابحث عن الطائرة الورقية", en: "Find the kite" });
-  const details = await page.request.get(
-    `/v1/organizers/${event.organizerId}/events/${event.eventId}`,
-  );
+  const path = `/v1/organizers/${event.organizerId}/events/${event.eventId}`;
+  await send(page, "PUT", `${path}/rank-prizes`, {
+    rules: {
+      ar: "1. يحكم بينكم د. أحمد. 2. أحضر هويتك.",
+      en: "1. Meet us at the St. Regis. 2. Bring your ID.",
+    },
+  });
+  const details = await page.request.get(path);
   const { joinCode } = ((await details.json()) as { event: { joinCode: string } }).event;
   const move = async (status: "live" | "ended") => {
     const moved = await page.request.post(`http://127.0.0.1:${CONTROL_PORT}/event-status`, {
@@ -80,10 +86,15 @@ test("says what there is to do, and leads on to other events once it is over", a
   await page.goto(`/en/e/${joinCode}`);
   await expect(page.getByText("Ended", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Join the event" })).toHaveCount(0);
-  await expect(page.locator("main").getByRole("link", { name: "More events" })).toHaveAttribute(
-    "href",
-    "/en",
-  );
+  const more = page.locator("main").getByRole("link", { name: "More events" });
+  await expect(more).toHaveAttribute("href", "/en");
+  // Its rules stay open to read, each condition whole on its line, and lead on to the same place.
+  await page.goto(`/en/e/${joinCode}/rules`);
+  await expect(page.getByRole("heading", { level: 1, name: "Official rules" })).toBeVisible();
+  await expect(page.getByText("1. Meet us at the St. Regis.", { exact: true })).toBeVisible();
+  await expect(page.getByText("2. Bring your ID.", { exact: true })).toBeVisible();
+  await expect(more).toHaveAttribute("href", "/en");
+  await expect(page.getByRole("link", { name: "Join the event" })).toHaveCount(0);
 });
 
 test("writes a link preview and keeps private events out of search", async ({ page, request }) => {
@@ -107,8 +118,14 @@ test("writes a link preview and keeps private events out of search", async ({ pa
   await page.goto("/en/e/TABUK1");
   await expect(page.getByRole("heading", { level: 1, name: "Winter Fest" })).toBeVisible();
   await expect(meta("robots")).toHaveAttribute("content", /noindex/);
-  // Each event has a picture of its own.
-  await expect(meta("og:image")).not.toHaveAttribute("content", image ?? "");
+  // Without a banner it is the cover that belongs to this event: by its name, or by its id when the name tells nothing.
+  const { event } = (await (await request.get("/v1/public/events/TABUK1")).json()) as {
+    event: Parameters<typeof coverArt>[0];
+  };
+  await expect(meta("og:image")).toHaveAttribute(
+    "content",
+    `https://questify.nafes.com/site/${coverArt(event)}.jpg`,
+  );
 });
 
 test("gives a link-preview bot the tags in the page's head, without JavaScript (FR-116)", async ({
@@ -136,6 +153,8 @@ test("says that no event has an unknown or malformed code, in the language of th
   for (const [path, language, other] of cases) {
     const answer = await page.goto(path);
     expect(answer?.status(), path).toBe(404);
+    // The tab has its name before any script runs.
+    expect(await answer?.text(), path).toContain(`<title>${shown[language]} · Questify</title>`);
     await expect(page.getByRole("heading", { level: 1, name: shown[language] })).toBeVisible();
     await expect(page.getByText(shown[other])).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("lang", language);

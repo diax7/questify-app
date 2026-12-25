@@ -1,7 +1,7 @@
 import { useId, type ReactNode, type Ref } from "react";
-import { nameInfo } from "#src/ui/name-info.ts";
 import { sectionLook, type SectionLook } from "#src/ui/section-look.ts";
 import styles from "#src/ui/surface.module.css";
+import { Titled } from "#src/ui/Titled.tsx";
 
 function sectionClass(tone: "danger" | undefined): string {
   return tone === "danger" ? `${styles.section} ${styles.sectionDanger}` : styles.section;
@@ -45,15 +45,16 @@ export function Section({
       <div className={styles.sectionHeader}>
         <div className={styles.sectionText}>
           <div className={styles.titleRow}>
-            <Heading
-              id={id}
-              className={
-                sectionLook(level, look) === "section" ? styles.sectionTitle : styles.subTitle
-              }
-            >
-              {title}
-            </Heading>
-            {nameInfo(info, title)}
+            <Titled info={info} title={title}>
+              <Heading
+                id={id}
+                className={
+                  sectionLook(level, look) === "section" ? styles.sectionTitle : styles.subTitle
+                }
+              >
+                {title}
+              </Heading>
+            </Titled>
           </div>
           {description === undefined ? null : <p className={styles.muted}>{description}</p>}
         </div>

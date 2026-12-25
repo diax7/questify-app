@@ -33,6 +33,7 @@ const quest = (id: string, fields: Partial<MemberQuest> = {}): MemberQuest => ({
   firstBonus: null,
   livePoll: false,
   paused: false,
+  skipped: false,
   submission: null,
   ...fields,
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Language } from "@questify/shared";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "#src/components/ConfirmDialog.tsx";
 import { useChange, type Change } from "#src/components/organizer/use-change.ts";
 import { useStage } from "#src/components/organizer/use-stage.ts";
@@ -11,7 +11,11 @@ import { useToast } from "#src/ui/Toast.tsx";
 
 /** One press that changes something players see, and the way back from it. */
 export type LiveChange = Readonly<{
-  asked: Change;
+  /**
+   * The call, or what makes it right before it is sent: one that sends a thing whole takes the rest of it from what the
+   * server has then (`useReadNow`). Null when it cannot be made, and that is said already.
+   */
+  asked: Change | (() => Promise<Change | null>);
   /**
    * The opposite call, made of what is there when somebody takes it back, and of what the server answered; nothing when
    * this has taken it back by itself.
@@ -23,32 +27,44 @@ export type LiveChange = Readonly<{
 
 /**
  * One press, saved at once with an "Undo" beside it. While people play it asks first (ADR-891), and what was asked about
- * has no way back beside it. Draw `dialog` once in the page.
+ * has no way back beside it. One is sent after another: the later press is about what the earlier one leaves. Draw
+ * `dialog` once in the page.
  */
 export function useLiveChange(
   language: Language,
   api: string,
-): Readonly<{ busy: boolean; apply: (wanted: LiveChange) => void; dialog: ReactNode }> {
+): Readonly<{ apply: (wanted: LiveChange) => void; dialog: ReactNode }> {
   const t = useTranslator(language);
   const live = useStage().stage === "live";
-  const { busy, send, change } = useChange(language, api);
+  const { send, change } = useChange(language, api);
   const { saved } = useToast();
   const [waiting, setWaiting] = useState<LiveChange | null>(null);
+  const [busy, setBusy] = useState(false);
+  const last = useRef<Promise<void>>(Promise.resolve());
   const takeBack = (opposite: Change | undefined) => {
     if (opposite !== undefined) {
       void change(opposite);
     }
   };
-  const run = async ({ asked, back, settled }: LiveChange): Promise<void> => {
-    const answer = await send(asked);
+  const carryOut = async ({ asked, back, settled }: LiveChange): Promise<void> => {
+    const made = typeof asked === "function" ? await asked() : asked;
+    const answer = made === null ? null : await send(made);
     if (answer !== null) {
       saved(live ? undefined : () => takeBack(back(answer)));
     }
     settled?.(answer);
+  };
+  const run = (wanted: LiveChange): Promise<void> => {
+    last.current = last.current.catch(() => undefined).then(() => carryOut(wanted));
+    return last.current;
+  };
+  const publish = async (wanted: LiveChange): Promise<void> => {
+    setBusy(true);
+    await run(wanted);
+    setBusy(false);
     setWaiting(null);
   };
   return {
-    busy,
     apply: (wanted) => (live ? setWaiting(wanted) : void run(wanted)),
     dialog:
       waiting === null ? null : (
@@ -63,7 +79,7 @@ export function useLiveChange(
             waiting.settled?.(null);
             setWaiting(null);
           }}
-          confirm={() => void run(waiting)}
+          confirm={() => void publish(waiting)}
         />
       ),
   };

@@ -7,6 +7,7 @@ import { useTranslator } from "#src/components/TermsScope.tsx";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
 import { readActivation } from "#src/lib/activation.ts";
 import { isRecord } from "#src/lib/is-record.ts";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 
 const viewOf = (body: unknown) => readActivation(isRecord(body) ? body["activation"] : undefined);
 
@@ -15,8 +16,9 @@ const viewOf = (body: unknown) => readActivation(isRecord(body) ? body["activati
  * owner's two presses. Asking is one press, because it can be taken back; taking it back asks first.
  */
 export function useActivation(info: EventInfo) {
-  const { language } = info;
+  const { language, owner } = info;
   const t = useTranslator(language);
+  const asks = !useReadOnly() && owner;
   const api = eventApi(info);
   const { state } = useEventRead(`${api}/activation`, viewOf, api);
   const { busy, change } = useChange(language, api);
@@ -29,14 +31,17 @@ export function useActivation(info: EventInfo) {
     note: view?.state === "rejected" ? view.note : null,
     busy,
     ask: () => void change({ method: "POST", path: "/activation" }, t("studio.asked")),
-    withdraw: () =>
-      confirm({
-        title: t("studio.withdraw.title"),
-        body: t("studio.withdraw.body"),
-        confirmLabel: t("activation.withdraw"),
-        tone: "danger",
-        run: () => change({ method: "DELETE", path: "/activation" }, t("studio.withdrawn")),
-      }),
+    /** Takes the request back; null for somebody who cannot. */
+    withdraw: asks
+      ? () =>
+          confirm({
+            title: t("studio.withdraw.title"),
+            body: t("studio.withdraw.body"),
+            confirmLabel: t("activation.withdraw"),
+            tone: "danger",
+            run: () => change({ method: "DELETE", path: "/activation" }, t("studio.withdrawn")),
+          })
+      : null,
     dialog,
   };
 }

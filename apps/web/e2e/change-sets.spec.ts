@@ -103,6 +103,17 @@ test("reviews prepared changes, applies the ticked ones, closes the rest and sho
   await page.goto(page.url().replace("/ar/", "/en/"));
   await expect(page.getByRole("heading", { name: "History", level: 1 })).toBeVisible();
   const changed = page.getByRole("main").getByRole("listitem").filter({ hasText: "Falcon" });
-  await expect(changed.getByText(/from .*40.* to .*90/)).toBeVisible();
-  await expect(changed.filter({ hasText: "40" })).toContainText("@");
+  const edited = changed.filter({ hasText: /from .*40.* to .*90/ });
+  await expect(edited).toBeVisible();
+  await expect(edited).toContainText("@");
+
+  // Prepared changes that cannot be read say so in their own view, and are there after another try.
+  const main = page.getByRole("main");
+  await page.route(`**${base}/change-sets`, (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto(`${page.url().replace(/\?.*$/, "")}?view=prepared`);
+  const again = main.getByRole("button", { name: "Try again" });
+  await expect(again).toBeVisible();
+  await page.unroute(`**${base}/change-sets`);
+  await again.click();
+  await expect(main.getByRole("listitem")).toContainText("Closed");
 });

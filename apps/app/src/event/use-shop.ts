@@ -10,6 +10,7 @@ import {
   currentOffer,
   isLive,
   reservedOf,
+  spendableIn,
   withPurchase,
   withReturned,
 } from "#src/event/market.ts";
@@ -94,10 +95,10 @@ export function useShop(eventId: string) {
 
 type Shop = ReturnType<typeof useShop>;
 
-/** The purse in every header says what the shop says; a closed shop leaves nothing to spend. */
+/** The purse in every header says what the shop says. */
 function useNoteBalance(eventId: string, view: ShopView | undefined): void {
   const known = view !== undefined;
-  const spendable = view === undefined || view.shop.state === "closed" ? null : view.balance;
+  const spendable = view === undefined ? null : spendableIn(view);
   useEffect(() => {
     if (known) noteBalance(eventId, spendable);
   }, [eventId, known, spendable]);
@@ -107,7 +108,10 @@ export type ShopPending = "reserve" | "cancel" | "pin" | "collect" | null;
 
 /** Whether the shop's list shows that a call was done after all. */
 type Shows = (shop: ShopView) => boolean;
-/** Why the last call did nothing. After a lost answer nobody can say that, so it only stands until the list `shows` it. */
+/**
+ * Why the last call did nothing. After a lost answer nobody can say that, nor after a no to a wish that was sent before: the
+ * first one may have been granted. Then the words only stand until the list `shows` it.
+ */
 type Why = Readonly<{ words: LocalizedText; shows?: Shows }>;
 
 /** A synchronous guard also covers repeated taps in the frame before the pending state is drawn. */
@@ -129,14 +133,15 @@ function useRequest(shop: ShopView | undefined) {
     }
   };
 
-  const failed = (result: NotDone, shows: Shows) => {
-    if (result.kind === "signed_out") router.replace("/home");
-    else if (result.kind === "refused")
-      setWhy({ words: result.problem ?? MESSAGES["shop.failed"] });
-    else setWhy({ words: result.problem ?? MESSAGES["signIn.offline"], shows });
+  const failed = (result: NotDone, shows: Shows, sentBefore: boolean) => {
+    if (result.kind === "signed_out") return router.replace("/home");
+    const decided = result.kind === "refused";
+    const words = result.problem ?? MESSAGES[decided ? "error.generic" : "signIn.offline"];
+    setWhy(decided && !sentBefore ? { words } : { words, shows });
   };
-  const over = shop !== undefined && why?.shows?.(shop) === true;
-  return { run, sending, pending, problem: over ? null : (why?.words ?? null), setWhy, failed };
+  // For good, so that nothing that changes in the shop later brings them back.
+  if (shop !== undefined && why?.shows?.(shop) === true) setWhy(null);
+  return { run, sending, pending, problem: why?.words ?? null, setWhy, failed };
 }
 
 /**
@@ -206,13 +211,23 @@ function useLostWishes(
   return lost.current;
 }
 
-/** Whether a ticket is another one than the player had in hand: given back, ready at the desk, or over. */
-const movedOn =
-  ({ id, status, collectUntil }: MyRedemption): Shows =>
-  ({ redemptions }) =>
-    !redemptions.some(
-      (one) => one.id === id && one.status === status && one.collectUntil === collectUntil,
-    );
+/** A ticket as the list has it while it still waits at the desk. */
+const waiting = ({ redemptions }: ShopView, id: string): MyRedemption | undefined =>
+  redemptions.find((one) => one.id === id && one.status === "reserved");
+
+/** That a ticket was given back: it waits no longer. */
+const wentBack =
+  ({ id }: MyRedemption): Shows =>
+  (list) =>
+    waiting(list, id) === undefined;
+
+/** That the desk was told of a ticket: it has it ready until another time than before, or has handed it over since. */
+const deskKnows =
+  ({ id, collectUntil }: MyRedemption): Shows =>
+  (list) => {
+    const mine = waiting(list, id);
+    return mine === undefined || ![null, collectUntil].includes(mine.collectUntil);
+  };
 
 /** What lies open over the lane: a prize, or a ticket. */
 export type Step =
@@ -272,8 +287,8 @@ export function useShopActions(
    * Says why a call did nothing, and reads the shop: after a refusal the one on the screen is no longer the real one, and
    * what nobody could say may have been done.
    */
-  const undone = (result: NotDone, shows: Shows) => {
-    failed(result, shows);
+  const undone = (result: NotDone, shows: Shows, sentBefore = false) => {
+    failed(result, shows, sentBefore);
     if (result.kind !== "signed_out") void confirm();
   };
 
@@ -291,7 +306,7 @@ export function useShopActions(
       if (result.kind !== "done") {
         // One that was sent again is still kept, or the list has shown its ticket meanwhile.
         if (result.kind === "network" && wish !== asked) lost.set(id, wish);
-        undone(result, shows);
+        undone(result, shows, wish === asked);
       } else if (wish !== asked) {
         void confirm((held) => withPurchase(held, reward, result));
         setReturned(false);
@@ -306,7 +321,7 @@ export function useShopActions(
     const confirmed = () =>
       run("cancel", async () => {
         const result = await cancelRedemption(api.session, id);
-        if (result.kind !== "done") return undone(result, movedOn(mine));
+        if (result.kind !== "done") return undone(result, wentBack(mine));
         void confirm((held) => withReturned(held, result));
         const reward = closed ? undefined : view.rewards.find((one) => one.id === rewardId);
         setStep(reward && { stage: "offer", reward, back: true });
@@ -324,11 +339,11 @@ export function useShopActions(
     );
   };
 
+  /** The ticket stays open: the sheet falls while My QR is in front, and the way back leads to it. */
   const collect = (mine: MyRedemption) =>
     run("collect", async () => {
       const result = await startCollect(api.session, mine.id);
-      if (result.kind !== "done") return undone(result, movedOn(mine));
-      setStep(undefined);
+      if (result.kind !== "done") return undone(result, deskKnows(mine));
       router.push("/my-qr");
     });
 

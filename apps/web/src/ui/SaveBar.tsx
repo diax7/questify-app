@@ -1,6 +1,6 @@
 "use client";
 
-import type { Language } from "@questify/shared";
+import type { Language, MessageKey } from "@questify/shared";
 import { useContext, useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { DraftGuard } from "#src/components/DraftGuard.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
@@ -10,6 +10,7 @@ import { useHeldEdits } from "#src/lib/use-leave-guard.ts";
 import { UnsavedHost, useReportUnsaved } from "#src/lib/use-unsaved.ts";
 import { Button } from "#src/ui/Button.tsx";
 import { Outcome, toldBy } from "#src/ui/Outcome.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import styles from "#src/ui/overlay.module.css";
 
 type Props = Readonly<{
@@ -38,13 +39,20 @@ type Props = Readonly<{
 const clock = (time: Date): string =>
   `${String(time.getHours()).padStart(2, "0")}:${String(time.getMinutes()).padStart(2, "0")}`;
 
+/** Why nothing can be saved right now, in one or two words; null while it can. */
+function useHindrance(): MessageKey | null {
+  const online = useOnline();
+  const readOnly = useReadOnly();
+  return readOnly ? "studio.state.readOnly" : online ? null : "state.offline";
+}
+
 /** What the bar says about the edits, in one or two words. */
-function standingOf(props: Props, t: Translate, online: boolean): string | null {
+function standingOf(props: Props, t: Translate, hindrance: MessageKey | null): string | null {
   if (props.saving === true) {
     return t("studio.save.saving");
   }
   if (props.unsaved) {
-    return t(online ? "studio.save.unsaved" : "state.offline");
+    return t(hindrance ?? "studio.save.unsaved");
   }
   return props.savedAt === null || props.savedAt === undefined
     ? null
@@ -102,14 +110,14 @@ function SaveButton({
 }: Props &
   Readonly<{ button: RefObject<HTMLButtonElement | null>; told: ReturnType<typeof toldBy> }>) {
   const t = useTranslator(language);
-  const online = useOnline();
+  const hindered = useHindrance() !== null;
   const something = unsaved || always === true;
   return (
     <Button
       ref={button}
       variant="primary"
       type={save === undefined ? "submit" : "button"}
-      disabled={saving === true || !online || !something}
+      disabled={saving === true || hindered || !something}
       aria-busy={saving === true}
       onClick={save}
       {...told}
@@ -129,7 +137,7 @@ export function SaveBar(props: Props) {
   const { language, unsaved, discard, outcome } = props;
   const t = useTranslator(language);
   const saving = props.saving === true;
-  const standing = standingOf(props, t, useOnline());
+  const standing = standingOf(props, t, useHindrance());
   const shown = unsaved || saving || props.always === true;
   const button = useFocusKept(shown, saving);
   const id = useId();

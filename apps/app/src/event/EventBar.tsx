@@ -17,6 +17,7 @@ import { eventName } from "#src/event/event-name.ts";
 import { OrganizerImage } from "#src/event/OrganizerImage.tsx";
 import { chip, PurseChip } from "#src/event/PurseChip.tsx";
 import { useBalance } from "#src/event/purse.ts";
+import { openWay } from "#src/event/ways.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { useUnread } from "#src/push/unread-store.ts";
 
@@ -92,19 +93,13 @@ function EventSwitch({ named }: Readonly<{ named: boolean }>) {
   );
 }
 
-/** What can be spent, on the way to the rewards. It stands on every tab, so earned points always have somewhere to land. */
+/** What can be spent, on the way to where it came from. It stands on every tab, so earned points always have somewhere to land. */
 function Purse() {
   const { eventId, featureOn, layout } = useEvent();
   const balance = useBalance(eventId);
   const shop = playerTabs(featureOn, layout.bar).some((item) => item.tab === "rewards");
   if (balance === null || !shop) return null;
-  return (
-    <PurseChip
-      key={eventId}
-      balance={balance}
-      onPress={() => router.navigate(`/event/${eventId}/rewards`)}
-    />
-  );
+  return <PurseChip key={eventId} balance={balance} onPress={() => openWay("history", eventId)} />;
 }
 
 /** What is new, with a dot while something is unread. Home's header has the same one. */

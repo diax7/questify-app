@@ -74,20 +74,23 @@ function useSessionRemoval(place: Place, api: string, done: (says: string) => vo
  */
 export function useSessionActions(
   place: Place,
-  { api, clock, quests }: Agenda,
+  { api, clock, quests, refresh }: Agenda,
   { open, close, href, show }: OpenSession,
 ) {
   const t = useTranslator(place.language);
   const { stage } = useStage();
   const answered = useAnswered(open !== null, close);
-  const done = (says: string) => answered({ says });
+  const done = (says: string, after?: () => void) => {
+    // Whoever opens it again at once finds what was just saved.
+    void refresh();
+    answered({ says, settled: true, ...(after && { after }) });
+  };
   const registration = useRegistration(place, api);
   const removal = useSessionRemoval(place, api, done);
   const surveys = quests.filter(({ type }) => type === "survey").map(({ id }) => id);
   return {
     done,
-    saved: (says: string, startsAt: string) =>
-      answered({ says, after: () => show(dayOf(startsAt, clock)) }),
+    saved: (says: string, startsAt: string) => done(says, () => show(dayOf(startsAt, clock))),
     menuOf: (session: TeamSession): MenuItems => [
       session.access === "registration" && registration.item(session),
       session.registered > 0 &&

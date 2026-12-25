@@ -79,8 +79,17 @@ describe("a name in both languages", () => {
       { from: "Old", to: "New" },
     ]);
     expect(nameSteps(from, { ar: "قديم", en: " Old " }, "en")).toEqual([]);
-    expect(nameSteps(from, { ar: "  ", en: "New" }, "en")).toEqual([{ from: "Old", to: "New" }]);
+    expect(nameSteps(from, { ar: " ", en: "" }, "en")).toEqual([]);
+  });
+
+  it("says what the players of the other language see when it is written in one only", () => {
+    const from = { ar: "قديم", en: "Old" };
+    expect(nameSteps(from, { ar: "  ", en: "New" }, "en")).toEqual([
+      { from: "Old", to: "New" },
+      { from: "قديم", to: "New" },
+    ]);
     expect(nameSteps(null, { ar: "", en: "New" }, "en")).toEqual([{ to: "New" }]);
+    expect(nameSteps({ ar: "Old", en: "Old" }, { ar: "", en: "Old" }, "ar")).toEqual([]);
   });
 });
 

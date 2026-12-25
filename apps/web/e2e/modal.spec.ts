@@ -50,8 +50,9 @@ test("the phone menu makes the page inert, and Escape closes it from anywhere an
   await expect(menu).toBeFocused();
   await expect(main).toHaveJSProperty("inert", false);
 
+  // The opened sheet takes the focus, so the next Tab stays in it; Escape gives it back to the button.
   await openMenu(page);
-  await expect(menu).toBeFocused();
+  await expect(page.getByRole("region", { name: "القائمة", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveAttribute("aria-expanded", "false");
   await expect(menu).toBeFocused();

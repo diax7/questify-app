@@ -64,18 +64,18 @@ export function Sheet({ visible, ...given }: Inside & Readonly<{ visible: boolea
   const last = useRef<Inside>(given);
   if (visible) last.current = given;
   const { title, onClose, busy, only } = last.current;
-  // A screen stays mounted under the game, QR and scanner routes. Its sheet must not cover the new screen.
+  // A screen stays mounted under the game, QR and scanner routes. Its sheet must not cover the new screen: it is out of
+  // sight there, and when its own comes back it stands as before, or is gone if it was closed meanwhile.
   const focused = useIsFocused();
-  const open = visible && focused;
-  const rise = useRise(open);
-  const { there } = rise;
-  const falls = there && !open;
+  const rise = useRise(visible, focused);
+  const there = rise.there && focused;
+  const falls = there && !visible;
   useEffect(() => (there ? sheetOpened() : undefined), [there]);
   useEffect(() => (falls ? sheetFalls() : undefined), [falls]);
   const leave = visible && busy !== true && only !== true ? onClose : () => undefined;
   return (
     <Modal
-      visible={there && focused}
+      visible={there}
       accessibilityLabel={title}
       transparent
       animationType="none"
@@ -110,12 +110,13 @@ type Rise = Readonly<{
 }>;
 
 /** It comes up by its own height, which is known once it has been laid out below the edge of the screen. */
-function useRise(open: boolean): Rise {
+function useRise(open: boolean, seen: boolean): Rise {
   const { height } = useWindowDimensions();
   const [own, setOwn] = useState<number>();
   const { drawn, value } = usePresence(open && own !== undefined, {
     rise: beat.reveal,
     native: nativeDriver,
+    seen,
   });
   const there = open || drawn;
   if (!there && own !== undefined) setOwn(undefined);

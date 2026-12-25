@@ -78,6 +78,7 @@ function LengthDialog({
   const { say, saved } = useToast();
   const { busy, send } = useChange(language, API);
   const [cadence, setCadence] = useState<DailyCadence>(state.next?.cadence ?? state.cadence);
+  const [reads, setReads] = useState(false);
   const save = async () => {
     const path = "/cadence";
     const answer = await send({ method: "PUT", path, payload: { kind, cadence } });
@@ -90,15 +91,17 @@ function LengthDialog({
     } else {
       say(lengthSays(change, language, t));
     }
-    close();
+    // It goes once the page knows the new length, so whoever opens it again finds that one.
+    setReads(true);
     await changed(path);
+    close();
   };
   return (
     <ActionDialog
       language={language}
       title={t(`console.daily.cadence.label.${kind}`)}
       action={t("console.daily.cadence.save")}
-      busy={busy}
+      busy={busy || reads}
       cancel={close}
       send={() => void save()}
     >

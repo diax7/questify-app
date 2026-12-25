@@ -24,10 +24,10 @@ export const AMENITY_ART: Readonly<Record<MapAmenity, WebArtName>> = {
 };
 
 /** The player's map knows the desk where prizes are handed over by this name of a place. */
-export const PRIZE_DESK: PlaceNames = {
+export const prizeDesk = (): PlaceNames => ({
   ar: translatorFor("ar")("town.desk"),
   en: translatorFor("en")("town.desk"),
-};
+});
 
 export const sponsorNames = ({ nameAr, nameEn }: TeamSponsor): PlaceNames => ({
   ar: nameAr,
@@ -43,7 +43,7 @@ export function signOf(pin: PinTyped, sponsors: readonly TeamSponsor[]): Sign {
     return { kind: "art", art: AMENITY_ART[pin.amenity] };
   }
   const names = namesOf(pin);
-  if (samePlace(names, PRIZE_DESK)) {
+  if (samePlace(names, prizeDesk())) {
     return { kind: "art", art: "place-prizes" };
   }
   const sponsor = sponsors.find((one) => samePlace(names, sponsorNames(one)));

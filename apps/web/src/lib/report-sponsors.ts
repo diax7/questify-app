@@ -1,7 +1,7 @@
 import type { Economy, QuestsAnalytics, SouvenirList, TeamSponsor } from "@questify/shared";
+import { collectedOf, type HandedOver } from "#src/lib/collected.ts";
 import type { Bilingual } from "#src/lib/quests.ts";
-import { takenOf } from "#src/lib/reward-shelf.ts";
-import { drawnOf, sideOf, toldAlone, toldOf, type Told } from "#src/lib/told.ts";
+import { countedOf, drawnOf, sideOf, toldAlone, type Counted, type Told } from "#src/lib/told.ts";
 
 /**
  * What the event brought a sponsor (FR-1208, FR-1306): the names of everything it is linked to, and what came of it in all.
@@ -20,16 +20,6 @@ export type Brought = Readonly<{
 /** Something a sponsor can be linked to, with the counts that make up its own. */
 type Linked = Readonly<{ name: Bilingual; parts: readonly string[] }>;
 
-/** The counts of one kind by id: the number itself, and how the paper tells it. */
-type Counted = ReadonlyMap<string, Readonly<{ count: number; told: Told }>>;
-
-function countedOf(rows: readonly Readonly<{ id: string; count: number }>[]): Counted {
-  const told = toldOf(rows.map(({ count }) => count));
-  return new Map(
-    rows.map(({ id, count }, index) => [id, { count, told: told[index] ?? "fewer" }] as const),
-  );
-}
-
 /**
  * A sum of counts that the paper tells one by one. Where one of them is not told, the sum less the others would give it
  * back, so the sum is only told by its side of five as well.
@@ -46,10 +36,12 @@ function sumOf(ids: readonly string[], counted: Counted): Told | null {
 
 const partsOf = (rows: readonly Linked[]): readonly string[] => rows.flatMap(({ parts }) => parts);
 
-type Figures = Readonly<{ quests: QuestsAnalytics; economy: Economy; souvenirs: SouvenirList }>;
+type Figures = HandedOver &
+  Readonly<{ quests: QuestsAnalytics; economy: Economy; souvenirs: SouvenirList }>;
 
 /** What each sponsor brought, by the links the organizer made; null for one that is linked to nothing. */
-export function broughtBy({ quests, economy, souvenirs }: Figures) {
+export function broughtBy(figures: Figures) {
+  const { quests, economy, souvenirs } = figures;
   const all = quests.categories.flatMap((category) => category.quests);
   const single = (rows: readonly Readonly<{ id: string; name: Bilingual }>[]) =>
     new Map<string, Linked>(rows.map(({ id, name }) => [id, { name, parts: [id] }]));
@@ -66,9 +58,7 @@ export function broughtBy({ quests, economy, souvenirs }: Figures) {
   };
   const counts = {
     quests: countedOf(all.map(({ id, done }) => ({ id, count: done }))),
-    rewards: countedOf(
-      economy.rewards.map((sold) => ({ id: sold.id, count: takenOf(sold).collected })),
-    ),
+    rewards: collectedOf(figures),
     souvenirs: countedOf(souvenirs.rules.map(({ id, granted }) => ({ id, count: granted }))),
   };
   return ({ tags }: Pick<TeamSponsor, "tags">): Brought | null => {

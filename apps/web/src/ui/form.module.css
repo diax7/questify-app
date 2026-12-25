@@ -14,11 +14,35 @@
   line-height: 1.625rem;
 }
 
-/* A label with an info button beside it. */
+/* A label with an info button beside it. The field is close under it, so a finger's room around the button goes up. */
 .labelRow {
+  --reach: -17px -11px -5px;
   display: flex;
   align-items: center;
   gap: var(--space-xs);
+}
+
+/* A quiet word at the end of a label's line. Where the line has no room for it, its words fall to a second line that is out
+   of sight, as a whole, and its picture stays. */
+.mark {
+  display: flex;
+  flex: 0 9999 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: var(--space-xs);
+  min-inline-size: 14px;
+  block-size: 1.625rem;
+  margin-inline-start: auto;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: 1.625rem;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.mark > svg {
+  inline-size: 14px;
+  block-size: 1.625rem;
 }
 
 /* A checkbox, radio or switch with an info button beside it; the button cannot sit inside the label. */
@@ -232,6 +256,10 @@ select.control:not([multiple]):dir(rtl) {
   font-size: var(--text-md);
 }
 
+.legend > [id] + * {
+  --reach: -14px -11px -8px;
+}
+
 /* The parts of a long form (an event's name, place, time) read as parts: a larger title, and a line at the end of the
    part before it. The line cannot be the next part's own top edge: a browser draws a part's title on that edge. */
 form.group > fieldset.group > .legend {
@@ -379,7 +407,7 @@ form.group > fieldset.group:has(+ fieldset.group) {
     0 2px 0 color-mix(in srgb, var(--color-primary-action) 80%, var(--ink));
 }
 
-.primary:hover:not(:disabled) {
+.primary:hover:not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in srgb, var(--ink) 18%, var(--color-primary-action));
 }
 
@@ -390,22 +418,22 @@ form.group > fieldset.group:has(+ fieldset.group) {
   box-shadow: var(--shadow-sm);
 }
 
-.secondary:hover:not(:disabled) {
+.secondary:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--mist);
   border-color: var(--pine);
   color: var(--pine);
 }
 
-.button:is(.primary, .secondary):active:not(:disabled) {
+.button:is(.primary, .secondary):active:not(:disabled, [aria-disabled="true"]) {
   box-shadow: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .button:is(.primary, .secondary):hover:not(:disabled, :active) {
+  .button:is(.primary, .secondary):hover:not(:disabled, [aria-disabled="true"], :active) {
     transform: translateY(-1px);
   }
 
-  .button:is(.primary, .secondary):active:not(:disabled) {
+  .button:is(.primary, .secondary):active:not(:disabled, [aria-disabled="true"]) {
     transform: translateY(2px);
   }
 }
@@ -464,7 +492,7 @@ form.group > fieldset.group:has(+ fieldset.group) {
   padding-inline: var(--space-md);
 }
 
-.quiet:hover:not(:disabled) {
+.quiet:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--mist);
 }
 
@@ -474,7 +502,7 @@ form.group > fieldset.group:has(+ fieldset.group) {
   border-color: var(--color-hot);
 }
 
-.danger:hover:not(:disabled) {
+.danger:hover:not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in srgb, var(--color-hot) 25%, var(--color-danger-surface));
 }
 
@@ -485,7 +513,7 @@ form.group > fieldset.group:has(+ fieldset.group) {
   border-color: var(--error);
 }
 
-:global([role="alertdialog"]) .danger:hover:not(:disabled) {
+:global([role="alertdialog"]) .danger:hover:not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in srgb, var(--ink) 18%, var(--error));
 }
 

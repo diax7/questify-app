@@ -38,8 +38,8 @@ const trailLayout = {
       {
         question: words("Where do I collect my prize?", "أين أستلم جائزتي؟"),
         answer: words(
-          "Go to the Prize desk (pin 2 on the map) within an hour of reserving. Tap Collect when you reach the guide.",
-          "توجّه إلى مكتب الجوائز (رقم 2 على الخريطة) خلال ساعة من الحجز. اضغط على زر الاستلام عند وصولك إلى المرشد.",
+          "Go to the Prize desk (pin 2 on the map) within an hour of reserving. Tap Show my QR when you reach the guide.",
+          "توجّه إلى مكتب الجوائز (رقم 2 على الخريطة) خلال ساعة من الحجز. اضغط «اعرض رمزي» عند وصولك إلى المرشد.",
         ),
       },
       {
@@ -216,8 +216,8 @@ async function seedMap(db: Client, { orgId, eventId, owner }: TrailEvent) {
              'The parade starts here at 19:00. Look for the gate lantern to find the password.',
              'ينطلق الموكب من هنا الساعة 19:00. ابحث عن كلمة السر على فانوس البوابة.', now()),
             ($1, $2, $3, $4, 'booth', NULL, 440, 820, 'Prize desk', 'مكتب الجوائز',
-             'Bring your reservation to the guide within an hour. Tap Collect at the desk.',
-             'اعرض حجزك على المرشد خلال ساعة. اضغط على زر الاستلام عند المكتب.', now() + interval '1 microsecond'),
+             'Bring your reservation to the guide within an hour. Tap Show my QR at the desk.',
+             'اعرض حجزك على المرشد خلال ساعة. اضغط «اعرض رمزي» عند المكتب.', now() + interval '1 microsecond'),
             ($1, $2, $3, $4, 'section', NULL, 185, 225, 'Craft pavilion', 'جناح الحرف',
              'Fold a paper lantern for the parade. Reserve a free workshop seat in the agenda.',
              'اصنع فانوسًا ورقيًا للموكب. احجز مقعدًا مجانيًا في الورشة من الجدول.', now() + interval '2 microseconds'),

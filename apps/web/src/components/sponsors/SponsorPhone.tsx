@@ -10,10 +10,10 @@ import { translatorFor } from "#src/lib/language.ts";
 import type { SponsorTyped } from "#src/lib/sponsor-form.ts";
 import { withSponsor } from "#src/lib/sponsor-preview.ts";
 
-const NAMELESS = {
+const nameless = () => ({
   ar: translatorFor("ar")("analytics.sponsor.label"),
   en: translatorFor("en")("analytics.sponsor.label"),
-};
+});
 
 /** The sponsor's own page on the live phone, as it is being typed. The event is read when the phone is first shown. */
 export function SponsorPhone({
@@ -24,7 +24,7 @@ export function SponsorPhone({
   const { read, retry } = usePhoneSource(eventApi(place));
   const event = read.kind === "ready" ? read.source.team : undefined;
   const team = useMemo(
-    () => (event === undefined ? undefined : withSponsor(event, sponsorId, typed, NAMELESS)),
+    () => (event === undefined ? undefined : withSponsor(event, sponsorId, typed, nameless())),
     [event, sponsorId, typed],
   );
   const phone = usePhone({ ...place, team });

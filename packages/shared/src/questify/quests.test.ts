@@ -245,14 +245,23 @@ describe("campaignBodySchema", () => {
   it("takes a name of 1 to 80 characters after trimming", () => {
     for (const value of [text(1), text(80), ` ${text(80)} `])
       expect(accepts(campaignBodySchema, named(value))).toBe(true);
-    for (const value of ["", "   ", text(81)])
-      expect(accepts(campaignBodySchema, named(value))).toBe(false);
+    for (const value of ["", "   "])
+      expect(accepts(campaignBodySchema, named(value, value))).toBe(false);
+    expect(accepts(campaignBodySchema, named(text(81)))).toBe(false);
     expect(accepts(campaignBodySchema, named("x", text(81)))).toBe(false);
   });
 
-  it("needs both names and refuses any other key in the body or in the names", () => {
-    expect(accepts(campaignBodySchema, { ...body, name: { ar: "x" } })).toBe(false);
-    expect(accepts(campaignBodySchema, { ...body, name: { en: "x" } })).toBe(false);
+  it("takes a name in one language, which then stands in both (ADR-898)", () => {
+    const both = { ar: "x", en: "x" };
+    expect(campaignBodySchema.parse({ ...body, name: { ar: "x" } }).name).toEqual(both);
+    expect(campaignBodySchema.parse({ ...body, name: { ar: null, en: "x" } }).name).toEqual(both);
+  });
+
+  it("needs a name and refuses any other key in the body or in the names", () => {
+    expect(accepts(campaignBodySchema, { ...body, name: {} })).toBe(false);
+    expect(accepts(campaignBodySchema, { ...body, name: { ar: "x", en: "x", fr: "z" } })).toBe(
+      false,
+    );
     expect(accepts(campaignBodySchema, { ...body, name: { ar: "x", en: "y", fr: "z" } })).toBe(
       false,
     );
@@ -366,7 +375,7 @@ describe("questPatchSchema and questBodySchema", () => {
       true,
     );
     for (const value of [
-      { ar: "", en: "y" },
+      { ar: "", en: "" },
       { ar: "x", en: text(81) },
       { ar: "x", en: "a‮b" },
     ])

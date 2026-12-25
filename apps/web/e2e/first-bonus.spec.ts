@@ -73,8 +73,12 @@ test("pays the bonus to the first two players, and the third finds it all taken"
 
   await page.reload();
   await expect(quest.getByText("أول 2: بقي 0")).toBeVisible();
+  // All of it is given, so it gives nothing now and reads as off; switched on again it can be for more players.
   // Somebody has it already: its worth stays, and the info button beside it says why. For how many can still change.
   const paid = await openForm(page, "بوابة الدخول");
+  const bonus = paid.getByRole("checkbox", { name: "مكافأة الأوائل" });
+  await expect(bonus).not.toBeChecked();
+  await bonus.check();
   await expect(paid.getByRole("textbox", { name: /^المكافأة \(/ })).toBeDisabled();
   await expect(paid.getByText("حصل عليها 2 حتى الآن، فلا تتغيّر قيمتها")).toBeAttached();
   await expect(paid.getByRole("textbox", { name: /^لأول كم/ })).toBeEnabled();

@@ -153,7 +153,6 @@
   margin: 0;
   font-family: var(--font-display), var(--font-body), sans-serif;
   font-weight: var(--weight-display);
-  letter-spacing: normal;
   line-height: var(--letters);
   color: var(--cream);
 }
@@ -253,7 +252,8 @@
 /* A text that is never cut: as large as one line of its box allows (`--len`), or as two where those come out larger
    (`--half`, the longer of the two). Its place says how large one line and two lines may be at most (`--one`, `--two`)
    and how high they may stand together (`--high`); its width is that of the nearest box that measures one. A run of wide
-   letters that would still be small goes on in a third line, wherever that line ends (`--least`). */
+   letters that would still be small goes on in a third line, wherever that line ends (`--least`). Letters are smaller
+   than 14px only where three lines of them would not fit into the height. */
 .whole {
   --line: 1.14;
   --letter: 0.6;
@@ -261,7 +261,7 @@
   min-inline-size: 0;
   max-inline-size: 100%;
   font-size: max(
-    14px,
+    min(14px, var(--high) / (3 * var(--line))),
     min(var(--one), var(--high) / var(--line), var(--room, 100cqi) / (var(--len) * var(--letter))),
     min(
       var(--two),
@@ -281,10 +281,12 @@
   text-align: match-parent;
 }
 
-/* What the letters need, whatever the page's language is: Arabic ones reach higher and deeper, and the heading face
-   draws them narrower and has its own weight for each (`tokens.css`), so a player's name looks the same on both pages. */
+/* What the letters need, whatever the page's language is: Arabic ones reach higher and deeper and are never drawn closer
+   (`h1:lang(en)`), and the heading face draws them narrower and has its own weight for each (`tokens.css`), so a player's
+   name looks the same on both pages. */
 .arabic,
 .whole:lang(ar) {
+  letter-spacing: normal;
   --line: 1.4;
   --weight-display: 700;
   --heading-letter: 0.54;
@@ -327,7 +329,7 @@
   block-size: calc(8.9 * var(--u));
 }
 
-/* What just changed, or who presents the event: a picture and one sentence in the middle. */
+/* What just changed, or who presents the event: in the middle a picture or a few words, and one sentence. */
 .line {
   flex: 1 1 0;
   min-inline-size: 0;
@@ -340,6 +342,13 @@
   padding-inline: calc(2.4 * var(--u));
   border-radius: calc(1.8 * var(--u));
   background-color: color-mix(in srgb, var(--pine) 65%, var(--night));
+  --by-size: max(14px, calc(3.6 * var(--u)));
+}
+
+.by {
+  flex: none;
+  font-size: var(--by-size);
+  color: var(--brass);
 }
 
 .lineText {
@@ -348,7 +357,8 @@
   --one: calc(4.8 * var(--u));
   --two: calc(3.4 * var(--u));
   --high: calc(8.2 * var(--u));
-  --room: calc(100cqi - 9 * var(--u));
+  /* What the gap leaves and the picture before it, or the words there (`--by` letters). */
+  --room: calc(100cqi - 2 * var(--u) - max(7 * var(--u), var(--by, 0) * 0.6 * var(--by-size)));
 }
 
 .lineNumber {

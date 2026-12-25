@@ -3,7 +3,7 @@ import { MESSAGES, NO_OVERRIDES, createTranslator, type Language } from "@questi
 import type { RankRow, Ranking } from "#src/event/home-api.ts";
 import type { Translate } from "#src/i18n/words.ts";
 import {
-  MEDAL,
+  MEDAL_OVER,
   PODIUM_MAX,
   podiumMetrics,
   podiumPlaces,
@@ -137,34 +137,41 @@ describe("podiumPlaces", () => {
   });
 });
 
-/** What the words of a block need: half the medal over them, then the name and the score. */
-const words = (name: number, withScore: boolean, scale: number) =>
-  MEDAL / 2 + name + (withScore ? 20 : 0) * scale;
+const heights = Array.from({ length: 45 }, (_, step) => 126 + step * 4);
+const LINES = [1, 2] as const;
 
 describe("podiumMetrics", () => {
-  const heights = Array.from({ length: 45 }, (_, step) => 126 + step * 4);
-  const scales = [1, 1.3];
-
-  it("keeps everything inside the podium's height, and the words inside their block", () => {
-    for (const height of heights) {
-      for (const withScore of [true, false]) {
-        for (const long of [true, false]) {
-          const { first, beside, blocks, name } = podiumMetrics(height, withScore, { long });
-          expect(first + blocks[1], `${height} ${withScore} ${long}`).toBeLessThanOrEqual(height);
-          expect(beside + blocks[0]).toBeLessThanOrEqual(height);
-          expect(beside + blocks[2]).toBeLessThanOrEqual(height);
-          expect(blocks[2]).toBeGreaterThanOrEqual(words(name, withScore, 1));
+  it("keeps everything inside the podium's height, and all words on their block, one under the other", () => {
+    for (const height of heights)
+      for (const withScore of [true, false])
+        for (const lines of LINES) {
+          const { first, beside, blocks, place, name, score, foot } = podiumMetrics(
+            height,
+            withScore,
+            { lines },
+          );
+          const what = `${height} ${withScore} ${lines}`;
+          expect(first + blocks[1], what).toBeLessThanOrEqual(height);
+          expect(beside + blocks[0], what).toBeLessThanOrEqual(height);
+          expect(beside + blocks[2], what).toBeLessThanOrEqual(height);
+          expect(MEDAL_OVER + place + name + score + foot, what).toBe(blocks[2]);
+          expect(score > 0, what).toBe(withScore);
         }
-      }
-    }
+  });
+
+  it("has the number of the place on every block, on every phone", () => {
+    for (const height of heights)
+      for (const lines of LINES)
+        expect(podiumMetrics(height, true, { lines }).place).toBeGreaterThanOrEqual(18);
+    // The largest text on the smallest phone: there the words need all of it, and the medal says the place.
+    expect(podiumMetrics(126, true, { scale: 1.3 }).place).toBe(0);
   });
 
   it("grows the blocks with the phone's text size, so no line is cut", () => {
-    for (const scale of scales) {
-      const { blocks, name } = podiumMetrics(240, true, { scale });
-      expect(name).toBe(40 * scale);
-      expect(blocks[2], `${scale}`).toBeGreaterThanOrEqual(words(name, true, scale));
-    }
+    const [usual, large] = [1, 1.3].map((scale) => podiumMetrics(260, true, { scale, lines: 2 }));
+    expect(usual).toMatchObject({ place: 27, name: 38, score: 20 });
+    expect(large).toMatchObject({ place: 35, name: 49, score: 26 });
+    expect(large?.blocks[2]).toBeGreaterThan(usual?.blocks[2] ?? Infinity);
   });
 
   it("stands first highest and third lowest, and the first has the largest face", () => {
@@ -177,16 +184,17 @@ describe("podiumMetrics", () => {
     }
   });
 
-  it("gives the names a second line where the faces keep their size", () => {
-    expect(podiumMetrics(PODIUM_MAX, true).name).toBe(20);
-    expect(podiumMetrics(250, true)).toMatchObject({ name: 40, first: 78 });
+  it("gives the faces their full size before the words their larger form", () => {
+    expect(podiumMetrics(250, true, { lines: 2 })).toMatchObject({ first: 78, name: 38 });
+    expect(podiumMetrics(PODIUM_MAX, true)).toMatchObject({ first: 78, name: 18 });
   });
 
-  it("makes the faces smaller for a long name, also in the card on Home", () => {
-    const { name, first } = podiumMetrics(PODIUM_MAX, true, { long: true });
-    expect(name).toBe(40);
+  it("gives two lines of names smaller faces, also in the card on Home, and writes one where even those have no room", () => {
+    const { name, first } = podiumMetrics(PODIUM_MAX, true, { lines: 2 });
+    expect(name).toBe(32);
     expect(first).toBeGreaterThan(50);
-    expect(first).toBeLessThan(podiumMetrics(PODIUM_MAX, true).first);
+    expect(first).toBeLessThan(78);
+    expect(podiumMetrics(127, true, { lines: 2 }).name).toBe(18);
   });
 
   it("makes the blocks lower when there are no scores to stand on them", () => {

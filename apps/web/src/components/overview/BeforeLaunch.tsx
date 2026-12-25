@@ -10,6 +10,7 @@ import {
 import { LaunchBoard, useLaunch } from "#src/components/overview/LaunchBoard.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { launchStep } from "#src/lib/overview.ts";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import { Stack } from "#src/ui/Section.tsx";
 
 /**
@@ -18,6 +19,7 @@ import { Stack } from "#src/ui/Section.tsx";
  */
 export function BeforeLaunch({ info, facts }: Own) {
   const t = useTranslator(info.language);
+  const readOnly = useReadOnly();
   const launch = useLaunch(info);
   const { items, dialog } = useEventMenu({ info, facts });
   const { checklist, here, standing } = launch;
@@ -38,10 +40,14 @@ export function BeforeLaunch({ info, facts }: Own) {
             />
           )
         }
-        menu={[
-          { label: t("setup.title"), icon: "list", href: `${eventPages(info)}/setup` },
-          ...items,
-        ]}
+        menu={
+          readOnly
+            ? items
+            : [
+                { label: t("setup.title"), icon: "list", href: `${eventPages(info)}/setup` },
+                ...items,
+              ]
+        }
       />
       <LaunchBoard info={info} launch={launch} />
       {dialog}

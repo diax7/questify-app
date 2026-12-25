@@ -1,7 +1,7 @@
 "use client";
 
 import type { Language, SponsorTier, TeamSponsor } from "@questify/shared";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useProblems } from "#src/components/organizer/use-problems.ts";
 import type { SendStep } from "#src/components/organizer/use-steps.ts";
 import {
@@ -13,6 +13,8 @@ import {
   sponsorProblems,
   sponsorTyped,
   tagCalls,
+  withPicked,
+  type Given,
   type SponsorTyped,
 } from "#src/lib/sponsor-form.ts";
 
@@ -25,8 +27,15 @@ export function useSponsorForm(language: Language, sponsor: TeamSponsor | null, 
     id: sponsor?.id ?? null,
     typed: sponsor === null ? newSponsor(tier) : sponsorTyped(sponsor),
   }));
-  const [typed, setTyped] = useState(kept.typed);
+  const [listed, setListed] = useState(kept.typed);
+  /** What is chosen in the list of items, and not added yet. */
+  const [picked, pick] = useState<Given | null>(null);
+  const typed = useMemo(() => withPicked(listed, picked), [listed, picked]);
   const problems = useProblems(language, typed, sponsorProblems(typed), refusedSponsor);
+  const add = () => {
+    setListed(typed);
+    pick(null);
+  };
 
   /** The sponsor's own fields, when they changed; its id once it has one. */
   const sendSponsor = async (step: SendStep): Promise<string | null> => {
@@ -43,6 +52,7 @@ export function useSponsorForm(language: Language, sponsor: TeamSponsor | null, 
   };
   /** Everything that changed, each call only after the one before it was taken; false when one was refused. */
   const send = async (step: SendStep): Promise<boolean> => {
+    add();
     const id = await sendSponsor(step);
     if (id === null) {
       return false;
@@ -68,11 +78,18 @@ export function useSponsorForm(language: Language, sponsor: TeamSponsor | null, 
 
   return {
     ...problems,
+    /** All that is saved, with what is chosen and not added yet. */
     typed,
+    /** What stands in the list of what it presents. */
+    presents: listed.presents,
+    picked,
+    pick,
+    /** Puts what is chosen into that list. */
+    add,
     /** The sponsor's id once the server has it. */
     id: kept.id,
     dirty: JSON.stringify(typed) !== JSON.stringify(kept.typed),
-    set: (patch: Partial<SponsorTyped>) => setTyped((before) => ({ ...before, ...patch })),
+    set: (patch: Partial<SponsorTyped>) => setListed((before) => ({ ...before, ...patch })),
     send,
   };
 }

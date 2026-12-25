@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { VENUE_RADIUS, readBranding, readEventTerms } from "@questify/shared";
+import { VENUE_RADIUS, readBranding, readEventTerms, termsInBoth } from "@questify/shared";
 import {
   eventNotDraft,
   eventNotEmpty,
@@ -312,7 +312,7 @@ export function registerEventRoutes(
   });
 
   // FR-404, FR-405, FR-940: the event's currency and renamed words. The body is the whole form; a word left out
-  // returns to the default. The shared schema checks it, so a missing form is named (422 with the field).
+  // returns to the default. The shared schema checks it, so a form in neither language is named (422 with the field).
   scope.put("/events/:eventId/terms", member, async (request) => {
     const { eventId } = parse(eventParams, request.params);
     const context = organizerContextOf(request);
@@ -321,7 +321,7 @@ export function registerEventRoutes(
     });
     if (saved.ok) {
       // The body passed the strict check, so the tolerant read gives exactly what was stored, trimmed, defaults filled.
-      return { terms: readEventTerms(request.body) };
+      return { terms: readEventTerms(termsInBoth(request.body)) };
     }
     switch (saved.reason) {
       case "invalid":

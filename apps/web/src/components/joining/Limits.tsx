@@ -106,16 +106,14 @@ export function Limits({
   return (
     <PagePart
       title={t("audience.title")}
+      info={infoTip(t, "audience.intro")}
       aside={
-        <>
-          {infoTip(t, "audience.intro")}
-          {add === undefined ? null : (
-            <Button size="sm" onClick={add}>
-              <Icon name="eye" />
-              {t("office.keepForGroup")}
-            </Button>
-          )}
-        </>
+        add === undefined ? null : (
+          <Button size="sm" onClick={add}>
+            <Icon name="eye" />
+            {t("office.keepForGroup")}
+          </Button>
+        )
       }
     >
       <Awaited language={language} read={read}>

@@ -5,7 +5,6 @@ declare const styles: {
   readonly choices: string;
   readonly cover: string;
   readonly form: string;
-  readonly languages: string;
   readonly number: string;
   readonly sign: string;
   readonly steps: string;

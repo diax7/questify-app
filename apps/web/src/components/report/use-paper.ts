@@ -1,6 +1,6 @@
 "use client";
 
-import { reportSchema, type Language } from "@questify/shared";
+import { reportSchema, type Language, type SouvenirList } from "@questify/shared";
 import { allOf, type Needed } from "#src/components/organizer/Awaited.tsx";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import { useTranslator } from "#src/components/TermsScope.tsx";
@@ -13,6 +13,7 @@ import {
   readSponsors,
 } from "#src/lib/analytics-reads.ts";
 import { prizeSettingsOf, resultsOf } from "#src/lib/prizes.ts";
+import { questItemsOf } from "#src/lib/quest-items.ts";
 import type { Sources } from "#src/lib/report-sheet.ts";
 import { readShelf } from "#src/lib/reward-shelf.ts";
 import { readQuestList } from "#src/lib/room.ts";
@@ -22,10 +23,11 @@ import { useConsoleRead, type ConsoleRead } from "#src/lib/use-console-read.ts";
 const reportOf = (body: unknown) => reportSchema.safeParse(body).data;
 
 type Read<Value> = Readonly<{ state: ConsoleRead<Value>; reload: () => unknown }>;
+type Reads<Values> = Readonly<{ [Key in keyof Values]: Read<Values[Key]> }>;
 
 /** Several answers as one: all of them, or none while one is missing. */
 function together<Values extends object>(
-  reads: Readonly<{ [Key in keyof Values]: Read<Values[Key]> }>,
+  reads: Reads<Values>,
 ): Readonly<{ read: Needed; values: Values | null }> {
   const entries = Object.entries(reads) as [string, Read<unknown>][];
   const known = entries.flatMap(([key, { state }]) =>
@@ -37,9 +39,26 @@ function together<Values extends object>(
   };
 }
 
+const NO_SOUVENIRS: SouvenirList = { rules: [], due: 0, failed: 0, scanning: 0, archived: false };
+
+/**
+ * Questify's support sees an event without its souvenirs: the server knows no such list for them. Only that answer means
+ * that there are none to show; one that did not come is missing like any other.
+ */
+const orNone = ({ state, reload }: Read<SouvenirList>): Read<SouvenirList> => ({
+  state:
+    state.kind === "failed" && state.gone === true
+      ? { kind: "ready", value: NO_SOUVENIRS, at: new Date(), late: false }
+      : state,
+  reload,
+});
+
 /** Everything the paper is made of. It is there as a whole or not at all: a sheet without its sponsors is not one. */
+export const sourcesOf = (reads: Reads<Sources>) =>
+  together<Sources>({ ...reads, souvenirs: orNone(reads.souvenirs) });
+
 export function useSources(api: string) {
-  return together<Sources>({
+  return sourcesOf({
     report: useConsoleRead(`${api}/report`, reportOf, FIGURES_EVERY_MS),
     activity: useConsoleRead(`${api}/analytics/activity`, readActivity, FIGURES_EVERY_MS),
     participation: useConsoleRead(
@@ -55,6 +74,7 @@ export function useSources(api: string) {
     souvenirs: useConsoleRead(`${api}${SOUVENIRS}`, readSouvenirs, FIGURES_EVERY_MS),
     prizes: useConsoleRead(`${api}/rank-prizes`, prizeSettingsOf),
     results: useConsoleRead(`${api}/results`, resultsOf, FIGURES_EVERY_MS),
+    items: useConsoleRead(`${api}/quest-items`, questItemsOf, FIGURES_EVERY_MS),
   });
 }
 

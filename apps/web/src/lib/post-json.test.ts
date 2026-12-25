@@ -85,6 +85,24 @@ describe("requestJson", () => {
 });
 
 describe("afterChanges", () => {
+  it("says at once that something was changed, before it reads", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", new EventTarget());
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}")),
+    );
+    const read = vi.fn();
+    const atOnce = vi.fn();
+    const stop = afterChanges("/v1/admin/", read, atOnce);
+    await requestJson("POST", "/v1/organizers/1/events", {});
+    expect(atOnce).not.toHaveBeenCalled();
+    await requestJson("PUT", "/v1/admin/flags/1", {});
+    expect(atOnce).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+    stop();
+  });
+
   it("reads once after the last of several changes under its address, and not after others", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("window", new EventTarget());

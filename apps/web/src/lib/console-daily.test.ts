@@ -48,10 +48,19 @@ describe("coveredUntil", () => {
 
 describe("firstPeriods", () => {
   it("shows the filled periods and the first empty one after them, at most eight", () => {
-    expect(firstPeriods([])).toBe(1);
-    expect(firstPeriods([true, true, false, false])).toBe(3);
-    expect(firstPeriods([true, false, true, false])).toBe(4);
-    expect(firstPeriods(Array.from({ length: 20 }, () => true))).toBe(8);
+    expect(firstPeriods([], 0)).toBe(1);
+    expect(firstPeriods([true, true, false, false], 1)).toBe(3);
+    expect(firstPeriods([true, false, true, false], 1)).toBe(4);
+    expect(
+      firstPeriods(
+        Array.from({ length: 20 }, () => true),
+        1,
+      ),
+    ).toBe(8);
+  });
+
+  it("goes on to one that can still be filled when the running one was left empty", () => {
+    expect(firstPeriods([false, false, false], 1)).toBe(2);
   });
 });
 

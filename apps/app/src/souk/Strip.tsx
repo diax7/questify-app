@@ -3,7 +3,14 @@ import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from "react-n
 import { ART } from "#src/art/registry.ts";
 
 /** Width over height of each painted strip. */
-const SHAPES = { "souk-awning": 6, "souk-shelf": 10 } as const;
+const SHAPES = {
+  "souk-awning": 6,
+  "souk-shelf": 10,
+  "valance-featured": 20 / 3,
+  "valance-merch": 20 / 3,
+  "valance-food": 20 / 3,
+  "valance-experiences": 20 / 3,
+} as const;
 /** So many flaps hang from one piece of the roof's edge, in two colours by turns. */
 const FLAPS = 8;
 
@@ -13,7 +20,7 @@ function wholePiece(width: number, piece: number): number {
   return (width / (half * 2 + 1)) * FLAPS;
 }
 
-/** A strip that was painted to join itself at its sides, laid over any width: the edge of the roof, a board. */
+/** A strip that was painted to join itself at its sides, laid over any width: the edge of the roof, a board, a valance. */
 export const Strip = memo(function Strip({
   art,
   width,

@@ -225,6 +225,8 @@ function Head({
           </Button>
         )
       }
+      // The list of who still waits changes nothing; every other step does.
+      primaryReads={act === "handOver"}
       menu={
         may.rest ? (
           <RowMenu

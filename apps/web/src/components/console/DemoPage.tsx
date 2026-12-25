@@ -10,7 +10,6 @@ import { useChange } from "#src/components/organizer/use-change.ts";
 import { useCopy } from "#src/components/organizer/use-copy.ts";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
 import { nameIn } from "#src/lib/console.ts";
-import { clockOf } from "#src/lib/console-organizers.ts";
 import {
   CHECKLIST_GROUPS,
   REVIEW_DEMO_API,
@@ -19,6 +18,7 @@ import {
   readReviewDemo,
 } from "#src/lib/console-review-demo.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { clockOf } from "#src/lib/saudi-time.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { Button } from "#src/ui/Button.tsx";
 import { Badge, Notice, ScreenReaderOnly } from "#src/ui/Feedback.tsx";

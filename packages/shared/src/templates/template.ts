@@ -7,6 +7,7 @@ import { LAYOUT_PRESETS } from "#src/layout/presets";
 import { QUEST_DIFFICULTIES, QUEST_FACT_LIMITS } from "#src/quests/facts";
 import { QUEST_TYPES, type QuestType } from "#src/quests/registry";
 import { arabicText as arabic, englishText as english } from "#src/text/bilingual";
+import { eitherLanguage } from "#src/text/one-language";
 
 /**
  * The quest types a template may hold (T-601b, ADR-404): the ones whose content needs no fact the template cannot know. A
@@ -191,8 +192,8 @@ export const templateBodySchema = z
   });
 export type TemplateBody = z.infer<typeof templateBodySchema>;
 
-const pair = z.strictObject({ ar: arabic(120), en: english(120) });
-const description = z.strictObject({ ar: arabic(300), en: english(300) });
+const pair = eitherLanguage(arabic(120), english(120));
+const description = eitherLanguage(arabic(300), english(300));
 
 /** One enabled template as `event_templates()` answers it. */
 export const templateRowSchema = z.strictObject({

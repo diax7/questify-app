@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   announcementIssueKey,
   announcementMax,
-  announcementOrder,
   announcementPayload,
   blankAnnouncement,
   inLanguage,
@@ -67,16 +66,15 @@ const refusal = (details: object) => refusedAnnouncement({ details });
 describe("what the form says about a text or a time", () => {
   const NOW = Date.parse("2026-11-01T12:00:00Z");
 
-  it("puts the dashboard's own language first", () => {
-    expect(announcementOrder("ar").flat()).toEqual(["titleAr", "bodyAr", "titleEn", "bodyEn"]);
-    expect(announcementOrder("en").flat()).toEqual(["titleEn", "bodyEn", "titleAr", "bodyAr"]);
+  it("takes a longer text than a title", () => {
     expect(announcementMax("titleEn")).toBeLessThan(announcementMax("bodyEn"));
   });
 
   it("finds what is wrong with one text without looking at the others", () => {
     const draft = { ...blankAnnouncement(), titleEn: "Lunch", bodyEn: "Write to a@example.com" };
     expect(textProblemOf(draft, "titleEn")).toBeNull();
-    expect(textProblemOf(draft, "titleAr")).toBe("required");
+    expect(textProblemOf(draft, "titleAr")).toBeNull();
+    expect(textProblemOf({ ...draft, titleEn: " " }, "titleAr")).toBe("required");
     expect(textProblemOf(draft, "bodyEn")).toBe("looks_like_address");
   });
 

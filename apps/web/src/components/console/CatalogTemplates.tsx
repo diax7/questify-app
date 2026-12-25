@@ -65,6 +65,13 @@ function Brings({
   );
 }
 
+/** A template's picture at the start of its row. */
+export const TemplateCover = ({ of }: Readonly<{ of: string }>) => (
+  <span data-cover="" className={styles.cover}>
+    <ArtImage src={WEB_ART[coverOf(of)]} width={72} height={44} />
+  </span>
+);
+
 /** A template as organizers meet it when they make an event (`components/new-event/StartStep.tsx`). */
 function OfferCard({
   language,
@@ -77,7 +84,7 @@ function OfferCard({
     <div className={styles.offer}>
       <ArtImage src={WEB_ART[coverOf(cover)]} width={1200} height={675} />
       <div>
-        <Name>{name[language]}</Name>
+        <Name>{textIn(name, language)}</Name>
         <span>
           {counts === undefined ? null : translatorFor(language)("studio.new.counts", counts)}
         </span>
@@ -137,11 +144,7 @@ function TemplateRow({
     <ListRow
       tight
       language={language}
-      picture={
-        <span data-cover="" className={styles.cover}>
-          <ArtImage src={WEB_ART[coverOf(row.key)]} width={72} height={44} />
-        </span>
-      }
+      picture={<TemplateCover of={row.key} />}
       title={textIn(row.name, language)}
       href={editHref(row.key)}
       current={editing === row.key}
@@ -282,16 +285,21 @@ function TemplateDrawer(props: Opened) {
       unsaved={unsaved}
       close={close}
       send={send}
-      before={
-        <InBothViews
-          language={language}
-          label={t("console.catalog.templates.enabled")}
-          view={(code) => (
-            <OfferCard language={code} cover={key} name={draft.name} body={parseBody(draft.body)} />
-          )}
-        />
-      }
     >
+      <Switch
+        label={t("console.catalog.templates.enabled")}
+        checked={draft.enabled}
+        disabled={busy}
+        onChange={({ target }) => change({ enabled: target.checked })}
+      />
+      <InBothViews
+        language={language}
+        label={t("hq.catalog.template.seen")}
+        oneByOne
+        view={(code) => (
+          <OfferCard language={code} cover={key} name={draft.name} body={parseBody(draft.body)} />
+        )}
+      />
       {row === null ? (
         <StartsFrom language={language} rows={rows} busy={busy} change={change} />
       ) : null}
@@ -313,12 +321,6 @@ function TemplateDrawer(props: Opened) {
         lines={4}
         busy={busy}
         change={(description) => change({ description })}
-      />
-      <Switch
-        label={t("console.catalog.templates.enabled")}
-        checked={draft.enabled}
-        disabled={busy}
-        onChange={({ target }) => change({ enabled: target.checked })}
       />
       <Setup language={language} form={form} />
     </FormDrawer>

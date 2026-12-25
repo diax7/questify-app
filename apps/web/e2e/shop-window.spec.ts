@@ -70,7 +70,7 @@ function settingsOf(page: Page, language: Language) {
   const sent = () => page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/shop"));
   return {
     drawer,
-    days: drawer.getByLabel(t.days),
+    days: drawer.getByRole("textbox", { name: t.days }),
     pickup: drawer.getByRole("combobox", { name: t.pickup }),
     open: async () => {
       await page.getByRole("main").getByRole("button", { name: t.settings }).click();
@@ -225,8 +225,9 @@ for (const language of ["ar", "en"] as const) {
 
     // The rest of the settings still save, without the days.
     await page.reload();
-    await expect(main.getByText(t.closedAny)).toBeVisible();
-    await settings.open();
+    // The form is still open, by its address; the line stands on the page and in the form.
+    await expect(settings.drawer.getByText(t.closedAny)).toBeVisible();
+    await expect(main.getByText(t.closedAny).first()).toBeVisible();
     await expect(settings.days).toBeDisabled();
     await settings.pickup.selectOption("60");
     expect(await settings.save()).not.toHaveProperty("daysAfter");

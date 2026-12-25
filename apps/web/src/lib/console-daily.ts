@@ -98,9 +98,12 @@ export const coveredUntil = (today: string, coveredDays: number): string | null 
 /** As many rows of a schedule as say something at first: it is read week by week, not whole. */
 const FIRST_PERIODS = 8;
 
-/** How many periods a schedule shows at first: the filled ones, and the first empty one after them. */
-export const firstPeriods = (filled: readonly boolean[]): number =>
-  Math.min(filled.lastIndexOf(true) + 2, FIRST_PERIODS);
+/**
+ * How many periods a schedule shows at first: the filled ones, and the first empty one after them that can still be
+ * filled. The `begun` ones at the start cannot.
+ */
+export const firstPeriods = (filled: readonly boolean[], begun: number): number =>
+  Math.min(Math.max(filled.lastIndexOf(true) + 1, begun) + 1, FIRST_PERIODS);
 
 /** A text in the reader's language, else the other one. */
 export const textIn = (text: Readonly<{ ar: string; en: string }>, language: Language): string =>

@@ -1,4 +1,5 @@
 import {
+  asWritten,
   dailyChallengeBodySchema,
   dailyQuestionBodySchema,
   normalizeWord,
@@ -7,6 +8,7 @@ import {
   type DailyLanguage,
   type DailyQuestionBody,
 } from "@questify/shared";
+import { onlyIn } from "#src/lib/two-languages.ts";
 
 export type Checked<T, Field extends string> =
   | Readonly<{ ok: true; body: T }>
@@ -34,9 +36,9 @@ export const BLANK_QUESTION: QuestionDraft = {
 };
 
 export const questionDraftOf = (question: AdminDailyQuestion): QuestionDraft => ({
-  promptAr: question.prompt.ar,
-  promptEn: question.prompt.en,
-  options: question.options,
+  promptAr: asWritten(question.prompt).ar,
+  promptEn: asWritten(question.prompt).en,
+  options: question.options.map(asWritten),
   answer: String(question.answer),
 });
 
@@ -60,17 +62,16 @@ export function questionBodyOf(draft: QuestionDraft): Checked<DailyQuestionBody,
   };
 }
 
-/** The texts of a question that are still missing: `promptAr`, `promptEn`, and an answer's place with its language. */
-export function questionGaps({ promptAr, promptEn, options }: QuestionDraft): string[] {
-  const texts: [string, string][] = [
-    ["promptAr", promptAr],
-    ["promptEn", promptEn],
-    ...options.flatMap(({ ar, en }, at): [string, string][] => [
-      [`${at}-ar`, ar],
-      [`${at}-en`, en],
-    ]),
+/** The texts of a question that are in neither language: the prompt, and an answer by its place. */
+export function questionGaps({
+  promptAr,
+  promptEn,
+  options,
+}: QuestionDraft): readonly ("prompt" | number)[] {
+  return [
+    ...(onlyIn({ ar: promptAr, en: promptEn }) === "none" ? (["prompt"] as const) : []),
+    ...options.flatMap((option, at) => (onlyIn(option) === "none" ? [at] : [])),
   ];
-  return texts.filter(([, text]) => text.trim() === "").map(([name]) => name);
 }
 
 /** Where a question of the bank stands: free to choose, in a challenge past or to come, or out of use for good. */
@@ -109,16 +110,13 @@ export function challengeDraftOf(
   sponsor: Readonly<{ ar: string; en: string }> | null,
 ): ChallengeDraft {
   const [first = "", second = "", third = ""] = questions;
-  return {
-    questionIds: [first, second, third],
-    sponsorAr: sponsor?.ar ?? "",
-    sponsorEn: sponsor?.en ?? "",
-  };
+  const { ar, en } = asWritten(sponsor ?? { ar: "", en: "" });
+  return { questionIds: [first, second, third], sponsorAr: ar, sponsorEn: en };
 }
 
 export type ChallengeField = "questions" | "sponsor";
 
-/** Checks a challenge form: three different questions; a sponsor in both languages or in neither. */
+/** Checks a challenge form: three different questions, and a sponsor or none. */
 export function challengeBodyOf(
   draft: ChallengeDraft,
 ): Checked<DailyChallengeBody, ChallengeField> {

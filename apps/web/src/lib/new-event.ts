@@ -75,13 +75,6 @@ export function freshBasics(source: Source, now: number): Basics {
 export const isTyped = (basics: Basics, first: Basics): boolean =>
   (Object.keys(first) as (keyof Basics)[]).some((field) => basics[field] !== first[field]);
 
-const NAMES = { ar: "nameAr", en: "nameEn" } as const;
-const VENUES = { ar: "venueAr", en: "venueEn" } as const;
-
-/** Whether one of the fields on the form has something in this language. A copy keeps its place and does not ask for it. */
-export const writtenIn = (basics: Basics, language: Language, { kind }: Source): boolean =>
-  basics[NAMES[language]] !== "" || (kind !== "copy" && basics[VENUES[language]] !== "");
-
 /** The fields that can be wrong, in the order they stand on the page: the first bad one gets the focus. */
 export const CHECKED = ["name", "startsAt", "endsAt"] as const;
 export type Checked = (typeof CHECKED)[number];
@@ -90,7 +83,7 @@ export type Problems = Readonly<Partial<Record<Checked, MessageKey>>>;
 /** What has to be put right before the event can be created, by field. */
 export const problemsOf = (basics: Basics): Problems => ({
   ...(basics.nameAr.trim() === "" && basics.nameEn.trim() === ""
-    ? { name: "studio.new.nameNeeded" }
+    ? { name: "studio.pair.neither" }
     : {}),
   ...timeProblems(basics),
 });

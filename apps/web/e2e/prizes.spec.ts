@@ -35,7 +35,7 @@ test("the owner sets a rank prize, confirms the results and reveals the winners"
   const rules = page.getByRole("region", { name: "القواعد الرسمية" });
   await rules.getByRole("link", { name: "قواعدك" }).click();
   const own = page.getByRole("dialog", { name: "قواعدك" });
-  await own.getByLabel("القواعد بالعربية").fill("أحضر هويتك عند الاستلام.");
+  await own.getByRole("textbox", { name: "القواعد بالعربية" }).fill("أحضر هويتك عند الاستلام.");
   await own.getByRole("button", { name: "حفظ", exact: true }).click();
   await expect(own).toHaveCount(0);
   await expect(rules).toContainText("أحضر هويتك عند الاستلام.");

@@ -72,7 +72,7 @@ test("an admin fills the bank, schedules a sponsored challenge and takes it out 
   await page.getByRole("button", { name: "سؤال جديد" }).click();
   const fresh = page.getByRole("dialog", { name: "سؤال جديد" });
   await fresh.getByRole("button", { name: "حفظ السؤال" }).click();
-  await expect(fresh.getByText("اكتبه بالعربية والإنجليزية.").first()).toBeVisible();
+  await expect(fresh.getByText("اكتبه بالعربية أو الإنجليزية.")).toHaveCount(2);
   await expect(fresh.getByLabel("السؤال بالعربية", { exact: true })).toBeFocused();
   await expectNoSidewaysScroll(page);
   await fresh.getByRole("button", { name: "إغلاق" }).click();
@@ -96,7 +96,7 @@ test("an admin fills the bank, schedules a sponsored challenge and takes it out 
   await expect(inBank(spare)).toContainText("متوقف");
   await expect(inBank(spare).getByRole("button")).toHaveCount(0);
 
-  // The next free period: three questions, and a sponsor in both languages or none.
+  // The next free period: three questions, and a sponsor, whose name in one language stands for both.
   await schedule
     .getByRole("button", { name: /^اختيار الأسئلة/ })
     .first()
@@ -108,11 +108,11 @@ test("an admin fills the bank, schedules a sponsored challenge and takes it out 
       .selectOption({ label: prompt });
   }
   await drawer.getByLabel("اسم الراعي بالعربية (اختياري)").fill("شركة النخيل");
-  await drawer.getByRole("button", { name: "حفظ التحدي" }).click();
-  await expect(drawer.getByText("اكتبه بالعربية والإنجليزية.")).toBeVisible();
-  const english = drawer.getByLabel("اسم الراعي بالإنجليزية (اختياري)");
-  await expect(english).toBeFocused();
-  await english.fill("Palm Co");
+  await expect(drawer.getByText("بالعربية فقط")).toBeVisible();
+  await expect(drawer.getByLabel("اسم الراعي بالإنجليزية (اختياري)")).toHaveAttribute(
+    "placeholder",
+    /شركة النخيل/,
+  );
   await expectNoSidewaysScroll(page);
   await drawer.getByRole("button", { name: "حفظ التحدي" }).click();
   await expect(drawer).toBeHidden();

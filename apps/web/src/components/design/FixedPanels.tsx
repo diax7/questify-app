@@ -2,6 +2,8 @@
 
 import {
   ACCENTS,
+  asWritten,
+  termsInBoth,
   type EventTextKey,
   type Language,
   type LayoutList,
@@ -70,7 +72,7 @@ export function LookFixed() {
           width={28}
           height={28}
         />
-        <bdi>{terms.currency[language].many}</bdi>
+        <bdi>{termsInBoth(terms).currency[language].many}</bdi>
       </Fact>
       {views.map(([name, look]) => (
         <Fact key={name} name={t(name)}>
@@ -130,19 +132,22 @@ export function LayoutFixed() {
   );
 }
 
-/** The same words in both languages, each in its own direction. */
-const both = (textIn: (language: Language) => string): ReactNode =>
-  LANGUAGES.map((language) => (
+/** The same words in both languages, each in its own direction; once where only one of them is written. */
+const both = (textIn: (language: Language) => string): ReactNode => {
+  const texts = asWritten({ ar: textIn("ar"), en: textIn("en") });
+  return LANGUAGES.filter((language) => texts[language] !== "").map((language) => (
     <bdi key={language} lang={language} dir={directionOf(language)}>
-      {textIn(language)}
+      {texts[language]}
     </bdi>
   ));
+};
 
 /** What an archived event called things. */
 export function WordsFixed() {
   const { language, draft } = useDesign();
   const t = useTranslator(language);
   const { bar, pages } = useNames();
+  const words = termsInBoth(draft.terms);
   const said = (title: MessageKey, names: readonly EventTextKey[]) => (
     <Section title={t(title)}>
       <FactList label={t(title)}>
@@ -163,7 +168,7 @@ export function WordsFixed() {
           {WORDS.map((word) => (
             <Fact key={word} name={t(WORD_NAMES[word])}>
               <span className={styles.fixed}>
-                {both((spoken) => FORMS.map((form) => draft.terms[word][spoken][form]).join(" · "))}
+                {both((spoken) => FORMS.map((form) => words[word][spoken][form]).join(" · "))}
               </span>
             </Fact>
           ))}

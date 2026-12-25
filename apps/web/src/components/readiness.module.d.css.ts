@@ -7,7 +7,6 @@ declare const styles: {
   readonly head: string;
   readonly item: string;
   readonly mark: string;
-  readonly open: string;
   readonly text: string;
   readonly warning: string;
 };

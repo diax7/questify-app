@@ -1,4 +1,5 @@
 import {
+  asWritten,
   checkGroupPushText,
   groupPushAudienceSchema,
   groupPushListSchema,
@@ -150,12 +151,9 @@ export type SavedPush = Pick<PushDraft, "titleAr" | "titleEn" | "bodyAr" | "body
 /** The saved promotional push, as a new one's starting text (the slot the promotional push is edited in). */
 export function savedPushText(templates: readonly MessageTemplateAdmin[]): SavedPush | undefined {
   const slot = templates.find((row) => row.key === "promo_push");
-  return slot?.title == null
-    ? undefined
-    : {
-        titleAr: slot.title.ar,
-        titleEn: slot.title.en,
-        bodyAr: slot.body.ar,
-        bodyEn: slot.body.en,
-      };
+  if (slot?.title == null) {
+    return undefined;
+  }
+  const [title, body] = [asWritten(slot.title), asWritten(slot.body)];
+  return { titleAr: title.ar, titleEn: title.en, bodyAr: body.ar, bodyEn: body.en };
 }

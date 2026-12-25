@@ -25,6 +25,11 @@ describe("rewardProblem edges", () => {
     expect(rewardProblem({ ...fine, kind: "digital", stock: -5 }, 3)).toBeUndefined();
   });
 
+  it("names the time that is none: a year typed with two digits is the year 26", () => {
+    expect(rewardProblem({ ...fine, opensAt: "0026-12-25T18:00" })).toBe("opensAt");
+    expect(rewardProblem({ ...fine, closesAt: "0026-12-25T18:00" })).toBe("closesAt");
+  });
+
   it("compares the window only when both ends are set, and refuses an equal one", () => {
     expect(rewardProblem({ ...fine, opensAt: "2030-01-01T10:00", closesAt: "" })).toBeUndefined();
     expect(rewardProblem({ ...fine, opensAt: "", closesAt: "2030-01-01T10:00" })).toBeUndefined();

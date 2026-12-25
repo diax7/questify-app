@@ -21,6 +21,25 @@
   min-inline-size: 0;
 }
 
+/* One language at a time where two would not stand beside each other, with the choice over it. */
+.which {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .views[data-one] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .which {
+    display: grid;
+  }
+
+  .views[data-one] > .view:not([data-shown]) {
+    display: none;
+  }
+}
+
 .quest {
   display: grid;
   align-content: space-between;
@@ -103,48 +122,6 @@
 .quiet {
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums lining-nums;
-}
-
-.picture {
-  display: inline-flex;
-  flex: none;
-}
-
-/* A character in its round. It rises from the lower edge, and the edge cuts what stands out. */
-.face {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-}
-
-.round {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background: var(--color-surface);
-  border-radius: 50%;
-}
-
-.round[data-bare] {
-  border: 1px solid var(--divider);
-}
-
-.round img {
-  inline-size: auto;
-  max-inline-size: none;
-}
-
-/* Nobody's face: only what is around it counts. */
-.round > svg {
-  inline-size: 56%;
-  block-size: 56%;
-  color: var(--color-text-muted);
-}
-
-.frame {
-  position: absolute;
-  inset: 0;
 }
 
 /* A title's brass plate, a screw at either end. */

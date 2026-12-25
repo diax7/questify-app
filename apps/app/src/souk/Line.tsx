@@ -16,15 +16,22 @@ export function Line({
   words,
   info,
   end,
+  fine = false,
 }: Readonly<{
   icon: LineIcon;
   words: string;
   /** What is behind the info button beside it. */
   info?: string | undefined;
   end?: ReactNode;
+  /** In small print, for a date. */
+  fine?: boolean;
 }>) {
   const night = useTone() === "night";
-  const text = <AppText style={s.words}>{words}</AppText>;
+  const text = (
+    <AppText {...(fine ? { maxFontSizeMultiplier: 1.4 } : {})} style={fine ? s.fine : s.words}>
+      {words}
+    </AppText>
+  );
   return (
     <View style={s.line}>
       <Ionicons name={icon} size={19} color={night ? c.gold : c.brassInk} aria-hidden />
@@ -75,4 +82,5 @@ const s = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 28 },
   fill: { flex: 1 },
   words: { fontSize: 15, lineHeight: 23 },
+  fine: { fontSize: 14, lineHeight: 21 },
 });

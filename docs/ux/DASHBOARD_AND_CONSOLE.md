@@ -158,11 +158,12 @@ they were written. Where the quest takes no second answer, the question says fir
 
 ### 3.11 Analytics
 
-Four totals come first: joined, took part with their share, prizes collected (those of the ranks count too) and waiting. The last leads to
-where they wait: straight to the shop or to the winners, or to a drawer that names each place when there are several. Under them the evening
-as two lines, the quests done and the people who joined. Both are counted in the same steps over the same time and say so ("hour by hour"),
-the hours or days stand under their places, the highest point says when and how many ("04:00 · 7"), and an hour that still runs is a ring. A
-running event opens on today, with All beside it. The time runs from left to right in both languages.
+Four totals come first: joined, took part with their share, prizes collected and waiting. Both numbers of prizes count the same three kinds:
+the shop's rewards, the prizes of the ranks and the things quests give. The last leads to where they wait: straight to the shop or to the
+winners, or to a drawer that names each place when there are several. Under them the evening as two lines, the quests done and the people
+who joined. Both are counted in the same steps over the same time and say so ("hour by hour"), the hours or days stand under their places,
+the highest point says when and how many ("04:00 · 7"), and an hour that still runs is a ring. A running event opens on today, with All
+beside it. The time runs from left to right in both languages.
 
 Then how people came in, the way that brought most first (the ways nobody used stand behind "View more"), and on how many days they played;
 the quests completed most and least, each with how many of its ratings liked it; and one card for a category in order: its steps measured by
@@ -178,13 +179,16 @@ as one waits. Under a sponsor's logo stands what it is linked to and what came o
 behind it are a second sheet, printed only when asked for. **A number of one to four is nowhere on it** (ADR-393, ADR-887): not in a list, a
 curve, its peak, a label or a total. The curve goes by the hour and its base stands for 0 to 4; where the hours are too small it goes by the
 day, and a day under five has words and no bar; where nothing useful is left there is no chart and the lists are longer. A hidden number has
-no empty bar beside it. Where the total would give a single small number away, the smallest of the others reads "5+".
+no empty bar beside it. Where the total would give a single small number away, also the prizes that no list counts, the smallest of the
+others reads "5+". The paper is there as a whole or not at all; only on a visit of Questify's support it stands without the souvenirs, which
+support does not see.
 
 ### 3.12 Team
 
-- Everybody on the team in one list, the owner first, each editor with the events they may open; under them who was invited by email and
-  until when. The owner invites, chooses an editor's events by pressing their row, and has the rest in each row's menu: hand over, remove,
-  cancel an invite.
+- Everybody on the team in one list, the owner first, with the same columns in every row: their role, the events they may open, and where
+  they stand. An editor's events are the button that changes them, for the owner. Under them who was invited by email, "Invited" and until
+  when; what they will open once they accept has a dashed outline. The owner invites, and has the rest in each row's menu: hand over,
+  remove, cancel an invite.
 - The organizer goes to an editor from their own row, or to any address from the owner's. The former owner becomes an editor, and an editor
   can leave. Each step of a handover asks for a fresh sign-in and tells every owner by email (ADR-859).
 - "Email alerts" beside the list are the reader's own switches, each saved at once (FR-1727). While Questify sends none, a chip says so
@@ -194,8 +198,10 @@ no empty bar beside it. Where the total would give a single small number away, t
 
 - What is sent out stands first, in either language: the event's link as a chat shows it, its QR code and join code, and a poster of one
   sheet of A4.
-- Who can join is a list of settings, each with how it stands now; a press opens its form, and the guest list is a switch. Up to five
-  questions follow (FR-129), then the guest list, found by the whole number or email.
+- Who can join is a list of settings, each with how it stands now and "Edit" at its end, or "Fixed" with the reason where it stays as it
+  is. The guest list stands under the rule that lets in nobody else, a switch whose message says how many are on the list (FR-132). While
+  nobody is, "Add guests" stands in place of the switch. A guest is found by the whole number or email. Up to five questions follow
+  (FR-129).
 - Everybody sees every category and reward until one is kept for a group: those with an answer to a question, or a tag on the guest list
   (FR-1708).
 - Showing full names adds the question for them; nobody has to answer it, and who leaves it empty shows by username (FR-1842).
@@ -209,7 +215,9 @@ no empty bar beside it. Where the total would give a single small number away, t
 ### 3.15 History
 
 - What was changed, to what, from which value to which, by whom and when, the newest first (FR-1029), each with the picture its page has in
-  the menu.
+  the menu. Every kind of change has words of its own: a sent announcement is not a scheduled one, a new map not an edited one. Under them
+  stands what it was about: the map, the souvenir, the announcement. What one person did to one thing again and again within a minute is one
+  line with its number.
 - Changes prepared through the API stand in a view of their own, which is there only when an event has some. A set opens with everything
   that can be applied ticked already; applying lists the ticked ones and asks, and "Close without applying" is in its menu (FR-1034, FR-1035).
 

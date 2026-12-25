@@ -585,6 +585,24 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("mini-game rounds (database)", 
         expect(await finish(a, one.round_id, first)).toMatchObject({ closed: true });
       });
 
+      it("is said of a quest the team gave by hand while the round was open: no next try is offered", async () => {
+        const { event, quest, a } = await setup({ attempts: 2 });
+        const round = await start(a, quest);
+        await query(teamA(), "SELECT * FROM staff_award($1, $2, $3, NULL, 'Helped', $4, $5)", [
+          event,
+          a.enrollment,
+          quest,
+          randomUUID(),
+          randomUUID(),
+        ]);
+        expect(await finish(a, round.round_id, short)).toMatchObject({
+          verdict: "short",
+          attempts_left: 1,
+          closed: true,
+        });
+        expect(await refusal(start(a, quest))).toBe("QD409:1");
+      });
+
       it("is said of a game that was passed, and never of an unlimited one before that", async () => {
         const { quest, a } = await setup({ attempts: null, cooldownMinutes: 5 });
         const first = { ...short, key: randomUUID() };

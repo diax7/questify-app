@@ -498,12 +498,19 @@ const handedOver = (answer: AuthedResult, status: string): DeskCallAnswer =>
 const letGo = (answer: AuthedResult): DeskCallAnswer =>
   answer.kind === "ok" && answer.status !== 204 ? { kind: "network" } : deskAnswer(answer);
 
+/** That the desk knows is said with the time until which it has the reward ready; without one it is a lost answer. */
+const readyUntil = (answer: AuthedResult): DeskCallAnswer =>
+  answer.kind === "ok" &&
+  !(isRecord(answer.body) && typeof answer.body["collectUntil"] === "string")
+    ? { kind: "network" }
+    : deskAnswer(answer);
+
 /** Collect (collect first): the reward is ready at the desk for 5 minutes. */
 export async function startCollect(
   session: Pick<Session, "request">,
   redemptionId: string,
 ): Promise<DeskCallAnswer> {
-  return deskAnswer(
+  return readyUntil(
     await session.request({
       method: "POST",
       path: `/v1/redemptions/${encodeURIComponent(redemptionId)}/collect`,

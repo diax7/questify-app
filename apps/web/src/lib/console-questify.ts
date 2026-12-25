@@ -1,4 +1,5 @@
 import {
+  asWritten,
   INTERESTS_METRIC,
   QUESTIFY_METRICS,
   adminQuestifySchema,
@@ -21,12 +22,11 @@ import {
 import { TAB_ART } from "#src/lib/art-meaning.ts";
 import type { WebArtName } from "#src/lib/art-names.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { SAUDI_ZONE } from "#src/lib/saudi-time.ts";
 import { errorCodeOf } from "#src/lib/sign-in-errors.ts";
 
 export const QUESTIFY_API = "/v1/admin/questify";
 
-/** The console enters and shows every campaign time in Saudi time (Asia/Riyadh, no daylight saving; T-403 plan). */
-export const SAUDI_ZONE = "Asia/Riyadh";
 const SAUDI_OFFSET = "+03:00";
 
 /** The page's answer; undefined when it is not the expected shape. */
@@ -45,12 +45,10 @@ export type CampaignDraft = Readonly<{
 
 export const BLANK_CAMPAIGN: CampaignDraft = { nameAr: "", nameEn: "", startsAt: "", endsAt: "" };
 
-export const campaignDraftOf = (campaign: AdminCampaign): CampaignDraft => ({
-  nameAr: campaign.name.ar,
-  nameEn: campaign.name.en,
-  startsAt: saudiLocal(campaign.startsAt),
-  endsAt: saudiLocal(campaign.endsAt),
-});
+export const campaignDraftOf = ({ name, startsAt, endsAt }: AdminCampaign): CampaignDraft => {
+  const { ar, en } = asWritten(name);
+  return { nameAr: ar, nameEn: en, startsAt: saudiLocal(startsAt), endsAt: saudiLocal(endsAt) };
+};
 
 /** A quest as the form holds it; the numbers stay as typed until they are checked. */
 export type QuestDraft = Readonly<{
@@ -74,8 +72,8 @@ export const BLANK_QUEST: QuestDraft = {
 };
 
 export const questDraftOf = (quest: AdminQuest): QuestDraft => ({
-  titleAr: quest.title.ar,
-  titleEn: quest.title.en,
+  titleAr: asWritten(quest.title).ar,
+  titleEn: asWritten(quest.title).en,
   metric: quest.metric,
   target: String(quest.target),
   xp: String(quest.xp),

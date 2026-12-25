@@ -161,14 +161,14 @@ function named(title: string, width: number): Block {
 /** The highest and the lowest anything stands that has something to say, and how large the first of it is. */
 const FROM = 62;
 const TO = 432;
-const LARGE = { medal: [84, 136], number: [84, 116], lantern: [84, 118], nothing: [0, 0] } as const;
+const LARGE = { medal: [84, 136], number: [78, 116], lantern: [84, 118], nothing: [0, 0] } as const;
 /** The letters of a number are not as high as its room. */
 const TALL = { medal: 1, number: 0.86, lantern: 1, nothing: 1 } as const;
 /** The column of the words: a trail at its side needs some of the room, and so do the lights over the hills. */
 const WIDE = { medal: 300, nothing: 300, number: 252, lantern: 252 } as const;
 const LOW = 240;
 
-const small = { font: "label", size: 16, line: 22, color: c.sand } as const;
+const small = { font: "label", size: 17, line: 23, color: c.sand } as const;
 const HEADING = { font: "heading", size: 29, line: 39, color: c.cream } as const;
 const UNDER_NUMBER = { font: "label", size: 21, line: 28, color: c.cream } as const;
 
@@ -192,7 +192,7 @@ const kept = ({ look, high, presentedBy }: PictureSouvenir): readonly Block[] =>
   { over: 10, high, draw: (y) => look.map((part) => moved(part, UNITS.width / 2, y + high / 2)) },
   ...(presentedBy === null
     ? []
-    : [lines(presentedBy, 5, LOW, { ...small, font: "body", line: 21 }, 3)]),
+    : [lines(presentedBy, 5, LOW, { ...small, font: "body", line: 22 }, 3)]),
 ];
 
 /** A part that was drawn around the middle of nothing, at its place. */
@@ -254,7 +254,7 @@ function sky(told: Told, spot: Hung, rtl: boolean): readonly Drawn[] {
  * The picture a player posts: 1080 by 1920 pixels, one keepsake of the evening. What it came to hangs large in the sky, and
  * under it stand the event, its day and one thing the player took home, all of it over the hills. No name of any person is
  * on it, no score, no code and no link (ADR-339). What matters keeps clear of the first and the last tenth, where apps put
- * their own buttons, and no word is smaller than 16 units: that is 12 points in the preview of the smallest phone.
+ * their own buttons, and no word is smaller than 17 units: that is 12 points in the preview of a phone of 360 by 640.
  */
 export function postedPicture(told: Told, rtl: boolean): readonly Drawn[] {
   const blocks = column(told);
@@ -278,6 +278,6 @@ export function postedPicture(told: Told, rtl: boolean): readonly Drawn[] {
     ...sky(told, spot, rtl),
     ...said,
     art("mark", { x: UNITS.width / 2, y: 596, size: 26 }),
-    words("Questify", { y: 610, width: 300, height: 22 }, { ...small, font: "heading" }),
+    words("Questify", { y: 610, width: 300, height: 23 }, { ...small, font: "heading" }),
   ];
 }

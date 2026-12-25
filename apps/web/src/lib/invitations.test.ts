@@ -148,7 +148,7 @@ describe("a new request", () => {
     expect(requestProblems(NEW_REQUEST)).toEqual(["size"]);
   });
 
-  it.each([49, 100_001, Number.NaN])("refuses the size %d", (size) => {
+  it.each([49, 100_001, 75.5, Number.NaN])("refuses the size %d", (size) => {
     expect(requestProblems({ ...typed, size })).toEqual(["size"]);
   });
 

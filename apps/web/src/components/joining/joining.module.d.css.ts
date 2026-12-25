@@ -4,6 +4,7 @@ declare const styles: {
   readonly code: string;
   readonly codes: string;
   readonly find: string;
+  readonly fixed: string;
   readonly invite: string;
   readonly link: string;
   readonly picture: string;

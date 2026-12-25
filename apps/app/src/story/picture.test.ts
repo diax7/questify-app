@@ -108,14 +108,14 @@ describe("the picture to post", () => {
     expect(picturesOf(postedPicture(NUMBER, false), "mark")).toHaveLength(2);
   });
 
-  it("has every word on the night over the hills, one under the other, and at least 16 units high", () => {
+  it("has every word on the night over the hills, one under the other, and at least 17 units high", () => {
     for (const told of ALL)
       for (const rtl of [false, true]) {
         const texts = textsOf(postedPicture(told, rtl));
         texts.forEach((one, index) => {
           const { text, x, width, height, size, line, lines } = one;
           const [from = 0, to = 0] = standsIn(told, one);
-          expect(size, text).toBeGreaterThanOrEqual(16);
+          expect(size, text).toBeGreaterThanOrEqual(17);
           expect(lines * line, text).toBeLessThanOrEqual(height + 0.001);
           expect(from, text).toBeGreaterThanOrEqual(44);
           if (text === "Questify") return;

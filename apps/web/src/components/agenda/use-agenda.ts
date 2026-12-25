@@ -59,6 +59,7 @@ export function useAgenda(place: Place) {
     places,
     /** An archived event is only read. */
     changes: useEventInfo()?.facts?.statusNow !== "archived",
+    refresh: read.refresh,
   };
 }
 

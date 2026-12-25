@@ -9,6 +9,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { Answer } from "#src/components/console/Answer.tsx";
 import { Answers, Leftovers, Length, Reach } from "#src/components/console/DailyParts.tsx";
+import { InBoth } from "#src/components/console/InBoth.tsx";
 import { LongList } from "#src/components/console/LongList.tsx";
 import { Part } from "#src/components/console/Parts.tsx";
 import { useSaving } from "#src/components/console/use-saving.ts";
@@ -36,7 +37,7 @@ import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import { Drawer } from "#src/ui/Drawer.tsx";
 import { Badge, ScreenReaderOnly } from "#src/ui/Feedback.tsx";
-import { Field, FieldGroup, Input, Select } from "#src/ui/Field.tsx";
+import { Field, Select } from "#src/ui/Field.tsx";
 import { focusFirst } from "#src/ui/focus-first.ts";
 import { ListRow } from "#src/ui/ListRow.tsx";
 import { StateView } from "#src/ui/StateView.tsx";
@@ -115,7 +116,7 @@ function PeriodRow({
 }
 
 const PLACES = [0, 1, 2] as const;
-type Place = (typeof PLACES)[number] | "ar" | "en";
+type Place = (typeof PLACES)[number];
 type Problems = Readonly<Partial<Record<Place, string>>>;
 
 const draftOf = ({ challenge }: Period): ChallengeDraft =>
@@ -141,18 +142,8 @@ function useChallenge(language: Language, period: Period, done: (path: string) =
     },
   );
   const missing = (): Problems => {
-    const { questionIds, sponsorAr, sponsorEn } = draft;
-    const half = (sponsorAr.trim() === "") !== (sponsorEn.trim() === "");
-    const both = t("hq.daily.both");
-    return {
-      ...Object.fromEntries(
-        PLACES.filter((place) => questionIds[place] === "").map((place) => [
-          place,
-          t("console.daily.pick"),
-        ]),
-      ),
-      ...(half ? { [sponsorAr.trim() === "" ? "ar" : "en"]: both } : {}),
-    };
+    const open = PLACES.filter((place) => draft.questionIds[place] === "");
+    return Object.fromEntries(open.map((place) => [place, t("console.daily.pick")]));
   };
   const send = async (form: HTMLFormElement) => {
     const checked = challengeBodyOf(draft);
@@ -221,35 +212,18 @@ function QuestionChoices({
   });
 }
 
-/** Who pays for it, by name in both languages, or nobody. */
-function Sponsor({
-  language,
-  form: { draft, problems, busy, change },
-}: Speaks & Readonly<{ form: Form }>) {
+/** Who pays for it, by name, or nobody. */
+function Sponsor({ language, form: { draft, busy, change } }: Speaks & Readonly<{ form: Form }>) {
   const t = translatorFor(language);
   return (
-    <FieldGroup layout="columns">
-      <Field label={t("console.daily.field.sponsorAr")} error={problems.ar}>
-        <Input
-          dir="rtl"
-          lang="ar"
-          maxLength={60}
-          value={draft.sponsorAr}
-          readOnly={busy}
-          onChange={(typed) => change({ sponsorAr: typed.target.value })}
-        />
-      </Field>
-      <Field label={t("console.daily.field.sponsorEn")} error={problems.en}>
-        <Input
-          dir="ltr"
-          lang="en"
-          maxLength={60}
-          value={draft.sponsorEn}
-          readOnly={busy}
-          onChange={(typed) => change({ sponsorEn: typed.target.value })}
-        />
-      </Field>
-    </FieldGroup>
+    <InBoth
+      language={language}
+      labels={{ ar: t("console.daily.field.sponsorAr"), en: t("console.daily.field.sponsorEn") }}
+      value={{ ar: draft.sponsorAr, en: draft.sponsorEn }}
+      limit={60}
+      busy={busy}
+      change={({ ar, en }) => change({ sponsorAr: ar, sponsorEn: en })}
+    />
   );
 }
 
@@ -374,7 +348,10 @@ function Schedule({
           <LongList
             language={language}
             rows={periods}
-            first={firstPeriods(periods.map(({ challenge }) => challenge != null))}
+            first={firstPeriods(
+              periods.map(({ challenge }) => challenge != null),
+              periods.filter(({ startsOn }) => hasStarted(startsOn, today)).length,
+            )}
             row={(period) => (
               <PeriodRow
                 key={period.startsOn}

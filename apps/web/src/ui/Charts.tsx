@@ -273,6 +273,10 @@ function Plot({
   );
 }
 
+/** Under its own point; the last point's name ends with the plot, so a long one stays inside its card on a phone. */
+const nameAt = (x: number) =>
+  x < 100 - ENDS ? { insetInlineStart: `${x}%` } : { insetInlineEnd: 0, transform: "none" };
+
 /** The names of the line under their own places; without names its first and its last time, under its ends. */
 function TimeAxis({
   points,
@@ -287,7 +291,7 @@ function TimeAxis({
     <div className={styles.names} aria-hidden="true">
       {names.map(({ x, text }) => (
         // An Arabic name turns only itself: its place is counted from the left, as the line runs.
-        <span key={x} style={{ insetInlineStart: `${x}%` }}>
+        <span key={x} style={nameAt(x)}>
           <bdi>{text}</bdi>
         </span>
       ))}

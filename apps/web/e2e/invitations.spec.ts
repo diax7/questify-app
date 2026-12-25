@@ -106,7 +106,7 @@ test("in English an owner asks, the admin approves the frozen text, the counts s
   await openTab(page, "Questify invitations");
   await expect(page).toHaveURL(dashboard);
   await expect(page.getByRole("heading", { name: "Questify invitations", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "No invitations yet" })).toBeVisible();
+  await expect(page.getByText("No invitations sent yet", { exact: true })).toBeVisible();
 
   // A name the SMS cannot carry is refused with the reason, and the size is checked before anything is sent.
   await control(page, "/invitation-event", { eventId: scene.eventId, nameAr: "اتصل 0501234567" });
@@ -294,7 +294,7 @@ test("in Arabic an owner asks and withdraws, the admin refuses with a note, and 
   await page.goto(`/ar/organizers/${scene.organizerId}/events/${scene.eventId}/invitations`);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("heading", { name: "دعوات Questify", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "لا دعوات بعد" })).toBeVisible();
+  await expect(page.getByText("لم تُرسل أي دعوات بعد", { exact: true })).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   // Ask, then withdraw (after a confirmation).
@@ -356,12 +356,12 @@ test("an editor reads the page but cannot ask or withdraw", async ({ page }, inf
   await signIn(page, account("invite", info));
   await control(page, "/invitations-switch");
   await page.getByRole("link", { name: "Events" }).click();
-  await page.getByRole("link", { name: "Tech Fest" }).click();
+  await page.getByRole("link", { name: "Tech Fest", exact: true }).click();
   await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
   await openFromMenu(page, "Invite");
   await openTab(page, "Questify invitations");
   await expect(page.getByRole("heading", { name: "Questify invitations", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "No invitations yet" })).toBeVisible();
+  await expect(page.getByText("No invitations sent yet", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New invitation" })).toHaveCount(0);
 });
 

@@ -121,6 +121,17 @@ describe("importing sessions", () => {
     expect(result.rows[0]).toMatchObject({ titleEn: 'Hello; "world"', seats: 50 });
   });
 
+  it("reads a table that was copied with an empty line over its first row", () => {
+    const table = [
+      "",
+      ["Type", "Title EN", "Start", "End"].join("\t"),
+      ["talk", "Tea, dates; stories", "2026-11-02 10:00", "2026-11-02 11:00"].join("\t"),
+    ];
+    const result = parseSessionsCsv(table.join("\n"), ZONE, WINDOW);
+    expect(result.failed).toEqual([]);
+    expect(result.rows[0]).toMatchObject({ kind: "talk", titleEn: "Tea, dates; stories" });
+  });
+
   it("reads columns by name in any order and ignores blank lines", () => {
     const csv = "Start,End,Type,Title EN\n2026-11-02 10:00,2026-11-02 11:00,activity,Games\n\n";
     const result = parseSessionsCsv(csv, ZONE, WINDOW);

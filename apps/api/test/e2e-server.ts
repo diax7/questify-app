@@ -106,6 +106,13 @@ async function main(): Promise<void> {
     }
     await createStaff(db.owner, { email: `new.${size}@najd.test` });
   }
+  // What every running Questify has: a way to reach support and a common question. Without them the contact page and the
+  // help page say that they are empty, and which file of tests ran first would decide what the public pages show.
+  await db.owner.query("UPDATE support_contact SET whatsapp = '+966500000001'");
+  await db.owner.query(
+    `INSERT INTO help_article (id, position, question_ar, question_en, answer_ar, answer_en, published)
+     VALUES ('join', 1, 'كيف أنضم إلى فعالية؟', 'How do I join an event?', 'اكتب رمز الفعالية.', 'Type the event code.', true)`,
+  );
   const consoleSetting = process.env["E2E_CONSOLE_ORIGIN"];
   const consoleOrigin = consoleSetting === "" ? undefined : consoleSetting;
   if (consoleOrigin !== undefined) {

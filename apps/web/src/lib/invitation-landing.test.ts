@@ -49,6 +49,17 @@ describe("landingOf", () => {
   });
 
   it.each([
+    ["something about a player", { ...event, player: "x" }],
+    ["a part missing", { ...event, endsAt: undefined }],
+    ["a name that is not a text", { ...event, name: "Festival" }],
+    ["a time that is a number", { ...event, startsAt: 5 }],
+  ])("does not trust an event with %s", (_what, wrong) => {
+    expect(landingOf({ ok: true, status: 200, body: { event: wrong } })).toEqual({
+      kind: "unavailable",
+    });
+  });
+
+  it.each([
     [404, "ended"],
     [400, "missing"],
     [500, "unavailable"],

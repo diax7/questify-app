@@ -15,7 +15,10 @@ export function useEventRead<T>(
   under: string,
   everyMs?: number,
 ) {
-  const { state, reload, refresh } = useConsoleRead(path, read, everyMs);
-  useEffect(() => afterChanges(`${under}/`, () => void refresh()), [under, refresh]);
+  const { state, reload, refresh, outdate } = useConsoleRead(path, read, everyMs);
+  useEffect(
+    () => afterChanges(`${under}/`, () => void refresh(), outdate),
+    [under, refresh, outdate],
+  );
   return { state, reload, refresh };
 }

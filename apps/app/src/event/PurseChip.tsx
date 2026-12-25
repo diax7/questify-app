@@ -21,7 +21,8 @@ export const chip = {
 
 /**
  * What can be spent, counting to each new number: where earned points land. `useBalance(eventId)` says how much, or that
- * there is no shop. The event bar gives it `onPress`, the way to the rewards; a moment that hides the bar shows it alone.
+ * there is no shop. The event bar gives it `onPress`, the way to the points history; a moment that hides the bar, a sheet
+ * and the history itself show it alone.
  */
 export function PurseChip({
   balance,

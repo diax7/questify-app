@@ -33,20 +33,18 @@ export function JoinQuestions({
   return (
     <PagePart
       title={t("office.questions")}
+      info={infoTip(t, "joinFields.intro")}
       count={t("submission.counter", {
         count: number(fields.length),
         max: number(MOST_QUESTIONS),
       })}
       aside={
-        <>
-          {infoTip(t, "joinFields.intro")}
-          {add === undefined || fields.length >= MOST_QUESTIONS ? null : (
-            <Button size="sm" onClick={add}>
-              <Icon name="plus" />
-              {t("office.addQuestion")}
-            </Button>
-          )}
-        </>
+        add === undefined || fields.length >= MOST_QUESTIONS ? null : (
+          <Button size="sm" onClick={add}>
+            <Icon name="plus" />
+            {t("office.addQuestion")}
+          </Button>
+        )
       }
     >
       <List ordered>

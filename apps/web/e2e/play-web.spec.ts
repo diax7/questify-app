@@ -85,7 +85,9 @@ for (const language of ["en", "ar"] as const) {
 
       // A quest only an NFC tag can finish says it needs the phone app, and offers no scan button.
       await page
-        .getByRole("button", { name: language === "ar" ? /المس العلامة/u : /Tap the tag/u })
+        .getByRole("button", {
+          name: language === "ar" ? /^(ابدأ: )?المس العلامة/u : /^(Start: )?Tap the tag/u,
+        })
         .click();
       await expect(page.getByText(text("quests.needsApp"), { exact: true })).toBeVisible();
       await expect(page.getByText(text("questsTab.scan"), { exact: true })).toHaveCount(0);

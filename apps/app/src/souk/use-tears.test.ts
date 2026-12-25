@@ -26,17 +26,22 @@ const passes = (ms: number) => () => vi.advanceTimersByTimeAsync(ms);
 /** A desk that hands over whatever the player says yes to. */
 const DESK = { request: async () => answered({ status: "handed_over", replayed: false }) };
 
-/** The page of an event with these tickets; what the server says of them later is put in `list`. */
-async function lane(list: Tickets, over = 0) {
+/** The page of an event with these tickets, one of them `open` on its sheet; what the server says later is put in `list`. */
+async function lane(list: Tickets, open?: string) {
   const shopOf = (redemptions: Tickets) => ({ redemptions }) as unknown as ShopView;
-  const shown = { shop: shopOf(list) };
-  const hook = await runHook(() => useTears("fair", shown.shop, over));
+  const shown = { shop: shopOf(list), open: open as string | undefined };
+  const hook = await runHook(() => useTears("fair", shown.shop, shown.open));
   const says = async (next: Tickets) => {
     shown.shop = shopOf(next);
     await hook.draws();
   };
+  /** The sheet of the page falls. */
+  const closes = async () => {
+    shown.open = undefined;
+    await hook.draws();
+  };
   const states = () => hook.now().view.redemptions.map(({ status }) => status);
-  return { hook, says, states };
+  return { hook, says, closes, states };
 }
 
 beforeEach(() => {
@@ -122,11 +127,32 @@ describe("the tear of a ticket", () => {
 
   it("plays on the page's own open ticket", async () => {
     const closes = sheetOpened();
-    const { hook, says } = await lane([ticket("a", "reserved")], 1);
+    const { hook, says } = await lane([ticket("a", "reserved")], "a");
     await says([ticket("a", "handed_over")]);
     expect(hook.now().tearOf("a")).toBe("whole");
     closes();
     await hook.leaves();
+  });
+
+  it("waits under another open ticket, where nobody would see it", async () => {
+    const falls = sheetOpened();
+    const page = await lane([ticket("a", "reserved"), ticket("b", "reserved")], "a");
+    await page.says([ticket("a", "reserved"), ticket("b", "handed_over")]);
+    expect(page.hook.now().torn).toEqual([]);
+    // Both are remembered, so the other one is torn once its turn comes, also after the app was closed.
+    expect(ticketsOf("fair")).toEqual({ live: ["a", "b"] });
+    await page.says([ticket("a", "handed_over"), ticket("b", "handed_over")]);
+    expect(page.hook.now().torn).toEqual(["a"]);
+    expect(page.hook.now().tearOf("a")).toBe("whole");
+    expect(ticketsOf("fair")).toEqual({ live: ["b"] });
+    await page.hook.does(passes(beat.reveal + beat.story));
+    await page.closes();
+    await page.hook.does(falls);
+    expect(page.hook.now().torn).toEqual(["a", "b"]);
+    expect(page.hook.now().tearOf("a")).toBe("torn");
+    expect(page.hook.now().tearOf("b")).toBe("whole");
+    expect(ticketsOf("fair")).toEqual({ live: [] });
+    await page.hook.leaves();
   });
 
   it("is over at once without motion", async () => {

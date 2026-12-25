@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Pool, type PoolClient } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { withRequestContext, type RequestContext } from "#src/db/context";
@@ -242,8 +244,8 @@ const BESIDE =
   "sends the free picture beside `equipment`, and the app draws what is worn from that";
 const WRITES = "writes the free picture, answers none";
 /**
- * Every other function whose source names the free picture, and why it does not say what is worn. A later read that
- * shows a player calls `worn_avatar` (and `worn_frame` where the web reads it) or says here why not.
+ * Every function that reads the free picture itself, and why it does not say what is worn. A later read that shows a
+ * player calls `worn_avatar` (and `worn_frame` where the web reads it) or says here why not.
  */
 const FREE_PICTURE: Readonly<Record<string, string>> = {
   ranking_top: BESIDE,
@@ -253,12 +255,30 @@ const FREE_PICTURE: Readonly<Record<string, string>> = {
   own_blocks: "whom a player blocked: what they wear now is not shown to who blocked them",
   data_export_account: "the player's own data, as it is stored",
   inbox_rows: "helper: operator_inbox asks for the rows of its page",
-  xp_board_json: "takes the picture out of a blocked player's row; xp_board_row says what is worn",
+  console_player_search: "helper: the page it finds first, whose rows then say what is worn",
   create_player: WRITES,
   equip_player: WRITES,
   erase_rows: WRITES,
   review_demo_seed_players: WRITES,
 };
+
+/** The same for the SQL that stands in the API's own files. */
+const FREE_PICTURE_IN_CODE: Readonly<Record<string, string>> = {
+  "players/profile.ts": "the player's own account",
+  "players/sign-in.ts": "the player who signed in",
+  "ranking/ranking.ts": BESIDE,
+};
+const API = join(import.meta.dirname, "../../src");
+
+/** The API's files whose SQL reads a picture from the table of players itself. */
+const pictureReaders = () =>
+  readdirSync(API, { recursive: true, encoding: "utf8" })
+    .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts"))
+    .filter((path) =>
+      (readFileSync(join(API, path), "utf8").match(/`[^`]*`|"[^"\n]*"/g) ?? []).some(
+        (text) => /\b(?:FROM|JOIN) player\b/.test(text) && /\bavatar\b/.test(text),
+      ),
+    );
 
 /** Every object with a picture in an answer, however deep, by the name beside it. */
 function facesIn(value: unknown, found = new Map<string, Face>()): Map<string, Face> {
@@ -558,15 +578,19 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
       ]);
     });
 
-    it("is behind every function that shows a picture, or the function says why not", async () => {
+    it("is behind every read that shows a picture, or the read says why not", async () => {
+      // What is given to the rule and the name of the answer's field are taken out first. An `avatar` that is left is
+      // read past the rule, also in a function that asks it somewhere else.
       const rows = await owner<{ proname: string }>(
         `SELECT DISTINCT p.proname FROM pg_proc p
-         WHERE p.pronamespace = 'public'::regnamespace AND p.prosrc ~ '\\mavatar\\M'
-           AND p.prosrc !~ '\\mworn_avatar\\('`,
+         WHERE p.pronamespace = 'public'::regnamespace
+           AND regexp_replace(p.prosrc, $1, '', 'g') ~ '\\mavatar\\M'`,
+        ["\\mworn_avatar\\([^()]*\\)|'avatar'|--[^\\n]*"],
       );
       expect(rows.map((row) => row.proname).toSorted()).toEqual(
         Object.keys(FREE_PICTURE).toSorted(),
       );
+      expect(pictureReaders().toSorted()).toEqual(Object.keys(FREE_PICTURE_IN_CODE).toSorted());
     });
 
     it("is no door of its own: the API cannot ask for one player's look", async () => {

@@ -225,7 +225,7 @@ async function prepare(
   email: string,
   caller: Caller,
 ): Promise<Ready | NotSet> {
-  const policy = checkPasswordPolicy(password, email);
+  const policy = checkPasswordPolicy(password);
   if (!policy.ok) {
     return { kind: "weak", reason: policy.reason };
   }
@@ -407,7 +407,7 @@ async function change(
   caller: Caller,
 ): Promise<ChangeResult> {
   const { account } = who;
-  const policy = checkPasswordPolicy(input.newPassword, account.email);
+  const policy = checkPasswordPolicy(input.newPassword);
   if (!policy.ok) {
     return { kind: "weak", reason: policy.reason };
   }

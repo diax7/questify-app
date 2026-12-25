@@ -1,6 +1,7 @@
 import {
   PREVIEW_QUERY,
   dashboardMessage,
+  hasScreen,
   readPhoneMessage,
   type DashboardMessage,
   type Language,
@@ -74,7 +75,7 @@ export function createPhone() {
   /** The last place it was sent to. */
   let asked: PreviewPlace | undefined;
   /** What the app can do only once it has drawn itself: the last place it was sent to, and the celebration. */
-  let waiting: Readonly<{ open?: DashboardMessage; celebrate?: DashboardMessage }> = {};
+  let waiting: Readonly<{ open?: PreviewPlace; celebrate?: true }> = {};
   let clock: ReturnType<typeof setTimeout> | undefined;
 
   const move = (next: Partial<PhoneState>) => {
@@ -99,13 +100,17 @@ export function createPhone() {
     watch();
     tell();
   };
+  /** A screen that is closed with its feature is no player's, so an edit about it leaves the phone where it is. */
+  const send = (place: PreviewPlace) => {
+    if (answers !== undefined && hasScreen(answers, place.screen)) say({ type: "open", place });
+  };
   const ready = () => {
     clearTimeout(clock);
     move({ line: "ready" });
     const { open, celebrate } = waiting;
     waiting = {};
-    if (open !== undefined) say(open);
-    if (celebrate !== undefined) say(celebrate);
+    if (open !== undefined) send(open);
+    if (celebrate) say({ type: "celebrate" });
   };
   const hear = (message: PhoneMessage, spoke: (language: Language) => void) => {
     if (message.type === "hello") start();
@@ -117,8 +122,7 @@ export function createPhone() {
   const remember = () => {
     const { screen } = at;
     if (screen === "home" || screen === "other") return;
-    const place = asked?.screen === screen ? asked : { screen };
-    waiting = { open: { type: "open", place }, ...waiting };
+    waiting = { open: asked?.screen === screen ? asked : { screen }, ...waiting };
   };
   return {
     subscribe: (watcher: () => void): (() => void) => {
@@ -161,12 +165,12 @@ export function createPhone() {
     /** Brings the phone to a place, and closes what somebody opened over it. */
     open: (place: PreviewPlace): void => {
       asked = place;
-      if (at.line === "ready") say({ type: "open", place });
-      else waiting = { ...waiting, open: { type: "open", place } };
+      if (at.line === "ready") send(place);
+      else waiting = { ...waiting, open: place };
     },
     celebrate: (): void => {
       if (at.line === "ready") say({ type: "celebrate" });
-      else waiting = { ...waiting, celebrate: { type: "celebrate" } };
+      else waiting = { ...waiting, celebrate: true };
     },
   };
 }

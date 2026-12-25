@@ -16,6 +16,7 @@ export function WaitButton({
   wait,
   busy,
   variant,
+  closed,
   onClick,
   children,
 }: Readonly<{
@@ -24,6 +25,8 @@ export function WaitButton({
   wait: number | null;
   busy: boolean;
   variant?: ButtonVariant;
+  /** Something comes first, such as a box to tick: the button looks closed, and a press leads there. */
+  closed?: (() => void) | undefined;
   /** Left out, it sends the form it stands in. */
   onClick?: () => void;
   children: ReactNode;
@@ -35,12 +38,12 @@ export function WaitButton({
     <Button
       type={onClick === undefined ? "submit" : "button"}
       variant={variant}
-      aria-disabled={waits}
+      aria-disabled={waits || closed !== undefined}
       aria-busy={busy}
       onClick={(event) => {
         // Also stops the form's Enter key, which presses this button.
-        if (waits) event.preventDefault();
-        else onClick?.();
+        if (waits || closed !== undefined) event.preventDefault();
+        if (!waits) (closed ?? onClick)?.();
       }}
     >
       {left > 0 ? translatorFor(language)("visit.retryIn", { time: formatWait(left) }) : children}

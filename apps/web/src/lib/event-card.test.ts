@@ -265,7 +265,6 @@ describe("readCard", () => {
 
 describe("seenByOrganizer", () => {
   const username = MESSAGES["joinCard.username"];
-  const answers = MESSAGES["joinCard.answers"];
   const linesOf = (card: Record<string, unknown>, language: Language) => {
     const read = readCard({ ...CARD, card: { ...CARD.card, receives: [username], ...card } });
     return read === undefined ? undefined : seenByOrganizer(read.card, language);
@@ -287,15 +286,6 @@ describe("seenByOrganizer", () => {
     for (const nameNotice of [undefined, null, "everyone", { audience: "nobody" }]) {
       expect(linesOf({ nameNotice }, "en")).toEqual([username.en]);
     }
-  });
-
-  it("names the answers to what the event asks without pointing at a field", () => {
-    const receives = [username, answers];
-    expect(linesOf({ receives }, "en")).toEqual([
-      username.en,
-      "Your answers to the event's questions",
-    ]);
-    expect(linesOf({ receives }, "ar")).toEqual([username.ar, "إجاباتك عن أسئلة الفعالية"]);
   });
 });
 

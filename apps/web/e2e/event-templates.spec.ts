@@ -26,7 +26,7 @@ async function eventsList(page: Page, project: string, language: "ar" | "en"): P
 }
 
 const START = { ar: /^البدء من الصفر/, en: /^Start blank/ } as const;
-const NAME = { ar: "اسم الفعالية", en: "Event name" } as const;
+const NAME = { ar: "الاسم بالعربية", en: "Name in English" } as const;
 const CREATE = { ar: "إنشاء الفعالية", en: "Create event" } as const;
 
 /** Names the event that was started, takes the times it proposes, and makes it. Returns the event's own address. */
@@ -61,10 +61,10 @@ test("a press on a template starts the event, which then holds its quests in Ara
   const event = await nameIt(page, "ar", "مهرجان الرياض");
 
   await page.goto(`${event}/quests`);
-  await expect(page.getByText("على المسارح").first()).toBeVisible();
-  await expect(page.getByText("تحدّي الرقص").first()).toBeVisible();
+  await expect(page.getByText("على المسارح").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText("تحدّي الرقص").filter({ visible: true }).first()).toBeVisible();
   await page.goto(`${event.replace("/ar/", "/en/")}/rewards`);
-  await expect(page.getByText("Backstage tour").first()).toBeVisible();
+  await expect(page.getByText("Backstage tour").filter({ visible: true }).first()).toBeVisible();
 });
 
 test("the same templates read in English, and Start blank makes an event with no quests", async ({
@@ -77,8 +77,8 @@ test("the same templates read in English, and Start blank makes an event with no
   await page.getByRole("link", { name: /^Conference.*Quests: \d+ · Rewards: \d+/ }).click();
   const conference = await nameIt(page, "en", "Tech Conference");
   await page.goto(`${conference}/quests`);
-  await expect(page.getByText("Start your day").first()).toBeVisible();
-  await expect(page.getByText("Check in").first()).toBeVisible();
+  await expect(page.getByText("Start your day").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText("Check in").filter({ visible: true }).first()).toBeVisible();
 
   await page.goto(`${list}/new`);
   await page.getByRole("link", { name: START.en }).click();
@@ -116,7 +116,7 @@ test("the guided setup fills an empty draft from a template after a confirmation
   await expect(page.getByRole("heading", { name: "Start from a template" })).toHaveCount(0);
 
   await page.goto(`${event}/quests`);
-  await expect(page.getByText("Visit the library").first()).toBeVisible();
+  await expect(page.getByText("Visit the library").filter({ visible: true }).first()).toBeVisible();
   // It has quests now, so a template can no longer start it.
   await page.goto(`${event}/setup`);
   await expect(page.getByLabel("Name in English", { exact: true })).toHaveValue("Campus Day");

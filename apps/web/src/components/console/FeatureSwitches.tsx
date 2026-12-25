@@ -1,6 +1,6 @@
 "use client";
 
-import type { FeatureRow, Language } from "@questify/shared";
+import { asWritten, type FeatureRow, type Language } from "@questify/shared";
 import { useState } from "react";
 import { ActionDialog } from "#src/components/console/ActionDialog.tsx";
 import { MessageFields } from "#src/components/console/MessageFields.tsx";
@@ -46,7 +46,9 @@ function OffDialog({
     stale: () => void;
   }>) {
   const t = translatorFor(language);
-  const [message, setMessage] = useState<MessageDraft>(row.message ?? NO_MESSAGE);
+  const [message, setMessage] = useState<MessageDraft>(
+    row.message === null ? NO_MESSAGE : asWritten(row.message),
+  );
   const [tried, setTried] = useState(false);
   const { failed } = useToast();
   const readNow = useReadNow(language);

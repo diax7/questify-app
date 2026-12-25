@@ -553,8 +553,8 @@ export const layoutOf = (
       {
         question: t("Where do I collect my prize?", "أين أستلم جائزتي؟"),
         answer: t(
-          "Go to the Prize desk (pin 2 on the map) within 24 hours of reserving. Tap Collect when you reach the guide.",
-          "توجّه إلى مكتب الجوائز (رقم 2 على الخريطة) خلال 24 ساعة من الحجز. اضغط على زر الاستلام عند وصولك إلى المرشد.",
+          "Go to the Prize desk (pin 2 on the map) within 24 hours of reserving. Tap Show my QR when you reach the guide.",
+          "توجّه إلى مكتب الجوائز (رقم 2 على الخريطة) خلال 24 ساعة من الحجز. اضغط «اعرض رمزي» عند وصولك إلى المرشد.",
         ),
       },
       {

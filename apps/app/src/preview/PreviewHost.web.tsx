@@ -1,8 +1,10 @@
 import { router, usePathname, useSegments } from "expo-router";
 import { useEffect, useRef } from "react";
+import { keyValueStore } from "#src/api/app-session.ts";
 import { useOpenSheets } from "#src/components/sheet-count.ts";
 import type { LivePhone } from "#src/preview/phone.ts";
 import { screenAt, stepsTo, type Shown } from "#src/preview/places.ts";
+import { noteTrail } from "#src/trail/trail-memory.ts";
 
 /** The first screen draws itself within this once its answers are here. */
 const DRAWN_MS = 60;
@@ -33,9 +35,14 @@ function useWays(phone: LivePhone): void {
     () =>
       phone.listen((message) => {
         if (message.type !== "open") return;
-        const now = { ...shown.current, questId: asked.current };
-        const { closeSheet, way } = stepsTo(eventId, now, message.place);
-        asked.current = message.place.questId;
+        const { place } = message;
+        const { closeSheet, way } = stepsTo(
+          eventId,
+          { ...shown.current, questId: asked.current },
+          place,
+        );
+        asked.current = place.questId;
+        if (place.view === "list") void noteTrail(keyValueStore, eventId, { list: true });
         if (closeSheet) phone.closeSheet();
         if (way !== undefined) router[way.move](way.href);
       }),
@@ -43,9 +50,21 @@ function useWays(phone: LivePhone): void {
   );
 }
 
+/**
+ * The phone is this event's alone. Wherever the app leaves an event for Questify's own Home, by a tap or because it takes an
+ * answer for the event's end, there is nothing to show here: it comes back.
+ */
+function useWayBack(eventId: string): void {
+  const outside = usePathname() === "/home";
+  useEffect(() => {
+    if (outside) router.replace(`/event/${eventId}`);
+  }, [outside, eventId]);
+}
+
 function Line({ phone }: Readonly<{ phone: LivePhone }>) {
   const screen = screenAt(phone.eventId, usePathname());
   useWays(phone);
+  useWayBack(phone.eventId);
   useEffect(() => phone.say({ type: "at", screen }), [phone, screen]);
   useEffect(() => {
     let drawn: ReturnType<typeof setTimeout> | undefined;

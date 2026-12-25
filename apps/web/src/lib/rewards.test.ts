@@ -172,7 +172,7 @@ describe("shopRequest", () => {
       ...SETTINGS,
       pickupMinutes: 90,
       daysAfter: 2,
-      rules: { ar: null, en: "One each" },
+      rules: { ...SETTINGS.rules, en: "One each" },
       spendLowersRank: true,
     };
     expect(shopRequest(edited, SETTINGS)).toEqual({
@@ -185,6 +185,20 @@ describe("shopRequest", () => {
       reservation: false,
     });
   });
+
+  // The API reads a language left out of the rules as empty, so one language alone would delete the other.
+  it.each([
+    ["en", "Two each", { ar: "واحدة لكل شخص", en: "Two each" }],
+    ["ar", "اثنتان لكل شخص", { ar: "اثنتان لكل شخص", en: "One each" }],
+    ["ar", "", { ar: "", en: "One each" }],
+  ] as const)(
+    "sends both languages of the rules when only %s is written: %j",
+    (lang, text, rules) => {
+      const written = { ...SETTINGS, rules: { ar: "واحدة لكل شخص", en: "One each" } };
+      const edited = { ...written, rules: { ...written.rules, [lang]: text } };
+      expect(shopRequest(edited, written)).toEqual({ rules });
+    },
+  );
 
   it("sends nothing when nothing is different, also when empty rules were opened as text", () => {
     expect(shopRequest({ ...SETTINGS }, SETTINGS)).toEqual({});
@@ -373,6 +387,9 @@ describe("the prize desk (FR-1716, ADR-150)", () => {
     );
     expect(deskProblem({ ...draft, windows: [{ ...day, opensAt: "" }] })).toBe("deskHours");
     expect(deskProblem({ ...draft, windows: [{ ...day, closesAt: "" }] })).toBe("deskHours");
+    expect(deskProblem({ ...draft, windows: [{ ...day, opensAt: "0030-01-01T10:00" }] })).toBe(
+      "deskHours",
+    );
     expect(
       deskProblem({
         ...draft,

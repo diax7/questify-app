@@ -31,6 +31,7 @@ const WORDS = {
   price: "office.between",
   stock: "office.between",
   perPlayerLimit: "office.between",
+  opensAt: "office.notATime",
   closesAt: "rewards.invalid.closesAt",
   desk: "office.deskPlaceMissing",
 } as const satisfies Partial<Record<RewardFormField, MessageKey>>;

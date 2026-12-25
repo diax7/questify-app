@@ -9,7 +9,7 @@ import { LiveNow } from "#src/components/overview/LiveNow.tsx";
 import { LookStep } from "#src/components/overview/LookStep.tsx";
 import { NotRead } from "#src/components/overview/NotRead.tsx";
 import { WrapUp } from "#src/components/overview/WrapUp.tsx";
-import { FACE } from "#src/lib/overview.ts";
+import { FACE, showsLook } from "#src/lib/overview.ts";
 import { useHeld } from "#src/lib/use-held.ts";
 import { useStepFocus } from "#src/lib/use-step-focus.ts";
 
@@ -50,7 +50,7 @@ export function EventHome() {
   const pathname = usePathname();
   const asked = useSearchParams();
   const made = asked.has("made");
-  const look = made || asked.get("step") === "look";
+  const look = showsLook(asked, info?.facts ?? null);
   useMade(made, pathname);
   useStepFocus(look ? "look" : "event");
   if (info === null) {

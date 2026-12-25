@@ -7,6 +7,8 @@ import {
   readEventTerms,
   readEventTexts,
   sameLayout,
+  termsAsWritten,
+  termsInBoth,
   type Branding,
   type EventDockItem,
   type EventLayout,
@@ -25,14 +27,15 @@ import type { PostResult } from "#src/lib/post-json.ts";
 import {
   WORDS,
   checkTerms,
+  fieldToMend,
   previewOf,
   refusedTermFieldOf,
   termsBodyOf,
   type TermField,
 } from "#src/lib/terms.ts";
-import { bodyOf, draftOf, problemOf, type TextsDraft } from "#src/lib/texts-editor.ts";
+import { bodyOf, draftOf, nameInBoth, problemOf, type TextsDraft } from "#src/lib/texts-editor.ts";
 
-/** What the Design pages hold while the organizer edits: the event's look with its words as they are typed. */
+/** What the Design pages hold while the organizer edits: the event's look with its words as they are written. */
 export type DesignDraft = Readonly<{
   branding: Branding;
   terms: EventTerms;
@@ -46,6 +49,7 @@ export type DesignPart = (typeof DESIGN_PARTS)[number];
 
 export const draftFrom = (look: PreviewLook): DesignDraft => ({
   ...look,
+  terms: termsAsWritten(look.terms),
   texts: draftOf(look.texts),
 });
 
@@ -133,15 +137,11 @@ export function firstFault(draft: DesignDraft, parts: readonly DesignPart[]): De
 export const tabOf = (fault: DesignFault): "texts" | "layout" =>
   fault.part === "layout" ? "layout" : "texts";
 
-/** The language of the one box a fault is about; null where a text in either language will do. */
-export const languageOf = (fault: DesignFault): Language | null =>
-  fault.part === "layout" ? null : fault.field.language;
-
 const STORED: Readonly<
   Record<DesignPart, (body: Record<string, unknown>) => Partial<DesignDraft>>
 > = {
   branding: ({ branding }) => ({ branding: readBranding(branding) }),
-  terms: ({ terms }) => ({ terms: readEventTerms(terms) }),
+  terms: ({ terms }) => ({ terms: termsAsWritten(readEventTerms(terms)) }),
   texts: ({ texts }) => ({ texts: draftOf(readEventTexts(texts)) }),
   layout: ({ layout }) => ({ layout: readEventLayout(layout) }),
 };
@@ -185,11 +185,11 @@ export function afterSave(
   return { ...draft, ...Object.fromEntries(untouched.map((part) => [part, kept[part]])) };
 }
 
-/** The word a refused save names, when it names one of the form's. */
-export function refusedWord({ refused }: DesignSaved): DesignFault | null {
+/** The word a refused save of `sent` names, when it names one of the form's. */
+export function refusedWord({ refused }: DesignSaved, sent: DesignDraft): DesignFault | null {
   const terms = refused.find(({ part }) => part === "terms");
   const field = refusedTermFieldOf(terms?.result.body);
-  return field === undefined ? null : { part: "terms", field };
+  return field === undefined ? null : { part: "terms", field: fieldToMend(sent.terms, field) };
 }
 
 /** What a press on Save found wrong, and the draft it found it in. */
@@ -289,15 +289,15 @@ export const BAR_NAMES: Readonly<Record<EventDockItem, EventTextKey>> = {
   rewards: "nav.rewards",
 };
 
-/** A name in the app's bar as the draft has it: the event's own, or Questify's with the event's words in it. */
-export function nameInBar(
-  { texts, terms }: DesignDraft,
-  language: Language,
-  key: EventTextKey,
-): string {
-  const own = texts[language][key].trim();
-  return own === "" ? translatorFor(language, terms)(key) : own;
+/** Questify's own name for something in the app, with the event's words in it. */
+export function ownName(draft: DesignDraft, language: Language, key: EventTextKey): string {
+  const terms = termsInBoth(draft.terms);
+  return translatorFor(language, terms)(key);
 }
+
+/** A name in the app's bar as the draft has it: the event's own, which one language gives to both, or Questify's. */
+export const nameInBar = (draft: DesignDraft, language: Language, key: EventTextKey): string =>
+  nameInBoth(draft.texts, key)[language] || ownName(draft, language, key);
 
 /** The part of a draft that a style sets. */
 export const styledOf = ({ branding, terms, layout }: DesignDraft): Styled => ({

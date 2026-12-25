@@ -69,11 +69,11 @@ test("the owner gives points, takes them back and gives them to a list", async (
   const menu = await openMore(page, "النقاط الممنوحة");
   await menu.getByRole("menuitem", { name: "حدود المنح اليدوي" }).click();
   const limits = page.getByRole("dialog", { name: "حدود المنح اليدوي" });
-  await limits.getByLabel("الحد للمنح الواحد").fill("100");
-  await limits.getByLabel("الحد اليومي لكل شخص").fill("50");
+  await limits.getByRole("textbox", { name: "الحد للمنح الواحد" }).fill("100");
+  await limits.getByRole("textbox", { name: "الحد اليومي لكل شخص" }).fill("50");
   await limits.getByRole("button", { name: "حفظ" }).click();
   await expect(limits.getByText("الحد اليومي يجب ألا يقل عن حد المنح الواحد.")).toBeVisible();
-  await limits.getByLabel("الحد اليومي لكل شخص").fill("400");
+  await limits.getByRole("textbox", { name: "الحد اليومي لكل شخص" }).fill("400");
   await limits.getByRole("button", { name: "حفظ" }).click();
   await expect(said("حُفظت")).toBeVisible();
   await expect(limits).toHaveCount(0);

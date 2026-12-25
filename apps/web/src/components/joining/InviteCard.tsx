@@ -40,8 +40,8 @@ function InChat({
       <strong>{name}</strong>
       <span>{about}</span>
       {byLink ? (
-        <span dir="ltr" className={styles.link}>
-          {link}
+        <span className={styles.link}>
+          <bdi dir="ltr">{link}</bdi>
         </span>
       ) : null}
     </div>
@@ -141,7 +141,7 @@ export function InviteCard({
         <>
           {invitation.opens ? null : <Badge>{t("office.opensLater")}</Badge>}
           <LanguageKeys
-            label={t("office.inviteLanguage")}
+            label={t("office.posterLanguage")}
             value={invitation.spoken}
             choose={speak}
           />

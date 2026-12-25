@@ -6,7 +6,8 @@
   min-inline-size: 0;
 }
 
-/* The search stays in sight over thousands of rows. What goes under it is gone before it shows above. */
+/* The search stays in sight over thousands of rows. What goes under it is gone before it shows above. How high it is, the
+   page says in `--bar`. */
 .tools {
   position: sticky;
   inset-block-start: calc(var(--header-height) + var(--strip, 0px));
@@ -17,11 +18,11 @@
   background: var(--color-background);
 }
 
-/* A phone that shows its keyboard has no room for both the search and the box somebody types in. */
-@media (max-width: 40rem) {
-  .texts:has(.open) > .tools {
-    position: static;
-  }
+/* As wide as the list with its shadow, which would show beside them. */
+.tools,
+.head {
+  margin-inline: -4px;
+  border-inline: 4px solid var(--color-background);
 }
 
 .rows {
@@ -29,7 +30,71 @@
   min-inline-size: 0;
 }
 
-.rows > ul {
+/* The texts of one screen. When the list of screens leads here, its name stops where it stays in sight. */
+.part {
+  min-inline-size: 0;
+  scroll-margin-block-start: calc(var(--strip, 0px) + var(--bar, 4.25rem) - var(--space-md));
+}
+
+.part + .part {
+  margin-block-start: var(--space-md);
+}
+
+/* The screen's name, quieter than the page's, under the search for as long as its texts go by. */
+.head {
+  position: sticky;
+  inset-block-start: calc(var(--header-height) + var(--strip, 0px) + var(--bar, 4.25rem) - 1px);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-block-size: var(--control-height);
+  margin-block: 0;
+  font: inherit;
+  font-weight: var(--weight-strong);
+  background: var(--color-background);
+}
+
+.head > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-block-size: var(--control-height);
+  margin-inline: calc(var(--space-sm) * -1);
+  padding: 0 var(--space-sm);
+  font: inherit;
+  text-align: start;
+  color: var(--ink);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.head svg {
+  flex: none;
+  rotate: 90deg;
+  color: var(--color-text-muted);
+}
+
+.head > button:hover,
+.head > button:hover svg {
+  color: var(--pine);
+}
+
+.head > button:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+  border-radius: var(--radius-sm);
+}
+
+/* A phone that shows its keyboard has no room for the search, the screen's name and the box somebody types in. */
+@media (max-width: 40rem) {
+  .texts:has(.open) :is(.tools, .head) {
+    position: static;
+  }
+}
+
+.part > ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -49,8 +114,20 @@
   padding-block: var(--space-md);
   padding-inline: var(--space-lg) var(--space-md);
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 5.25rem;
-  scroll-margin-block: 5rem var(--space-md);
+  contain-intrinsic-block-size: auto 1.625rem;
+}
+
+/* The room of the rows that are not drawn yet. */
+.rest {
+  block-size: calc(var(--rows) * 3.2rem);
+}
+
+/* What takes the focus is not under the search or the screen's name. */
+.row,
+.open,
+.edit {
+  scroll-margin-block: calc(var(--strip, 0px) + var(--bar, 4.25rem) + var(--control-height))
+    var(--space-md);
 }
 
 :is(.row, .open) + :is(.row, .open) {
@@ -95,6 +172,13 @@
   color: var(--color-text-muted);
 }
 
+/* What somebody searched for. */
+.found {
+  color: inherit;
+  background: color-mix(in srgb, var(--brass) 38%, transparent);
+  border-radius: 3px;
+}
+
 /* What a line is, before the line. */
 .what {
   font-weight: var(--weight-medium);
@@ -136,14 +220,31 @@
   overflow-wrap: break-word;
 }
 
+/* What a text is called shows where somebody asks for it: in a search for it, in the open row, and in the row that has
+   the keyboard's place. */
+.name[data-quiet] > code,
+.name[data-quiet]:not(:has(> :not(code))) {
+  display: none;
+}
+
+.row:has(> .edit:focus-visible) > .name {
+  display: flex;
+}
+
+.row:has(> .edit:focus-visible) > .name > code {
+  display: inline;
+}
+
+/* In the middle of the words beside it. A line of them is lower than a press area, and the row stays as low as they are. */
 .edit,
 .lock {
-  grid-area: 1 / 3 / span 2;
+  grid-area: 1 / 3;
   align-self: center;
   display: grid;
   place-items: center;
   inline-size: var(--control-height);
   block-size: var(--control-height);
+  margin-block: calc((1.5rem - var(--control-height)) / 2);
   color: var(--color-text-muted);
 }
 
@@ -185,7 +286,11 @@
     grid-template-columns: minmax(0, 1fr) var(--control-height);
     column-gap: var(--space-md);
     padding-inline: var(--space-md) var(--space-xs);
-    contain-intrinsic-block-size: auto 7rem;
+    contain-intrinsic-block-size: auto 4rem;
+  }
+
+  .rest {
+    block-size: calc(var(--rows) * 5.5rem);
   }
 
   .row > :is(.cell, .name) {
@@ -194,7 +299,7 @@
 
   .edit,
   .lock {
-    grid-area: 1 / 2 / span 3;
+    grid-area: 1 / 2 / span 2;
   }
 }
 
@@ -202,7 +307,6 @@
 .open {
   padding: var(--space-lg);
   background: color-mix(in srgb, var(--mist) 40%, var(--color-surface));
-  scroll-margin-block: 5rem var(--space-md);
 }
 
 .editor {

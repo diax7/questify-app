@@ -58,7 +58,8 @@ export const DeadInvitation = ({
     size="page"
     art="invitation-void"
     tab={tab}
-    title={<Said bad>{title}</Said>}
+    title={title}
+    said="alert"
     fact={why === null ? null : <Said bad>{why}</Said>}
     action={action}
   />

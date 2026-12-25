@@ -29,14 +29,23 @@ describe("checking a staff briefing", () => {
     });
   });
 
-  it("names the first field that fails, in the order title Arabic, title English, text Arabic, text English", () => {
-    expect(checkStaffBriefing({ ...GOOD, titleEn: "", bodyAr: "" })).toEqual({
-      ok: false,
-      field: "titleEn",
-      issue: "required",
+  it("takes a title and a text in one language each, which then stand in both (ADR-898)", () => {
+    expect(checkStaffBriefing({ ...GOOD, titleEn: "", bodyAr: " \u200B " })).toEqual({
+      ok: true,
+      draft: {
+        titleAr: GOOD.titleAr,
+        titleEn: GOOD.titleAr,
+        bodyAr: GOOD.bodyEn,
+        bodyEn: GOOD.bodyEn,
+      },
     });
-    expect(checkStaffBriefing({ ...GOOD, titleAr: " \u200B ", bodyEn: "" })).toMatchObject({
-      field: "titleAr",
+  });
+
+  it("names the first field that fails, the title before the text", () => {
+    expect(checkStaffBriefing({ ...GOOD, bodyAr: "", bodyEn: "" })).toEqual({
+      ok: false,
+      field: "bodyAr",
+      issue: "required",
     });
     expect(checkStaffBriefing(blankStaffBriefing())).toMatchObject({
       ok: false,

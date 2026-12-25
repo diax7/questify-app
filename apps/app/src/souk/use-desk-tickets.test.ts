@@ -354,6 +354,58 @@ describe("a payment nobody heard of", () => {
     expect(page.hook.now().problem).toBeNull();
   });
 
+  it("is not told after Not now when it had not gone through, also when the list is quicker than the answer", async () => {
+    const page = await unheard();
+    const { gate, says } = slowly();
+    server.says["POST decline"] = says;
+    server.says["POST accept"] = GONE;
+    await page.hook.does(() => {
+      void page.hook.now().answer(page.hook.now().tickets[0]!, false);
+    });
+    await page.wait();
+    expect(page.states()).toEqual([]);
+    expect(page.hook.now().problem).toBeNull();
+    await page.hook.does(() => gate.opens(LET_GO()));
+    await page.wait();
+    expect(page.states()).toEqual([]);
+    expect(page.hook.now()).toMatchObject({ pressed: null, problem: null });
+  });
+
+  it("is told again when the player says yes once more after a Not now that came to nothing", async () => {
+    const page = await unheard();
+    server.says["GET desk-items"] = desk({ sales: [SALE] });
+    await page.press(false);
+    await page.press(true);
+    server.says["GET desk-items"] = desk({});
+    server.says["POST accept"] = GONE;
+    await page.wait();
+    expect(page.states()).toEqual([]);
+    expect(page.hook.now().problem).toEqual({ ar: "خطأ", en: "Error" });
+    expect(new Set(keys()).size).toBe(1);
+  });
+
+  it("is not told over the next thing the desk holds out, whether that comes later or at once", async () => {
+    const next = { ...SALE, id: "next" };
+    const page = await unheard();
+    server.says["POST accept"] = GONE;
+    await page.wait();
+    expect(page.hook.now().problem).toEqual({ ar: "خطأ", en: "Error" });
+    server.says["GET desk-items"] = desk({ sales: [next] });
+    // Nothing lies there, so the desk is asked again when the player asks.
+    await page.hook.does(() => page.hook.now().again());
+    expect(page.states()).toEqual(["here"]);
+    expect(page.hook.now().problem).toBeNull();
+    await page.hook.leaves();
+    emptyTickets();
+
+    const second = await unheard();
+    server.says["POST accept"] = GONE;
+    server.says["GET desk-items"] = desk({ sales: [next] });
+    await second.wait();
+    expect(second.states()).toEqual(["here"]);
+    expect(second.hook.now().problem).toBeNull();
+  });
+
   it("is told in the server's words when it did not go through, in the place of the loss", async () => {
     const page = await unheard();
     expect(page.hook.now().problem).toEqual(MESSAGES["join.network"]);

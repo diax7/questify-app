@@ -3,7 +3,7 @@ import type { Translate } from "#src/lib/language.ts";
 import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
 
 /** The fewest characters of a password, as the API takes it (its password.ts). */
-export const PASSWORD_LEAST = 12;
+export const PASSWORD_LEAST = 10;
 
 /** What is wrong with a new password or with its repetition, each for its own field. */
 export type NewPasswordErrors = Readonly<{ password?: string; confirm?: string }>;

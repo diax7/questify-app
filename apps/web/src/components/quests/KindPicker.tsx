@@ -10,6 +10,7 @@ import { KIND_NAMES, KIND_NOTES, kindsByFamily, type Family } from "#src/lib/que
 import { Badge } from "#src/ui/Feedback.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import { infoTip } from "#src/ui/info.tsx";
+import { Titled } from "#src/ui/Titled.tsx";
 
 type Choosing = Readonly<{
   language: Language;
@@ -110,8 +111,9 @@ export function KindHead({
     <div className={styles.kindHead}>
       <img src={WEB_ART[QUEST_ART[kind]]} alt="" width={52} height={52} />
       <div>
-        <strong>{t(KIND_NAMES[kind])}</strong>
-        {note === undefined ? null : infoTip(t, note)}
+        <Titled info={note && infoTip(t, note)} title={t(KIND_NAMES[kind])}>
+          <strong>{t(KIND_NAMES[kind])}</strong>
+        </Titled>
       </div>
       {change === undefined ? null : (
         <Button size="sm" disabled={disabled} onClick={change}>

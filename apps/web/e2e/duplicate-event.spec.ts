@@ -34,7 +34,7 @@ test("the owner copies an event into a new draft with new times, in Arabic and E
   await (await openMore(page, "ملتقى نجد")).getByRole("menuitem", { name: "نسخ" }).click();
   await expect(page).toHaveURL(/\/new\?step=basics&copy=[0-9a-f-]{36}$/);
 
-  const name = page.getByLabel("اسم الفعالية", { exact: true });
+  const name = page.getByLabel("الاسم بالعربية", { exact: true });
   await expect(name).toHaveValue("ملتقى نجد (نسخة)");
   await expect(page.getByLabel("تبدأ", { exact: true })).toHaveValue(/T09:00$/);
   await expect(page.getByLabel("تنتهي", { exact: true })).toHaveValue(/T17:00$/);
@@ -42,7 +42,6 @@ test("the owner copies an event into a new draft with new times, in Arabic and E
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 
-  await page.getByRole("button", { name: "إضافة الإنجليزية" }).click();
   await page.getByLabel("الاسم بالإنجليزية", { exact: true }).fill("Najd Meetup 2");
   await page.getByLabel("تبدأ", { exact: true }).fill("2031-03-01T09:00");
   await page.getByLabel("تنتهي", { exact: true }).fill("2031-03-01T17:00");

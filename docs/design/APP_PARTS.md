@@ -80,12 +80,13 @@ const room = useSceneRoom("steps");
 ## Sheet
 
 ```tsx
-<Sheet visible={open} title={t("shop.collect")} onClose={close} busy={sending}
+<Sheet visible={open} title={name} onClose={close} busy={sending}
   footer={<Button label={t("souk.reserve")} busy={sending} onPress={reserve} />}>…</Sheet>
 ```
 
 - **Keep it mounted and turn `visible`.** It rises and falls by itself and still shows what it last held while it falls. One that is mounted and unmounted
   vanishes without the fall.
+- **A page that opens over it,** such as the scanner or a game, hides it as it is. When the player comes back it stands there without rising again, or is gone when it was closed meanwhile.
 - **One sheet per screen.** Change what it holds; never close one to open another: an iPhone cannot open the second while the first is leaving.
 - `busy` keeps it open until the server has answered. `closeLabel` gives closing other words ("Not now") on a quiet button; the round one stays.
 - `compact`: the content shows the title itself; `lead` then stands at the start of the head, such as what can be spent above something with a price. `page`: the whole height, for long content. `bare`: only the frame, for a `Moment`. `only`: the button in the
@@ -118,8 +119,9 @@ const read = useRead(() => fetchForYou(api.session), []);
   (`home/use-app-wide.ts`) into its `together`. A page of its own asks `usePause()` (`home/use-home-config.ts`) why nothing can be played now, in the team's words, and says so
   where the next move would be; `<PlatformNotices only="pause" />` draws one kind of notice.
 - **`<ProfileGate />`** (`questify/ProfileGate.tsx`) stands in for a page about the player until the profile is there: bones (`outline` for the page's own), the way to sign in, or a retry.
-- **What can be spent:** `useBalance(eventId)` and `noteBalance(eventId, balance)` (`event/purse.ts`), drawn by `PurseChip` (`event/PurseChip.tsx`). Note a new
-  balance when the server's answer is there, never before.
+- **What can be spent:** `useBalance(eventId)` and `noteBalance(eventId, balance)` (`event/purse.ts`), drawn by `PurseChip` (`event/PurseChip.tsx`). In the event bar
+  it leads to the points history; on a sheet and in the history itself it only shows. Note a new balance when the server's answer is there, never before.
+  A payment that only the quest list tells of (a scan by the team, an approved photo) has the balance read again by itself (`event/purse-read.ts`).
 - **A change** (`POST` and so on): `busy` on its button, `<Problem problem={…} />` under it for the server's own words, a steady `oneAtATime(call)` (`api/one-at-a-time.ts`)
   where a second press must not send twice.
 
@@ -186,8 +188,9 @@ return (
 | The way to a venue | `venueLink(venue, mapsOf(Platform.OS))` (`event/venue-link.ts`) | The maps of an iPhone, of an Android phone, or a page on the web: a `geo:` link does nothing in a browser |
 | Progress | `Meter` | `value`, `goal`, `label` says it in words; `settled` stands at its value from the first moment |
 | A short state on a card | `Tag` | `tone` `good`, `hot`, `bad`, `calm`; `raised` on a picture; `lead` puts a small picture of your own before the word |
-| A button | `Button` (`Controls.tsx`) | `kind` `primary` (one per screen), `quiet`, `text`, `danger`; `busy` turns the coin; `after` draws what stands behind the words, such as a price with its coin, which says its currency itself |
+| A button | `Button` (`Controls.tsx`) | `kind` `primary` (one per screen), `quiet`, `text`, `danger`; `busy` turns the coin; `icon` is a line icon before the words, where the thing itself is a sign, such as the QR code; `after` draws what stands behind the words, such as a price with its coin, which says its currency itself; `muted` with `text` is quiet ink for what a person rarely wants, such as cancelling, and stands last |
 | A round tool | `RoundButton` | `icon`, `label`, `selected` for one that stays on; `mirror` turns a sign that has a side around in Arabic, such as a list; `quiet` is only the sign, for a small tool beside words |
+| A small control with its word, such as the flag of the goal | `Pill` (`souk/Pill.tsx`) | `icon`, `label`, `selected` for one that stays on, `raised` on a picture. Where the word has no room, a `RoundButton` with the same icon |
 | A text field | `Field` (`Controls.tsx`) | `label` is also its name for a screen reader; `info` puts an `InfoTip` beside it |
 | Why something waits or rests | `Note` | `art` and one sentence on a quiet card; `alert` when it came just now |
 | What went wrong, under its cause | `Alarm`, `Problem` (`Controls.tsx`) | `Problem` takes the server's own words; `Alarm line` is for a few words, in one line |
@@ -206,11 +209,14 @@ return (
 | An amount in words, for a sentence or a screen reader | `amountText(t, terms, language, amount)` (`event/amount.ts`) | "40 points", «نقاط: 40» (R26). On the screen the coin and the number say it alone |
 | An event before one is in it | `EventRow` (`home/EventRow.tsx`), `GateWindow` (`home/GateWindow.tsx`) | A line of a list with its picture in a small gate; its picture seen through the large one. `phase` (`home/now.ts`) dims what has not begun and pales what is over |
 | When and where an event is | `startFact` (`home/now-facts.ts`) in `FactTag` (`home/NowCard.tsx`), `daysText` (`event/when.ts`), `whereText` (`event/where.ts`) | `whereText` names the city once, also when the place names it |
+| When something was: a receipt, a used ticket | `dateText(instant, zone, language)` (`event/when.ts`) | "24 Dec · 13:28", in the event's own time. One word that never breaks |
 | The way to a place of the event | `openWay(way, eventId, id)` (`event/ways.ts`) | `id` is the quest or the prize that stands open there. From a page that lies over the tabs it is `leaveFor`, and that page is gone |
-| The prize a player saves for | `GoalCard` (`event/GoalCard.tsx`) | `goal`, `zone`, `onPress`; `art` where the page knows the prize's kind and shelf (`drawingOf`, `souk/pictured.ts`); `facts` (its price, how many are left, what stands in the way) and `sponsor` where the prize stands nowhere else on the page; `shut` takes the button away where the page knows that it cannot be reserved now |
+| The prize a player saves for | `GoalCard` (`event/GoalCard.tsx`) | `goal`, `zone`, `onPress`; `art` where the page knows the prize's kind and shelf (`drawingOf`, `souk/pictured.ts`); `facts` (its price, how many are left, what stands in the way) and `sponsor` where the prize stands nowhere else on the page; `shut` takes the button away where the page knows that it cannot be reserved now; `inside` puts its title on the card, with the flag, where every line of the page counts |
+| What is still to earn for a prize | `ToGo` (`event/ToGo.tsx`) | `price`, `missing`: the exact number in brass, and the track under it, which says nothing of its own; `slim` in a list; the price or another thing before the number as its child |
 | A ticket for something that waits at a desk | `Ticket` with `TicketFace` (`souk/`) | Green while it waits; cream, torn and sealed once it was used. `kept` draws the piece the player keeps, the children are the small one the desk takes. `tear` is `whole`, `tears` or `torn`, and only the server's word tears it |
 | A camera inside a page | `CameraBox` (`Camera.tsx`) | `height`, `onRead`, `on={false}` while a code is checked. It asks, explains a refusal, has the light, keeps the phone awake |
 | A picture | `Art` (`art/Art.tsx`) | `name`, `size`, `dim`. Always decorative: the words beside it name it |
+| A phone of 320 px, or one with everything drawn larger | `useSmallPhone()` (`components/small-phone.ts`) | True under 360 px: pictures are smaller there, and what another page says as well is left to that page |
 | A picture the organizer sent | `OrganizerImage` (`event/OrganizerImage.tsx`) | `eventId`, `imageId`, `label`, a `style` with its size, and as `fallback` the drawn picture. Bones first, then it fades in |
 | The fennec | `Guide` (`art/Guide.tsx`) | `pose`, `size`; it blinks and waves by itself. `lively={false}` where something else is already alive |
 | A player's face | `Avatar` | `name`, `username`, `size`, `equipment`: the character in its frame. Room for one picture only: `faceOf(name, equipment)` (`avatar-look.ts`) in `Art` |
@@ -290,7 +296,7 @@ What moves on by itself also asks `useScreenReader() === false`; what helps a li
 | A painted place is alive at night | `RisingSparks` | `night` from 0 to 1; mount it only where things move |
 | A page looks at another part of a painted place | `usePan(part, place)` (`home/use-pan.ts`) | The painting goes there; a window that changes its size moves nothing |
 | Bones | `Loading` around `Bone`, `ListSkeleton` | As the real content will stand |
-| A thing with its own rise and fall | `usePresence(open)` | `drawn` says how long to draw it |
+| A thing with its own rise and fall | `usePresence(open)` | `drawn` says how long to draw it. In a window that another page can cover, pass `seen: false` while it is covered: a motion that is cut off never says that it ended |
 
 ## Left and right
 

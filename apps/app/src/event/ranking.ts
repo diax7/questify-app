@@ -60,19 +60,28 @@ export function podiumPlaces(top: readonly ShownRow[]): readonly (ShownRow | und
   return [top[1], top[0], top[2]];
 }
 
-/** The medal on the edge of a block, half of it over the words. */
+/** The medal lies on the edge of a block, and hangs so far down over it. */
 export const MEDAL = 30;
-/** One line of a name, one of a score, and what half the medal and the air take around them. */
-const NAME_LINE = 20;
-const SCORE_LINE = 20;
-const AROUND = 24;
-/** How much higher than the third the second and the first stand. */
-const SECOND = 9;
-const FIRST = 22;
+export const MEDAL_OVER = 10;
 const FACE_LEAST = 40;
 const FACE_MOST = 78;
 /** The faces beside the first are a little smaller. */
 const BESIDE = 0.84;
+
+/**
+ * What stands on a block under the medal: the number of the place, a name over one line or two, the score, and the air at
+ * the foot; and how much higher than the third the second and the first stand.
+ */
+type Words = Readonly<{
+  place: number;
+  name: readonly [one: number, two: number];
+  score: number;
+  foot: number;
+  second: number;
+  first: number;
+}>;
+const ROOMY: Words = { place: 27, name: [20, 38], score: 20, foot: 9, second: 9, first: 22 };
+const LOW: Words = { place: 18, name: [18, 32], score: 18, foot: 6, second: 7, first: 16 };
 
 export type PodiumMetrics = Readonly<{
   /** How wide the face of the first is, and of the two beside it. */
@@ -80,30 +89,42 @@ export type PodiumMetrics = Readonly<{
   beside: number;
   /** The second, the first and the third block. */
   blocks: readonly [number, number, number];
-  /** How high the room for a name is on each of them. */
+  /** How high the place's number, the room for a name and the line of the score are, and the air under them. */
+  place: number;
   name: number;
+  score: number;
+  foot: number;
 }>;
+
+/** A podium with these words; `face` is what is left for the face of the first. */
+function laidOut(height: number, words: Words, lines: 1 | 2, scored: boolean, scale: number) {
+  const { place, name, score, foot, second, first } = words;
+  const large = (line: number) => Math.round(line * scale);
+  const parts = { place: large(place), name: large(name[lines - 1] ?? 0) };
+  const line = scored ? large(score) : 0;
+  const third = MEDAL_OVER + parts.place + parts.name + line + foot;
+  const blocks = [third + second, third + first, third] as const;
+  return { ...parts, score: line, foot, blocks, face: Math.round(height - third - first) };
+}
 
 /**
  * The parts of a podium of this height. A block is as high as the words on it, and the faces take what is left over the
- * highest. The names get a second line where the faces keep their size, and also where one of them is `long`: then the
- * faces are smaller. `scale` is the phone's text size.
+ * highest, up to their full size; where they would not reach it, the words stand closer. `lines` is how many the names
+ * need: with too little room for two, a name is written smaller in one. Only the largest text on the smallest phone leaves
+ * the number to the medal. `scale` is the phone's text size.
  */
 export function podiumMetrics(
   height: number,
   withScore: boolean,
-  { scale = 1, long = false }: Readonly<{ scale?: number; long?: boolean }> = {},
+  { scale = 1, lines = 1 }: Readonly<{ scale?: number; lines?: 1 | 2 }> = {},
 ): PodiumMetrics {
-  const nameOf = (lines: number) => Math.round(NAME_LINE * lines * scale);
-  const lowest = (lines: number) =>
-    AROUND + nameOf(lines) + (withScore ? Math.round(SCORE_LINE * scale) : 0);
-  const lines = height - lowest(2) - FIRST >= (long ? FACE_LEAST : FACE_MOST) ? 2 : 1;
-  const third = lowest(lines);
-  const first = clamp(Math.round(height - third - FIRST), FACE_LEAST, FACE_MOST);
-  return {
-    first,
-    beside: Math.round(first * BESIDE),
-    blocks: [third + SECOND, third + FIRST, third],
-    name: nameOf(lines),
-  };
+  const laid = (words: Words, many: 1 | 2) => laidOut(height, words, many, withScore, scale);
+  const roomy = laid(ROOMY, lines);
+  const low = [laid(LOW, lines), laid(LOW, 1), laid({ ...LOW, place: 0 }, 1)];
+  const { face, ...parts } =
+    roomy.face >= FACE_MOST
+      ? roomy
+      : (low.find((one) => one.face >= FACE_LEAST) ?? low.at(-1) ?? roomy);
+  const first = clamp(face, FACE_LEAST, FACE_MOST);
+  return { ...parts, first, beside: Math.round(first * BESIDE) };
 }

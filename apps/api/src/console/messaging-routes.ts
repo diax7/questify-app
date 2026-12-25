@@ -3,6 +3,7 @@ import {
   messageTemplateDocSchema,
   supportContactSchema,
   templateIssues,
+  templateToStore,
   type MessageTemplateDoc,
   type MessageTemplateKey,
 } from "@questify/shared";
@@ -72,7 +73,7 @@ export function registerConsoleMessagingRoutes(
     return {
       template: await saveTemplate(deps.pool, caller, {
         key,
-        doc: checked.data,
+        doc: templateToStore(checked.data),
         requestId: request.id,
       }),
     };

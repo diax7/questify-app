@@ -28,6 +28,7 @@ import {
   readSponsors,
 } from "#src/lib/analytics-reads.ts";
 import { resultsOf } from "#src/lib/prizes.ts";
+import { questItemsOf } from "#src/lib/quest-items.ts";
 import { roomStage } from "#src/lib/room.ts";
 import { sponsorName } from "#src/lib/sponsors.ts";
 import { useConsoleRead, type ConsoleRead } from "#src/lib/use-console-read.ts";
@@ -49,8 +50,9 @@ const useFigures = (api: string) => ({
   ),
   quests: useConsoleRead(`${api}/analytics/quests`, readQuestFigures, FIGURES_EVERY_MS),
   economy: useConsoleRead(`${api}/analytics/economy`, readEconomy, FIGURES_EVERY_MS),
-  // The prizes of the ranks are in no figure of the economy.
+  // The prizes of the ranks and the items of quests are in no figure of the economy.
   results: useConsoleRead(`${api}/results`, resultsOf, FIGURES_EVERY_MS),
+  items: useConsoleRead(`${api}/quest-items`, questItemsOf, FIGURES_EVERY_MS),
 });
 
 type Figures = ReturnType<typeof useFigures>;
@@ -117,10 +119,16 @@ function Participated({ info, figures }: Readonly<{ info: EventInfo; figures: Fi
 function EventAnalytics({ info, figures }: Readonly<{ info: EventInfo; figures: Figures }>) {
   const { language } = info;
   const t = useTranslator(language);
-  const { participation, quests, economy, results } = figures;
+  const { participation, quests, economy, results, items } = figures;
   return (
     <QuestScoresScope organizerId={info.organizerId} eventId={info.eventId}>
-      <EventTotals info={info} participation={participation} economy={economy} results={results} />
+      <EventTotals
+        info={info}
+        participation={participation}
+        economy={economy}
+        results={results}
+        items={items}
+      />
       <Evening info={info} figures={figures} />
       <Participated info={info} figures={figures} />
       <Part language={language} title={t("analytics.group.quests")} read={quests}>

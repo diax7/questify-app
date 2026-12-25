@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { toWesternDigits } from "#src/i18n/digits";
 import { textIssue, type InvitationNameIssue } from "#src/invitation-campaigns/name-rule";
+import { filledIn } from "#src/text/one-language";
 
 /**
  * Organizer announcements (T-502, FR-1107, FR-1108, ADR-358): the text an owner or editor writes in Arabic and English,
@@ -85,9 +86,33 @@ export function announcementTextIssue(
   return textIssue(text);
 }
 
+const PAIRS = [
+  ["titleAr", "titleEn"],
+  ["bodyAr", "bodyEn"],
+] as const;
+
+/** Four checked fields, each text in both languages: the one that is not written holds the other's (ADR-898). */
+export function inBothLanguages(
+  texts: Readonly<Record<AnnouncementField, string>>,
+): Record<AnnouncementField, string> {
+  const title = filledIn({ ar: texts.titleAr, en: texts.titleEn });
+  const body = filledIn({ ar: texts.bodyAr, en: texts.bodyEn });
+  return { titleAr: title.ar, titleEn: title.en, bodyAr: body.ar, bodyEn: body.en };
+}
+
+/** The fields of cleaned texts to check: those that are written, and both of a text that is in neither language. */
+export const fieldsToCheck = (
+  texts: Readonly<Record<AnnouncementField, string>>,
+): readonly AnnouncementField[] =>
+  PAIRS.flatMap((pair) => {
+    const written = pair.filter((field) => texts[field] !== "");
+    return written.length === 0 ? pair : written;
+  });
+
 /**
- * Cleans the four fields and checks each in order (Arabic title, English title, Arabic text, English text); the first
- * that fails is named with why. On success the draft holds the cleaned fields and the two cut texts.
+ * Cleans the four fields and checks the written ones in order (Arabic title, English title, Arabic text, English text);
+ * the first that fails is named with why. One language is enough for each text: on success the draft holds the cleaned
+ * fields, with words in both languages, and the two cut texts.
  */
 export function checkAnnouncement(
   body: Pick<AnnouncementBody, AnnouncementField>,
@@ -98,16 +123,17 @@ export function checkAnnouncement(
     bodyAr: cleanAnnouncementText(body.bodyAr),
     bodyEn: cleanAnnouncementText(body.bodyEn),
   };
-  for (const field of ANNOUNCEMENT_FIELDS) {
+  for (const field of fieldsToCheck(clean)) {
     const issue = announcementTextIssue(clean[field], field);
     if (issue !== null) return { ok: false, field, issue };
   }
+  const draft = inBothLanguages(clean);
   return {
     ok: true,
     draft: {
-      ...clean,
-      pushBodyAr: announcementPushBody(clean.bodyAr),
-      pushBodyEn: announcementPushBody(clean.bodyEn),
+      ...draft,
+      pushBodyAr: announcementPushBody(draft.bodyAr),
+      pushBodyEn: announcementPushBody(draft.bodyEn),
     },
   };
 }

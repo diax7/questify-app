@@ -9,7 +9,6 @@ import {
   problemsOf,
   startName,
   startOf,
-  writtenIn,
 } from "#src/lib/new-event.ts";
 
 /** 23:30 in Riyadh, where tomorrow is still the 25th, and 20:30 in UTC. */
@@ -79,18 +78,6 @@ describe("what was typed", () => {
     const renamed = { ...source, name: { ar: null, en: "Souk night" } };
     expect(startName({ kind: "copy", event: renamed })).toBe(startName(COPY));
   });
-
-  it("shows the fields of the other language again when one of them has something", () => {
-    expect(writtenIn(first, "ar", BLANK)).toBe(false);
-    expect(writtenIn({ ...first, nameAr: "ملتقى نجد" }, "ar", BLANK)).toBe(true);
-    expect(writtenIn({ ...first, venueAr: "القاعة" }, "ar", BLANK)).toBe(true);
-    expect(writtenIn({ ...first, venueAr: "القاعة" }, "en", BLANK)).toBe(false);
-  });
-
-  it("does not count the place of a copy, which is not asked for", () => {
-    expect(writtenIn({ ...freshBasics(COPY, LATE), nameEn: "" }, "en", COPY)).toBe(false);
-    expect(writtenIn(freshBasics(COPY, LATE), "en", COPY)).toBe(true);
-  });
 });
 
 describe("what has to be put right", () => {
@@ -102,7 +89,7 @@ describe("what has to be put right", () => {
   });
 
   it("is the name first", () => {
-    expect(problemsOf({ ...good, nameEn: "  " })).toEqual({ name: "studio.new.nameNeeded" });
+    expect(problemsOf({ ...good, nameEn: "  " })).toEqual({ name: "studio.pair.neither" });
   });
 
   it("names a missing start and an end that is missing or not after it", () => {

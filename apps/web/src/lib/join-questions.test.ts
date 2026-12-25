@@ -8,6 +8,7 @@ import {
   withFullName,
   withQuestion,
   withoutQuestion,
+  wrongChoices,
 } from "#src/lib/join-questions.ts";
 import type { JoinField } from "#src/lib/joining.ts";
 
@@ -94,6 +95,24 @@ describe("the questions of joining", () => {
     expect(questionProblems({ ...own, ar: " ", en: "Wing" })).toEqual([]);
     expect(questionProblems({ ...own, en: "Wing", listed: true })).toEqual(["choice:a"]);
     expect(questionProblems(questionTyped(SECTION))).toEqual([]);
+  });
+
+  it("marks a choice that has the words of one before it, in either language, as the server does", () => {
+    const choices = [
+      { id: "a", text: { ar: "الشرقية", en: "East" } },
+      { id: "b", text: { en: " east " } },
+      { id: "c", text: { en: " " } },
+      { id: "d", text: { ar: "الشرقية", en: "West" } },
+      { id: "e", text: { ar: "الغربية" } },
+    ];
+    expect([...wrongChoices(choices)]).toEqual([
+      ["b", "same"],
+      ["c", "empty"],
+      ["d", "same"],
+    ]);
+    const typed = { ...newQuestion("custom"), en: "Wing", listed: true, choices };
+    expect(questionProblems(typed)).toEqual(["choice:b", "choice:c", "choice:d"]);
+    expect(questionProblems({ ...typed, listed: false })).toEqual([]);
   });
 });
 

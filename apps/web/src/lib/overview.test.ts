@@ -25,6 +25,7 @@ import {
   nextRow,
   queueOf,
   queueReads,
+  showsLook,
   waitingByKind,
   wrapUpOf,
   type QueueKind,
@@ -56,6 +57,25 @@ describe("the three faces of the event's page", () => {
       ended: "after",
       archived: "after",
     });
+  });
+});
+
+const asked = (query: string) => new URLSearchParams(query);
+
+describe("the last step of making an event", () => {
+  it("is shown for a draft, right after it was made and when Back leads to it", () => {
+    for (const query of ["made=1", "step=look"]) {
+      expect(showsLook(asked(query), { statusNow: "draft" }), query).toBe(true);
+    }
+    expect(showsLook(asked("step=basics"), { statusNow: "draft" })).toBe(false);
+    expect(showsLook(asked(""), { statusNow: "draft" })).toBe(false);
+  });
+
+  it("never opens on an event that has players: there it would save with no press on Save", () => {
+    for (const statusNow of ["scheduled", "live", "ended", "archived"] as const) {
+      expect(showsLook(asked("step=look"), { statusNow }), statusNow).toBe(false);
+    }
+    expect(showsLook(asked("step=look"), null)).toBe(false);
   });
 });
 
@@ -122,6 +142,16 @@ describe("the checklist", () => {
 
 const next = (items: readonly ReadinessItem[], owner = true) =>
   nextRow(listOf(items, owner))?.item.key ?? null;
+
+describe("the checklist of an event that nobody can change now", () => {
+  it("still says how it stands, and offers nothing", () => {
+    const items = [item("quests.none", "blocking"), item("activation.pending", "warning")];
+    const shut = checklistOf({ items }, true, true);
+    expect([...shut.needed, ...shut.check].map(({ step }) => step)).toEqual([null, null]);
+    expect(shut.check[0]).toMatchObject({ waitsFor: "questify" });
+    expect(launchStep(shut, "draft")).toBeNull();
+  });
+});
 
 describe("what to do next", () => {
   it("is the first needed line, with asking Questify last", () => {

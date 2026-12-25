@@ -81,8 +81,8 @@ vi.mock("react-native", async () => {
 });
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: {} }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({
-  default: ({ name, "aria-hidden": hidden }: Record<string, unknown>) =>
-    h("i", { "data-icon": name, "aria-hidden": hidden }),
+  default: ({ name, "aria-hidden": hidden, color }: Record<string, unknown>) =>
+    h("i", { "data-icon": name, "aria-hidden": hidden, color }),
 }));
 vi.mock("#src/i18n/native.ts", () => ({
   layoutIsRtl: () => host.rtl,

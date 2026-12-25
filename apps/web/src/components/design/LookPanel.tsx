@@ -123,7 +123,7 @@ function Views() {
           pick={(quests) =>
             change(
               withLooks(() => ({ quests })),
-              { screen: "quests" },
+              { screen: "quests", view: "list" },
             )
           }
         />

@@ -97,7 +97,7 @@ function OpenDrawer({ place, here, ways: { open, close }, actions }: Shown) {
       key={open.map?.id}
       {...parts}
       map={open.map}
-      menu={actions.menuOf(open.map)}
+      menu={actions.drawerMenuOf(open.map)}
       done={actions.saved}
     />
   ) : (

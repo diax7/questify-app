@@ -11,6 +11,8 @@ export const SOUK_WORDS = {
   "souk.reserve": { ar: "احجز", en: "Reserve" },
   "souk.redeem": { ar: "استبدل", en: "Redeem" },
   "souk.earn": { ar: "اكسب المزيد", en: "Earn more" },
+  // On the flag of the prize the player saves for; on another one it says `goal.pin`.
+  "souk.goal": { ar: "هدفي", en: "Goal" },
   "souk.after": { ar: "يبقى لك", en: "After" },
   "souk.timeLeft": { ar: "المتبقي: {time}", en: "{time} left" },
   "souk.pickup": { ar: "مهلة الاستلام: {time}", en: "{time} to pick up" },
@@ -34,5 +36,8 @@ export const SOUK_WORDS = {
   },
   "souk.copyCode": { ar: "نسخ الرمز", en: "Copy code" },
   "souk.copied": { ar: "نُسخ", en: "Copied" },
-  "souk.collected": { ar: "استلام: {title}", en: "Collected: {title}" },
+  // What became of a prize, under its name in the points history.
+  "souk.lineReserved": { ar: "حجز", en: "Reserved" },
+  "souk.linePickedUp": { ar: "استلام", en: "Picked up" },
+  "souk.lineReturned": { ar: "استرداد", en: "Returned" },
 } as const;

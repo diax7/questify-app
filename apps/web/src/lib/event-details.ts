@@ -119,7 +119,7 @@ export function problemsOf(details: Details, event: EventView): DetailProblems {
       ? { endsAt: "events.liveHint" as const }
       : {};
   return {
-    ...(nameAr.trim() === "" && nameEn.trim() === "" ? { name: "studio.new.nameNeeded" } : {}),
+    ...(nameAr.trim() === "" && nameEn.trim() === "" ? { name: "studio.pair.neither" } : {}),
     ...earlier,
     ...timeProblems(draft),
     ...placeProblems(draft),

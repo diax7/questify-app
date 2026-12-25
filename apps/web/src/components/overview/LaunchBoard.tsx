@@ -12,6 +12,7 @@ import { useActivation, type Standing } from "#src/components/overview/use-activ
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { ACTIVATION_ID, TRY_ID, checklistOf } from "#src/lib/overview.ts";
 import { Notice } from "#src/ui/Feedback.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 
 const readinessOf = (body: unknown): Readiness | undefined => readinessSchema.safeParse(body).data;
 
@@ -36,6 +37,7 @@ function goTo(id: string): void {
 export function useLaunch(info: EventInfo) {
   const read = useReadiness(eventApi(info));
   const standing = useActivation(info);
+  const readOnly = useReadOnly();
   const here: HereSteps = {
     [`#${ACTIVATION_ID}`]: standing.ask,
     [`#${TRY_ID}`]: () => goTo(TRY_ID),
@@ -44,7 +46,8 @@ export function useLaunch(info: EventInfo) {
     read,
     standing,
     here,
-    checklist: read.state.kind === "ready" ? checklistOf(read.state.value, info.owner) : null,
+    checklist:
+      read.state.kind === "ready" ? checklistOf(read.state.value, info.owner, readOnly) : null,
   };
 }
 

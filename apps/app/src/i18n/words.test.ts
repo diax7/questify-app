@@ -40,10 +40,13 @@ describe("withEventWords", () => {
     expect(inEvent("ar")("nav.scan")).toBe(MESSAGES["nav.scan"].ar);
   });
 
-  it("shows Questify's text for every label when the event renamed none, or only the other language", () => {
+  it("shows Questify's text for every label when the event renamed none", () => {
     expect(inEvent("en", DEFAULT_TERMS, NO_EVENT_TEXTS)("nav.rewards")).toBe("Rewards");
+  });
+
+  it("shows a label the event renamed in one language only by that name in both", () => {
     const arabicOnly = readEventTexts({ ar: { "nav.rewards": "الهدايا" } });
-    expect(inEvent("en", DEFAULT_TERMS, arabicOnly)("nav.rewards")).toBe("Rewards");
+    expect(inEvent("en", DEFAULT_TERMS, arabicOnly)("nav.rewards")).toBe("الهدايا");
     expect(inEvent("ar", DEFAULT_TERMS, arabicOnly)("nav.rewards")).toBe("الهدايا");
   });
 

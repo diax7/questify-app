@@ -51,7 +51,7 @@ describe("the switches page", () => {
 describe("the players' message", () => {
   const needed = "console.messages.issue.required";
 
-  it("is both languages, trimmed, or none where none is needed", () => {
+  it("is what was typed, trimmed, or none where none is needed", () => {
     expect(takeMessage({ ar: " متوقف ", en: " Paused " }, true)).toEqual({
       ok: true,
       message: { ar: "متوقف", en: "Paused" },
@@ -63,14 +63,14 @@ describe("the players' message", () => {
     });
   });
 
-  it("asks for the language that is missing", () => {
+  it("takes one language for the players of both", () => {
     expect(takeMessage({ ar: "متوقف", en: "" }, false)).toEqual({
-      ok: false,
-      faults: { en: needed },
+      ok: true,
+      message: { ar: "متوقف", en: "متوقف" },
     });
-    expect(takeMessage({ ar: "", en: "Paused" }, true)).toEqual({
-      ok: false,
-      faults: { ar: needed },
+    expect(takeMessage({ ar: " ", en: "Paused" }, true)).toEqual({
+      ok: true,
+      message: { ar: "Paused", en: "Paused" },
     });
   });
 

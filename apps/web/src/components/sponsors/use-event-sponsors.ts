@@ -15,6 +15,9 @@ import {
   type TagChoices,
 } from "#src/lib/sponsors.ts";
 
+/** Others may work on the same list: it is read again this often. */
+const EVERY_MS = 15_000;
+
 const NONE: readonly TeamSponsor[] = [];
 
 /** An answer as it came: its names are taken from it in the page's language. */
@@ -24,7 +27,7 @@ const asItCame = (body: unknown): Readonly<{ body: unknown }> => ({ body });
 export function useEventSponsors(place: Place) {
   const { language } = place;
   const api = eventApi(place);
-  const read = useEventRead(`${api}/sponsors`, readSponsors, api);
+  const read = useEventRead(`${api}/sponsors`, readSponsors, api, EVERY_MS);
   const quests = useEventRead(`${api}/quests`, asItCame, api);
   const rewards = useEventRead(`${api}/rewards`, asItCame, api);
   const souvenirs = useEventRead(`${api}/souvenirs`, asItCame, api);

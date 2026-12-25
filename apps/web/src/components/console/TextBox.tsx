@@ -8,6 +8,7 @@ import {
   type MessageKey,
 } from "@questify/shared";
 import {
+  Fragment,
   useId,
   useRef,
   type ChangeEvent,
@@ -17,6 +18,7 @@ import {
 } from "react";
 import styles from "#src/components/console/texts.module.css";
 import { TEXT_LIMIT, inUse } from "#src/lib/console-translations.ts";
+import { foundIn } from "#src/lib/find-text.ts";
 import { directionOf, translatorFor } from "#src/lib/language.ts";
 import { keepWhole, missingFrom, piecesOf, putBack, type Kept } from "#src/lib/placeholder-text.ts";
 import { exampleOf } from "#src/lib/text-example.ts";
@@ -27,21 +29,56 @@ import { Icon } from "#src/ui/Icon.tsx";
 
 type Speaks = Readonly<{ language: Language }>;
 
+/** What a search looks for while nothing is typed. */
+export const NO_WORDS: readonly string[] = [];
+
+/**
+ * A text in which the words of a search stand out. The letters stay as wide as they were, so the Arabic ones still join.
+ * `draw` is how a piece of it is drawn, when it is more than its letters.
+ */
+export function Found({
+  text,
+  words,
+  draw = (piece) => piece,
+}: Readonly<{
+  text: string;
+  words: readonly string[];
+  draw?: (piece: string) => ReactNode;
+}>) {
+  const spans = words.length === 0 ? [] : foundIn(text, words);
+  const ends = [0, ...spans.map(([, to]) => to)];
+  return (
+    <>
+      {spans.map(([from, to], at) => (
+        <Fragment key={from}>
+          {draw(text.slice(ends[at], from))}
+          <mark className={styles.found}>{draw(text.slice(from, to))}</mark>
+        </Fragment>
+      ))}
+      {draw(text.slice(ends.at(-1)))}
+    </>
+  );
+}
+
 /**
  * A text with each place that is filled in later ({points}) drawn as one piece. Such a place runs from left to right in
  * itself; under a box (`typed`) it takes the direction the box gives it, so that the two lie on each other.
  */
-export function Words({ text, typed = false }: Readonly<{ text: string; typed?: boolean }>) {
+export function Words({
+  text,
+  typed = false,
+  words = NO_WORDS,
+}: Readonly<{ text: string; typed?: boolean; words?: readonly string[] }>) {
   return piecesOf(text).map(({ text: piece, at, placeholder }) =>
     !placeholder ? (
-      piece
+      <Found key={at} text={piece} words={words} />
     ) : typed ? (
       <span key={at} className={styles.place}>
         {piece}
       </span>
     ) : (
       <bdi key={at} dir="ltr" className={styles.place}>
-        {piece}
+        <Found text={piece} words={words} />
       </bdi>
     ),
   );
@@ -125,13 +162,18 @@ function useTyping(
   }: Readonly<{ value: string; names: readonly string[] }> &
     Readonly<{ change: (value: string) => void }>,
 ) {
-  /** The caret goes where the correction ends, once the box holds the corrected text. */
+  /**
+   * The box holds the corrected text, with the caret where the correction ends, before the next letter comes: one that is
+   * typed before the page is drawn again would else land elsewhere.
+   */
   const put = ({ text, caret }: Kept) => {
+    const field = box.current;
+    if (field !== null) {
+      field.value = text;
+      field.focus();
+      field.setSelectionRange(caret, caret);
+    }
     change(text);
-    requestAnimationFrame(() => {
-      box.current?.focus();
-      box.current?.setSelectionRange(caret, caret);
-    });
   };
   return {
     type: ({ target }: ChangeEvent<HTMLTextAreaElement>) => {

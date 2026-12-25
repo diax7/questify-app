@@ -244,7 +244,7 @@ describe("campaign writes", () => {
     ["a window without an offset", { startsAt: "2030-01-01T00:00:00" }],
     ["a missing name", { name: undefined }],
     ["an unknown field", { extra: true }],
-    ["a blank name", { name: { ar: "   ", en: "Winter" } }],
+    ["a blank name", { name: { ar: "   ", en: "" } }],
   ])("answers 400 for %s", async (_label, change) => {
     const { seen } = build();
     const response = await send("POST", "/campaigns", { ...campaignBody, ...change });
