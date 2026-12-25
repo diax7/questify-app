@@ -209,6 +209,11 @@ describe("the public picture door", () => {
     expect(await bytes("banner")).toBe(at("banner"));
     expect(await bytes(`prize-${ID}?size=small`)).toBe(at("picture"));
     expect(await bytes("logo?size=small")).toBe("open/logo.png");
+    // The banner's medium copy was never made here, and a prize's picture has none: both are given whole.
+    expect(await bytes("banner?size=medium")).toBe(at("banner"));
+    expect(await bytes(`prize-${ID}?size=medium`)).toBe(at("picture"));
+    held.add(at("bannermedium"));
+    expect(await bytes("banner?size=medium")).toBe(at("bannermedium"));
     // One look-up a picture, whatever its size; a size that is not on the list asks nothing at all.
     expect(asked).toHaveLength(3);
     for (const size of ["400", "SMALL", "", "large", "small&size=small"]) {

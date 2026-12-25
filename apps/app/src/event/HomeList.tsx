@@ -2,6 +2,7 @@ import { isCardKey, type HomeBlock, type HomeContent } from "@questify/shared";
 import { router } from "expo-router";
 import { Fragment, type ReactNode } from "react";
 import { Row, Rows } from "#src/components/Row.tsx";
+import { Tag } from "#src/components/Tag.tsx";
 import { BannerBlock } from "#src/event/BannerBlock.tsx";
 import { Coming, useLast } from "#src/event/Coming.tsx";
 import { CommunityBar } from "#src/event/CommunityBar.tsx";
@@ -9,7 +10,7 @@ import { useEvent } from "#src/event/EventContext.tsx";
 import { goalStands } from "#src/event/goal.ts";
 import { GoalCard } from "#src/event/GoalCard.tsx";
 import type { ListPart } from "#src/event/Halves.tsx";
-import type { Home, Ranking, RankingAnswer } from "#src/event/home-api.ts";
+import type { Home, HomeGoal, Ranking, RankingAnswer } from "#src/event/home-api.ts";
 import { CountdownBlock, FeaturedBlock, PageBlock, TextCardBlock } from "#src/event/HomeBlocks.tsx";
 import { doorsOf, emptyPages, homeParts, type Door, type HomePart } from "#src/event/home-order.ts";
 import type { Around } from "#src/event/around.ts";
@@ -18,9 +19,11 @@ import type { Moment } from "#src/event/moment.ts";
 import { NewsBlock } from "#src/event/NewsBlock.tsx";
 import { PhotoWall } from "#src/event/PhotoWall.tsx";
 import { DOORS, linksThatLead, QuickLinks, type Way } from "#src/event/QuickLinks.tsx";
+import { shutWords } from "#src/event/shut-words.ts";
 import { SponsorStrip } from "#src/event/SponsorStrip.tsx";
 import { StreakBlock } from "#src/event/StreakBlock.tsx";
 import { PodiumBlock, TopThree } from "#src/event/TopThree.tsx";
+import { useClock } from "#src/event/use-clock.ts";
 import { useSponsors } from "#src/event/useSponsors.ts";
 import { openWay } from "#src/event/ways.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
@@ -58,6 +61,25 @@ function Community({ zone }: Readonly<{ zone: string }>) {
 function Sponsors({ eventId }: Readonly<{ eventId: string }>) {
   const { sponsors } = useSponsors();
   return <SponsorStrip eventId={eventId} sponsors={sponsors} />;
+}
+
+/** The prize the player saves for, which opens in the shop; also what keeps it from them now, whatever their points say. */
+function OwnGoal({ goal, ...at }: Readonly<{ goal: HomeGoal; eventId: string; zone: string }>) {
+  const { t, language } = useI18n();
+  const now = useClock();
+  const { shut, opensAt, rewardId } = goal;
+  // That it is gone, or waits for a goal of everybody, the card says itself.
+  const free = shut !== null && !goal.soldOut && goal.communityLock === null;
+  const why = free ? shutWords(shut, opensAt, { t, language, now, zone: at.zone }) : null;
+  return (
+    <GoalCard
+      {...at}
+      goal={goal}
+      shut={shut !== null}
+      facts={why === null ? null : <Tag {...why} />}
+      onPress={() => openWay("rewards", at.eventId, rewardId)}
+    />
+  );
 }
 
 /** Something was earned, spent or sent already, so the history has something to tell. */
@@ -103,12 +125,7 @@ const BLOCKS: Readonly<Record<HomeBlock | "photos", (props: Drawn) => ReactNode>
     home.goal === null ||
     moment === "before" ||
     !goalStands(home.goal, moment === "over") ? null : (
-      <GoalCard
-        eventId={eventId}
-        goal={home.goal}
-        zone={zone}
-        onPress={() => openWay("rewards", eventId)}
-      />
+      <OwnGoal eventId={eventId} goal={home.goal} zone={zone} />
     ),
   // Its words speak of today, which only a running event has.
   streak: ({ home, moment }) =>

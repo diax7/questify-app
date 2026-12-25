@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { CHANGED_MEANWHILE, colleague, heldBy } from "#e2e/colleague.ts";
 import { menuLink, openFromMenu, openMore } from "#e2e/nav.ts";
-import { CONTROL_PORT } from "#e2e/paths.ts";
+import { CONTROL_PORT, WEB_ORIGIN } from "#e2e/paths.ts";
 
 const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 
@@ -185,7 +186,7 @@ test("in English an admin sets the daily words, imports a guess list and searche
 
   const without = (language: string) =>
     rows.filter({
-      has: page.getByRole("button", { name: new RegExp(`^Set the word: ${language} word on `) }),
+      has: page.getByRole("button", { name: new RegExp(`^Add: ${language} word on `) }),
     });
   // The period is found again by its dates once it no longer has a free place.
   const dates = await without("Arabic").first().getByRole("rowheader").innerText();
@@ -196,7 +197,7 @@ test("in English an admin sets the daily words, imports a guess list and searche
   const save = drawer.getByRole("button", { name: "Save", exact: true });
 
   // A word of the wrong length is named under its field before anything is sent.
-  await period.getByRole("button", { name: /^Set the word: Arabic/ }).click();
+  await period.getByRole("button", { name: /^Add: Arabic/ }).click();
   await arabic.fill("كتب");
   await save.click();
   await expect(
@@ -216,7 +217,7 @@ test("in English an admin sets the daily words, imports a guess list and searche
   await without("English")
     .filter({ hasNotText: dates })
     .first()
-    .getByRole("button", { name: /^Set the word: English/ })
+    .getByRole("button", { name: /^Add: English/ })
     .click();
   await english.fill(mine.en);
   await save.click();
@@ -238,7 +239,7 @@ test("in English an admin sets the daily words, imports a guess list and searche
   await asked.getByRole("button", { name: "Remove" }).click();
   await expect(drawer).toBeHidden();
   await expect(period).not.toContainText(mine.ar);
-  await period.getByRole("button", { name: /^Set the word: Arabic/ }).click();
+  await period.getByRole("button", { name: /^Add: Arabic/ }).click();
   await arabic.fill(mine.ar);
   await save.click();
   await expect(period).toContainText(mine.ar);
@@ -275,6 +276,83 @@ test("in English an admin sets the daily words, imports a guess list and searche
   await expect(sheet.getByText(/^Added: 0\. Removed: 1\./)).toBeVisible();
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(list.getByText("No matches")).toBeVisible();
+});
+
+const day = (ahead: number) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
+const both = (en: string) => ({ ar: `سؤال ${en}`, en });
+
+test("a challenge a colleague put together meanwhile is neither saved over nor taken away", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await asAdmin(page, info.project.name);
+  type Period = {
+    kind: string;
+    startsOn: string;
+    challenge: { questions: string[]; sponsor: { en: string } | null } | null;
+  };
+  const planned = async () =>
+    (
+      await heldBy<{ periods: Period[] }>(page, `/daily?from=${day(0)}&to=${day(28)}`)
+    ).periods.filter(({ kind }) => kind === "challenge");
+  const { startsOn = "" } =
+    (await planned()).find((one) => one.startsOn > day(1) && (one.challenge ?? null) === null) ??
+    {};
+  const chosen = async () =>
+    (await planned()).find((one) => one.startsOn === startsOn)?.challenge ?? null;
+
+  const headers = { origin: WEB_ORIGIN };
+  const tag = `${info.project.name}-${Date.now()}`;
+  const ids: string[] = [];
+  for (const place of [1, 2, 3]) {
+    const made = await page.request.post("/v1/admin/daily/questions", {
+      headers: { ...headers, "idempotency-key": crypto.randomUUID() },
+      data: {
+        prompt: both(`${tag} ${String(place)}`),
+        options: [both("Riyadh"), both("Jeddah")],
+        answer: 1,
+      },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    ids.push(((await made.json()) as { question: { id: string } }).question.id);
+  }
+  const theirs = (sponsor: string) =>
+    colleague(page, "PUT", `/daily/challenges/${startsOn}`, {
+      questionIds: ids.toReversed(),
+      sponsor: { name: { ar: "", en: sponsor } },
+    });
+
+  await page.goto(`/en/console/content?edit=${startsOn}`);
+  const drawer = page.getByRole("dialog", { name: /^Challenge for / });
+  for (const place of [1, 2, 3]) {
+    await drawer
+      .getByLabel(`Question ${String(place)}`, { exact: true })
+      .selectOption({ label: `${tag} ${String(place)}` });
+  }
+  await theirs("Their sponsor");
+  await drawer.getByRole("button", { name: "Save challenge" }).click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  const sponsor = drawer.getByLabel("Sponsor name in English (optional)");
+  await expect(sponsor).toHaveValue("Their sponsor");
+  expect((await chosen())?.questions).toEqual(ids.toReversed());
+  await drawer.getByRole("button", { name: "Save challenge" }).click();
+  await expect(drawer).toBeHidden();
+  expect(await chosen()).toMatchObject({ questions: ids, sponsor: { en: "Their sponsor" } });
+
+  // "Remove" was asked about what stands in the list, not about what a colleague put there since.
+  await theirs("Their last sponsor");
+  const row = part(page, "Schedule").getByRole("listitem").filter({ hasText: tag });
+  const remove = async () => {
+    const period = (await row.getByRole("link").innerText()).replaceAll(/\s+/g, " ");
+    await (await openMore(page, period)).getByRole("menuitem", { name: "Remove" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  };
+  await remove();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(row).toContainText("Their last sponsor");
+  await remove();
+  await expect(row).toHaveCount(0);
+  expect(await chosen()).toBeNull();
 });
 
 test("an organizer who is not a Questify admin does not find the page", async ({ page }, info) => {

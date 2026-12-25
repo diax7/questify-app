@@ -1,6 +1,6 @@
 import { homeBlocks, playerTabs, type HomeKey, type PlayerTab } from "@questify/shared";
 import { useIsFocused } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
 import { AddEmailCard } from "#src/account/AddEmailCard.tsx";
 import { useSignal } from "#src/api/signal.ts";
@@ -24,21 +24,19 @@ import { useAround, type AroundPart } from "#src/event/home-reads.ts";
 import { momentOf, poseFor, type Moment } from "#src/event/moment.ts";
 import { UNDER_BUTTON } from "#src/event/next-card.ts";
 import { NextStep, useCountdown } from "#src/event/NextStep.tsx";
-import { noteBalance } from "#src/event/purse.ts";
-import { shopClosed } from "#src/event/shop-window.ts";
 import { PAGE, type Stage } from "#src/event/stage.ts";
 import { Tally } from "#src/event/Tally.tsx";
 import { isDark, lightAt, type Light } from "#src/event/town-light.ts";
 import { lastLight } from "#src/event/Town.tsx";
 import { TownFrame } from "#src/event/TownFrame.tsx";
 import { step, TownFront } from "#src/event/TownFront.tsx";
+import { useJustLit } from "#src/event/use-just-lit.ts";
 import { WaitingForYou } from "#src/event/WaitingForYou.tsx";
 import { WhatYouWin } from "#src/event/WhatYouWin.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import { Enter } from "#src/motion/Enter.tsx";
 import { Bone, Loading } from "#src/motion/Skeleton.tsx";
-import { sounds } from "#src/platform/sound.ts";
 
 type Standing = Extract<Home["standing"], { status: "active" }>;
 
@@ -91,57 +89,68 @@ function useWanted(here: Here | null): readonly AroundPart[] {
   return (Object.keys(wants) as AroundPart[]).filter((part) => wants[part]);
 }
 
-/** How long the fennec celebrates a lantern that just caught light. */
-const CHEER_MS = 2400;
-
-/** True for a moment after another finished quest, with the sound of a lantern when it lit one; never as Home opens. */
-function useJustLit(done: number, lit: number): boolean {
-  const before = useRef({ done, lit });
-  const [cheers, setCheers] = useState(false);
-  useEffect(() => {
-    const was = before.current;
-    before.current = { done, lit };
-    if (lit > was.lit) sounds.cue("light");
-    if (done <= was.done) return undefined;
-    setCheers(true);
-    const timer = setTimeout(() => setCheers(false), CHEER_MS);
-    return () => clearTimeout(timer);
-  }, [done, lit]);
-  return cheers;
-}
-
-/** The town with the event's name, how far this player is, how long it is until the start or the end, and the fennec. */
-function Front({
-  here,
-  stage,
-  card,
-}: Readonly<{ here: Here; stage: Stage; card: number | undefined }>) {
-  const { t, language } = useI18n();
-  const { home, standing, shown, moment, light } = here;
+/** How far this player is, and how long it is until the start or the end. */
+function Facts({ here: { home, standing, shown, moment } }: Readonly<{ here: Here }>) {
+  const { t } = useI18n();
   const { questsDone: done, questsTotal: total } = standing;
   const left = useCountdown(home.event);
-  const cheers = useJustLit(done, light.lit);
+  return (
+    <>
+      {total > 0 && moment !== "before" ? (
+        <Tag
+          raised
+          art={done > 0 ? "lantern-lit" : "lantern-unlit"}
+          label={t("town.lit", { done, total })}
+        />
+      ) : null}
+      {shown.includes("countdown") && left !== null ? (
+        <Tag raised icon="hourglass-outline" label={left} />
+      ) : null}
+    </>
+  );
+}
+
+/** The event's name: the server's, or until it has answered the one this phone knows. */
+function useName(here: Here | null): string {
+  const { language } = useI18n();
+  const { eventId, events, knownName } = useEvent();
+  if (here !== null) return textIn(here.home.event.name, language);
+  const listed = events?.find((event) => event.id === eventId);
+  return listed === undefined ? (knownName ?? "") : eventName(listed, language);
+}
+
+/**
+ * The fennec's pose: a cheer, or what the moment asks for. Without an answer the card brings its own picture, and its button
+ * stands in view on the smallest phone, so he does not come then.
+ */
+function usePose(here: Here | null, stuck: boolean): ComponentProps<typeof TownFront>["pose"] {
+  const done = here?.standing.questsDone ?? 0;
+  const cheers = useJustLit(here === null ? null : { done, lit: here.light.lit });
+  if (here === null) return stuck ? null : "soon";
+  return cheers ? "cheer" : poseFor(here.moment, done);
+}
+
+/**
+ * The town with the event's name, its facts and the fennec. It is one and the same before the server has answered and
+ * after: a name that stands there already does not come a second time.
+ */
+function Front({
+  here,
+  stuck,
+  stage,
+  card,
+}: Readonly<{ here: Here | null; stuck: boolean; stage: Stage; card: number | undefined }>) {
+  const { eventId } = useEvent();
+  const name = useName(here);
   return (
     <TownFront
+      key={name === "" ? "soon" : "named"}
       stage={stage}
-      name={textIn(home.event.name, language)}
-      dark={isDark(light)}
+      name={name}
+      dark={isDark(here?.light ?? lastLight(eventId))}
       card={card}
-      pose={cheers ? "cheer" : poseFor(moment, done)}
-      facts={
-        <>
-          {total > 0 && moment !== "before" ? (
-            <Tag
-              raised
-              art={done > 0 ? "lantern-lit" : "lantern-unlit"}
-              label={t("town.lit", { done, total })}
-            />
-          ) : null}
-          {shown.includes("countdown") && left !== null ? (
-            <Tag raised icon="hourglass-outline" label={left} />
-          ) : null}
-        </>
-      }
+      pose={usePose(here, stuck)}
+      facts={here === null ? undefined : <Facts here={here} />}
     />
   );
 }
@@ -229,15 +238,17 @@ const Narrow = (props: PageProps) => (
   </View>
 );
 
-function Page({ stage, ...props }: PageProps & Readonly<{ stage: Stage }>) {
+function Page({
+  stage,
+  onCard,
+  ...props
+}: PageProps & Readonly<{ stage: Stage; onCard: (height: number) => void }>) {
   const { here, ranking } = props;
   const { home, standing, moment } = here;
-  const [card, setCard] = useState<number>();
   return (
     <>
-      <Front here={here} stage={stage} card={card} />
       <Enter index={3} style={step}>
-        <View onLayout={({ nativeEvent }) => setCard(nativeEvent.layout.height - UNDER_BUTTON)}>
+        <View onLayout={({ nativeEvent }) => onCard(nativeEvent.layout.height - UNDER_BUTTON)}>
           <NextStep home={home} standing={standing} ranking={ranking} moment={moment} />
         </View>
       </Enter>
@@ -248,49 +259,45 @@ function Page({ stage, ...props }: PageProps & Readonly<{ stage: Stage }>) {
   );
 }
 
-/** Home before the server has answered: the town stands there at once, and the rest follows; or the way to try again. */
-function OnTheWay({
-  stage,
-  failed,
-  retry,
-}: Readonly<{ stage: Stage; failed: boolean; retry: () => Promise<void> }>) {
-  const { language } = useI18n();
-  const { eventId, events, knownName } = useEvent();
-  const listed = events?.find((event) => event.id === eventId);
-  const stuck = useSignal() === "lost" || failed;
+/** Under the town before the server has answered: the place of what follows, or the way to try again. */
+function OnTheWay({ stuck, retry }: Readonly<{ stuck: boolean; retry: () => Promise<void> }>) {
   return (
-    <>
-      <TownFront
-        stage={stage}
-        name={listed === undefined ? (knownName ?? "") : eventName(listed, language)}
-        dark={isDark(lastLight(eventId))}
-        // Without an answer the card brings its own picture, and its button stands in view on the smallest phone.
-        pose={stuck ? null : "soon"}
-      />
-      <View style={[step, stuck ? s.higher : null]}>
-        {stuck ? (
-          <Card>
-            <Failed size="section" onRetry={retry} />
-          </Card>
-        ) : (
-          <Loading>
-            <Bone height={154} radius={24} />
-            <Bone height={104} radius={20} />
-          </Loading>
-        )}
-      </View>
-    </>
+    <View style={[step, stuck ? s.higher : null]}>
+      {stuck ? (
+        <Card>
+          <Failed size="section" onRetry={retry} />
+        </Card>
+      ) : (
+        <Loading>
+          <Bone height={154} radius={24} />
+          <Bone height={104} radius={20} />
+        </Loading>
+      )}
+    </View>
   );
 }
 
-/** Points that can still be spent stand in the bar of every tab. */
-function useNoteBalance(eventId: string, here: Here | null): void {
-  const spendable =
-    here === null || shopClosed(here.home.shopWindow) ? null : here.standing.balance;
-  const known = here !== null;
-  useEffect(() => {
-    if (known) noteBalance(eventId, spendable);
-  }, [eventId, known, spendable]);
+/** The town at once, and under it what the server says as soon as it has. */
+function Face({
+  stage,
+  failed,
+  again,
+  here,
+  ...rest
+}: Omit<PageProps, "here"> &
+  Readonly<{ stage: Stage; failed: boolean; again: () => Promise<void>; here: Here | null }>) {
+  const [card, setCard] = useState<number>();
+  const stuck = useSignal() === "lost" || failed;
+  return (
+    <>
+      <Front here={here} stuck={stuck} stage={stage} card={card} />
+      {here === null ? (
+        <OnTheWay stuck={stuck} retry={again} />
+      ) : (
+        <Page stage={stage} here={here} onCard={setCard} {...rest} />
+      )}
+    </>
+  );
 }
 
 /**
@@ -311,9 +318,7 @@ export function TownHome({
   again: () => Promise<void>;
 }>) {
   const { eventId, refreshSponsors } = useEvent();
-  const now = useHere(home);
-  useNoteBalance(eventId, now);
-  const here = useSeen(now);
+  const here = useSeen(useHere(home));
   const { around, again: aroundAgain } = useAround(
     eventId,
     useWanted(here),
@@ -327,19 +332,17 @@ export function TownHome({
   return (
     <>
       <TownFrame eventId={eventId} light={here?.light} pull={pull}>
-        {(stage) =>
-          here === null ? (
-            <OnTheWay stage={stage} failed={failed} retry={again} />
-          ) : (
-            <Page
-              stage={stage}
-              here={here}
-              ranking={ranking}
-              around={around}
-              refresh={() => void everything()}
-            />
-          )
-        }
+        {(stage) => (
+          <Face
+            stage={stage}
+            here={here}
+            failed={failed}
+            again={again}
+            ranking={ranking}
+            around={around}
+            refresh={() => void everything()}
+          />
+        )}
       </TownFrame>
       {here === null ? null : <FinaleCelebration eventId={eventId} home={here.home} />}
     </>

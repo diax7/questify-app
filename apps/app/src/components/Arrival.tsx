@@ -10,7 +10,6 @@ import { TextureLayer } from "#src/components/Realm.tsx";
 import { SignalFrame, SignalStrip } from "#src/components/SignalStrip.tsx";
 import { StepLights } from "#src/components/StepLights.tsx";
 import { TOP_LINE, titleFrom, type SceneRoom } from "#src/components/arrival-room.ts";
-import { useFieldInView } from "#src/components/use-field-in-view.ts";
 import { usePresence } from "#src/motion/use-presence.ts";
 import { useKeyboard } from "#src/platform/use-typing.ts";
 
@@ -116,7 +115,6 @@ function Words({
   const bring = useBring();
   // Another title is another step, and a step begins at its top.
   useEffect(() => bring(null), [title, bring]);
-  useFieldInView();
   return (
     <View style={[s.words, standing(scene, title)]}>
       <View style={s.signal}>

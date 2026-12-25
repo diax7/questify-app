@@ -6,7 +6,7 @@ import { readEvent, type EventRecord } from "#src/events/store";
 import type { EventLog } from "#src/events/templates";
 import { teamSeat, type OrganizerContext } from "#src/organizers/store";
 import type { ObjectStore } from "#src/storage/client";
-import { smallKeyOf } from "#src/storage/small";
+import { copyKeyOf, copyKeysOf } from "#src/storage/small";
 
 /** The dashboard waits 15 seconds for a duplicate; its pictures may take this much of them. */
 export const COPY_PICTURES_MS = 6000;
@@ -24,15 +24,17 @@ export type CopyPicturesDeps = Readonly<{
 /** One picture to copy: the bytes at `source_key` go to `target_key`, whose row `image` waits for them. */
 type Slot = Readonly<{ image: string; source_key: string; target_key: string }>;
 
-/** The small copy goes along where the source has one; a picture without it is a picture all the same. */
-async function copySmall(storage: ObjectStore, from: string, to: string): Promise<void> {
-  const [source, target] = [smallKeyOf(from), smallKeyOf(to)];
-  if (source === undefined || target === undefined) return;
-  try {
-    const blob = await storage.get(source);
-    if (blob !== undefined) await storage.put(target, blob.body);
-  } catch {
-    // The doors then give the picture itself.
+/** The smaller copies go along where the source has them; a picture without one is a picture all the same. */
+async function copySmaller(storage: ObjectStore, from: string, to: string): Promise<void> {
+  for (const [size, source] of copyKeysOf(from)) {
+    const target = copyKeyOf(to, size);
+    if (target === undefined) continue;
+    try {
+      const blob = await storage.get(source);
+      if (blob !== undefined) await storage.put(target, blob.body);
+    } catch {
+      // The doors then give the picture itself.
+    }
   }
 }
 
@@ -51,7 +53,7 @@ async function copyBytes(
       const blob = await storage.get(from).catch(() => undefined);
       if (over.signal.aborted) return;
       if (blob === undefined) continue;
-      await copySmall(storage, from, to);
+      await copySmaller(storage, from, to);
       if (over.signal.aborted) return;
       await storage.put(to, blob.body).then(
         () => written.push(image),

@@ -1,4 +1,4 @@
-import { draw } from "#src/testing/draw.ts";
+import { draw, stylesIn } from "#src/testing/draw.ts";
 import { buttonsOf, wordsOf } from "#src/testing/souk.ts";
 import { DEFAULT_TERMS, type Language } from "@questify/shared";
 import { createElement as h } from "react";
@@ -46,6 +46,8 @@ type Given = {
   /** The player pinned the lantern themselves. */
   pinned?: boolean;
   tickets?: readonly object[];
+  /** Those that were torn while the player looked on. */
+  torn?: readonly string[];
   /** The room between the sides of the page. */
   room?: number;
   [of: string]: unknown;
@@ -54,7 +56,7 @@ type Given = {
 /** The head of the lane of a player who saves for a lantern of 200 points. */
 function drawn(
   language: Language,
-  { balance, shop, pinned = true, tickets = [], room = 354, ...prize }: Given,
+  { balance, shop, pinned = true, tickets = [], torn = [], room = 354, ...prize }: Given,
 ) {
   const view = readShop({
     shop: { state: "open", desk: { state: "open" }, ...shop },
@@ -77,7 +79,7 @@ function drawn(
       view,
       now: NOW,
       ended: false,
-      plan: laneOf(view, { now: NOW, ended: false, torn: [] }),
+      plan: laneOf(view, { now: NOW, ended: false, torn }),
       width: room,
       tears: { tearOf: () => "torn" as const },
       again: async () => undefined,
@@ -105,6 +107,10 @@ describe("a shop that has closed", () => {
     const shop = { state: "closed", closesAt: "2029-12-31T14:05:00Z" };
     expect(drawn("en", { balance: 50, shop })).toMatch(/closed on Mon 31\u00a0Dec, 17:05/u);
     expect(drawn("ar", { balance: 50, shop })).toMatch(/31\u00a0ديسمبر/u);
+  });
+
+  it("leaves the way to the history to the title row, which has it in every state of the shop", () => {
+    expect(buttonsOf(drawn("en", { balance: 50, shop: { state: "closed" } }))).toEqual([]);
   });
 });
 
@@ -137,6 +143,19 @@ const MUG = {
   status: "reserved",
   reservedUntil: "2030-01-01T12:00:00Z",
 };
+const TAKEN = { ...MUG, status: "handed_over", endedAt: "2030-01-01T09:59:00Z" };
+
+/** What the words of a used ticket leave free before its torn edge, and how much of that its seal covers. */
+function atTheEdge(html: string) {
+  const [, used = ""] = html.split('data-paper="used"');
+  const styles = stylesIn(used);
+  const seal = styles.find((style) => style["z-index"] === "2");
+  const [, size = ""] = /data-art="check" data-size="(\d+)"/u.exec(used) ?? [];
+  return {
+    free: Number.parseInt(styles[0]?.["padding-right"] ?? "", 10),
+    covered: Number(size) + Number.parseInt(seal?.["right"] ?? "", 10),
+  };
+}
 
 /** How many cards take half of a page with 784 px of room. */
 const cells = (html: string) => html.match(/width:384px/gu)?.length ?? 0;
@@ -182,6 +201,18 @@ describe("a ticket on the sand", () => {
     phone(320);
     expect(head("en", { balance: 50, tickets, shop: { desk } })).toMatch(/Fair mug 2 hours/u);
     expect(head("ar", { balance: 50, tickets, shop: { desk } })).not.toContain("البوابة");
+  });
+
+  it("torn while the player looked on says what became of it", () => {
+    const html = drawn("en", { balance: 50, tickets: [TAKEN], torn: ["a"] });
+    expect(wordsOf(html)).toMatch(/^Fair mug Picked up Your goal/u);
+  });
+
+  it.each([390, 320])("and is sealed beside its words, on a phone of %i", (width) => {
+    phone(width);
+    const html = drawn("en", { balance: 50, tickets: [TAKEN], torn: ["a"] });
+    const { free, covered } = atTheEdge(html);
+    expect(free).toBeGreaterThanOrEqual(covered + 4);
   });
 });
 

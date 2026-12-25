@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { arabicText, cleanText, englishText } from "#src/text/bilingual";
 import { asWritten, eitherLanguage, filledIn } from "#src/text/one-language";
 
@@ -66,6 +67,19 @@ describe("the check of a text in both languages", () => {
     for (const value of [{}, { ar: "", en: " " }, { ar: null, en: null }]) {
       expect(issues(value)).toEqual(["ar", "en"]);
     }
+  });
+
+  it("lets a rule over the whole form be said beside a text that is not written", () => {
+    const form = z
+      .strictObject({ name: strict, from: z.number(), to: z.number() })
+      .refine(({ from, to }) => from < to, { path: ["to"], message: "must rise" });
+    const checked = form.safeParse({ name: { ar: "", en: "" }, from: 2, to: 1 });
+    expect(checked.success).toBe(false);
+    expect(checked.error?.issues.map(({ path }) => path.join("."))).toEqual([
+      "name.ar",
+      "name.en",
+      "to",
+    ]);
   });
 
   it("refuses anything that is not a text in two languages", () => {

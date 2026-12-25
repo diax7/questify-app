@@ -29,7 +29,7 @@ type Inside = Readonly<{
   /** Said when the sheet opens, and drawn at its top unless it is `compact`. */
   title: string;
   onClose: () => void;
-  /** Other words for closing, on a quiet button at the bottom: "Not now", "Keep it". The round one is there as well. */
+  /** Other words for closing, as quiet words at the bottom: "Not now", "Keep it". The round one is there as well. */
   closeLabel?: string | undefined;
   /** The content shows the title itself. */
   compact?: boolean;
@@ -227,7 +227,7 @@ function footOf({ footer, closeLabel, busy }: Inside, leave: () => void): ReactN
   return (
     <>
       {footer}
-      <Button kind="quiet" label={closeLabel} disabled={busy === true} onPress={leave} />
+      <Button kind="text" label={closeLabel} disabled={busy === true} onPress={leave} />
     </>
   );
 }

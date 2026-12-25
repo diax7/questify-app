@@ -17,12 +17,14 @@ describe("what a console page shows after a read", () => {
     }
   });
 
-  it("keeps the last answer and its time when a quiet read fails, and marks it as late", () => {
-    expect(afterRead(shown, undefined, true, LATER)).toEqual({ ...shown, late: true });
+  it("keeps the last answer and its time when a newer one does not come, and marks it as late", () => {
+    for (const quiet of [true, false]) {
+      expect(afterRead(shown, undefined, quiet, LATER)).toEqual({ ...shown, late: true });
+    }
   });
 
-  it("says that a read the person asked for has failed", () => {
-    expect(afterRead(shown, undefined, false, LATER)).toEqual({ kind: "failed" });
+  it("says that a thing is gone when the person asked for it once more", () => {
+    expect(afterRead(shown, undefined, false, LATER, true)).toEqual({ kind: "failed", gone: true });
   });
 
   it("has nothing to keep when the first read fails", () => {

@@ -49,6 +49,8 @@ type Size = Readonly<{
   large?: boolean;
   /** Over a picture: smaller, so its tools have room. */
   fine?: boolean;
+  /** Something stands on either side of it: large letters grow less here, or a small phone would cut a word in two. */
+  between?: boolean;
 }>;
 
 /** A title that is one of several: a tap opens the others. `label` says so aloud, such as "Change station". */
@@ -71,13 +73,18 @@ function Chosen({ title, pick, ...size }: Size & Readonly<{ title: string; pick:
   );
 }
 
-function Heading({ title, large = false, fine = false }: Size & Readonly<{ title: string }>) {
+function Heading({
+  title,
+  large = false,
+  fine = false,
+  between = false,
+}: Size & Readonly<{ title: string }>) {
   return (
     <AppText
       accessibilityRole="header"
       variant="display"
       numberOfLines={2}
-      maxFontSizeMultiplier={1.5}
+      maxFontSizeMultiplier={between ? 1.2 : 1.5}
       style={[s.heading, large && s.large, fine && s.fine]}
     >
       {title}
@@ -94,14 +101,15 @@ export function PageHeader({
   back,
   action,
   pick,
-  ...size
-}: Size &
+  ...looks
+}: Omit<Size, "between"> &
   Readonly<{
     title?: string | undefined;
     back?: Back | undefined;
     action?: ReactNode;
     pick?: Pick | undefined;
   }>) {
+  const size = { ...looks, between: back !== undefined && action !== undefined };
   return (
     <View style={s.bar}>
       {back === undefined ? null : <BackControl to={back} />}

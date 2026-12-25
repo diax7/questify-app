@@ -75,6 +75,9 @@ export function sampleOf(
   };
 }
 
+/** The time on the phone, as the server names its own: the app counts with that and not with the browser's clock. */
+export const momentOf = ({ now }: Sample): string => new Date(now).toISOString();
+
 /** An instant that may be missing, as the phone shows it. */
 export const sampleTime = (sample: Sample, instant: string | null): string | null =>
   instant === null ? null : sample.at(instant);

@@ -15,7 +15,6 @@ import { knownIcon } from "#src/event/amount.ts";
 import type { Award } from "#src/event/award.ts";
 import { useEvent } from "#src/event/EventContext.tsx";
 import type { Way } from "#src/event/moment.ts";
-import { useBalance } from "#src/event/purse.ts";
 import { QuestRating } from "#src/event/QuestRating.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
@@ -46,7 +45,7 @@ import { SealFoot, usePlaceToGo, type WaysOut } from "#src/seal/SealFoot.tsx";
 import { useSealSize, useSealTop } from "#src/seal/SealPicture.tsx";
 import { TurnContext } from "#src/seal/turn.ts";
 import { usePayment, type Payment, type Purse } from "#src/seal/use-payment.ts";
-import { usePurseSteps } from "#src/seal/use-purse-steps.ts";
+import { useFirstPurse, usePurseSteps } from "#src/seal/use-purse-steps.ts";
 import { WinRows } from "#src/seal/Wins.tsx";
 
 type StageProps = Readonly<{
@@ -75,14 +74,6 @@ function useSpeech(award: Award | null): Speech {
     terms: award?.paidIn === "elsewhere" ? DEFAULT_TERMS : terms,
     ranked: featureOn("ranking"),
   };
-}
-
-/** The purse of the first beat: the bonus of a finished stage comes with the second. */
-function usePurse(eventId: string, award: Award | null): Purse | null {
-  const balance = useBalance(eventId);
-  const steps = usePurseSteps(eventId, award);
-  if (award === null) return balance === null ? null : { before: balance, after: balance };
-  return steps === null ? null : { before: steps.before, after: steps.sealed };
 }
 
 /** Whether the player has chosen a way out: the seal still plays on while its sheet falls, but nobody hears it. */
@@ -160,7 +151,7 @@ function useFirstBeat(eventId: string, award: Award | null, gone: Gone) {
   const [hit, setHit] = useState(false);
   const won = award?.mode === "won";
   const landed = hit || (award !== null && !won);
-  const purse = usePurse(eventId, award);
+  const purse = useFirstPurse(eventId, award);
   const pay = usePayment(landed, won ? award.points : 0, purse);
   useCoinSound(pay, gone);
   return {

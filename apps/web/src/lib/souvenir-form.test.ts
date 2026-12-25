@@ -59,9 +59,16 @@ describe("the form of a souvenir", () => {
     expect(souvenirTyped(rule({ audience: "category", categoryId: STAGE })).stage).toBe(STAGE);
   });
 
-  it("wants a name in both languages, and places that exist", () => {
+  it("opens a name that was written once with the other language empty", () => {
+    const item = { ...rule({}).item, name: { ar: "إطار", en: "إطار" } };
+    expect(souvenirTyped(rule({ item }))).toMatchObject({ nameAr: "إطار", nameEn: "" });
+  });
+
+  it("wants a name in one of the languages, and places that exist", () => {
     expect(souvenirProblems(typed())).toEqual([]);
-    expect(souvenirProblems(typed({ nameEn: " " }))).toEqual(["name"]);
+    expect(souvenirProblems(typed({ nameEn: " " }))).toEqual([]);
+    expect(souvenirProblems(typed({ nameAr: "" }))).toEqual([]);
+    expect(souvenirProblems(typed({ nameAr: "", nameEn: " " }))).toEqual(["name"]);
     expect(souvenirProblems(typed({ audience: "rank", from: "5", to: "3" }))).toEqual(["ranks"]);
     expect(souvenirProblems(typed({ audience: "rank", to: "101" }))).toEqual(["ranks"]);
     expect(souvenirProblems(typed({ audience: "joined", from: "x" }))).toEqual([]);
@@ -87,6 +94,10 @@ describe("what is saved", () => {
       categoryId: null,
       rankFrom: null,
       rankTo: null,
+    });
+    expect(souvenirBody(typed({ nameEn: " " })).name).toEqual({
+      ar: "فانوس الدرب",
+      en: "فانوس الدرب",
     });
     expect(souvenirBody(typed({ audience: "rank", from: "4", to: "20" }))).toMatchObject({
       rankFrom: 4,

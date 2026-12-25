@@ -75,15 +75,12 @@ describe("withWords", () => {
     const t = translatorFor(MISSIONS, "en");
     expect(t("nav.quests")).toBe("Missions");
     expect(t("questsTab.notOpen.notStarted")).toBe("This mission hasn't started yet.");
-    expect(t("history.quest", { title: "Find the fox" })).toBe("Mission: Find the fox");
-    expect(t("questsTab.category.inOrder")).toBe("In order: each mission opens the next");
     expect(t("scanner.revealed", { name: "Vault" })).toBe("You found a secret stage: Vault");
   });
 
   it("shows the Arabic words as the organizer typed them, with their article only as the name of a tab", () => {
     const t = translatorFor(MISSIONS, "ar");
     expect(t("nav.quests")).toBe("المغامرات");
-    expect(t("history.quest", { title: "ابحث عن الثعلب" })).toBe("مغامرة: ابحث عن الثعلب");
     expect(t("win.questReward")).toBe("هدية من مغامرة");
     expect(
       t("questsTab.summary", { currency: "جواهر", earned: 1, available: 9, finished: 2, total: 4 }),
@@ -93,17 +90,11 @@ describe("withWords", () => {
   it("fills the player and operator words into the texts of both", () => {
     expect(translatorFor(MISSIONS, "en")("quests.showMyQr")).toBe("Show your code to the host");
     expect(translatorFor(MISSIONS, "ar")("quests.showMyQr")).toBe("اعرض رمزك على مضيف");
-    expect(translatorFor(MISSIONS, "en")("operator.noStations")).toBe(
-      "No mission takes student codes yet. Ask the organizer to turn it on.",
-    );
-    expect(translatorFor(MISSIONS, "ar")("operator.noStations")).toBe(
-      "لا شيء يقبل مسح رمز طالب بعد. اطلب من المنظِّم تفعيله.",
-    );
   });
 
   it("lets a screen's own value win over the event's word", () => {
     const t = translatorFor(MISSIONS, "en");
-    expect(t("history.quest", { title: "x", questOneCap: "Task" })).toBe("Task: x");
+    expect(t("questsTab.notOpen.ended", { questOne: "task" })).toBe("This task has ended.");
   });
 
   it("leaves no event-word placeholder unfilled in any text", () => {

@@ -22,7 +22,7 @@ import { rankOf } from "#src/event/place.ts";
 import { useQuestList } from "#src/event/quest-list.ts";
 import { QuestFacts } from "#src/event/QuestFacts.tsx";
 import { recapOffered } from "#src/event/recap.ts";
-import { flashEnd, nextOpening } from "#src/event/running-now.ts";
+import { flashEnd, nextOpening, paysTwice } from "#src/event/running-now.ts";
 import { shopClosed } from "#src/event/shop-window.ts";
 import { stageFor } from "#src/event/stage.ts";
 import { useClock } from "#src/event/use-clock.ts";
@@ -113,9 +113,13 @@ function UpNext({ next, event }: Readonly<{ next: Next; event: Home["event"] }>)
   );
 }
 
-/** What the quest is worth, beside the event's coin. A quest may be worth nothing: then no number and no coin stand there. */
-function Value({ next }: Readonly<{ next: Next }>) {
+/**
+ * What the quest is worth, beside the event's coin, and that it pays twice now, as the trail says. A quest may be worth
+ * nothing: then no number and no coin stand there.
+ */
+function Value({ next, event }: Readonly<{ next: Next; event: Home["event"] }>) {
   const { t, language } = useI18n();
+  const twice = paysTwice(useQuestList(event.id), next.questId, useClock());
   if (next.points <= 0) return null;
   return (
     <View style={s.value}>
@@ -123,6 +127,9 @@ function Value({ next }: Readonly<{ next: Next }>) {
       <AppText variant="label" style={s.gold}>
         {worth(next, formatNumber(next.points, language), t)}
       </AppText>
+      {twice ? (
+        <Tag tone="hot" art={IDEA_ART.doublePoints} label={t("quests.boost.badge")} />
+      ) : null}
     </View>
   );
 }
@@ -133,7 +140,7 @@ function NextQuest({ next, event }: Readonly<{ next: Next; event: Home["event"] 
   const named = { art: questArt(next.type).icon, title: textIn(next.title, language) };
   const beside = lieOf(useFit(), named.title) === "beside";
   const line = <UpNext next={next} event={event} />;
-  const value = <Value next={next} />;
+  const value = <Value next={next} event={event} />;
   if (beside)
     return (
       <Named {...named} over={line}>
@@ -194,7 +201,11 @@ const FACES: Readonly<Record<Exclude<Moment, "quest">, (facts: Facts) => Face>> 
   // The place stands right below, beside the points.
   all: ({ t }) => ({ art: IDEA_ART.light, title: t("town.allDone"), note: "" }),
   between: ({ t, opens }) => ({ art: "post-unlit", title: t("town.moreSoon"), note: opens }),
-  over: ({ t, final, medal }) => ({ art: medal ?? "season", title: t("town.over"), note: final }),
+  over: ({ t, final, medal }) => ({
+    art: medal ?? IDEA_ART.shut,
+    title: t("town.over"),
+    note: final,
+  }),
 };
 
 function useFace({ home, standing, moment }: Now, place: number | null): Face {

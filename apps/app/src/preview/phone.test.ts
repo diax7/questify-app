@@ -279,6 +279,62 @@ describe("an edit on a live phone", () => {
   });
 });
 
+describe("the time on a live phone", () => {
+  const LIVE = "/v1/events/e/live";
+  const START = "2027-01-10T14:00:00.000Z";
+  const at = (seconds: number) => new Date(Date.parse(START) + seconds * 1000).toISOString();
+
+  /** A phone that was told what is live, and whether its page was in sight each time the app looked up. */
+  async function phoneTold(first: object = {}) {
+    const { window, tell } = previewAt();
+    const { document } = window as unknown as {
+      document: EventTarget & { visibilityState?: string };
+    };
+    const looks: string[] = [];
+    const live = async (body: object) => {
+      tell({ type: "answers", answers: { [LIVE]: body, [HOME]: 1 } });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const time = async () => (await window.fetch(`${SITE}${LIVE}`)).headers.get("server-now");
+    await live({ serverNow: START, ...first });
+    document.addEventListener("visibilitychange", () => {
+      looks.push(document.visibilityState ?? "in sight");
+    });
+    return { window, live, time, looks };
+  }
+
+  it("is the one the dashboard names, and runs on however often that is said", async () => {
+    const { window, live, time } = await phoneTold();
+    expect(await time()).toBe(START);
+    await vi.advanceTimersByTimeAsync(90_000);
+    await live({ serverNow: START });
+    expect(await time()).toBe(at(90));
+    expect((await window.fetch(`${SITE}${HOME}`)).headers.get("server-now")).toBeNull();
+  });
+
+  it("goes with the dashboard's clock while the event runs, and nobody looks up for that", async () => {
+    const { live, time, looks } = await phoneTold();
+    await vi.advanceTimersByTimeAsync(100_000);
+    looks.length = 0;
+    await live({ serverNow: at(100.2) });
+    expect(looks).toEqual(["in sight"]);
+    expect(await time()).toBe(at(100));
+  });
+
+  it("leaps when another moment is shown, and the app reads it at once", async () => {
+    const { live, time, looks } = await phoneTold();
+    await live({ serverNow: at(7_200) });
+    expect(looks).toEqual(["hidden", "in sight"]);
+    expect(await time()).toBe(at(7_200));
+  });
+
+  it("lets the app read at once what is live, too, when that has changed", async () => {
+    const { live, looks } = await phoneTold({ community: null });
+    await live({ serverNow: START, community: { title: "Light the oasis" } });
+    expect(looks).toEqual(["hidden", "in sight"]);
+  });
+});
+
 describe("an organizer's picture on a live phone", () => {
   const LOGO = "/v1/events/e/images/logo";
   const link = { url: "https://media.test/v1/media/logo", expiresAt: "2027-01-10T14:05:00Z" };
@@ -442,6 +498,8 @@ describe("the screens of a live phone", () => {
     expect(wayFrom(HOME_SHOWN, "ranking")).toEqual({ move: "push", href: "/event/e/ranking" });
     expect(wayFrom(RANKING_SHOWN, "info")).toEqual({ move: "replace", href: "/event/e/info" });
     expect(wayFrom(RANKING_SHOWN, "home")).toEqual({ move: "dismissTo", href: "/event/e" });
+    // The player's own page stands over the bar as the four do.
+    expect(wayFrom(HOME_SHOWN, "profile")).toEqual({ move: "navigate", href: "/event/e/profile" });
   });
 
   it("name whose page it is", () => {

@@ -8,6 +8,7 @@ import {
   isLanguage,
   languageCookieUpdates,
   negotiateLanguage,
+  pathAfterLanguage,
   savedLanguage,
 } from "#src/lib/language.ts";
 import { PATH_HEADER } from "#src/lib/return-path.ts";
@@ -21,6 +22,7 @@ import {
   playContentSecurityPolicy,
   playPreviewPolicy,
 } from "#src/lib/security-headers.ts";
+import { SESSION_COOKIE } from "#src/lib/staff-api.ts";
 
 const languageOf = (request: NextRequest) =>
   negotiateLanguage(savedLanguage(request.cookies), request.headers.get("accept-language"));
@@ -62,7 +64,11 @@ function languageStep(request: NextRequest, policy: string, nonce: string): Next
   headers.set(LANGUAGE_HEADER, first);
   // And its own address, so that signing in can lead back to it.
   headers.set(PATH_HEADER, `${pathname}${request.nextUrl.search}`);
-  const response = NextResponse.next({ request: { headers } });
+  // Without a session the first page is the guest's own, a light one (`welcome/page.tsx`), at the same address.
+  const response =
+    pathAfterLanguage(pathname) === "" && !request.cookies.has(SESSION_COOKIE)
+      ? NextResponse.rewrite(new URL(`/${first}/welcome`, request.url), { request: { headers } })
+      : NextResponse.next({ request: { headers } });
   for (const cookie of languageCookieUpdates(request.cookies, first)) {
     response.headers.append("set-cookie", cookie);
   }

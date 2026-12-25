@@ -1,3 +1,4 @@
+import { isLit } from "#src/event/lantern.ts";
 import type { Category, Quest } from "#src/event/quests-api.ts";
 
 /**
@@ -56,6 +57,14 @@ export function lanes(width: number): Readonly<Record<Turn, number>> {
   const sway = Math.round(Math.min(26, Math.max(0, (width - 300) * 0.35)));
   return { 0: 60, 1: 60 + sway, 2: width - 60, 3: width - 60 - sway };
 }
+
+/** From the middle of the next stop to its card, and the air in the card on each side of its words. */
+const BESIDE_NEXT = 58;
+const CARD_PAD = 12;
+
+/** How wide the words in the card of the next stop are where it has the least room: on the two inner lanes. */
+export const cardWords = (width: number): number =>
+  width - lanes(width)[1] - BESIDE_NEXT - 2 * CARD_PAD;
 
 /** The stops of one stage, the first of which is the trail's `from`th. */
 const stopsOf = ({ category }: Stage, from: number, nextId: string | null) =>
@@ -125,7 +134,7 @@ export function partsOf(row: StopRow, width: number, words: number) {
   const y = centreOf(row);
   const atStart = row.turn < 2;
   const out = atStart ? -1 : 1;
-  const gap = row.next ? 58 : 54;
+  const gap = row.next ? BESIDE_NEXT : 54;
   const side = { x: atStart ? x + gap : 0, width: (atStart ? width - x : x) - gap };
   const tall = row.height - BAND - 16 * words;
   return {
@@ -156,7 +165,7 @@ export type Stone = Readonly<{
   turn: number;
   /** Its place on the road that leads away from its stop: light walks along it in this order. */
   step: number;
-  /** Whether that stop is finished. */
+  /** Whether that stop's lantern burns, and the fennec has gone on from there. */
   lit: boolean;
 }>;
 type Laid = Readonly<{ row: number; x: number; y: number; turn: number }>;
@@ -257,9 +266,10 @@ export function stonesOf(rows: readonly TrailRow[], width: number): readonly (re
   const laid = rows.map((): Stone[] => []);
   rows.forEach((row, index) => {
     if (row.kind !== "stop") return;
-    const { id, state } = row.quest;
+    const { id } = row.quest;
+    const lit = isLit(row.quest) && !row.next;
     roadFrom(rows, index, width).forEach(({ row: at, ...stone }, step) =>
-      laid[at]?.push({ ...stone, from: id, step, lit: state === "done" }),
+      laid[at]?.push({ ...stone, from: id, step, lit }),
     );
   });
   return laid;

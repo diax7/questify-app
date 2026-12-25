@@ -56,6 +56,25 @@
   margin-inline-start: auto;
 }
 
+/* On a phone the hours stand under the name, which is then read whole. */
+@media (max-width: 40rem) {
+  .desk {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+    padding-block: var(--space-sm);
+  }
+
+  .desk > strong {
+    white-space: normal;
+  }
+
+  .desk > span {
+    grid-column: 2;
+    margin-inline-start: 0;
+  }
+}
+
 a.desk:hover {
   background: color-mix(in srgb, var(--mist) 60%, var(--color-surface));
 }

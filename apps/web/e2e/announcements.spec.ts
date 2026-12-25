@@ -51,10 +51,10 @@ test("brings more than 30 schedules in one list and cancels the nearest and the 
     await menu.getByRole("menuitem", { name: "Cancel announcement" }).click();
     await expect(asked).toContainText(title);
     await asked.getByRole("button", { name: "Cancel announcement" }).click();
-    await expect(said(page, "The announcement is cancelled.")).toBeVisible();
+    await expect(said(page, "The announcement is canceled.")).toBeVisible();
   };
   await cancel("Schedule 32");
-  await expect(rows.filter({ hasText: "Schedule 32" })).toContainText("Cancelled");
+  await expect(rows.filter({ hasText: "Schedule 32" })).toContainText("Canceled");
   const filter = page.getByRole("group", { name: "Filter" });
   await filter.getByRole("button", { name: /^Scheduled/ }).click();
   await expect(rows).toHaveCount(30);
@@ -129,9 +129,9 @@ test("shows an announcement as a phone will, schedules it in the event's zone, c
   await expect(opened).toContainText("الغداء في القاعة");
   await opened.getByRole("button", { name: "Cancel announcement" }).click();
   await confirm.getByRole("button", { name: "Cancel announcement" }).click();
-  await expect(said(page, "The announcement is cancelled.")).toBeVisible();
+  await expect(said(page, "The announcement is canceled.")).toBeVisible();
   await expect(opened).toHaveCount(0);
-  await expect(lunch).toContainText("Cancelled");
+  await expect(lunch).toContainText("Canceled");
 
   const player = await request.post(`${CONTROL}/player-token`, {
     data: { eventId, usernames: [`announce_${info.project.name}_${Date.now()}`] },

@@ -1,10 +1,15 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { TeamSession } from "@questify/shared";
 import { openBuilder } from "#e2e/builder.ts";
+import { send } from "#e2e/new-event.ts";
 
 const IMPORT_FILE = [
   "type,title_en,title_ar,start,end,place_en,place_ar,speakers,description_en,description_ar,access,seats",
   "workshop,Imported workshop,ورشة مستوردة,2030-11-01 12:00,2030-11-01 13:00,Hall 2,القاعة 2,Sara;Omar,,,registration,30",
   "talk,,,2030-11-01 12:00,2030-11-01 13:00,,,,,,,",
+  ...[3, 4, 5, 6].map(
+    (hall) => `talk,Talk ${hall},,2030-11-01 12:00,2030-11-01 13:00,Hall ${hall},,,,,,`,
+  ),
 ].join("\r\n");
 
 const row = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
@@ -42,10 +47,16 @@ test("adds, edits, closes, duplicates, imports, exports and deletes sessions, in
 
   await page.getByRole("link", { name: "Opening talk" }).click();
   const drawer = page.getByRole("dialog", { name: "Opening talk" });
+  // The seats a colleague has given it since the page was read go along.
+  const sessions = `${new URL(base).pathname.replace("/en/", "/v1/")}/sessions`;
+  const read = await page.request.get(sessions);
+  const [talk] = ((await read.json()) as { sessions: TeamSession[] }).sessions;
+  await send(page, "PUT", `${sessions}/${talk?.id}/registration`, { open: true, seats: 5 });
   await choose(drawer, "Close registration");
   await expect(row(page, "Opening talk")).toContainText("Registration closed");
   await choose(drawer, "Reopen registration");
   await expect(row(page, "Opening talk")).not.toContainText("Registration closed");
+  await expect(row(page, "Opening talk")).toContainText("Registered: 0 of 5");
   await drawer.getByLabel("Starts").fill("2030-11-01T20:00");
   await drawer.getByRole("button", { name: "Save" }).click();
   await expect(drawer.getByText("outside the event")).toHaveCount(1);
@@ -64,9 +75,16 @@ test("adds, edits, closes, duplicates, imports, exports and deletes sessions, in
     buffer: Buffer.from(IMPORT_FILE),
   });
   await expect(list.getByText("Row 3:")).toContainText("Write a title");
-  await list.getByRole("button", { name: "Import 1 sessions" }).click();
-  await expect(page.getByText("1 sessions imported.")).toBeVisible();
+  await list.getByRole("button", { name: "Import sessions (5)" }).click();
+  await expect(page.getByText("Sessions imported: 5.")).toBeVisible();
   await expect(row(page, "Imported workshop")).toBeVisible();
+  if (info.project.name === "desktop") {
+    // Many places scroll sideways under each other's names, which stand over the first hour and not on it.
+    const name = await page.locator("strong").filter({ hasText: "Hall 3" }).boundingBox();
+    const hour = page.getByRole("button", { name: "Add a session at 09:00, Hall 3" });
+    const top = (await hour.boundingBox())?.y;
+    expect(name === null ? undefined : name.y + name.height).toBeLessThanOrEqual(top ?? 0);
+  }
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "More actions: Agenda" }).click();

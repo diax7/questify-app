@@ -67,7 +67,7 @@ const CARDS: Readonly<Partial<Record<CameraState, Card>>> = {
     way: "location.continue",
   },
   blocked: { pose: "photo", title: "scanner.permissionTitle", way: "scanner.openSettings" },
-  broken: { pose: "repair", title: "me.cameraFailed", way: "common.retry" },
+  broken: { pose: "photo", title: "me.cameraFailed", way: "common.retry" },
 };
 
 export const needsPerson = ({ state }: Camera): boolean => CARDS[state] !== undefined;

@@ -31,7 +31,9 @@ The owner tests on staging as organizer, admin and player while the work goes on
 - **The key of CranL** on this machine reaches the three Questify apps and two databases and nothing else; a command in the API's container is at
   most 4,000 characters long.
 - The Android app of that day is the build `3b8a2796` (profile `preview`, version 1.0.1). Screens and words reach it by `eas update --channel
-  demo`; it opens links itself once the web app has its `ANDROID_CERT_SHA256`.
+  demo`; since the afternoon of that day it opens links itself (`ANDROID_CERT_SHA256` of the web app).
+- **Versions so far:** `release-20261225-1` (12:02, migrations to 0259), `release-20261225-2` (15:59, 0260; the app's screens at 16:02). A migration a version
+  on staging holds is frozen, comments included. The tags stand on the branch's commits, on this machine only.
 
 ## A version
 

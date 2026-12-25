@@ -7,13 +7,10 @@ import {
   type MessageKey,
   type TapAction,
 } from "@questify/shared";
-import type { ReactNode } from "react";
 import { useFault } from "#src/components/FieldFault.tsx";
 import { TwoLanguages } from "#src/components/organizer/TwoLanguages.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
-import { Button } from "#src/ui/Button.tsx";
 import { Field, Input, Select } from "#src/ui/Field.tsx";
-import { Section } from "#src/ui/Section.tsx";
 
 /** What the quest and reward pickers offer: an id and the name the organizer knows it by. */
 export type PickOption = Readonly<{ id: string; label: string }>;
@@ -38,28 +35,6 @@ type TextField = Extract<
   | "layout.field.items"
   | "layout.part.imageAlt"
 >;
-
-/** The section a block's editor sits in, under its list: the block's name and a button to close it. */
-export function EditorSection({
-  language,
-  title,
-  onClose,
-  children,
-}: Readonly<{ language: Language; title: string; onClose: () => void; children: ReactNode }>) {
-  const t = useTranslator(language);
-  return (
-    <Section
-      title={t("layout.editing", { item: title })}
-      actions={
-        <Button variant="quiet" onClick={onClose}>
-          {t("layout.closeEditor")}
-        </Button>
-      }
-    >
-      {children}
-    </Section>
-  );
-}
 
 /** What each text is called in the content, where the check of a save names it. */
 const NAMES: Readonly<Record<TextField, readonly string[]>> = {

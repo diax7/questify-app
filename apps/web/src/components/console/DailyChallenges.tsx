@@ -12,7 +12,9 @@ import { Answers, Leftovers, Length, Reach } from "#src/components/console/Daily
 import { InBoth } from "#src/components/console/InBoth.tsx";
 import { LongList } from "#src/components/console/LongList.tsx";
 import { Part } from "#src/components/console/Parts.tsx";
+import { useDraft } from "#src/components/console/use-draft.ts";
 import { useSaving } from "#src/components/console/use-saving.ts";
+import { useUnchanged, type Source } from "#src/components/console/use-unchanged.ts";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
@@ -21,6 +23,7 @@ import {
   firstPeriods,
   hasStarted,
   periodText,
+  readDailyConsole,
   refusalOf,
   textIn,
 } from "#src/lib/console-daily.ts";
@@ -32,6 +35,7 @@ import {
   type ChallengeDraft,
 } from "#src/lib/console-daily-forms.ts";
 import { isolate, translatorFor } from "#src/lib/language.ts";
+import { sameValue } from "#src/lib/laid-over.ts";
 import type { Daily } from "#src/lib/use-daily-console.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
@@ -122,11 +126,20 @@ type Problems = Readonly<Partial<Record<Place, string>>>;
 const draftOf = ({ challenge }: Period): ChallengeDraft =>
   challenge == null ? BLANK_CHALLENGE : challengeDraftOf(challenge.questions, challenge.sponsor);
 
+/** What is chosen for one period, in the whole schedule. */
+const chosenFor =
+  ({ startsOn }: Period) =>
+  ({ periods }: DailyConsole): ChallengeDraft | undefined => {
+    const now = periods.find((one) => one.kind === "challenge" && one.startsOn === startsOn);
+    return now === undefined ? undefined : draftOf(now);
+  };
+
 /** What is chosen for a period, what is wrong with it, and its save. */
-function useChallenge(language: Language, period: Period, done: (path: string) => void) {
+function useChallenge({ language, period, source, done }: Opened) {
   const t = translatorFor(language);
   const path = `/challenges/${period.startsOn}`;
-  const [draft, setDraft] = useState(() => draftOf(period));
+  const { draft, put } = useDraft(period, draftOf);
+  const unchanged = useUnchanged(language);
   const [problems, setProblems] = useState<Problems>({});
   const { busy, taken, save } = useSaving(
     language,
@@ -152,7 +165,16 @@ function useChallenge(language: Language, period: Period, done: (path: string) =
       focusFirst(form);
       return;
     }
-    if ((await save([{ method: "PUT", path: `${API}${path}`, payload: checked.body }])) === 0) {
+    const { body: payload } = checked;
+    let refused = false;
+    const calls = async () => {
+      if ((await unchanged(source, chosenFor(period))) === null) {
+        return null;
+      }
+      refused = true;
+      return [{ method: "PUT", path: `${API}${path}`, payload }] as const;
+    };
+    if ((await save(calls)) === 0 && refused) {
       focusFirst(form);
     }
   };
@@ -160,9 +182,9 @@ function useChallenge(language: Language, period: Period, done: (path: string) =
     draft,
     problems,
     busy,
-    unsaved: !taken && JSON.stringify(draft) !== JSON.stringify(draftOf(period)),
+    unsaved: !taken && !sameValue(draft, draftOf(period)),
     change: (part: Partial<ChallengeDraft>) => {
-      setDraft({ ...draft, ...part });
+      put({ ...draft, ...part });
       setProblems({});
     },
     send,
@@ -230,15 +252,18 @@ function Sponsor({ language, form: { draft, busy, change } }: Speaks & Readonly<
 type Opened = Speaks &
   Readonly<{
     period: Period;
+    /** The schedule as this page knows it. */
+    source: Source<DailyConsole>;
     questions: Questions;
     close: () => void;
     /** The API took it: what that touched is read again. */
     done: (path: string) => void;
   }>;
 
-function ChallengeDrawer({ language, period, questions, close, done }: Opened) {
+function ChallengeDrawer(props: Opened) {
+  const { language, period, questions, close } = props;
   const t = translatorFor(language);
-  const form = useChallenge(language, period, done);
+  const form = useChallenge(props);
   const free = questions.filter((question) => canPick(question, period.startsOn));
   return (
     <FormDrawer
@@ -311,10 +336,15 @@ function PeriodDrawer({
 }
 
 /** Everything the schedule can take away: the challenge of a period that has not begun. */
-function useRemoval(language: Language, changed: (path: string) => Promise<void>) {
+function useRemoval(
+  language: Language,
+  source: Source<DailyConsole> | null,
+  changed: (path: string) => Promise<void>,
+) {
   const t = translatorFor(language);
   const { say } = useToast();
   const { send } = useChange(language, API);
+  const unchanged = useUnchanged(language);
   const { ask, dialog } = useConfirmation(language);
   const remove = (period: Period) =>
     ask({
@@ -323,6 +353,10 @@ function useRemoval(language: Language, changed: (path: string) => Promise<void>
       confirmLabel: t("liveOps.removeGo"),
       run: async () => {
         const path = `/challenges/${period.startsOn}`;
+        // It was asked about these questions, not about those a colleague has put there since.
+        if (source === null || (await unchanged(source, chosenFor(period))) === null) {
+          return;
+        }
         if ((await send({ method: "DELETE", path })) !== null) {
           say(t("hq.daily.removed"));
           await changed(path);
@@ -336,9 +370,11 @@ function useRemoval(language: Language, changed: (path: string) => Promise<void>
 function Schedule({
   language,
   periods,
+  source,
   daily: { today, schedule, bank, changed },
-}: Speaks & Readonly<{ periods: readonly Period[]; daily: Daily }>) {
-  const { remove, dialog } = useRemoval(language, changed);
+}: Speaks &
+  Readonly<{ periods: readonly Period[]; source: Source<DailyConsole> | null; daily: Daily }>) {
+  const { remove, dialog } = useRemoval(language, source, changed);
   const waits = bank.state.kind === "loading";
   const questions = bank.state.kind === "ready" ? bank.state.value : [];
   return (
@@ -370,18 +406,43 @@ function Schedule({
   );
 }
 
+/** The period in the address, when there is one that can still be changed. */
+function OpenedPeriod({
+  language,
+  periods,
+  source,
+  daily: { bank, changed },
+}: Speaks & Readonly<{ periods: readonly Period[]; source: Source<DailyConsole>; daily: Daily }>) {
+  const { say } = useToast();
+  const { editing, close } = useDrawerAddress();
+  const period = periods.find(({ startsOn }) => startsOn === editing);
+  return period === undefined ? null : (
+    <PeriodDrawer
+      language={language}
+      period={period}
+      source={source}
+      bank={bank}
+      close={close}
+      done={(path) => {
+        say(translatorFor(language)("console.daily.challengeSaved"));
+        close();
+        void changed(path);
+      }}
+    />
+  );
+}
+
 /**
  * The schedule of the daily challenge (FR-732, FR-1733): how far it reaches, one row a period, and the first empty one
  * after them. Players of every event get the same three questions.
  */
 export function Challenges({ language, daily }: Speaks & Readonly<{ daily: Daily }>) {
   const t = translatorFor(language);
-  const { say } = useToast();
-  const { today, schedule, bank, changed } = daily;
-  const { editing, close } = useDrawerAddress();
+  const { today, path, schedule, changed } = daily;
   const view = schedule.state.kind === "ready" ? schedule.state.value : null;
+  const source =
+    view === null ? null : { path, read: readDailyConsole, known: view, renew: schedule.refresh };
   const periods = (view?.periods ?? []).filter(({ kind }) => kind === "challenge");
-  const open = periods.find(({ startsOn }) => startsOn === editing && !hasStarted(startsOn, today));
   return (
     <>
       <Part
@@ -400,22 +461,17 @@ export function Challenges({ language, daily }: Speaks & Readonly<{ daily: Daily
               ),
             })}
       >
-        <Schedule language={language} periods={periods} daily={daily} />
+        <Schedule language={language} periods={periods} source={source} daily={daily} />
       </Part>
       {view === null ? null : (
         <Leftovers language={language} kind="challenge" unused={view.unused} changed={changed} />
       )}
-      {open === undefined ? null : (
-        <PeriodDrawer
+      {source === null ? null : (
+        <OpenedPeriod
           language={language}
-          period={open}
-          bank={bank}
-          close={close}
-          done={(path) => {
-            say(t("console.daily.challengeSaved"));
-            close();
-            void changed(path);
-          }}
+          periods={periods.filter(({ startsOn }) => !hasStarted(startsOn, today))}
+          source={source}
+          daily={daily}
         />
       )}
     </>

@@ -12,7 +12,7 @@ test("a date is typed as the browser writes it, and stands in our words once the
 }, info) => {
   test.skip(
     info.project.name === "phone",
-    "a phone gives a date by its own calendar, not by typing",
+    "with a touch screen a bare browser field takes no typed date either, only its calendar's",
   );
   test.setTimeout(120_000);
   await openBuilder(page, info.project.name);

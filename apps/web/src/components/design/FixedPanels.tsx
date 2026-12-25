@@ -3,7 +3,6 @@
 import {
   ACCENTS,
   asWritten,
-  termsInBoth,
   type EventTextKey,
   type Language,
   type LayoutList,
@@ -24,7 +23,7 @@ import { nameInBar } from "#src/lib/design-draft.ts";
 import { homeLabel, isUnwritten } from "#src/lib/home-content-editor.ts";
 import { directionOf } from "#src/lib/language.ts";
 import { listedHome } from "#src/lib/layout-editor.ts";
-import { FORMS, WORDS } from "#src/lib/terms.ts";
+import { FORMS, WORDS, previewOf } from "#src/lib/terms.ts";
 import { Swatch } from "#src/ui/Feedback.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
 import { FactList, Section } from "#src/ui/Section.tsx";
@@ -72,7 +71,7 @@ export function LookFixed() {
           width={28}
           height={28}
         />
-        <bdi>{termsInBoth(terms).currency[language].many}</bdi>
+        <bdi>{previewOf(terms).currency[language].many}</bdi>
       </Fact>
       {views.map(([name, look]) => (
         <Fact key={name} name={t(name)}>
@@ -147,7 +146,7 @@ export function WordsFixed() {
   const { language, draft } = useDesign();
   const t = useTranslator(language);
   const { bar, pages } = useNames();
-  const words = termsInBoth(draft.terms);
+  const words = previewOf(draft.terms);
   const said = (title: MessageKey, names: readonly EventTextKey[]) => (
     <Section title={t(title)}>
       <FactList label={t(title)}>

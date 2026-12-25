@@ -16,7 +16,7 @@ import { playBodies } from "#src/preview/plays";
 import { playerQuests, type PlayerQuests } from "#src/preview/quests";
 import { rankingBody, SAMPLE_PLAYER } from "#src/preview/ranking";
 import { activityBody, recapBody } from "#src/preview/record";
-import { sampleOf, textOf, type PreviewStanding, type Sample } from "#src/preview/sample";
+import { momentOf, sampleOf, textOf, type PreviewStanding, type Sample } from "#src/preview/sample";
 import { shopBody } from "#src/preview/shop";
 import type { PreviewTeam } from "#src/preview/team";
 import { officialRules } from "#src/results/rules";
@@ -109,7 +109,7 @@ const announcementsBody = ({ event }: PreviewTeam, sample: Sample) => ({
         ],
 });
 
-const liveBody = (community: ReturnType<typeof goalBody>, now: Date) => ({
+const liveBody = (community: ReturnType<typeof goalBody>, sample: Sample) => ({
   polls: [],
   closed: [],
   community,
@@ -117,7 +117,7 @@ const liveBody = (community: ReturnType<typeof goalBody>, now: Date) => ({
   boosts: [],
   firstBonus: [],
   cheers: null,
-  serverNow: now.toISOString(),
+  serverNow: momentOf(sample),
 });
 
 /** The event's official rules, written by the function the server writes them with; an event may have none. */
@@ -178,7 +178,7 @@ const picturesBody = (eventId: string, pictures: PreviewTeam["pictures"]) =>
 
 /**
  * The player's answers by their address, or undefined while the platform's own configuration cannot be read (nothing can be
- * drawn without it). `now` is the dashboard's clock.
+ * drawn without it). `now` is the dashboard's clock; the phone's stands at the moment of the `standing`.
  */
 export function previewBodies(
   team: PreviewTeam,
@@ -199,7 +199,7 @@ export function previewBodies(
       upNextId: quests.next?.id ?? null,
       categories: quests.categories,
     },
-    live: liveBody(on("community") ? goalBody(team.goal, sample, now) : null, now),
+    live: liveBody(on("community") ? goalBody(team.goal, sample) : null, sample),
     announcements: announcementsBody(team, sample),
     activity: activityBody(team.event, sample, quests),
     "submissions/mine": NOTHING_SENT,
@@ -219,7 +219,7 @@ export function previewBodies(
     ...Object.fromEntries(
       Object.entries(event).map(([part, body]) => [`/v1/events/${id}/${part}`, body]),
     ),
-    ...playBodies(team.categories, on, sample, now),
+    ...playBodies(team.categories, on, sample),
     ...picturesBody(id, team.pictures),
   };
 }

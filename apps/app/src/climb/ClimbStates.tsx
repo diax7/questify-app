@@ -6,6 +6,7 @@ import { Flight, OnStep } from "#src/climb/Climb.tsx";
 import { seatOf, type ClimbPlan } from "#src/climb/climb-plan.ts";
 import { faceOn, onSeat } from "#src/climb/ClimbRow.tsx";
 import { Stairs } from "#src/climb/Stairs.tsx";
+import { ENDS_AT_ITS_SIDES } from "#src/components/ends-at-its-sides.ts";
 import { pullControl } from "#src/components/pull-control.tsx";
 import { Bone, Loading } from "#src/motion/Skeleton.tsx";
 import { nativeDriver } from "#src/motion/timing.ts";
@@ -80,7 +81,7 @@ export function AtTheGate({
   return (
     <ScrollView
       style={StyleSheet.absoluteFill}
-      contentContainerStyle={[s.page, { paddingBottom: edge + 16 }]}
+      contentContainerStyle={[s.page, { paddingBottom: edge + 16 }, ENDS_AT_ITS_SIDES]}
       {...pullControl(pull)}
     >
       <View style={[s.before, { height: line }]}>{before}</View>

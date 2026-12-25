@@ -10,6 +10,7 @@ import { levelUpOf, type LevelUp } from "#src/questify/level.ts";
 import { streakBonusPaidOf } from "#src/streaks/event-streak.ts";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
+import { isLit } from "#src/event/lantern.ts";
 import type { Position } from "#src/event/location.ts";
 import { purseAfter } from "#src/event/purse-read.ts";
 import { inTurn, questsOf } from "#src/event/quest-list.ts";
@@ -79,6 +80,8 @@ export type Quest = QuestFacts &
     waitingPoints: number | null;
     /** A vote the organizer opens live, on the big screen too (ADR-220). */
     livePoll: boolean;
+    /** A step the event's team skipped (T-603b): its category is done without it; false from an older API. */
+    skipped: boolean;
     /** Why its category keeps it shut, when its state is `locked`; null otherwise or from an older API. */
     lock: QuestLock | null;
     /** A passport's progress (T-304b): steps stamped of those it needs; null for other types or an older API. */
@@ -194,7 +197,13 @@ export function bonusOf(value: unknown): Bonus | null {
 }
 
 export type QuestsView = Readonly<{
-  event: Readonly<{ statusNow: string; timezone: string }>;
+  event: Readonly<{
+    statusNow: string;
+    timezone: string;
+    /** The event's own times; null without one or from an older API. */
+    startsAt: string | null;
+    endsAt: string | null;
+  }>;
   /**
    * The next quest by the server's rule, the one Home names (ADR-845); null when nothing is open for this player now. An
    * older API leaves it out: `nextStop` then finds one.
@@ -220,6 +229,8 @@ const isText = (value: unknown): value is Bilingual =>
   (value["en"] === null || typeof value["en"] === "string");
 
 const isTime = (value: unknown) => value === null || typeof value === "string";
+
+const timeOf = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
@@ -266,6 +277,7 @@ const withVerification = (quest: Quest): Quest => ({
   waiting: isCount(quest.waiting) ? quest.waiting : 0,
   waitingPoints: isCount(quest.waitingPoints) ? quest.waitingPoints : null,
   livePoll: quest.livePoll === true,
+  skipped: quest.skipped === true,
   lock: LOCKS.includes(String(quest.lock)) ? quest.lock : null,
   steps: progressOf(quest.steps),
   item: isText(quest.item) ? quest.item : null,
@@ -382,7 +394,12 @@ export function readQuests(body: unknown): QuestsView | undefined {
     typeof event["timezone"] === "string" &&
     body["categories"].every(isCategory)
     ? {
-        event: { statusNow: event["statusNow"], timezone: event["timezone"] },
+        event: {
+          statusNow: event["statusNow"],
+          timezone: event["timezone"],
+          startsAt: timeOf(event["startsAt"]),
+          endsAt: timeOf(event["endsAt"]),
+        },
         ...nextOf(body["upNextId"]),
         categories: (body["categories"] as Category[]).map((category) => ({
           ...category,
@@ -436,20 +453,21 @@ export async function fetchQuests(
 export type CategorySummary = Readonly<{
   earned: number;
   available: number;
+  /** How many of its lanterns burn (`isLit`). */
   finished: number;
   total: number;
 }>;
 
 /**
- * A collapsed category's line (FR-230): points earned of those it can give, and quests finished of its quests. Earned
- * points are shown as they are: after the organizer lowers a quest's points they can pass the points available.
+ * A collapsed category's line (FR-230): points earned of those it can give, and quests done of its quests. Earned points
+ * are shown as they are: after the organizer lowers a quest's points they can pass the points available.
  */
 export function categorySummary(category: Pick<Category, "quests">): CategorySummary {
   return category.quests.reduce(
     (sum, quest) => ({
       earned: sum.earned + quest.earned,
       available: sum.available + quest.points * quest.repeatCap,
-      finished: sum.finished + (quest.state === "done" ? 1 : 0),
+      finished: sum.finished + (isLit(quest) ? 1 : 0),
       total: sum.total + 1,
     }),
     { earned: 0, available: 0, finished: 0, total: 0 },

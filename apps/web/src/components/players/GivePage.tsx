@@ -23,6 +23,7 @@ import { Button } from "#src/ui/Button.tsx";
 import { Badge } from "#src/ui/Feedback.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
 import { Stack } from "#src/ui/Section.tsx";
@@ -139,9 +140,9 @@ function NoGifts({
       art="op-award"
       title={t("studio.empty.awards")}
       action={
-        give === undefined ? undefined : (
-          <Button onClick={give}>{t("studio.empty.awards.action")}</Button>
-        )
+        <FirstAction icon="award" onClick={give}>
+          {t("studio.menu.give")}
+        </FirstAction>
       }
     />
   );

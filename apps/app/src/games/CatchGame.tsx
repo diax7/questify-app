@@ -187,6 +187,7 @@ function ItemFace({ face, size }: Readonly<{ face: number; size: number }>) {
     <GamePicture
       imageId={items?.[face]}
       label={t("image.item", { n: face + 1 })}
+      size="small"
       style={box}
       fallback={<Art name={FACES[face] ?? FACES[0]} size={size} />}
     />

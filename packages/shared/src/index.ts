@@ -1084,6 +1084,14 @@ export type {
   ReadinessStatus,
 } from "./readiness/readiness";
 export {
+  ONE_LANGUAGE_MAX,
+  ONE_LANGUAGE_PLACES,
+  hasOneLanguage,
+  oneLanguageSchema,
+  wordsInOneLanguage,
+} from "./readiness/one-language";
+export type { OneLanguage, OneLanguagePlace, OneLanguageThing } from "./readiness/one-language";
+export {
   HEALTH_COUNT_CAP,
   HEALTH_FACT_KEYS,
   HEALTH_LIMITS,
@@ -1179,12 +1187,13 @@ export type {
 export {
   MIN_GROUP_SIZE,
   groupCount,
+  groupPartSchema,
   groupParts,
   sponsorRawSchema,
   sponsorTotals,
   sponsorTotalsSchema,
 } from "./analytics/sponsor";
-export type { SponsorRaw, SponsorTotals } from "./analytics/sponsor";
+export type { GroupPart, SponsorRaw, SponsorTotals } from "./analytics/sponsor";
 export {
   EXPORT_KINDS,
   completionPageSchema,

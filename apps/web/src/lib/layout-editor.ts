@@ -22,11 +22,6 @@ export function moveTo<K extends string>(
   return { ...list, order: [...rest.slice(0, to), key, ...rest.slice(to)] };
 }
 
-/** Moves an item one place earlier (-1) or later (1). */
-export function moveBy<K extends string>(list: LayoutList<K>, key: K, step: -1 | 1): LayoutList<K> {
-  return moveTo(list, key, list.order.indexOf(key) + step);
-}
-
 /**
  * Moves an item to a place among the ones that `move`; the others keep the places they have in the whole order. Home's
  * order also names what stands on the town, and the bar's names Scan and Profile, which an older app still reads.
@@ -83,11 +78,6 @@ export function setShown<K extends string>(
     return { ...list, hidden };
   }
   return { ...list, hidden: [...hidden, key] };
-}
-
-/** Where an item stands among the whole list, counted from 1, for the words read aloud after a move. */
-export function positionOf<K extends string>(list: LayoutList<K>, key: K): number {
-  return list.order.indexOf(key) + 1;
 }
 
 const movable = (tab: PlayerTab) => tab !== "scan" && tab !== "profile";

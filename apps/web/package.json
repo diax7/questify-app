@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "imports": {
+    "#src/lib/texts.ts": {
+      "browser": "./src/lib/texts.browser.ts",
+      "default": "./src/lib/texts.ts"
+    },
     "#src/*": "./src/*",
     "#e2e/*": "./e2e/*",
     "#preview/*": "./e2e-preview/*"

@@ -6,15 +6,7 @@ import { describe, expect, it } from "vitest";
 const APP = join(import.meta.dirname, "../..");
 const TRAIL = join(APP, "assets/trail");
 const REGISTRY = "src/art/registry.ts";
-const PICTURE = /(?:require\(|from\s+)\s*["'][^"']+\.(?:png|webp|jpe?g|gif)["']/gu;
-
-/**
- * Files that still load a picture themselves, and how many. The list only gets shorter: lower a number or take a line
- * out, never add one. When it is empty, `assets/{achievements,avatars,currency,expedition,games,icons,journal}` go too.
- */
-const LEFT: Readonly<Record<string, number>> = {
-  "src/components/ExpeditionArt.tsx": 44,
-};
+const PICTURE = /(?:require\(|from\s+)\s*["'][^"']+\.(?:png|webp|jpe?g|gif)["']/u;
 
 const sources = ["app", "src"].flatMap((folder) =>
   readdirSync(join(APP, folder), { recursive: true, withFileTypes: true })
@@ -25,17 +17,13 @@ const sources = ["app", "src"].flatMap((folder) =>
 );
 
 const loads = () =>
-  Object.fromEntries(
-    sources.flatMap((file) => {
-      const path = relative(APP, file).replaceAll("\\", "/");
-      const count = readFileSync(file, "utf8").match(PICTURE)?.length ?? 0;
-      return path === REGISTRY || count === 0 ? [] : [[path, count] as const];
-    }),
-  );
+  sources
+    .filter((file) => PICTURE.test(readFileSync(file, "utf8")))
+    .map((file) => relative(APP, file).replaceAll("\\", "/"));
 
 describe("where the app's pictures come from", () => {
   it("only the registry loads a picture file", () => {
-    expect(loads()).toEqual(LEFT);
+    expect(loads()).toEqual([REGISTRY]);
   });
 
   it("no picture is there twice under two names", () => {

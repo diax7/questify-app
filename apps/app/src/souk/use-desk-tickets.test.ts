@@ -5,6 +5,7 @@ import { reach } from "#src/api/reach.ts";
 import { answered, refused } from "#src/testing/answers.ts";
 import { holdClock, router, screen } from "#src/testing/screen.ts";
 import { runHook } from "#src/testing/run-hook.ts";
+import { balanceOf, emptyPurses, noteBalance } from "#src/event/purse.ts";
 import { emptyTickets, noteTickets, ticketsOf } from "#src/souk/ticket-memory.ts";
 import { noteTold } from "#src/souk/yeses.ts";
 
@@ -34,6 +35,7 @@ vi.mock("#src/api/app-session.ts", () => ({
   },
 }));
 
+const { aHome } = await import("#src/testing/home.ts");
 const { useDeskTickets } = await import("#src/souk/use-desk-tickets.ts");
 
 const NAME = { en: "Lantern pin", ar: "دبوس فانوس" };
@@ -61,11 +63,25 @@ const SALE = {
   justBought: false,
   currency: null,
 };
-type Desk = Readonly<{ items?: readonly object[]; sales?: readonly object[]; watch?: boolean }>;
+type Desk = Readonly<{
+  items?: readonly object[];
+  sales?: readonly object[];
+  watch?: boolean;
+  /** What a server says itself since migration 0271; an older one leaves both out. */
+  handedOver?: readonly object[];
+  serverNow?: string;
+}>;
 const desk =
-  ({ items = [], sales = [], watch = false }: Desk) =>
+  ({ items = [], sales = [], watch = false, ...says }: Desk) =>
   () =>
-    answered({ items, sales, watch });
+    answered({ items, sales, watch, ...says });
+/** What changed hands at a desk, as the list says it: the reservation, and the offer it was paid under. */
+const handover = (id: string, saleId: string | null = null) => ({
+  id,
+  eventId: "fair",
+  saleId,
+  at: "2030-01-01T10:01:00Z",
+});
 /** The event's shop, with the player's ticket as it stands there. */
 const shop = (status: string) => () =>
   answered({
@@ -79,6 +95,8 @@ const PAID = () =>
   answered({ status: "accepted", redemptionId: "r", balance: 60, replayed: false });
 /** The sale had ended before the player's yes to it came. */
 const GONE = () => refused(410, "sale_gone");
+/** What the server says with every no here. */
+const WORDS = { ar: "خطأ", en: "Error" };
 /** What the desk held out is let go. */
 const LET_GO = (): AuthedResult => ({
   kind: "ok",
@@ -129,6 +147,7 @@ beforeEach(() => {
   server.says = {};
   kept.clear();
   emptyTickets();
+  emptyPurses();
 });
 afterEach(async () => {
   // A page that stayed open would go on asking in the next test.
@@ -241,7 +260,7 @@ describe("what the desk holds out", () => {
     server.says["GET desk-items"] = desk({});
     await page.wait();
     expect(page.states()).toEqual([]);
-    expect(page.hook.now().problem).toEqual({ ar: "خطأ", en: "Error" });
+    expect(page.hook.now().problem).toEqual(WORDS);
   });
 
   it("goes with Not now, and stays gone when an older look at the desk comes in late", async () => {
@@ -330,6 +349,81 @@ describe("what the desk sells (FR-1834)", () => {
   });
 });
 
+/** The player said yes to the first of these when its offer was over already. */
+async function tooLate(first: Desk) {
+  const page = await atTheDesk({ ...first, watch: true });
+  server.says["POST accept"] = () => refused(409, "offer_gone");
+  await page.press(true);
+  const lists = async (now: Desk) => {
+    server.says["GET desk-items"] = desk({ ...now, watch: true });
+    await page.wait();
+    return page.hook.now().problem;
+  };
+  return { ...page, lists };
+}
+
+describe("why a yes did nothing", () => {
+  const OFFERED = { ...PASS, state: "offered", until: "2030-01-01T10:02:00Z" };
+  /** Held out once more. A reservation keeps its id, so only the end of the offer is another one. */
+  const AGAIN = { ...OFFERED, until: "2030-01-01T10:06:00Z" };
+  const next = (id: string) => ({ ...OFFERED, id });
+
+  it.each([
+    ["at once", []],
+    ["after a while without it", [{}]],
+    ["after it only lay ready", [{ items: [{ ...PASS, until: AGAIN.until }] }]],
+  ] as const)(
+    "is not said over the same prize once the desk holds it out again: %s",
+    async (_, between) => {
+      const { lists, states } = await tooLate({ items: [OFFERED] });
+      for (const list of between) expect(await lists(list)).toEqual(WORDS);
+      expect(await lists({ items: [AGAIN] })).toBeNull();
+      expect(states()).toEqual(["here"]);
+      // Nor does it come back when that offer goes as well.
+      expect(await lists({})).toBeNull();
+      expect(states()).toEqual([]);
+    },
+  );
+
+  it("can be read beside what lay there all along, until the desk brings something new", async () => {
+    const { lists, states } = await tooLate({ items: [OFFERED, next("other")] });
+    expect(await lists({ items: [next("other")] })).toEqual(WORDS);
+    expect(states()).toEqual(["here"]);
+    expect(await lists({ items: [next("other")] })).toEqual(WORDS);
+    expect(await lists({ items: [next("other"), next("third")] })).toBeNull();
+  });
+
+  it.each([
+    [
+      "is said also beside what the desk brought while the yes was on its way",
+      next("other"),
+      WORDS,
+    ],
+    ["is not said when the desk held the same prize out again by then", AGAIN, null],
+  ] as const)("%s", async (_, meanwhile, said) => {
+    const page = await atTheDesk({ items: [OFFERED], watch: true });
+    const { gate, says } = slowly();
+    server.says["POST accept"] = says;
+    await page.hook.does(() => {
+      void page.hook.now().answer(page.hook.now().tickets[0]!, true);
+    });
+    server.says["GET desk-items"] = desk({ items: [meanwhile], watch: true });
+    await page.wait();
+    await page.hook.does(() => gate.opens(refused(409, "offer_gone")));
+    expect(page.hook.now().problem).toEqual(said);
+    // And it can be read: the next look at the desk brings nothing new.
+    await page.wait();
+    expect(page.states()).toEqual(["here"]);
+    expect(page.hook.now().problem).toEqual(said);
+  });
+
+  it("goes with a prize that only lies ready as well, which has no button to take it away", async () => {
+    const { lists } = await tooLate({ sales: [SALE] });
+    expect(await lists({})).toEqual(WORDS);
+    expect(await lists({ items: [PASS] })).toBeNull();
+  });
+});
+
 /** The page after the player has pressed Pay and the answer was lost; the desk lists nothing any more. */
 async function unheard() {
   const page = await atTheDesk({ sales: [SALE] });
@@ -380,7 +474,7 @@ describe("a payment nobody heard of", () => {
     server.says["POST accept"] = GONE;
     await page.wait();
     expect(page.states()).toEqual([]);
-    expect(page.hook.now().problem).toEqual({ ar: "خطأ", en: "Error" });
+    expect(page.hook.now().problem).toEqual(WORDS);
     expect(new Set(keys()).size).toBe(1);
   });
 
@@ -389,7 +483,7 @@ describe("a payment nobody heard of", () => {
     const page = await unheard();
     server.says["POST accept"] = GONE;
     await page.wait();
-    expect(page.hook.now().problem).toEqual({ ar: "خطأ", en: "Error" });
+    expect(page.hook.now().problem).toEqual(WORDS);
     server.says["GET desk-items"] = desk({ sales: [next] });
     // Nothing lies there, so the desk is asked again when the player asks.
     await page.hook.does(() => page.hook.now().again());
@@ -406,13 +500,26 @@ describe("a payment nobody heard of", () => {
     expect(second.hook.now().problem).toBeNull();
   });
 
+  it("is not told over the next thing either when it is only learnt a look later", async () => {
+    const page = await unheard();
+    server.says["GET desk-items"] = desk({ sales: [{ ...SALE, id: "next" }] });
+    await page.wait();
+    // Until then the loss is still said: that payment lies there as well.
+    expect(page.states()).toEqual(["left", "here"]);
+    expect(page.hook.now().problem).toEqual(MESSAGES["join.network"]);
+    server.says["POST accept"] = GONE;
+    await page.wait();
+    expect(page.states()).toEqual(["here"]);
+    expect(page.hook.now().problem).toBeNull();
+  });
+
   it("is told in the server's words when it did not go through, in the place of the loss", async () => {
     const page = await unheard();
     expect(page.hook.now().problem).toEqual(MESSAGES["join.network"]);
     server.says["POST accept"] = GONE;
     await page.wait();
     expect(page.states()).toEqual([]);
-    expect(page.hook.now().problem).toEqual({ ar: "خطأ", en: "Error" });
+    expect(page.hook.now().problem).toEqual(WORDS);
     // The same for a player who has left the page in between.
     await page.hook.leaves();
     const second = await unheard();
@@ -420,7 +527,7 @@ describe("a payment nobody heard of", () => {
     server.says["POST accept"] = GONE;
     const back = await atTheDesk({});
     expect(back.states()).toEqual([]);
-    expect(back.hook.now().problem).toEqual({ ar: "خطأ", en: "Error" });
+    expect(back.hook.now().problem).toEqual(WORDS);
   });
 
   it("is told all the same after a no that is not about it", async () => {
@@ -492,7 +599,7 @@ describe("a payment nobody heard of", () => {
   it("is told by the next page when the player went while it was asked about once more", async () => {
     for (const [answer, states, words] of [
       [PAID, ["taken"], null],
-      [GONE, [], { ar: "خطأ", en: "Error" }],
+      [GONE, [], WORDS],
     ] as const) {
       const first = await unheard();
       const { gate, says } = slowly();
@@ -578,7 +685,7 @@ describe("a player who leaves the page while the yes is on its way", () => {
     server.says["POST accept"] = GONE;
     const back = await atTheDesk({});
     expect(back.states()).toEqual([]);
-    expect(back.hook.now().problem).toEqual({ ar: "خطأ", en: "Error" });
+    expect(back.hook.now().problem).toEqual(WORDS);
   });
 
   it("sees the tear of a prize they took, which no page has shown yet", async () => {
@@ -662,5 +769,169 @@ describe("how often My QR asks the desk", () => {
     await page.wait(5 * 60_000);
     expect(looks()).toBe(1);
     expect(page.hook.now().stopped).toBe(false);
+  });
+});
+
+describe("a server whose list says itself what changed hands", () => {
+  const OFFERED = { ...PASS, state: "offered" };
+
+  it("tears a ticket by that word alone: the event's shop is not asked again", async () => {
+    const page = await atTheDesk({ items: [PASS], handedOver: [] });
+    const asked = calls("GET shop").length;
+    server.says["GET shop"] = () => refused(403, "feature_off");
+    server.says["GET desk-items"] = desk({ handedOver: [handover("pass")] });
+    await page.wait();
+    expect(page.states()).toEqual(["taken"]);
+    expect(ticketsOf("fair")?.torn).toEqual(["pass"]);
+    expect(calls("GET shop")).toHaveLength(asked);
+  });
+
+  it("lets one go at once that only waits again, also when no shop could say so", async () => {
+    const page = await atTheDesk({ items: [PASS], handedOver: [] });
+    const asked = calls("GET shop").length;
+    server.says["GET shop"] = () => LOST;
+    // Another prize was handed over, and one with this number was sold: neither is this ticket.
+    server.says["GET desk-items"] = desk({ handedOver: [handover("other", "pass")] });
+    await page.wait();
+    expect(page.states()).toEqual([]);
+    expect(calls("GET shop")).toHaveLength(asked);
+  });
+
+  it("tells a payment whose answer was lost without asking for it again, and only once", async () => {
+    const page = await atTheDesk({ sales: [SALE], handedOver: [] });
+    server.says["POST accept"] = () => LOST;
+    await page.press(true);
+    server.says["GET desk-items"] = desk({ handedOver: [handover("reservation", "sale")] });
+    await page.wait();
+    expect(page.states()).toEqual(["taken"]);
+    expect(page.hook.now().problem).toBeNull();
+    expect(calls("POST accept")).toHaveLength(1);
+    await page.hook.leaves();
+    const next = await atTheDesk({ handedOver: [handover("reservation", "sale")] });
+    expect(next.states()).toEqual([]);
+  });
+
+  it("still asks for the server's words when a yes nobody heard of is not on that list", async () => {
+    const page = await atTheDesk({ sales: [SALE], handedOver: [] });
+    server.says["POST accept"] = () => LOST;
+    await page.press(true);
+    server.says["GET desk-items"] = desk({ handedOver: [] });
+    server.says["POST accept"] = GONE;
+    await page.wait();
+    expect(page.states()).toEqual([]);
+    expect(page.hook.now().problem).toEqual(WORDS);
+    expect(new Set(keys()).size).toBe(1);
+  });
+
+  it("leaves a torn ticket torn when the answer to Not now comes after it", async () => {
+    const page = await atTheDesk({ items: [OFFERED], handedOver: [] });
+    server.says["POST accept"] = () => LOST;
+    await page.press(true);
+    const { gate, says } = slowly();
+    server.says["POST decline"] = says;
+    await page.hook.does(() => {
+      void page.hook.now().answer(page.hook.now().tickets[0]!, false);
+    });
+    server.says["GET desk-items"] = desk({ handedOver: [handover("pass")] });
+    await page.wait();
+    expect(page.states()).toEqual(["taken"]);
+    await page.hook.does(() => gate.opens(LET_GO()));
+    expect(page.states()).toEqual(["taken"]);
+    expect(page.hook.now()).toMatchObject({ pressed: null, problem: null });
+    expect(ticketsOf("fair")?.torn).toEqual(["pass"]);
+  });
+
+  it("takes a list that names nothing it can read for one of an older server", async () => {
+    const page = await atTheDesk({ items: [PASS] });
+    server.says["GET shop"] = shop("handed_over");
+    server.says["GET desk-items"] = () => answered({ items: [], sales: [], handedOver: "none" });
+    await page.wait();
+    expect(page.states()).toEqual(["taken"]);
+  });
+});
+
+/** A clock that is this far ahead of the phone's. */
+const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+
+describe("the clock of an offer", () => {
+  it("is the server's, also on a phone whose own clock is wrong, and the phone's with an older server", async () => {
+    const page = await atTheDesk({ items: [PASS], serverNow: at(90_000) });
+    expect(page.hook.now().aheadMs).toBe(90_000);
+    const older = await atTheDesk({ items: [PASS] });
+    expect(older.hook.now().aheadMs).toBe(0);
+  });
+
+  it("follows a clock that was put right, also by a little", async () => {
+    const page = await atTheDesk({ items: [PASS], serverNow: at(20_000) });
+    // The next look comes after 1.99 seconds.
+    server.says["GET desk-items"] = desk({ items: [PASS], serverNow: at(1_990) });
+    await page.wait(2_000);
+    expect(page.hook.now().aheadMs).toBe(0);
+  });
+
+  it("does not jump back with an answer that was long on its way", async () => {
+    const page = await atTheDesk({ items: [PASS], serverNow: at(20_000) });
+    const { gate, says } = slowly();
+    server.says["GET desk-items"] = says;
+    await page.wait(2_000);
+    const answer = desk({ items: [PASS], serverNow: at(20_000) })();
+    await page.wait(1_500);
+    await page.hook.does(() => gate.opens(answer));
+    expect(page.hook.now().aheadMs).toBe(20_000);
+  });
+});
+
+describe("what can be spent after a purchase at the desk", () => {
+  it("is asked for, so every tab of the event says it", async () => {
+    noteBalance("fair", 100);
+    const page = await atTheDesk({ sales: [SALE] });
+    server.says["POST accept"] = PAID;
+    server.says["GET home"] = () => answered(aHome(60));
+    await page.press(true);
+    await page.wait(10);
+    expect(balanceOf("fair")).toBe(60);
+  });
+
+  it("is asked for also when the player went before the answer, or only the list tells of it", async () => {
+    noteBalance("fair", 100);
+    server.says["GET home"] = () => answered(aHome(60));
+    const gate = await leavesWithYes({ sales: [SALE] });
+    gate.opens(PAID());
+    await passes(10)();
+    expect(balanceOf("fair")).toBe(60);
+    noteTold("sale");
+    server.says["GET home"] = () => answered(aHome(20));
+    const page = await atTheDesk({ sales: [{ ...SALE, id: "next" }], handedOver: [] });
+    server.says["GET desk-items"] = desk({ handedOver: [handover("reservation", "next")] });
+    await page.wait();
+    expect(balanceOf("fair")).toBe(20);
+  });
+
+  it("is not asked for when a sale went unpaid", async () => {
+    noteBalance("fair", 100);
+    const page = await atTheDesk({ sales: [SALE] });
+    server.says["POST decline"] = LET_GO;
+    await page.press(false);
+    expect(page.states()).toEqual([]);
+    const late = await atTheDesk({ sales: [SALE] });
+    server.says["POST accept"] = GONE;
+    await late.press(true);
+    server.says["GET desk-items"] = desk({ handedOver: [] });
+    await late.wait();
+    expect(late.states()).toEqual([]);
+    expect(calls("GET home")).toHaveLength(0);
+  });
+
+  it("is not asked for when nothing was paid, nor where this phone shows no purse", async () => {
+    noteBalance("fair", 100);
+    const page = await atTheDesk({ items: [{ ...PASS, state: "offered" }] });
+    server.says["POST accept"] = HANDED;
+    await page.press(true);
+    emptyPurses();
+    const next = await atTheDesk({ sales: [SALE] });
+    server.says["POST accept"] = PAID;
+    await next.press(true);
+    expect(calls("GET home")).toHaveLength(0);
+    expect(balanceOf("fair")).toBeNull();
   });
 });

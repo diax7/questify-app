@@ -55,7 +55,7 @@ function useKindled(due: string | null, nextId: string | null): Kindled | null {
 }
 
 /**
- * Which lantern catches light. A quest finished since this phone last showed the trail waits, still dark, until the player
+ * Which lantern catches light. A quest done since this phone last showed the trail waits, still dark, until the player
  * looks at the trail (`watched`); then it burns, and the phone notes it. Without motion it simply burns.
  */
 export function useLanterns({
@@ -77,25 +77,25 @@ export function useLanterns({
 }>): Lanterns {
   const still = useReduceMotion();
   const watched = !useCovered() && here;
-  const due = lastOf(newlyLit(stages, memory.lit), opened);
+  const due = lastOf(newlyLit(stages, nextId, memory.lit), opened);
   const kindled = useKindled(due, nextId);
   const [started, setStarted] = useState<Kindled | null>(null);
-  const latest = useRef(stages);
-  latest.current = stages;
+  const lit = useMemo(() => litOf(stages, nextId), [stages, nextId]);
+  const latest = useRef(lit);
+  latest.current = lit;
   // From the time it waits behind its seal, or news would come in as soon as the seal goes.
   useMoment(here && kindled !== null && still !== true);
 
-  // The first visit, and a quest that is open again, change what burns without a word.
+  // The first visit, a quest that is open again, and the fennec at a stop that burns change this without a word.
   useEffect(() => {
     if (due !== null) return;
-    const lit = litOf(stages);
     if (!sameLit(lit, memory.lit)) void noteTrail(keyValueStore, eventId, { lit });
-  }, [due, stages, memory.lit, eventId]);
+  }, [due, lit, memory.lit, eventId]);
 
   useEffect(() => {
     if (kindled === null || !watched || still === undefined) return;
-    const lit = litOf(latest.current);
-    const note = () => void noteTrail(keyValueStore, eventId, { lit });
+    const burns = latest.current;
+    const note = () => void noteTrail(keyValueStore, eventId, { lit: burns });
     if (still) {
       sounds.cue("light");
       note();

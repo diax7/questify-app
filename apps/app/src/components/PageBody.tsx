@@ -1,4 +1,5 @@
 import { EXPEDITION as c } from "@questify/shared";
+import { useIsFocused } from "expo-router";
 import {
   createContext,
   useCallback,
@@ -23,7 +24,8 @@ import type { Pull } from "#src/api/use-fresh.ts";
 import { ART } from "#src/art/registry.ts";
 import { pullControl } from "#src/components/pull-control.tsx";
 import { scrollTo } from "#src/components/scroll-to.ts";
-import { useReduceMotion } from "#src/motion/settings.ts";
+import { useFieldInView } from "#src/components/use-field-in-view.ts";
+import { InFrontContext, useReduceMotion } from "#src/motion/settings.ts";
 import { nativeDriver } from "#src/motion/timing.ts";
 import { usePresence } from "#src/motion/use-presence.ts";
 
@@ -31,13 +33,18 @@ const DockContext = createContext<number | null>(null);
 
 /**
  * Around every tab: the bar at the bottom already keeps clear of the phone's edge, so a page above it does not. `raised`
- * is how far something of the bar stands up over the page, where the page's last button has to stay clear of it.
+ * is how far something of the bar stands up over the page, where the page's last button has to stay clear of it. A tab that
+ * is not in front stays as it is, so what moves on it by itself is told to rest.
  */
 export function AboveDock({
   children,
   raised = 0,
 }: Readonly<{ children: ReactNode; raised?: number }>) {
-  return <DockContext.Provider value={raised}>{children}</DockContext.Provider>;
+  return (
+    <InFrontContext.Provider value={useIsFocused()}>
+      <DockContext.Provider value={raised}>{children}</DockContext.Provider>
+    </InFrontContext.Provider>
+  );
 }
 
 /** The room a page leaves at the bottom: for the phone's own edge, or for what stands up from the bar there. */
@@ -122,6 +129,7 @@ function Veil({ height, shown }: Readonly<{ height: number; shown: boolean }>) {
         importantForAccessibility="no"
         source={ART["paper-fade"]}
         resizeMode="stretch"
+        fadeDuration={0}
         style={s.fade}
       />
     </Animated.View>
@@ -163,8 +171,10 @@ function Scroller({
   const start = useRef<View>(null);
   const bring = useScrollTo({ page, frame, start }, under?.height ?? 0);
   const { passed, onScroll } = usePassed(under?.from ?? 4);
+  const typing = useFieldInView(bring);
   return (
     <View
+      {...typing}
       ref={frame}
       collapsable={false}
       style={[hugs ? s.hugs : s.fill, { marginHorizontal: -sides }]}

@@ -18,6 +18,7 @@ import { Button, ButtonLink } from "#src/ui/Button.tsx";
 import { Badge } from "#src/ui/Feedback.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { List } from "#src/ui/ListRow.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { Stack } from "#src/ui/Section.tsx";
@@ -78,9 +79,9 @@ function NoBoosts({
       art="bolt"
       title={t("studio.empty.boosts")}
       action={
-        add === undefined ? undefined : (
-          <Button onClick={add}>{t("studio.empty.boosts.action")}</Button>
-        )
+        <FirstAction icon="bolt" onClick={add}>
+          {t("studio.empty.boosts.action")}
+        </FirstAction>
       }
     />
   );
@@ -159,7 +160,8 @@ export function BoostsPage(place: Place) {
   const opened = useOpened(rows.filter(canChange), editing);
   const open = opened !== null || (adding && starts);
   const answered = useAnswered(open, close);
-  const deletes = useDeleteBoost(language, api, (says) => (open ? answered({ says }) : say(says)));
+  const done = (says: string) => (open ? answered({ says, settled: true }) : say(says));
+  const deletes = useDeleteBoost(language, api, done);
   useDropDeadLink(boosts.state.kind === "ready" && editing !== null && opened === null, close);
   const menuOf: MenuOf = (boost) => [
     boost !== null &&
@@ -192,7 +194,7 @@ export function BoostsPage(place: Place) {
           boost={opened}
           menu={menuOf(opened)}
           close={close}
-          done={(says) => answered({ says })}
+          done={done}
         />
       ) : null}
       {deletes.dialog}

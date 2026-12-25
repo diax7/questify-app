@@ -43,6 +43,7 @@ function PageMenu({ language, organizerId, eventId }: Props) {
           label: t("setup.explain"),
           icon: "help",
           href: setupPath(event, { step, only: true, from: SLUG }),
+          changes: true,
         },
       ]}
     />

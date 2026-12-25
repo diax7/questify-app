@@ -1,9 +1,9 @@
 import type { Language } from "@questify/shared";
 import styles from "#src/components/public/invitation.module.css";
-import { WEB_ART } from "#src/lib/art-names.ts";
 import { textIn } from "#src/lib/invitation-landing.ts";
 import { whenOf } from "#src/lib/invitation-when.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { smallArt } from "#src/lib/site-pictures.ts";
 import { ArtImage } from "#src/ui/ArtImage.tsx";
 
 type Text = Readonly<{ ar: string | null; en: string | null }>;
@@ -50,9 +50,11 @@ export function EventFacts({
   const kind = t(online ? "events.kind.virtual" : "events.kind.physical");
   return (
     <ul className={styles.facts}>
-      {when === null ? null : <Fact art={WEB_ART.calendar} first={when.days} second={when.hours} />}
+      {when === null ? null : (
+        <Fact art={smallArt("calendar")} first={when.days} second={when.hours} />
+      )}
       <Fact
-        art={WEB_ART[online ? "phone" : "tab-map"]}
+        art={smallArt(online ? "phone" : "tab-map")}
         first={venue === "" ? kind : venue}
         second={venue === "" ? "" : kind}
       />

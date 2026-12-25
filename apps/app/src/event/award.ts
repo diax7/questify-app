@@ -1,5 +1,6 @@
 import { isRecordedAgain } from "#src/event/amount.ts";
 import type { ResultAnswer } from "#src/event/games.ts";
+import { isAllDone } from "#src/event/next-stop.ts";
 import type { QuizStep } from "#src/event/plays.ts";
 import {
   paidExtrasOf,
@@ -10,7 +11,7 @@ import {
   type Quest,
   type QuestsView,
 } from "#src/event/quests-api.ts";
-import { countsForStage, isAllDone, isStageDone, inStage } from "#src/event/quest-state.ts";
+import { countsForStage, isStageDone, inStage } from "#src/event/quest-state.ts";
 import type { SendAnswer } from "#src/event/submissions.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
 import type { LevelUp } from "#src/questify/level.ts";

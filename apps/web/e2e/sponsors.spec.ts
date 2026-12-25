@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { TeamSponsor } from "@questify/shared";
 import { openBuilder } from "#e2e/builder.ts";
-import { WEB_ORIGIN } from "#e2e/paths.ts";
+import { send } from "#e2e/new-event.ts";
 
 const row = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
 
@@ -18,11 +18,7 @@ async function colleagueMoves(page: Page, base: string, booth: string) {
   const [sponsor] = ((await read.json()) as { sponsors: TeamSponsor[] }).sponsors;
   if (sponsor === undefined) throw new Error("the event has no sponsor");
   const { id, nameAr, nameEn, tier } = sponsor;
-  const answer = await page.request.put(`${path}/${id}`, {
-    data: { nameAr, nameEn, tier, booth },
-    headers: { origin: WEB_ORIGIN, "idempotency-key": crypto.randomUUID() },
-  });
-  expect(answer.ok()).toBe(true);
+  await send(page, "PUT", `${path}/${id}`, { nameAr, nameEn, tier, booth });
 }
 
 test("adds a sponsor with what it presents, moves it to another tier, shows it on the quests and a souvenir, and deletes it, in English and in Arabic", async ({

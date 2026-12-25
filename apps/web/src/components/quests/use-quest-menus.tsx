@@ -15,11 +15,11 @@ import type { TrailQuest } from "#src/lib/quest-trail.ts";
 import { textFor, type CategoryView } from "#src/lib/quests.ts";
 import { takesAway, type RoomStage } from "#src/lib/room.ts";
 import { signsOf } from "#src/lib/scan-places.ts";
-import type { useAddress } from "#src/ui/address.tsx";
+import type { useOpening } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import type { MenuItem, MenuItems } from "#src/ui/Menu.tsx";
 
-type Address = ReturnType<typeof useAddress<QuestAddress>>;
+type Address = ReturnType<typeof useOpening<QuestAddress>>;
 
 type Input = Readonly<{
   place: Place;
@@ -40,7 +40,7 @@ const opens = (
 ): MenuItem =>
   inside
     ? { ...item, href: address.href(values) }
-    : { ...item, select: () => address.open(values) };
+    : { ...item, reads: true, select: () => address.open(values) };
 
 /**
  * What came of a quest: the votes of a vote, the answers of a survey, the tags of a scan. A tag stays on its wall when the
@@ -130,6 +130,7 @@ function useQuestItems(input: Input) {
     const label = t(actionLabel(first));
     return (
       <Button
+        changes
         size="sm"
         variant={takesAway(first) ? "danger" : "secondary"}
         disabled={room.busy}

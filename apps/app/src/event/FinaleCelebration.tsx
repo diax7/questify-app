@@ -9,26 +9,30 @@ import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import { Winners } from "#src/story/Winners.tsx";
 
+type Did = Readonly<{ lit: number | null; together: number | null }>;
+const UNKNOWN: Did = { lit: null, together: null };
+
 /**
- * How many lanterns the player lit, as their story of the event counts them, so the two never differ. Null until that is
- * known; without an answer it is none, and the player is thanked.
+ * How many lanterns the player lit, as their story of the event counts them, so the two never differ, and how many
+ * everybody lit. Null until that is known; without an answer the player lit none, and is thanked.
  */
-function useLit(eventId: string, asked: boolean): number | null {
-  const [lit, setLit] = useState<number | null>(null);
+function useDid(eventId: string, asked: boolean): Did {
+  const [did, setDid] = useState(UNKNOWN);
   useEffect(() => {
     if (!asked) return undefined;
     let current = true;
-    setLit(null);
+    setDid(UNKNOWN);
     void fetchRecap(api.session, eventId)
       .catch(() => null)
       .then((answer) => {
-        if (current) setLit(answer?.kind === "recap" ? answer.recap.questsDone : 0);
+        const recap = answer?.kind === "recap" ? answer.recap : undefined;
+        if (current) setDid({ lit: recap?.questsDone ?? 0, together: recap?.together ?? null });
       });
     return () => {
       current = false;
     };
   }, [eventId, asked]);
-  return lit;
+  return did;
 }
 
 /**
@@ -41,7 +45,7 @@ export function FinaleCelebration({
 }: Readonly<{ eventId: string; home: Pick<Home, "event" | "finale" | "rankingOn"> }>) {
   const { language } = useI18n();
   const { open, close } = useFinale(eventId, finale);
-  const lit = useLit(eventId, open);
+  const did = useDid(eventId, open);
   const name = textIn(event.name, language);
   const see = () => {
     close();
@@ -51,7 +55,7 @@ export function FinaleCelebration({
     <Sheet bare visible={open} title={name} onClose={close} tone="night">
       <Winners
         place={finale?.place ?? null}
-        lit={lit}
+        {...did}
         name={name}
         onRanking={rankingOn ? see : null}
         onClose={close}

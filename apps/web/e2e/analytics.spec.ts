@@ -23,17 +23,17 @@ async function checkLayout(
   page: Page,
   project: string,
   where: string,
-  minText?: number,
+  paper?: string,
 ): Promise<void> {
   await page.evaluate(() => window.scrollTo(0, 0));
   await waitUntilSettled(page, where);
-  await expectCleanLayout(page, where, minText);
+  await expectCleanLayout(page, where, paper);
   if (project === "desktop") {
     await expectStateContrast(page, where, "body");
   }
 }
-/** The report is a sheet of A4, measured in points: nothing on it is under 8 pt. */
-const PAPER_TEXT_PX = (8 * 96) / 72 - 0.01;
+/** The report's sheets, as they are printed. */
+const SHEET = "main article";
 const BOM = String.fromCharCode(0xfeff);
 /** Nobody sees it: in an Arabic line it keeps a percent sign at its number. */
 const LTR = "\u200e";
@@ -49,6 +49,8 @@ async function savedFile(page: Page, name?: string): Promise<string> {
   const [download] = await Promise.all([page.waitForEvent("download"), saves.click()]);
   return readFileSync(await download.path(), "utf8");
 }
+/** Each player's first time of a quest, over the eight quests of the event; four of them did one a second time. */
+const FINISHED = 8 + 6 + 2 + 1 + 5 + 3 + 1;
 const tile = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 /** One number of a strip: the strip is a list under its name. */
 const numberIn = (page: Page, strip: string, name: string) =>
@@ -212,7 +214,7 @@ test("shows the event's analytics from nothing to a played event", async ({
   expect(playerLines).toHaveLength(11);
   expect(players).not.toMatch(/@|\+966/);
   const completions = await savedFile(page, "الإنجازات");
-  expect(completions.trimEnd().split(LINE_BREAK)).toHaveLength(1 + 8 + 6 + 2 + 1 + 5 + 3 + 1);
+  expect(completions.trimEnd().split(LINE_BREAK)).toHaveLength(1 + FINISHED + 4);
 
   // The sponsor filter: totals instead of the event's figures, a count of one to four players in words, and the
   // sponsor's file in place of the player files.
@@ -251,6 +253,7 @@ test("shows the event's analytics from nothing to a played event", async ({
     "شاركوا",
     "الجوائز المُسلّمة",
   ]);
+  await expect(sheet.getByRole("definition").nth(0)).toHaveText(String(FINISHED));
   await expect(sheet.getByRole("definition").nth(1)).toHaveText("10");
   await expect(sheet.getByRole("definition").nth(2)).toHaveText(/^8 ?80%$/);
   await expect(sheet.getByRole("definition").nth(3)).toHaveText("أقل من 5");
@@ -260,7 +263,7 @@ test("shows the event's analytics from nothing to a played event", async ({
   await expect(thanked.filter({ hasText: "الإنجازات: 8" })).toContainText("الخطوة 1");
   await expect(thanked.filter({ hasText: "الإنجازات: أقل من 5" })).toHaveCount(1);
   await expect(sheet).not.toContainText(/@|an\d+_/);
-  await checkLayout(page, info.project.name, "ar report", PAPER_TEXT_PX);
+  await checkLayout(page, info.project.name, "ar report", SHEET);
   // The button records the print (204) and only then opens the print dialog.
   await page.evaluate(() => {
     const counted = window as unknown as { printed: number };
@@ -289,7 +292,7 @@ test("shows the event's analytics from nothing to a played event", async ({
   // The tables behind it are a second sheet, only when they are asked for.
   await page.getByRole("checkbox", { name: "مع الجداول" }).check();
   await expect(sheet).toHaveCount(2);
-  await checkLayout(page, info.project.name, "ar report with tables", PAPER_TEXT_PX);
+  await checkLayout(page, info.project.name, "ar report with tables", SHEET);
   await page.emulateMedia({ media: "print" });
   expect(await pages()).toBe(2);
   await page.emulateMedia({ media: "screen" });
@@ -308,4 +311,14 @@ test("shows the event's analytics from nothing to a played event", async ({
     "1 collected",
   );
   await checkLayout(page, info.project.name, "en analytics");
+
+  // Once the event is over, its own page and the report say one number of finished quests.
+  const over = await request.post(`http://127.0.0.1:${CONTROL_PORT}/event-status`, {
+    data: { eventId, status: "ended" },
+  });
+  expect(over.status()).toBe(204);
+  await page.goto(event.replace("/ar/", "/en/"));
+  await expect(numberIn(page, "Headline numbers", "Quests done")).toContainText(String(FINISHED));
+  await page.goto(`${event.replace("/ar/", "/en/")}/analytics/report`);
+  await expect(sheet.getByRole("definition").nth(0)).toHaveText(String(FINISHED));
 });

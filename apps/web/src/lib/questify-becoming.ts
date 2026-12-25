@@ -14,6 +14,7 @@ import {
   momentOf,
   phaseOf,
   saudiLocal,
+  saudiStamp,
   stampOf,
   wholeIn,
   type Campaign,
@@ -63,13 +64,13 @@ const FORMS: Readonly<Partial<Record<Intl.LDMLPluralRule, MessageKey>>> = {
   few: "hq.questify.goes.few",
 };
 
-/** "2 quests from 4 Mar 04:00", «مهمتان من 4 مارس 04:00»: the noun goes with its number. */
+/** "2 quests from 4 Mar 2027 04:00", «مهمتان تبدآن في 4 مارس 2027 04:00»: the noun goes with its number. */
 const goesFrom = (count: number, startsAt: string, language: Language): string =>
   translatorFor(language)(
     FORMS[new Intl.PluralRules(language).select(count)] ?? "hq.questify.goes.many",
     {
       count: formatNumber(count, language),
-      time: isolate(momentOf(saudiLocal(startsAt), language)),
+      time: isolate(saudiStamp(startsAt, language)),
     },
   );
 

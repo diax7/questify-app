@@ -5,6 +5,7 @@ import type { Caller } from "#src/auth/sign-in";
 import { BUCKETS, countRecent, record } from "#src/auth/throttle";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
+import { onlyRow } from "#src/db/rows";
 import type { Bilingual } from "#src/quests/store";
 import { verifyMyCode, type MyCodeKey } from "#src/quests/qr";
 import { mySales, type MySale } from "#src/desk/sale";
@@ -448,20 +449,41 @@ export type MyDeskItem = Readonly<{
   source: RedemptionSource;
 }>;
 
+/** A prize that changed hands: its reservation, and the offer it was paid under when the desk sold it. */
+export type Handover = Readonly<{ id: string; eventId: string; saleId: string | null; at: string }>;
+
+/** What changed hands in the last day, newest first (at most 20). */
+async function handovers(client: PoolClient): Promise<readonly Handover[]> {
+  const { rows } = await client.query("SELECT * FROM my_desk_handovers()");
+  return rows.map((row) => ({
+    id: String(row["redemption_id"]),
+    eventId: String(row["event_id"]),
+    saleId: typeof row["sale_id"] === "string" ? row["sale_id"] : null,
+    at: (row["at"] as Date).toISOString(),
+  }));
+}
+
+export type MyDesk = Readonly<{
+  items: readonly MyDeskItem[];
+  sales: readonly MySale[];
+  watch: boolean;
+  handedOver: readonly Handover[];
+  serverNow: string;
+}>;
+
 /**
  * What My QR shows: the caller's rewards ready at a desk or offered by one now, the desk's live sale offers (T-612),
  * and `watch`: whether to keep asking (a reserved desk reward in an event that uses desk offers, or an event with
- * reservation Off whose desk is open).
+ * reservation Off whose desk is open). `handedOver` says what became of a prize that is no longer listed, and
+ * `serverNow` is the clock by which `until` and `offerUntil` run out.
  */
-export async function myDeskItems(
-  deps: DeskDeps,
-  playerId: string,
-): Promise<Readonly<{ items: readonly MyDeskItem[]; sales: readonly MySale[]; watch: boolean }>> {
+export async function myDeskItems(deps: DeskDeps, playerId: string): Promise<MyDesk> {
   const result = await as(deps, playerId, async (client) => {
     const { rows } = await client.query("SELECT * FROM my_desk_items()");
-    const { rows: watched } = await client.query<{ watch: boolean }>(
-      "SELECT my_desk_watch() AS watch",
+    const { rows: watched } = await client.query<{ watch: boolean; now: Date }>(
+      "SELECT my_desk_watch() AS watch, now() AS now",
     );
+    const { watch, now } = onlyRow(watched, "my_desk_watch");
     return {
       items: rows.map((row) => ({
         id: String(row["redemption_id"]),
@@ -473,8 +495,10 @@ export async function myDeskItems(
         until: iso(row["until"]),
         source: sourceOf(row["source"]),
       })),
+      handedOver: await handovers(client),
       sales: await mySales(client),
-      watch: watched[0]?.watch === true,
+      watch: watch === true,
+      serverNow: now.toISOString(),
     };
   });
   // Stryker disable next-line ConditionalExpression: unreachable: these two reads raise nothing

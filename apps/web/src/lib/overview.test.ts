@@ -235,7 +235,7 @@ describe("the evening's numbers", () => {
 
   it("are written with their comma, and a reward that runs low is marked", () => {
     expect(eveningOf(view, "ar")).toEqual({
-      joined: "1,204",
+      players: "1,204",
       playing: "38",
       done: "4,003",
       low: "1",
@@ -264,7 +264,7 @@ describe("the evening's numbers", () => {
 
   it("say nothing yet while they are on their way", () => {
     expect(eveningOf(null, "en")).toEqual({
-      joined: null,
+      players: null,
       playing: null,
       done: null,
       low: null,

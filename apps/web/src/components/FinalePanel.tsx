@@ -96,7 +96,7 @@ function FinaleRows({
         ]}
         action={
           edit === undefined ? undefined : (
-            <Button size="sm" onClick={edit}>
+            <Button changes size="sm" onClick={edit}>
               {t("studio.row.edit")}
             </Button>
           )
@@ -133,7 +133,11 @@ function NoFinale({
       art="trophy"
       title={t("liveOps.noFinale")}
       action={
-        add === undefined ? undefined : <Button onClick={add}>{t("liveOps.setFinale")}</Button>
+        add === undefined ? undefined : (
+          <Button changes onClick={add}>
+            {t("liveOps.setFinale")}
+          </Button>
+        )
       }
     />
   );
@@ -198,9 +202,8 @@ export function FinalePanel({ owner, ...place }: Props) {
   const may = mayOf(reading, owner, useNow());
   const open = may.change && editing === FORM;
   const answered = useAnswered(open, close);
-  const { clear, dialog } = useClear(language, api, (says) =>
-    open ? answered({ says }) : say(says),
-  );
+  const done = (says: string) => (open ? answered({ says, settled: true }) : say(says));
+  const { clear, dialog } = useClear(language, api, done);
   const menu: MenuItems = [
     may.clear && { label: t("finale.clear"), icon: "trash", danger: true, select: clear },
   ];
@@ -226,7 +229,7 @@ export function FinalePanel({ owner, ...place }: Props) {
           reading={reading}
           menu={menu}
           close={close}
-          done={(says) => answered({ says })}
+          done={done}
         />
       ) : null}
       {dialog}

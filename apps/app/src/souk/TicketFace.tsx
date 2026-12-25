@@ -8,18 +8,22 @@ import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import type { Pictured } from "#src/souk/pictured.ts";
 import { PrizePicture } from "#src/souk/PrizePicture.tsx";
+import { SEAL_BESIDE } from "#src/souk/Ticket.tsx";
 
 /** The piece a player keeps of a small ticket: the prize, its name, and one line about it. */
 export function TicketFace({
   eventId,
   prize,
   used,
+  sealed,
   icon,
   line,
 }: Readonly<{
   eventId: string;
   prize: Pictured;
   used: boolean;
+  /** The desk's seal lies beside the words, over the torn edge. */
+  sealed?: boolean;
   icon?: LineIcon | undefined;
   /** The desk it waits at, or what became of it; empty when there is nothing to say. */
   line: string;
@@ -29,7 +33,7 @@ export function TicketFace({
   const small = useSmallPhone();
   const picture = small ? 48 : 64;
   return (
-    <View style={[s.face, small && s.tight]}>
+    <View style={[s.face, small && s.tight, sealed && s.sealed]}>
       <View style={[s.photo, used && s.old]}>
         <PrizePicture eventId={eventId} prize={prize} width={picture} height={picture} />
       </View>
@@ -55,6 +59,7 @@ export function TicketFace({
 const s = StyleSheet.create({
   face: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, padding: 13 },
   tight: { gap: 10, padding: 11 },
+  sealed: { paddingEnd: SEAL_BESIDE },
   photo: { overflow: "hidden", borderRadius: 11, borderWidth: 1, borderColor: "#E8BC7080" },
   old: { opacity: 0.72, borderColor: c.rule },
   words: { flex: 1, gap: 3 },

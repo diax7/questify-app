@@ -9,7 +9,7 @@ import {
 } from "#e2e/design-center.ts";
 import { appOn, expectBar, isPainted, onPhone, SKY } from "#e2e/live-phone.ts";
 import { openTab } from "#e2e/nav.ts";
-import { send } from "#e2e/new-event.ts";
+import { makeQuest, send } from "#e2e/new-event.ts";
 
 /**
  * How an event looks (T-602, FR-1009, FR-1023, FR-1749, FR-1832, FR-1833): its colour, its coin, how the ranking, the
@@ -27,7 +27,10 @@ test("colour, coin, views and celebration wait for one Save, go out together and
   page,
 }, info) => {
   test.setTimeout(180_000);
-  const { api } = await openDesign(page, info.project.name, "design");
+  const draft = await openDesign(page, info.project.name, "design");
+  // An event without quests has no list that could wear a look.
+  await makeQuest(page, draft, { ar: "جولة السوق", en: "Walk the souk" });
+  await page.reload();
   await expect(page.getByRole("heading", { name: "Design", level: 1 })).toBeVisible();
   await expect(
     page.getByRole("group", { name: "Color", exact: true }).getByRole("radio"),
@@ -39,7 +42,7 @@ test("colour, coin, views and celebration wait for one Save, go out together and
   const writes: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/v1/") && request.method() !== "GET") {
-      writes.push(`${request.method()} ${new URL(request.url()).pathname.replace(api, "")}`);
+      writes.push(`${request.method()} ${new URL(request.url()).pathname.replace(draft.api, "")}`);
     }
   });
   await colour(page, "Sky").check();

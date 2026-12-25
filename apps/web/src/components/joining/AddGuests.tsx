@@ -9,7 +9,7 @@ import { Icon } from "#src/ui/Icon.tsx";
 export function AddGuests({ language, add }: Readonly<{ language: Language; add: () => void }>) {
   const t = useTranslator(language);
   return (
-    <Button size="sm" onClick={add}>
+    <Button changes size="sm" onClick={add}>
       <Icon name="userPlus" />
       {t("studio.do.guests")}
     </Button>

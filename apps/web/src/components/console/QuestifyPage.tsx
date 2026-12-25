@@ -12,18 +12,21 @@ import { QuestDrawer } from "#src/components/console/QuestifyQuest.tsx";
 import own from "#src/components/console/questify.module.css";
 import { useRowsFocus } from "#src/components/console/use-rows-focus.ts";
 import { useTab } from "#src/components/console/use-tab.ts";
+import { useUnchanged, type Source } from "#src/components/console/use-unchanged.ts";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
 import { textIn } from "#src/lib/console-daily.ts";
 import {
   METRIC_ART,
   QUESTIFY_API,
+  campaignIn,
   currentOf,
   goalOf,
   newQuestIn,
   openedBy,
   pastOf,
   phaseOf,
+  questIn,
   readAdminQuestify,
   refusalOf,
   saudiStamp,
@@ -49,6 +52,7 @@ import { Tabs } from "#src/ui/Tabs.tsx";
 import { useToast } from "#src/ui/Toast.tsx";
 
 type Speaks = Readonly<{ language: Language }>;
+type View = Source<AdminQuestify>;
 
 /** A quest as players meet it: its picture, its title, what it takes, how many finished it and what it pays. */
 function QuestRow({
@@ -110,45 +114,55 @@ function QuestRow({
 
 type Actions = ReturnType<typeof useActions>;
 
-/** What can be done from the page itself; each is asked once, since none can be taken back. */
-function useActions(language: Language, reload: () => Promise<void>) {
+/** One of the actions of the page: its call, what is said after it, and the part of the page its question is about. */
+type Action = Readonly<{
+  path: string;
+  says: string;
+  about: (all: AdminQuestify) => unknown;
+}>;
+
+/**
+ * What can be done from the page itself. Each is asked once, since none can be taken back, and is sent only while what
+ * was asked about is still like that.
+ */
+function useActions(language: Language, source: View, reload: () => Promise<void>) {
   const t = translatorFor(language);
   const { say } = useToast();
   const { ask, dialog } = useConfirmation(language);
+  const unchanged = useUnchanged(language);
   const { send } = useChange(language, QUESTIFY_API, (body) => {
     const refusal = refusalOf(body);
     return refusal === undefined ? undefined : t(refusal.key);
   });
-  const post = async (path: string, says: string) => {
-    if ((await send({ method: "POST", path, payload: {} })) !== null) {
+  const post = async ({ path, says, about }: Action) => {
+    const still = (await unchanged(source, about)) !== null;
+    if (still && (await send({ method: "POST", path, payload: {} })) !== null) {
       say(says);
       await reload();
     }
   };
-  const retire = (name: string, path: string, action: string, says: string) =>
+  const retire = (name: string, confirmLabel: string, action: Action) =>
     ask({
       title: t("hq.questify.retire.title", { name }),
       body: t("hq.questify.retire.body"),
-      confirmLabel: action,
+      confirmLabel,
       tone: "danger",
-      run: () => post(path, says),
+      run: () => post(action),
     });
   return {
     dialog,
     retireQuest: ({ id, title }: AdminQuest) =>
-      retire(
-        textIn(title, language),
-        `/quests/${id}/retire`,
-        t("console.questify.retireQuest"),
-        t("console.questify.retiredQuest"),
-      ),
+      retire(textIn(title, language), t("console.questify.retireQuest"), {
+        path: `/quests/${id}/retire`,
+        says: t("console.questify.retiredQuest"),
+        about: (all) => questIn(all, id),
+      }),
     retireCampaign: (campaign: Campaign) =>
-      retire(
-        nameOf(campaign, language),
-        `/campaigns/${campaign.id}/retire`,
-        t("console.questify.retireCampaign"),
-        t("console.questify.retiredCampaign"),
-      ),
+      retire(nameOf(campaign, language), t("console.questify.retireCampaign"), {
+        path: `/campaigns/${campaign.id}/retire`,
+        says: t("console.questify.retiredCampaign"),
+        about: (all) => campaignIn(all, campaign.id),
+      }),
     publish: (campaign: Campaign) =>
       ask({
         title: t("hq.questify.publish.title", { name: nameOf(campaign, language) }),
@@ -159,7 +173,12 @@ function useActions(language: Language, reload: () => Promise<void>) {
           </div>
         ),
         confirmLabel: t("console.questify.publish"),
-        run: () => post(`/campaigns/${campaign.id}/publish`, t("console.questify.published")),
+        run: () =>
+          post({
+            path: `/campaigns/${campaign.id}/publish`,
+            says: t("console.questify.published"),
+            about: (all) => campaignIn(all, campaign.id),
+          }),
       }),
   };
 }
@@ -306,14 +325,14 @@ function CampaignPart({
 /** What players have now, what comes, and what is still being written. */
 function Current({
   language,
-  view,
+  source,
   now,
   reload,
-}: Speaks & Readonly<{ view: AdminQuestify; now: number; reload: () => Promise<void> }>) {
+}: Speaks & Readonly<{ source: View; now: number; reload: () => Promise<void> }>) {
   const t = translatorFor(language);
   const { edit } = useDrawerAddress();
-  const actions = useActions(language, reload);
-  const { alwaysOn, campaigns } = currentOf(view, now);
+  const actions = useActions(language, source, reload);
+  const { alwaysOn, campaigns } = currentOf(source.known, now);
   useRowsFocus(
     [alwaysOn, ...campaigns.map(({ quests }) => quests), campaigns].flat().map((one) => one.id),
   );
@@ -434,17 +453,35 @@ function Past({ language, view, now }: Speaks & Readonly<{ view: AdminQuestify; 
   );
 }
 
+type Drawer = Speaks & Readonly<{ source: View; now: number; close: () => void; done: () => void }>;
+
+/**
+ * The drawer of a campaign or a quest, by its address. It stays while it is open, also when its campaign begins or a
+ * colleague retires the quest meanwhile: what is typed is not lost, and the server says why it can't be saved any more.
+ */
+function Opened({ address, ...drawer }: Drawer & Readonly<{ address: string }>) {
+  const found = openedBy(drawer.source.known, address, drawer.now);
+  const [first] = useState(found);
+  const opened = found ?? first;
+  if (opened === null) {
+    return null;
+  }
+  return opened.kind === "campaign" ? (
+    <CampaignDrawer {...drawer} campaign={opened.campaign} />
+  ) : (
+    <QuestDrawer {...drawer} quest={opened.quest} campaign={opened.campaign} />
+  );
+}
+
 /** The drawer the address opens: a new campaign, a new quest in its place, or one of what can still be changed. */
 function OpenDrawer({
-  language,
-  view,
-  now,
   reload,
-}: Speaks & Readonly<{ view: AdminQuestify; now: number; reload: () => Promise<void> }>) {
+  ...page
+}: Speaks & Readonly<{ source: View; now: number; reload: () => Promise<void> }>) {
   const { editing, adding, close } = useDrawerAddress();
   const { saved } = useToast();
-  const shared = {
-    language,
+  const drawer = {
+    ...page,
     close,
     done: () => {
       saved();
@@ -453,24 +490,9 @@ function OpenDrawer({
     },
   };
   if (adding) {
-    return <CampaignDrawer {...shared} campaign={null} now={now} />;
+    return <CampaignDrawer {...drawer} campaign={null} />;
   }
-  const opened = editing === null ? null : openedBy(view, editing, now);
-  if (opened === null) {
-    return null;
-  }
-  return opened.kind === "campaign" ? (
-    <CampaignDrawer key={editing} {...shared} campaign={opened.campaign} now={now} />
-  ) : (
-    <QuestDrawer
-      key={editing}
-      {...shared}
-      view={view}
-      quest={opened.quest}
-      campaign={opened.campaign}
-      now={now}
-    />
-  );
+  return editing === null ? null : <Opened key={editing} {...drawer} address={editing} />;
 }
 
 /**
@@ -481,6 +503,7 @@ function OpenDrawer({
 export function QuestifyPage({ language }: Speaks) {
   const t = translatorFor(language);
   const read = useConsoleRead(QUESTIFY_API, readAdminQuestify);
+  const { reload, refresh } = read;
   const now = useNow();
   const { add } = useDrawerAddress();
   const [tab, show] = useTab(["current", "past"]);
@@ -507,18 +530,28 @@ export function QuestifyPage({ language }: Speaks) {
         }))}
       />
       <Answer language={language} read={read}>
-        {(view) =>
-          now === null ? null : (
+        {(view) => {
+          if (now === null) {
+            return null;
+          }
+          const source = {
+            path: QUESTIFY_API,
+            read: readAdminQuestify,
+            known: view,
+            renew: refresh,
+          };
+          const page = { language, source, now, reload };
+          return (
             <>
               {tab === "past" ? (
                 <Past language={language} view={view} now={now} />
               ) : (
-                <Current language={language} view={view} now={now} reload={read.reload} />
+                <Current {...page} />
               )}
-              <OpenDrawer language={language} view={view} now={now} reload={read.reload} />
+              <OpenDrawer {...page} />
             </>
-          )
-        }
+          );
+        }}
       </Answer>
     </Stack>
   );

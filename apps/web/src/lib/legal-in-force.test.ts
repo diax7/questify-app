@@ -21,6 +21,7 @@ describe("the documents in force", () => {
     { documents: "none" },
     { documents: [{ ...documents[0], document: "a_song" }] },
     { documents: [{ ...documents[0], version: "first" }] },
+    { documents: [{ ...documents[0], publishedAt: null }] },
   ])("are not taken from %j", (body) => {
     expect(legalInForceSchema.safeParse(body).success).toBe(false);
     expect(readLegalInForce(body)).toBeUndefined();

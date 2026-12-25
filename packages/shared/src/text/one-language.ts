@@ -72,9 +72,10 @@ export const eitherLanguage = (ar: TextSchema, en: TextSchema) =>
             code: "custom",
             path: [language],
             message: "is needed in one language",
+            // The rest of the form is still checked: a rule over several of its fields is said beside this one.
+            continue: true,
           });
         }
-        return z.NEVER;
       }
       return filledIn(texts);
     });

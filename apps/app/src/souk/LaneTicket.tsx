@@ -12,7 +12,7 @@ import { picturedOf } from "#src/souk/pictured.ts";
 import type { Tear } from "#src/souk/tear.ts";
 import { Ticket } from "#src/souk/Ticket.tsx";
 import { TicketFace } from "#src/souk/TicketFace.tsx";
-import { useEnd, useSmallPiece } from "#src/souk/use-ticket-words.ts";
+import { endOf, useEnd, useSmallPiece } from "#src/souk/use-ticket-words.ts";
 
 type Shown = Readonly<{ mine: MyRedemption; view: ShopView; now: number }>;
 
@@ -45,6 +45,7 @@ export function LaneTicket({
   const small = useSmallPiece(mine, now);
   const place = usePlace(shown);
   const ended = useEnd(mine, shown.view);
+  const sealed = mine.status === "handed_over";
   return (
     <Pressable
       accessibilityRole="button"
@@ -58,7 +59,7 @@ export function LaneTicket({
       <Ticket
         along="down"
         tear={tear}
-        sealed={mine.status === "handed_over"}
+        sealed={sealed}
         said={joinList([textIn(mine.name, language), ended], language)}
         stays={stays === true}
         kept={(torn) => (
@@ -66,14 +67,16 @@ export function LaneTicket({
             eventId={eventId}
             prize={picturedOf(mine, shown.view)}
             used={torn}
+            sealed={torn && sealed}
             icon={torn ? undefined : "location-outline"}
-            line={torn ? ended : place}
+            // Torn just now: its date is only news on a used one.
+            line={torn ? (stays === true ? t(endOf(mine)) : ended) : place}
           />
         )}
       >
         <View style={s.small}>
           <Art name={small.art} size={30} />
-          <AppText variant="label" numberOfLines={3} style={s.left}>
+          <AppText variant="label" numberOfLines={3} maxFontSizeMultiplier={MOST} style={s.left}>
             {small.words}
           </AppText>
         </View>
@@ -82,6 +85,9 @@ export function LaneTicket({
   );
 }
 
+/** How large its words may get on the small piece, so that "minutes" stays one word. The open ticket says them at any size. */
+const MOST = 1.2;
+
 const s = StyleSheet.create({
   pressed: { transform: [{ scale: 0.985 }] },
   small: {
@@ -89,7 +95,8 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
-    padding: 8,
+    paddingHorizontal: 5,
+    paddingVertical: 8,
   },
   left: { fontSize: 14, lineHeight: 20, textAlign: "center", color: c.gleam },
 });

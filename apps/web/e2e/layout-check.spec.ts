@@ -104,6 +104,14 @@ test("the layout check reports a box inside a box and text crammed into a narrow
       <p style="${box};border-inline-start-width:4px">A notice may sit in a card or on its own.</p>
       <div style="inline-size:100px">Words crammed into a column that is far too narrow</div>
       <a href="#x" style="display:inline-block;inline-size:70px">Open this page</a>
+      <p style="inline-size:100px;line-height:24px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2">A short quote</p>
+      <p style="inline-size:100px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2">Cut off after two of the many lines it needs</p>
+      <button style="inline-size:90px;display:flex;flex-wrap:wrap;gap:4px"><span>Join list</span><span>12 new</span></button>
+      <button style="inline-size:90px;display:flex;flex-wrap:wrap"><span>Tab name</span><span>4,762</span></button>
+      <button style="inline-size:70px">10:00 – 11:00</button>
+      <div style="inline-size:106px;padding-inline:32px"><bdi>Only guests of the evening may come in here</bdi></div>
+      <button style="inline-size:70px"><span style="display:inline-block">Lay</span> <span style="display:inline-block">it out</span> <span style="display:inline-block">again</span></button>
+      <p style="inline-size:90px">Double-point boosts</p>
       <button style="inline-size:100px"><span style="display:block">Oud Fest</span><span style="display:block">Now live</span></button>
     </body>`);
   const problems = await readLayout(page);
@@ -113,6 +121,17 @@ test("the layout check reports a box inside a box and text crammed into a narrow
   expect(problems.cramped.join(" ")).toContain("wraps word by word");
   // Two texts of one line each, one under the other, are no text that wraps.
   expect(problems.cramped.join(" ")).not.toContain("Oud Fest");
+  // Two lines are two lines however much room stands between them, and a word may end its line at its hyphen.
+  expect(problems.cramped.join(" ")).not.toContain("A short quote");
+  // What is cut off after two lines needed more, and parts that wrap beside each other are one label that wraps.
+  expect(problems.cramped.join(" ")).toContain("Cut off after two");
+  expect(problems.cramped.join(" ")).toContain("Join list");
+  expect(problems.cramped.join(" ")).not.toContain("Tab name");
+  expect(problems.cramped.join(" ")).toContain("10:00 – 11:00");
+  // The room of a name inside a line is that of its column without the column's own edges.
+  expect(problems.cramped.join(" ")).toContain("Only guests of the evening");
+  expect(problems.cramped.join(" ")).toContain("Lay it out");
+  expect(problems.brokenWords).toEqual([]);
 });
 
 test("the layout check reports text without enough contrast, also in a hovered state", async ({
@@ -229,6 +248,74 @@ test("the layout check reads what a bar at the bottom of the screen covers at th
     `<a href="#a" style="position:absolute;inset-block-start:740px">Last</a>${atTheBottom}`,
   );
   expect((await readLayout(page)).overlaps).toHaveLength(1);
+});
+
+test("the layout check reads what a head that stays at the top covers at the start of the scroll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const rows = Array.from(
+    { length: 40 },
+    (_, index) => `<a href="#p${index}" style="display:block;block-size:40px">Page ${index}</a>`,
+  ).join("");
+  const show = (under: string) =>
+    page.setContent(`<meta name="viewport" content="width=device-width" />
+      <body style="margin:0;font-size:16px;line-height:20px"><div id="box" style="block-size:400px;overflow-y:auto">
+        ${wideBar("position:sticky;z-index:1;inset-block-start:0")}<div style="${under}">${rows}</div></div></body>`);
+  const scrollTo = (top: number) =>
+    page.locator("#box").evaluate((box, to) => box.scrollTo(0, to), top);
+
+  // In the middle of the scroll its rows go through under it, and the scroll is put back where it was.
+  await show("");
+  await scrollTo(500);
+  const passing = await readLayout(page);
+  expect(passing.overlaps).toEqual([]);
+  expect(passing.textOverlaps).toEqual([]);
+  expect(await page.locator("#box").evaluate((box) => box.scrollTop)).toBe(500);
+
+  // What it covers before anything is scrolled stays under it.
+  await show("margin-block-start:-30px");
+  expect((await readLayout(page)).overlaps.join(" ")).toContain("Page 0");
+});
+
+test("the layout check reads a sheet that ends over a bar at the end of its own scroll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const rows = Array.from(
+    { length: 40 },
+    (_, index) => `<a href="#p${index}" style="display:block;block-size:40px">Page ${index}</a>`,
+  ).join("");
+  const show = (end: number) =>
+    page.setContent(`<meta name="viewport" content="width=device-width" />
+      <body style="margin:0;font-size:16px;line-height:20px">
+        <nav style="position:fixed;inset:100px 0 ${end}px;overflow-y:auto">${rows}</nav>
+        ${wideBar("position:fixed;inset-inline:0;inset-block-end:0")}</body>`);
+  await show(48);
+  expect((await readLayout(page)).overlaps).toEqual([]);
+
+  // A sheet that goes on under the bar never brings its last row out.
+  await show(0);
+  const covered = await readLayout(page);
+  expect(covered.overlaps.join(" ")).toContain("Page 39");
+  expect(covered.overlaps.join(" ")).not.toContain("Page 20");
+});
+
+test("the layout check draws the rows the browser has not drawn yet before it reads them", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const show = (last: string) =>
+    page.setContent(`<meta name="viewport" content="width=device-width" />
+      <body style="margin:0;font-size:16px;line-height:20px"><div style="block-size:3000px"></div>
+        <div style="content-visibility:auto;contain-intrinsic-size:auto 20px"><p>One</p><p>Two</p><p ${last}>Three</p></div>
+        <p>After it</p></body>`);
+  await show("");
+  expect((await readLayout(page)).textOverlaps).toEqual([]);
+  await show('style="font-size:11px;margin-block-start:-36px"');
+  const problems = await readLayout(page);
+  expect(problems.smallText).toHaveLength(1);
+  expect(problems.textOverlaps.join(" ")).toContain("Three");
 });
 
 test("the layout check leaves out the part of a text that is cut off", async ({ page }) => {

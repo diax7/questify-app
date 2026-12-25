@@ -1,4 +1,4 @@
-import { DEFAULT_TERMS, type EventTerms } from "@questify/shared";
+import { DEFAULT_TERMS, readEventTerms, type EventTerms } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
   checkTerms,
@@ -7,6 +7,7 @@ import {
   refusedTermFieldOf,
   termFieldOf,
   termsBodyOf,
+  termsToWrite,
   withCurrencyIcon,
   withTermForm,
 } from "#src/lib/terms.ts";
@@ -20,6 +21,39 @@ const MISSIONS = {
 const EMPTY = { ar: { one: "", many: "" }, en: { one: " ", many: "" } };
 
 const draft = (patch: Partial<EventTerms>): EventTerms => ({ ...DEFAULT_TERMS, ...patch });
+
+describe("termsToWrite", () => {
+  const NONE = { one: "", many: "" };
+
+  it("opens Questify's own words empty, with the coin that was chosen", () => {
+    const gem = termsToWrite(withCurrencyIcon(DEFAULT_TERMS, "gem"));
+    expect(gem.currency).toStrictEqual({ icon: "gem", ar: NONE, en: NONE });
+    expect(gem.quest).toStrictEqual({ ar: NONE, en: NONE });
+    expect(termsBodyOf(gem)).toStrictEqual({ currency: { icon: "gem" } });
+    expect(previewOf(gem)).toStrictEqual(withCurrencyIcon(DEFAULT_TERMS, "gem"));
+  });
+
+  it("lets a word renamed in one language stand in both, and opens it again in that one alone", () => {
+    const one = { word: "quest", language: "en", form: "one" } as const;
+    const typed = withTermForm(
+      withTermForm(termsToWrite(DEFAULT_TERMS), one, "mission"),
+      { ...one, form: "many" },
+      "missions",
+    );
+    const checked = checkTerms(typed);
+    expect(checked).toStrictEqual({
+      ok: true,
+      body: { quest: { ar: MISSIONS.en, en: MISSIONS.en } },
+    });
+    const stored = readEventTerms(checked.ok ? checked.body : null);
+    expect(termsToWrite(stored).quest).toStrictEqual({ ar: NONE, en: MISSIONS.en });
+  });
+
+  it("keeps both languages of a word that has a name of its own in one and Questify's in the other", () => {
+    const quest = { ar: DEFAULT_TERMS.quest.ar, en: MISSIONS.en };
+    expect(termsToWrite(draft({ quest })).quest).toStrictEqual(quest);
+  });
+});
 
 describe("termsBodyOf", () => {
   it("is empty for the defaults, so every word follows them", () => {

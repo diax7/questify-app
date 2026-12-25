@@ -3,6 +3,7 @@ import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 import type { ObjectStore } from "#src/storage/client";
 import { StorageError } from "#src/storage/client";
+import { makeCopies } from "#src/storage/copies";
 import { ReconcileAborted, reconcileMedia, type ReconcileResult } from "#src/storage/reconcile";
 import { watchMediaDbSize } from "#src/telemetry/pool";
 import { trackRun } from "#src/telemetry/runs";
@@ -54,9 +55,11 @@ const scalar = (pool: Pool, sql: string, values: unknown[] = []): Promise<number
     return rows[0]?.n ?? 0;
   });
 
-/** The failure's short code for the queue row (`media_unavailable`, `media_timeout`); never a key or a message. */
-const codeOf = (error: unknown): string =>
-  error instanceof StorageError ? `media_${error.code}` : "error";
+/** The failure's short code for a queue row or a log line (`media_unavailable`, `odd_answer`); never a key or a message. */
+function codeOf(error: unknown): string {
+  if (error instanceof StorageError) return `media_${error.code}`;
+  return error instanceof ReconcileAborted ? error.code : "error";
+}
 
 /** Claims up to one round of keys; the claim commits before the media database is called. */
 const claimRound = (pool: Pool): Promise<Claimed[]> =>
@@ -99,10 +102,10 @@ async function deleteRound(
   return { deleted: claimed.length, failed: 0, more: claimed.length === CLAIM_SIZE };
 }
 
-/** The daily reconcile, when this replica holds today's claim: its outcome is logged, never a key. */
-async function dailyReconcile(deps: MediaWorkerDeps): Promise<void> {
+/** The daily reconcile, when this replica holds today's claim: its outcome is logged, never a key. True when it ended well. */
+async function dailyReconcile(deps: MediaWorkerDeps): Promise<boolean> {
   const claimed = await scalar(deps.pool, "SELECT media_reconcile_claim()::int AS n");
-  if (claimed !== 1) return;
+  if (claimed !== 1) return false;
   let result: ReconcileResult;
   try {
     result = await reconcileMedia({
@@ -111,22 +114,43 @@ async function dailyReconcile(deps: MediaWorkerDeps): Promise<void> {
       ...(deps.now ? { now: deps.now } : {}),
     });
   } catch (error) {
-    const code = error instanceof ReconcileAborted ? error.code : codeOf(error);
-    deps.log("error", { event: "media.reconcile_failed", code });
-    return;
+    deps.log("error", { event: "media.reconcile_failed", code: codeOf(error) });
+    return false;
   }
   const { outcome, ...counts } = result;
   if (outcome === "blocked") {
     deps.log("error", { event: "media.reconcile_blocked", ...counts });
-  } else {
-    deps.log("info", { event: "media.reconcile", ...counts });
+    return false;
+  }
+  deps.log("info", { event: "media.reconcile", ...counts });
+  return true;
+}
+
+/**
+ * The copies of pictures from before (copies.ts), only after a reconcile that ended well: every stored key then belongs to
+ * something. A day with nothing to do is not logged; a failure ends today's, and tomorrow's goes on.
+ */
+async function dailyCopies(deps: MediaWorkerDeps, halted: () => boolean): Promise<void> {
+  try {
+    const result = await makeCopies({
+      pool: deps.pool,
+      store: deps.store,
+      halted,
+      ...(deps.now ? { now: deps.now } : {}),
+    });
+    if (result.made + result.unreadable > 0 || result.left) {
+      deps.log("info", { event: "media.copies", ...result });
+    }
+  } catch (error) {
+    deps.log("error", { event: "media.copies_failed", code: codeOf(error) });
   }
 }
 
 /**
  * The media worker (T-301b, T-814): every run sweeps uploads never attached after 30 minutes, purges what is due (365
- * days after an event ends, Q-075), deletes the queued keys from the media database, and once a day reconciles it. A
- * failure keeps the rows and backs off (1 minute to 1 hour). Logs carry counts and codes, never a key.
+ * days after an event ends, Q-075), deletes the queued keys from the media database, and once a day reconciles it and
+ * gives pictures from before their copies. A failure keeps the rows and backs off (1 minute to 1 hour). Logs carry counts
+ * and codes, never a key.
  */
 export function startMediaWorker(deps: MediaWorkerDeps): MediaWorker {
   const random = deps.random ?? Math.random;
@@ -157,7 +181,7 @@ export function startMediaWorker(deps: MediaWorkerDeps): MediaWorker {
       failed += result.failed;
       if (!result.more) break;
     }
-    if (!halted()) await dailyReconcile(deps);
+    if (!halted() && (await dailyReconcile(deps))) await dailyCopies(deps, halted);
     if (!halted()) await size?.refresh();
     return { swept, purged, deleted, failed };
   };

@@ -1,3 +1,4 @@
+import { caughtUp, fellBehind } from "#src/lib/behind.ts";
 import { noticeEnded } from "#src/lib/session-ended.ts";
 
 /** `status` is the HTTP status, 0 for a dropped connection; it is absent only on results built by hand in tests. */
@@ -13,6 +14,10 @@ export type PostResult =
 export function isTransientFailure(result: PostResult): boolean {
   return !result.ok && (result.status === undefined || result.status === 0 || result.status >= 500);
 }
+
+/** Whether the server has said no, for good: neither a dropped call nor one that is asked to wait. */
+export const isRefusal = (result: PostResult): boolean =>
+  !result.ok && !isTransientFailure(result) && result.status !== 429;
 
 /** Posts JSON to the API through the same-origin forwarder. A dropped connection comes back as not ok, no body. */
 export function postJson(path: string, payload: unknown): Promise<PostResult> {
@@ -49,6 +54,23 @@ function tellChanged(taken: boolean, method: string, path: string): void {
   if (taken && method !== "GET" && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent<Changed>(CHANGED, { detail: { method, path } }));
   }
+}
+
+/**
+ * A change is on its way: whatever opens meanwhile waits for it, and then for the reads that hear of it. Returns what ends
+ * that. A file or a set of changes that takes minutes holds nothing up.
+ */
+function changeBegins(method: string, timeoutMs: number): () => void {
+  if (method === "GET" || timeoutMs > DEFAULT_REQUEST_TIMEOUT_MS) {
+    return () => undefined;
+  }
+  const change = {};
+  const waiting: (() => void)[] = [];
+  fellBehind(change, () => new Promise<void>((go) => waiting.push(go)));
+  return () => {
+    caughtUp(change);
+    waiting.forEach((go) => go());
+  };
 }
 
 /** Hears every change this page's calls make. Returns the way to stop. */
@@ -96,6 +118,7 @@ export async function requestJson(
   // A timer of our own over the headers and the body: a stalled body must not hold the screen either.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const changeEnds = changeBegins(method, timeoutMs);
   try {
     const response = await fetch(path, {
       ...how,
@@ -115,5 +138,6 @@ export async function requestJson(
     return { ok: false, body: undefined, status: 0 };
   } finally {
     clearTimeout(timer);
+    changeEnds();
   }
 }

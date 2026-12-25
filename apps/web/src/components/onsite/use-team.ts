@@ -44,7 +44,8 @@ export function useTeam(language: Language, api: string) {
     invites: team.invites,
     /** Null until they were read. */
     rows: read.state.kind === "ready" ? teamRows(team, today?.operators ?? []) : null,
-    stations: quests === null ? [] : stationsOf(quests.categories, language),
+    /** Null until they were read: then nobody knows yet what a limit names. */
+    stations: quests === null ? null : stationsOf(quests.categories, language),
     /** Reads the people again, without a word when that fails. */
     look: people.refresh,
     limit,

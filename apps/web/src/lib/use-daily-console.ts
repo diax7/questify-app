@@ -79,12 +79,13 @@ function useQuestionBank() {
 export function useDaily() {
   const [today] = useState(() => questifyDayOf(new Date()));
   const { from, to } = scheduleRange(today);
-  const schedule = useConsoleRead(`${API}?from=${from}&to=${to}`, readDailyConsole);
+  const path = `${API}?from=${from}&to=${to}`;
+  const schedule = useConsoleRead(path, readDailyConsole);
   const bank = useQuestionBank();
-  const changed = async (path: string): Promise<void> => {
-    await Promise.all([schedule.refresh(), touchesBank(path) ? bank.refresh() : null]);
+  const changed = async (written: string): Promise<void> => {
+    await Promise.all([schedule.refresh(), touchesBank(written) ? bank.refresh() : null]);
   };
-  return { today, schedule, bank, changed };
+  return { today, path, schedule, bank, changed };
 }
 
 export type Daily = ReturnType<typeof useDaily>;

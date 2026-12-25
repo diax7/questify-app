@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { notFound } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
+import { PublicTexts } from "#src/components/PublicTexts.tsx";
 import { directionOf, isLanguage, translatorFor } from "#src/lib/language.ts";
 import { DEFAULT_THEME, EXPEDITION } from "@questify/shared";
+import { PUBLIC_TEXTS } from "#src/lib/public-texts.ts";
 import { SITE_ICONS } from "#src/lib/site-icons.ts";
 import { themeVariables } from "#src/lib/theme.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- Next loads global CSS only through a side-effect import.
@@ -13,17 +15,20 @@ import "#src/ui/tokens.css";
 
 // Local variable fonts from the approved artwork. Keep Latin before Arabic to preserve Western digits.
 // Each face handles a different script, so a synthesized fallback in front of the next one would mask it.
+// The two Latin faces say which letters are theirs, so Arabic words do not wait for a file that has none of them.
 const display = localFont({
   src: "../../fonts/fraunces.woff2",
   weight: "500 800",
   variable: "--fraunces",
   adjustFontFallback: false,
+  declarations: [{ prop: "unicode-range", value: "U+0-5FF, U+1E00-2BFF" }],
 });
 const body = localFont({
   src: "../../fonts/dm.woff2",
   weight: "400 850",
   variable: "--dm",
   adjustFontFallback: false,
+  declarations: [{ prop: "unicode-range", value: "U+0-5FF, U+1E00-2BFF" }],
 });
 const naskh = localFont({
   src: "../../fonts/nk.woff2",
@@ -87,7 +92,11 @@ export default async function LanguageLayout({ children, params }: Props) {
         } as CSSProperties
       }
     >
-      <body>{children}</body>
+      <body>
+        <PublicTexts language={lang} texts={PUBLIC_TEXTS[lang]}>
+          {children}
+        </PublicTexts>
+      </body>
     </html>
   );
 }

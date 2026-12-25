@@ -5,7 +5,14 @@ import type { Spot, SpotQuest } from "#src/places/spots.ts";
 
 /** A map at 320 points wide: the paper is 288 by 216 there. */
 const PICTURE: Box = { x: 0, y: 0, width: 288, height: 216 };
-const view = { look: "open", title: "", points: "+60", mark: null, said: "" } as const;
+const view = {
+  look: "open",
+  lit: false,
+  title: "",
+  points: "+60",
+  mark: null,
+  said: "",
+} as const;
 const quest = (id: string, over: Partial<SpotQuest["view"]> = {}): SpotQuest => ({
   id,
   type: "enter_code",

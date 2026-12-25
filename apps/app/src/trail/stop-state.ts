@@ -13,6 +13,7 @@ import type { TagTone } from "#src/components/Tag.tsx";
 import { amountLabel } from "#src/event/amount.ts";
 import { spanText } from "#src/event/countdown.ts";
 import { withLiveLeft, type LiveFirstBonus } from "#src/event/first-bonus.ts";
+import { isLit } from "#src/event/lantern.ts";
 import { stateText } from "#src/event/quest-state.ts";
 import { scanFallback, type Quest } from "#src/event/quests-api.ts";
 import { whenText } from "#src/event/when.ts";
@@ -20,8 +21,8 @@ import { textIn } from "#src/i18n/text.ts";
 import type { Translate } from "#src/i18n/words.ts";
 
 /**
- * How a stop stands on the trail: `done` burns, `open` can be played now, `waiting` has been answered and is with the
- * event's team, `soon` opens by itself, `shut` cannot be played.
+ * How a stop stands on the trail: nothing is left to do once it is `done`, `open` can be played now, `waiting` has been
+ * answered and is with the event's team, `soon` opens by itself, `shut` cannot be played.
  */
 export type Look = "done" | "open" | "waiting" | "soon" | "shut";
 
@@ -37,6 +38,8 @@ export type Mark = Readonly<{
 
 export type StopView = Readonly<{
   look: Look;
+  /** Its lantern burns, also while it can be done again. */
+  lit: boolean;
   title: string;
   /** What it gives, or gave, as it is written beside the coin; null when that is nothing. */
   points: string | null;
@@ -178,5 +181,5 @@ export function stopOf(quest: Quest, speech: Speech, sponsor?: Presenter): StopV
     said.filter((part) => part !== null),
     language,
   );
-  return { look, title, points, mark, said: spoken };
+  return { look, lit: isLit(quest), title, points, mark, said: spoken };
 }

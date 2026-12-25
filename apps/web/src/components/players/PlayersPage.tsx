@@ -56,8 +56,8 @@ type Place = Readonly<{ language: Language; organizerId: string; eventId: string
 const PAUSE_MS = 300;
 const COUNT_MS = 60_000;
 
-/** How many have joined, and how many can. */
-function Joined({ language, api }: Readonly<{ language: Language; api: string }>) {
+/** How many are in the event, and how many can be. */
+function HowMany({ language, api }: Readonly<{ language: Language; api: string }>) {
   const t = useTranslator(language);
   const { state } = useEventRead(`${api}/control`, controlViewOf, api, COUNT_MS);
   if (state.kind !== "ready") {
@@ -67,11 +67,7 @@ function Joined({ language, api }: Readonly<{ language: Language; api: string }>
   const { counts, limit } = state.value;
   const count = formatNumber(counts.players, language);
   const of = limit === null ? null : { count, max: formatNumber(limit, language) };
-  return (
-    <span>
-      {t("studio.joined")}: {of === null ? count : t("submission.counter", of)}
-    </span>
-  );
+  return <span>{of === null ? count : t("submission.counter", of)}</span>;
 }
 
 /** The page's name with how many people there are, and points for somebody while they can be given. */
@@ -81,7 +77,7 @@ function Head({ place, give }: Readonly<{ place: Place; give: (() => void) | und
   return (
     <PageHeader
       title={t("studio.menu.players")}
-      meta={<Joined language={language} api={eventApi(place)} />}
+      meta={<HowMany language={language} api={eventApi(place)} />}
       primary={
         give === undefined ? undefined : (
           <Button variant="primary" onClick={give}>
@@ -117,7 +113,7 @@ function Requests({
       actions={waiting.length < 2 ? undefined : <AcceptAll language={language} all={all} />}
     >
       <EventList language={language} list={list} empty={null}>
-        <List label={t("requests.title")}>
+        <List label={t("requests.title")} flat>
           {waiting.map((request) => (
             <RequestRow
               key={request.id}

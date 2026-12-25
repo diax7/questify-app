@@ -39,6 +39,9 @@ const storeOn = (pool: Pool, lines: unknown[] = []) =>
     log: (fields) => lines.push(fields),
   });
 
+const ofKind = (kind: string, n: number) =>
+  Array.from({ length: n }, (_, i) => `o/a/e/b/${kind}/${i}.jpg`);
+
 /** The media store (T-814, ADR-839) over a fake pool: retries, codes, the cache, links, and no key in a log line. */
 describe("the media store", () => {
   it("puts the body with its own hash and the key's type, and tries once more after a dropped connection", async () => {
@@ -148,16 +151,21 @@ describe("the media store", () => {
     expect(await storeOn(pool).deleteMany([])).toBe(0);
   });
 
-  it("deletes a picture with its small copy, each key once, in the same whole batches", async () => {
+  it("deletes a picture with its copies, each key once, in the same whole batches", async () => {
     const { pool, calls } = poolOf((call) => [{ n: (call.values[0] as string[]).length }]);
     const picture = "o/a/e/b/picture/one.jpg";
     const small = "o/a/e/b/picturesmall/one.jpg";
     expect(await storeOn(pool).deleteMany([small, picture, KEY])).toBe(3);
     expect(calls.map((call) => call.values[0])).toEqual([[small, picture, KEY]]);
-    const many = Array.from({ length: 251 }, (_, n) => `o/a/e/b/banner/${n}.jpg`);
     calls.length = 0;
-    await storeOn(pool).deleteMany(many);
-    expect(calls.map((call) => (call.values[0] as string[]).length)).toEqual([500, 2]);
+    await storeOn(pool).deleteMany(ofKind("picture", 251));
+    await storeOn(pool).deleteMany(ofKind("banner", 251));
+    expect(calls.map((call) => (call.values[0] as string[]).length)).toEqual([500, 2, 500, 253]);
+    calls.length = 0;
+    await storeOn(pool).deleteMany(ofKind("banner", 1));
+    expect(calls.map((call) => call.values[0])).toEqual([
+      ["o/a/e/b/banner/0.jpg", "o/a/e/b/bannersmall/0.jpg", "o/a/e/b/bannermedium/0.jpg"],
+    ]);
   });
 
   it("signs a link on the media route that it opens, at most 300 s, stable for one start", () => {

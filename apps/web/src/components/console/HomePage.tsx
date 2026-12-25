@@ -11,8 +11,10 @@ import { useState } from "react";
 import { BannerSlidesEditor } from "#src/components/BannerSlidesEditor.tsx";
 import { Answer } from "#src/components/console/Answer.tsx";
 import { Order, type Placed } from "#src/components/console/Order.tsx";
-import { useDocument } from "#src/components/console/use-document.ts";
+import { useDocument, type Document } from "#src/components/console/use-document.ts";
+import { useDraft } from "#src/components/console/use-draft.ts";
 import { useSaving } from "#src/components/console/use-saving.ts";
+import { useUnchanged, type Source } from "#src/components/console/use-unchanged.ts";
 import { FaultScope, type FieldFault } from "#src/components/FieldFault.tsx";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
 import {
@@ -20,10 +22,13 @@ import {
   bannerFault,
   readHomeLayout,
   sameOrder,
+  slidesOver,
   type HomeLayoutRow,
 } from "#src/lib/console-home.ts";
 import { emptySlide } from "#src/lib/home-content-editor.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { sameValue } from "#src/lib/laid-over.ts";
+import type { PostResult } from "#src/lib/post-json.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
@@ -40,19 +45,35 @@ type Speaks = Readonly<{ language: Language }>;
 /** A slide on Questify home opens nothing or a web link; the other taps belong to an event's screens. */
 const HOME_TAPS = ["none", "link"] as const;
 
+const HOME = {
+  path: HOME_LAYOUT_API,
+  api: HOME_LAYOUT_API,
+  read: readHomeLayout,
+  saved: readHomeLayout,
+  holds: (row: HomeLayoutRow) => row,
+} as const;
+
 /** The banner's slides. They are saved from here, so an order that is not saved yet stays as it is on the page. */
 function BannerDrawer({
   language,
-  layout,
+  source,
   close,
   done,
-}: Speaks & Readonly<{ layout: QuestifyHome; close: () => void; done: () => void }>) {
+}: Speaks &
+  Readonly<{
+    source: Source<HomeLayoutRow>;
+    close: () => void;
+    done: (last: PostResult | null) => void;
+  }>) {
   const t = translatorFor(language);
+  const { layout } = source.known;
   // With no slide yet the first one is what somebody came to write.
-  const [kept] = useState(() => (layout.banner.length === 0 ? [emptySlide()] : layout.banner));
-  const [banner, setBanner] = useState(kept);
+  const [first] = useState(emptySlide);
+  const kept = layout.banner.length === 0 ? [first] : layout.banner;
+  const { draft: banner, put: setBanner } = useDraft(layout, () => kept, slidesOver);
   const [fault, setFault] = useState<FieldFault | null>(null);
   const { busy, taken, save } = useSaving(language, done);
+  const unchanged = useUnchanged(language);
   const send = async (form: HTMLFormElement) => {
     const next = { ...layout, banner };
     const checked = checkQuestifyHome(next);
@@ -62,7 +83,13 @@ function BannerDrawer({
       focusFirst(form);
       return;
     }
-    await save([{ method: "PUT", path: HOME_LAYOUT_API, payload: checked.value }]);
+    const { banner: slides } = checked.value;
+    await save(async () => {
+      const now = await unchanged(source, (row) => row.layout.banner);
+      // The order of the blocks is the page's own: as it is saved by now.
+      const payload = now === null ? null : { ...now.layout, banner: slides };
+      return payload === null ? null : [{ method: "PUT", path: HOME_LAYOUT_API, payload }];
+    });
   };
   return (
     <FormDrawer
@@ -70,7 +97,7 @@ function BannerDrawer({
       title={t("hq.home.slide")}
       action={t("studio.save.save")}
       busy={busy}
-      unsaved={!taken && JSON.stringify(banner) !== JSON.stringify(kept)}
+      unsaved={!taken && !sameValue(banner, kept)}
       close={close}
       send={(form) => void send(form)}
     >
@@ -102,24 +129,32 @@ function BannerDrawer({
   );
 }
 
+/** What the page arranges: which blocks there are in what order, and which are hidden. */
+const arranged = ({ order, hidden }: QuestifyHome): Pick<QuestifyHome, "order" | "hidden"> => ({
+  order,
+  hidden,
+});
+
 function HomeEditor({
   language,
-  row: { layout, revertible },
+  document,
   reload,
-}: Speaks & Readonly<{ row: HomeLayoutRow; reload: () => Promise<void> }>) {
+}: Speaks & Readonly<{ document: Document<HomeLayoutRow>; reload: () => Promise<void> }>) {
   const t = translatorFor(language);
   const { editing, edit, editHref, close } = useDrawerAddress();
-  const { busy, save, taken, back } = useDocument(language, HOME_LAYOUT_API, reload);
-  /** The order being made, and the saved one it began from: once that is another one, this one is over. */
-  const [draft, setDraft] = useState<Readonly<{ from: QuestifyHome; to: QuestifyHome }> | null>(
-    null,
-  );
-  const list = draft !== null && sameOrder(draft.from, layout) ? draft.to : layout;
+  const { layout, revertible } = document.known;
+  const { busy, save, taken, back } = useDocument(language, document, reload);
+  const { draft: list, put, drop } = useDraft(layout, arranged);
   const unsaved = !sameOrder(list, layout);
   const send = async () => {
     // What was saved is no draft any more, so "Undo" shows the earlier one and not this one again.
-    if (await save({ ...layout, order: list.order, hidden: list.hidden })) {
-      setDraft(null);
+    if (
+      await save(
+        (row) => arranged(row.layout),
+        (now) => ({ ...now.layout, ...list }),
+      )
+    ) {
+      drop();
     }
   };
   const title = t("console.home.title");
@@ -167,23 +202,23 @@ function HomeEditor({
         items={items}
         list={list}
         saving={busy}
-        change={({ order, hidden }) => setDraft({ from: layout, to: { ...layout, order, hidden } })}
+        change={put}
       />
       <SaveBar
         language={language}
         unsaved={unsaved}
         saving={busy}
-        discard={() => setDraft(null)}
+        discard={drop}
         save={() => void send()}
       />
       {editing === "banner" ? (
         <BannerDrawer
           language={language}
-          layout={layout}
+          source={document}
           close={close}
-          done={() => {
+          done={(last) => {
             close();
-            taken();
+            taken(last);
           }}
         />
       ) : null}
@@ -204,7 +239,13 @@ export function HomePage({ language }: Speaks) {
         <PageHeader title={t("console.home.title")} info={infoTip(t, "console.home.intro")} />
       )}
       <Answer language={language} read={read}>
-        {(row) => <HomeEditor language={language} row={row} reload={read.reload} />}
+        {(row) => (
+          <HomeEditor
+            language={language}
+            document={{ ...HOME, known: row, renew: read.refresh }}
+            reload={read.reload}
+          />
+        )}
       </Answer>
     </Stack>
   );

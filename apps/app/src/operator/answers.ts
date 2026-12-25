@@ -13,10 +13,12 @@ export type Refused = Readonly<{
 export type Common = Refused | Readonly<{ kind: "network" }> | Readonly<{ kind: "signed_out" }>;
 export type Removed = Readonly<{ kind: "removed" }>;
 
-/** What any call can come to besides its own answer. */
+/** What any call can come to besides its own answer. A server that failed without a word is as good as one out of reach. */
 export function common(answer: AuthedResult): Common {
   if (answer.kind === "error") {
-    return { kind: "refused", code: answer.code, message: answer.message };
+    const { status, code, message } = answer;
+    if (status >= 500 && message === null) return { kind: "network" };
+    return { kind: "refused", code, message };
   }
   return { kind: answer.kind === "signed_out" ? "signed_out" : "network" };
 }

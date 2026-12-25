@@ -30,6 +30,7 @@ function Print({ event }: Readonly<{ event: Home["event"] }>) {
       <OrganizerImage
         eventId={eventId}
         imageId={images.banner}
+        size="medium"
         label={textIn(event.name, language)}
         style={s.banner}
         fallback={
@@ -92,7 +93,12 @@ function useViews(event: Home["event"], info: Info): Views {
   const about = localIn(content.about, language);
   return {
     ...useLines(event, info),
-    about: about === "" ? null : <AppText style={s.text}>{about}</AppText>,
+    about:
+      about === "" ? null : (
+        <AppText own style={s.text}>
+          {about}
+        </AppText>
+      ),
     faq: questionsOf(faqRows(content.faq, language)),
     contacts: contactsOf(contactRows(content.contacts, language)),
   };

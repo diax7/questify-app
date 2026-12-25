@@ -20,6 +20,7 @@ import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { List } from "#src/ui/ListRow.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { Stack } from "#src/ui/Section.tsx";
@@ -44,9 +45,9 @@ function Head({
   return (
     <PageHeader
       title={t("souvenir.title")}
-      actions={
+      beside={
         changes && waiting > 0 ? (
-          <Button disabled={busy} aria-busy={busy} onClick={send}>
+          <Button changes disabled={busy} aria-busy={busy} onClick={send}>
             {t("office.sendWaiting", { count: formatNumber(waiting, language) })}
           </Button>
         ) : undefined
@@ -75,7 +76,7 @@ function useOpenDrawer({ list, rules, changes }: Souvenirs) {
   const answered = useAnswered(open, close);
   const asked = adding || editing !== null;
   useDropDeadLink(list !== undefined && asked && !open, close);
-  const done = (says: string) => (open ? answered({ says }) : say(says));
+  const done = (says: string) => (open ? answered({ says, settled: true }) : say(says));
   return { drawers, opened, open, done };
 }
 
@@ -139,9 +140,9 @@ function SouvenirShelf(place: Place) {
             art="guide-gift"
             title={t("studio.empty.souvenirs")}
             action={
-              changes ? (
-                <Button onClick={add}>{t("studio.empty.souvenirs.action")}</Button>
-              ) : undefined
+              <FirstAction onClick={changes ? add : undefined}>
+                {t("studio.empty.souvenirs.action")}
+              </FirstAction>
             }
           />
         ) : (

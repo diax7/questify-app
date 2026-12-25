@@ -63,13 +63,6 @@ export function formatDay(day: string, language: Language): string {
   return `${weekday} ${formatLocalDate(day, language)}`;
 }
 
-/** A period for people: one day, or the first and last day of a week. */
-export function formatPeriod(startsOn: string, endsOn: string, language: Language): string {
-  return startsOn === endsOn
-    ? formatDay(startsOn, language)
-    : `${formatDay(startsOn, language)} - ${formatDay(endsOn, language)}`;
-}
-
 /**
  * A period as a list shows it: one day with its weekday, or the first and the last day of a week. The schedule reaches
  * eight weeks, so no year is needed, not even for the week a year ends in.

@@ -437,7 +437,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("photo submissions over HTTP", 
       const sent = await sendPhoto(event, await newQuest(event), sara.token);
       // The line of docs/RUNBOOK.md for a rollback to an API that knows no small copies.
       await fake.media.owner.query(
-        "DELETE FROM media_blob WHERE key ~ '/(banner|picture|map|submission)small/'",
+        "DELETE FROM media_blob WHERE key ~ '/((banner|picture|map|submission)small|bannermedium)/'",
       );
       expect(await held(sent)).toEqual([true, false]);
       const [answer] = await ownAnswers(event, sara.token);

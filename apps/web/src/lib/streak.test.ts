@@ -50,6 +50,8 @@ describe("settingsOf and draftOf", () => {
   it("knows when the form holds something that is not saved", () => {
     expect(differs(draft(), SETTINGS)).toBe(false);
     expect(differs(draft({ bonus: "26" }), SETTINGS)).toBe(true);
+    expect(differs(toggleWeekday(draft(), 2), SETTINGS)).toBe(true);
+    expect(differs(draft({ closedDays: [] }), SETTINGS)).toBe(true);
     expect(differs(toggleWeekday(toggleWeekday(draft(), 2), 2), SETTINGS)).toBe(false);
   });
 });

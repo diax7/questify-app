@@ -119,10 +119,14 @@ describe("what a screen reader says", () => {
     const [, two, three, four] = stones;
     expect(stoneLabel(tIn("en"), "en", two!, xp)).toBe("Level 2, Green ring, Reached");
     expect(stoneLabel(tIn("en"), "en", three!, xp)).toBe("Level 3, Scout, You are here");
-    expect(stoneLabel(tIn("en"), "en", four!, xp)).toBe(`Level 4, Crown, ${left(four!)} XP to go`);
+    expect(stoneLabel(tIn("en"), "en", four!, xp)).toBe(
+      `Level 4, Crown, ${left(four!)}\u00a0XP to go`,
+    );
     expect(stoneLabel(tIn("ar"), "ar", two!, xp)).toBe("المستوى 2، إطار أخضر، بلغته");
     expect(stoneLabel(tIn("ar"), "ar", three!, xp)).toBe("المستوى 3، كشّاف، أنت هنا");
-    expect(stoneLabel(tIn("ar"), "ar", four!, xp)).toBe(`المستوى 4، تاج، بقي ${left(four!)} XP`);
+    expect(stoneLabel(tIn("ar"), "ar", four!, xp)).toBe(
+      `المستوى 4، تاج، بقي ${left(four!)}\u00a0XP`,
+    );
   });
 
   it("calls level 1 the start", () => {
@@ -137,7 +141,7 @@ describe("what a screen reader says", () => {
   });
 
   it("never says that less than nothing is left to a post", () => {
-    expect(stoneLabel(tIn("en"), "en", stones[3]!, 99_999)).toBe("Level 4, Crown, 0 XP to go");
+    expect(stoneLabel(tIn("en"), "en", stones[3]!, 99_999)).toBe("Level 4, Crown, 0\u00a0XP to go");
   });
 
   it("says what to do to unlock an item, at the tier the achievement gives it", () => {

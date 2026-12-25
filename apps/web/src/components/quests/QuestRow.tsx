@@ -69,8 +69,6 @@ function Stop({
 const LACKS = {
   off: "editors.lacks.off",
   description: "editors.lacks.description",
-  arabic: "editors.lacks.arabic",
-  english: "editors.lacks.english",
 } as const satisfies Record<Lack, string>;
 
 /** How many of the first players can still have the extra points. */
@@ -195,10 +193,6 @@ function useFacts(
     ...hours,
   ];
 }
-
-/** Whether the counts of a quest say something about it once the event is over. */
-export const hasResults = ({ quest: { type } }: TrailQuest): boolean =>
-  type === "vote" || type === "survey";
 
 /** One quest on the trail: its picture as a stop, how it stands, what it pays, its next step, and the rest in its menu. */
 export function QuestRow({

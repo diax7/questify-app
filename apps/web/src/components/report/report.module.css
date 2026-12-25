@@ -87,7 +87,7 @@
   margin: 1em var(--edge);
 }
 
-/* The night under the words fades out over them. */
+/* The words stand on the night itself, which fades out over them. */
 .title {
   --fade: 5em;
   position: relative;
@@ -95,9 +95,17 @@
   display: flex;
   align-items: flex-end;
   gap: 1.1em;
-  margin-block-start: 1em;
-  padding: var(--fade) var(--edge) 1.2em;
-  background: linear-gradient(to top, var(--under-words) calc(100% - var(--fade)), transparent);
+  margin-block-start: calc(1em + var(--fade));
+  padding: 0 var(--edge) 1.2em;
+  background: var(--under-words);
+}
+
+.title::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  block-size: var(--fade);
+  background: linear-gradient(to top, var(--under-words), transparent);
 }
 
 .title > div {
@@ -593,6 +601,21 @@
   font-weight: var(--weight-display);
 }
 
+/* On a small phone the heads of the counts keep whole words. */
+@media screen and (max-width: 24rem) {
+  .table :is(th, td) {
+    padding-inline-start: 0.35em;
+  }
+
+  .table thead th {
+    font-size: 0.7em;
+  }
+
+  .table thead th:first-child {
+    font-size: 1em;
+  }
+}
+
 .surveys dl > div {
   margin-block-start: 0.6em;
 }
@@ -839,6 +862,11 @@
   .pair {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10mm;
+  }
+
+  .table td:only-child,
+  .table thead th {
+    font-size: 8pt;
   }
 
   .table :is(th, td) {

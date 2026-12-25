@@ -44,7 +44,8 @@ test("the owner keeps a category for an answer, then for a guest tag", async ({ 
   await asked.getByRole("radio", { name: "Your own question" }).check();
   await asked.getByLabel("The answer is chosen from a list", { exact: true }).check();
   await asked.getByRole("button", { name: "Add a question" }).click();
-  await expect(asked.getByText("Write it in Arabic or English.")).toBeVisible();
+  // The question and its two options, each under its own fields.
+  await expect(asked.getByText("Write it in Arabic or English.")).toHaveCount(3);
   await asked.getByLabel("Question in English").fill("Section");
   const choice = (number: number) =>
     asked.getByRole("group", { name: `Option ${number} in English` }).getByLabel("English");

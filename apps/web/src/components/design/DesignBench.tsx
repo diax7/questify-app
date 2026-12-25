@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useDesignFrame } from "#src/components/design/DesignDraft.tsx";
 import styles from "#src/components/design/design.module.css";
 import { PhoneFrame } from "#src/components/phone/PhoneFrame.tsx";
@@ -14,6 +14,10 @@ function Phone() {
   const { language, read, phone, sheet, showSheet } = useDesignFrame();
   const t = useTranslator(language);
   const room = useRoomForPhone();
+  // Beside the page it is open over nothing: a window that becomes smaller later shows the page.
+  useEffect(() => {
+    if (room) showSheet(false);
+  }, [room, showSheet]);
   if (read === "failed") {
     return null;
   }

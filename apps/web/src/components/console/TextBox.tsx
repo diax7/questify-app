@@ -12,6 +12,7 @@ import {
   useId,
   useRef,
   type ChangeEvent,
+  type CompositionEvent,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -163,6 +164,11 @@ function useTyping(
     Readonly<{ change: (value: string) => void }>,
 ) {
   /**
+   * What the box held before a word that is still being put together, as a phone's keyboard does with every word. Touched
+   * in between, its letters would come twice, so it is corrected at its end.
+   */
+  const composed = useRef<string | null>(null);
+  /**
    * The box holds the corrected text, with the caret where the correction ends, before the next letter comes: one that is
    * typed before the page is drawn again would else land elsewhere.
    */
@@ -175,14 +181,29 @@ function useTyping(
     }
     change(text);
   };
+  const correct = (before: string, field: HTMLTextAreaElement) => {
+    const kept = keepWhole(before, field.value, field.selectionEnd, names);
+    if (kept.text === field.value) {
+      change(kept.text);
+    } else {
+      put(kept);
+    }
+  };
   return {
     type: ({ target }: ChangeEvent<HTMLTextAreaElement>) => {
-      const kept = keepWhole(value, target.value, target.selectionEnd, names);
-      if (kept.text === target.value) {
-        change(kept.text);
+      if (composed.current === null) {
+        correct(value, target);
       } else {
-        put(kept);
+        change(target.value);
       }
+    },
+    compose: () => {
+      composed.current = value;
+    },
+    composed: ({ currentTarget }: CompositionEvent<HTMLTextAreaElement>) => {
+      const before = composed.current ?? value;
+      composed.current = null;
+      correct(before, currentTarget);
     },
     back: (name: string) => {
       const end = value.length;
@@ -316,6 +337,8 @@ export function TextBox({
               aria-describedby={wrong ? `${id}-kept ${id}-error` : `${id}-kept`}
               onKeyDown={noNewLine}
               onChange={typing.type}
+              onCompositionStart={typing.compose}
+              onCompositionEnd={typing.composed}
               {...own}
             />
           </div>

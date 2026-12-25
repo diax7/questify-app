@@ -33,19 +33,30 @@ export function keptPerEvent<T extends object>(
     const kept = (await readAll(store, key))[eventId];
     if (of(eventId) === null) note(eventId, read(isRecord(kept) ? kept : {}));
   };
+  /** The last change on its way to the phone. */
+  let last: Promise<void> = Promise.resolve();
+  const write = async (store: KeyValueStore, eventId: string): Promise<void> => {
+    const { [eventId]: _before, ...others } = await readAll(store, key);
+    // As it is by now; after a sign-out there is nothing left to keep.
+    const memory = of(eventId);
+    if (memory === null) return;
+    const kept = [...Object.entries(others).slice(1 - MOST), [eventId, memory] as const];
+    await store.setItem(key, JSON.stringify(Object.fromEntries(kept))).catch(() => undefined);
+  };
   return {
     of,
     /** Null until the phone has looked. */
     use,
     empty,
     recall,
-    /** Notes something new about an event beside what is known of it. */
-    change: async (store: KeyValueStore, eventId: string, news: Partial<T>): Promise<void> => {
-      const memory = { ...of(eventId), ...news };
-      note(eventId, memory);
-      const { [eventId]: _before, ...others } = await readAll(store, key);
-      const kept = [...Object.entries(others).slice(1 - MOST), [eventId, memory] as const];
-      await store.setItem(key, JSON.stringify(Object.fromEntries(kept))).catch(() => undefined);
+    /**
+     * Notes something new about an event beside what is known of it. One change is written after the other: of two at once
+     * the phone would keep only one.
+     */
+    change: (store: KeyValueStore, eventId: string, news: Partial<T>): Promise<void> => {
+      note(eventId, { ...of(eventId), ...news });
+      last = last.then(() => write(store, eventId));
+      return last;
     },
   };
 }

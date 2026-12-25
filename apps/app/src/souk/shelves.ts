@@ -60,14 +60,15 @@ const OVER: ReadonlySet<RewardAction> = new Set(["ended", "limit", "desk_finishe
 
 /**
  * Whether the flag of a goal stands on a prize: always on the goal itself, which nothing else takes back, and on any other
- * that is worth saving for, unless the button under it already says the same.
+ * that is worth saving for, unless the button under it already says the same. What lies on the player's ticket is not one
+ * of them: the lane shows it there, and never as the goal.
  */
 export function hasFlag(
   prize: Prize,
   { pinned, ended }: Readonly<Record<"pinned" | "ended", boolean>>,
 ) {
   if (pinned) return true;
-  if (ended || prize.gone || OVER.has(prize.action)) return false;
+  if (ended || prize.mine || prize.gone || OVER.has(prize.action)) return false;
   return wayTo(prize, ended) !== "save";
 }
 

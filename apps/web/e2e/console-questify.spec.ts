@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { CHANGED_MEANWHILE, colleague, heldBy } from "#e2e/colleague.ts";
 import { expectModal, openFromMenu } from "#e2e/nav.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
@@ -9,8 +10,9 @@ const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
  * The console's Questify quests (T-403c, FR-710, FR-711): the seeded quests show as players meet them; an admin makes a
  * campaign, is told in words why a start in the past cannot be published, moves the start, publishes, adds a quest, sees
  * every wrong number at once, and retires the quest after one question, which moves it to the past ones. Before a press
- * the page says what goes out, from when and what stays behind; a button names what it changes. The database is shared by
- * the desktop and phone runs, so each run makes campaigns of its own. Desktop and phone.
+ * the page says what goes out, from when and what stays behind; a button names what it changes. What a colleague changed
+ * meanwhile is neither saved over nor published unseen. The database is shared by the desktop and phone runs, so each run
+ * makes campaigns of its own. Desktop and phone.
  */
 
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
@@ -146,8 +148,10 @@ test("an admin builds a campaign, hears why it cannot publish yet, publishes it 
   await drawer.getByRole("button", { name: "حفظ وإظهار", exact: true }).click();
   await expect(drawer.getByText("الهدف عدد صحيح من 1 إلى 1,000.")).toBeVisible();
   await expect(drawer.getByText("الخبرة عدد صحيح من 1 إلى 10,000.")).toBeVisible();
-  await drawer.getByLabel("الهدف", { exact: true }).fill("4");
-  await drawer.getByLabel("الخبرة (XP)", { exact: true }).fill("50");
+  // Typed on an Arabic keyboard: the digits are digits.
+  await drawer.getByLabel("الهدف", { exact: true }).fill("٤");
+  await expect(drawer.getByLabel("الهدف", { exact: true })).toHaveValue("4");
+  await drawer.getByLabel("الخبرة (XP)", { exact: true }).fill("٥٠");
   await expect(drawer.getByRole("group", { name: "في التطبيق" })).toContainText("+50 XP");
   // Its campaign is published, so players get it for good: that is asked once.
   await drawer.getByRole("button", { name: "حفظ وإظهار", exact: true }).click();
@@ -224,6 +228,81 @@ test("in English publishing says how many quests go out, from when, and which dr
   await expect(drawer.getByLabel(/gems/i)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toBeVisible();
+});
+
+type Written = Readonly<{
+  id: string;
+  status: string;
+  name: Readonly<Record<"ar" | "en", string>>;
+  quests: readonly Readonly<{
+    id: string;
+    title: Readonly<Record<"ar" | "en", string>>;
+    xp: number;
+  }>[];
+}>;
+
+const cities = (title: string, xp: number, position: number) => ({
+  metric: "cities",
+  target: 4,
+  title: { ar: "", en: title },
+  xp,
+  position,
+  status: "active",
+});
+
+test("a quest is not saved over a colleague's change, and nothing is published that the question did not name", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await asAdmin(page, info.project.name);
+  await page.goto("/en/console/questify");
+  const name = `Autumn ${info.project.name}`;
+  const campaign = await newCampaign(page, name);
+  const now = async () =>
+    (await heldBy<{ campaigns: readonly Written[] }>(page, "/questify")).campaigns.find(
+      (one) => one.name.en === name && one.status !== "retired",
+    );
+  const { id: campaignId = "" } = (await now()) ?? {};
+  const add = (quest: object) =>
+    colleague(page, "POST", "/questify/quests", { campaignId, ...quest });
+  await add(cities("Play in 4 cities", 50, 1));
+  await page.reload();
+
+  // They raise the XP while its title is typed here: theirs comes into the open form, and one Save more takes both.
+  const drawer = page.getByRole("dialog");
+  await row(campaign, "Play in 4 cities").getByRole("link").click();
+  const title = drawer.getByLabel("Quest title in English", { exact: true });
+  const save = drawer.getByRole("button", { name: "Save draft", exact: true });
+  await title.fill("Four cities");
+  const quest = (await now())?.quests[0];
+  await colleague(page, "PUT", `/questify/quests/${quest?.id}`, cities("Play in 4 cities", 500, 1));
+  await save.click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(drawer.getByLabel("XP", { exact: true })).toHaveValue("500");
+  await expect(title).toHaveValue("Four cities");
+  expect((await now())?.quests).toMatchObject([{ title: { en: "Play in 4 cities" }, xp: 500 }]);
+  await save.click();
+  await expect(drawer).toHaveCount(0);
+  expect((await now())?.quests).toMatchObject([{ title: { en: "Four cities" }, xp: 500 }]);
+
+  // They add a quest while the question stands: it named one, so none goes out until it has named both.
+  const calls = publishCalls(page);
+  const publish = campaign.getByRole("button", { name: "Publish campaign" });
+  const question = page.getByRole("alertdialog");
+  await publish.click();
+  await expect(question).toContainText("1 quest from");
+  await add(cities("Their quest", 10_000, 2));
+  await question.getByRole("button", { name: "Publish campaign" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(row(campaign, "Their quest")).toBeVisible();
+  expect(calls).toHaveLength(0);
+  expect((await now())?.status).toBe("draft");
+  await publish.click();
+  await expect(question).toContainText("2 quests from");
+  await question.getByRole("button", { name: "Publish campaign" }).click();
+  await expect(page.getByText("Campaign published.")).toBeVisible();
+  expect(calls).toHaveLength(1);
+  await colleague(page, "POST", `/questify/campaigns/${campaignId}/retire`);
 });
 
 test("Escape closes the publish dialog, sends nothing, and the page cannot take focus while it is open", async ({

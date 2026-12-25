@@ -36,7 +36,7 @@ export function AnnouncementDrawer({
       busy={busy}
       foot={
         cancel === undefined ? undefined : (
-          <Button variant="danger" disabled={busy} aria-busy={busy} onClick={cancel}>
+          <Button changes variant="danger" disabled={busy} aria-busy={busy} onClick={cancel}>
             {t("announcements.page.cancel")}
           </Button>
         )

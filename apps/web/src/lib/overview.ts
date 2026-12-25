@@ -176,8 +176,11 @@ export const nearLimit = (players: number, limit: number | null): boolean =>
 
 /** The evening's numbers as they are written, on the event's page and on Home. */
 export type Evening = Readonly<{
-  /** Null while they are on their way. */
-  joined: string | null;
+  /**
+   * Who is in the event now, as on the Players page; null while the numbers are on their way. "Joined" is another number:
+   * everybody who ever did, also those who left.
+   */
+  players: string | null;
   playing: string | null;
   done: string | null;
   low: string | null;
@@ -190,7 +193,7 @@ export type Evening = Readonly<{
 }>;
 
 const ON_THEIR_WAY: Evening = {
-  joined: null,
+  players: null,
   playing: null,
   done: null,
   low: null,
@@ -206,7 +209,7 @@ export function eveningOf(view: ControlView | null, language: Language): Evening
   const { counts, limit } = view;
   const number = (value: number) => formatNumber(value, language);
   return {
-    joined: number(counts.players),
+    players: number(counts.players),
     playing: number(counts.online),
     done: number(questsDone(view)),
     low: number(counts.lowStock),

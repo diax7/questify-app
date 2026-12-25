@@ -32,7 +32,7 @@ async function addCategory(
 /**
  * What the analytics page's browser test reads (T-607), written as the owner on the throw-away database: ten players
  * who joined over three hours by every source, an in-order category whose players thin out step by step (the largest
- * drop is after the second step), a free category, and two rewards with three redemptions, two of them still waiting,
+ * drop is after the second step), a free category whose first quest four of them did a second time, and two rewards with three redemptions, two of them still waiting,
  * and (T-608) two sponsors: "Acme Co" with the first step (eight players, above the floor) and "Quiet Co" with the last
  * step and the mug (one player each, under it). Test code only.
  */
@@ -72,6 +72,15 @@ export async function seedAnalytics(owner: Client, eventId: string): Promise<voi
       );
     }
   }
+  await owner.query(
+    `WITH again AS (UPDATE quest SET repeat_cap = 2 WHERE event_id = $1 AND title_en = 'Free 1' RETURNING id)
+     INSERT INTO quest_completion (organizer_id, event_id, enrollment_id, quest_id, occurrence, method,
+                                   idempotency_key)
+     SELECT c.organizer_id, c.event_id, c.enrollment_id, c.quest_id, 2, 'qr', gen_random_uuid()::text
+     FROM quest_completion c JOIN again ON again.id = c.quest_id
+     ORDER BY c.enrollment_id LIMIT 4`,
+    [eventId],
+  );
   const rewards = await owner.query<{ id: string; price: number }>(
     `INSERT INTO reward (event_id, kind, name_ar, name_en, price, stock_total, units_out, position)
      SELECT $1, 'experience', v.name_ar, v.name_en, v.price, v.stock, v.out, v.position

@@ -1,6 +1,13 @@
-import { VENUE_RADIUS, toLocalInput, type AccentKey, type Language } from "@questify/shared";
+import {
+  VENUE_RADIUS,
+  toLocalInput,
+  type AccentKey,
+  type Language,
+  type MessageKey,
+} from "@questify/shared";
 import { pinTyped } from "#src/lib/coordinates.ts";
 import { isRecord } from "#src/lib/is-record.ts";
+import type { Suspension } from "#src/lib/staff-api.ts";
 
 export const KINDS = ["physical", "virtual", "workplace"] as const;
 export const ACCESS = ["public", "unlisted", "private"] as const;
@@ -38,6 +45,8 @@ export type EventView = Readonly<{
   endsAt: string;
   status: EventStatus;
   statusNow: EventStatus;
+  /** Questify's suspension of it (T-701), on the list and on the single read; absent from an older API. */
+  suspension?: Suspension | null;
   /** The event's own ranking switch (FR-607). */
   ranking: boolean;
   /** Today's ranking switch for a multi-day event (FR-608). */
@@ -91,6 +100,25 @@ export function nameFor(event: Pick<EventView, "name">, language: Language): str
   const other = language === "ar" ? event.name.en : event.name.ar;
   return event.name[language] ?? other ?? "";
 }
+
+/** Questify has suspended it (ADR-406): its team can only look, and for its players it is not there. */
+export const isSuspended = ({ suspension = null }: Pick<EventView, "suspension">): boolean =>
+  suspension !== null;
+
+/** An organizer's events as they stand: when Questify has suspended the organizer, each of them is suspended with it. */
+export const standingUnder = (
+  organizer: Suspension | null,
+  events: readonly EventView[],
+): readonly EventView[] =>
+  organizer === null ? events : events.map((event) => ({ ...event, suspension: organizer }));
+
+/** What an event's state chip says, and its colour: that it is suspended goes before everything its dates say. */
+export const chipOf = (
+  event: Pick<EventView, "statusNow" | "suspension">,
+): Readonly<{ says: MessageKey; tone: "neutral" | "info" | "success" | "warning" }> =>
+  isSuspended(event)
+    ? { says: "studio.state.suspended", tone: "warning" }
+    : { says: `events.status.${event.statusNow}`, tone: STATUS_TONE[event.statusNow] };
 
 /** Zones organizers in the region use most, shown first; every zone the browser knows follows. */
 export const COMMON_ZONES = [
@@ -210,7 +238,7 @@ export function timesChanged(draft: EventDraft, event: EventView): boolean {
 }
 
 /** What an edit is told by. A choice of several is the same in any order: one taken off and put back is no edit. */
-const compared = (value: unknown): string =>
+export const compared = (value: unknown): string =>
   JSON.stringify(Array.isArray(value) ? value.toSorted() : value);
 
 /**

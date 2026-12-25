@@ -17,11 +17,9 @@ import {
   listedHome,
   movableTabs,
   moveAmong,
-  moveBy,
   moveInHome,
   moveTo,
   placeAmong,
-  positionOf,
   setShown,
 } from "#src/lib/layout-editor.ts";
 
@@ -43,15 +41,6 @@ describe("moveTo", () => {
   it("leaves the list alone for an item it does not hold, and keeps the hidden set", () => {
     expect(moveTo(abc, "z", 0)).toBe(abc);
     expect(moveTo(list(["a", "b"], ["b"]), "b", 0).hidden).toEqual(["b"]);
-  });
-});
-
-describe("moveBy", () => {
-  it("moves one place earlier or later and stops at the ends", () => {
-    expect(moveBy(abc, "b", -1).order).toEqual(["b", "a", "c"]);
-    expect(moveBy(abc, "b", 1).order).toEqual(["a", "c", "b"]);
-    expect(moveBy(abc, "a", -1).order).toEqual(["a", "b", "c"]);
-    expect(moveBy(abc, "c", 1).order).toEqual(["a", "b", "c"]);
   });
 });
 
@@ -143,13 +132,6 @@ describe("the order of Home", () => {
   });
 });
 
-describe("positionOf", () => {
-  it("counts from one", () => {
-    expect(positionOf(abc, "a")).toBe(1);
-    expect(positionOf(moveTo(abc, "a", 2), "a")).toBe(3);
-  });
-});
-
 it("moves only destinations, leaving both fixed slots in the saved contract intact", () => {
   const bar: LayoutList<PlayerTab> = {
     order: ["profile", "index", "scan", "quests", "rewards"],
@@ -158,7 +140,7 @@ it("moves only destinations, leaving both fixed slots in the saved contract inta
   const shown = movableTabs(bar);
   expect(shown.order).toEqual(["index", "quests", "rewards"]);
   expect(applyTabOrder(bar, shown)).toEqual(bar);
-  const moved = moveBy(shown, "rewards", -1);
+  const moved = moveTo(shown, "rewards", 1);
   expect(applyTabOrder(bar, moved)).toEqual({
     order: ["profile", "index", "scan", "rewards", "quests"],
     hidden: ["quests"],

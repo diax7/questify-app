@@ -33,6 +33,10 @@ export type LayoutPage = Readonly<{
   ready: Readonly<{ en: string; ar: string }>;
   /** `draft` pages are read while the event is a draft, the rest after the run has filled and started it. */
   phase?: "draft";
+  /** On a phone it opens with a sheet over it (the live phone), which goes before the menu under it can be opened. */
+  sheet?: true;
+  /** The selector of the sheets on it that are there to be printed, whose text has the sizes of paper. */
+  paper?: string;
 }>;
 
 /** A page anyone can open: it needs nothing the run created. */

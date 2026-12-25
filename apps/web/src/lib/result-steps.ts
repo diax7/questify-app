@@ -1,7 +1,6 @@
 import { toInstant } from "@questify/shared";
 import type { EventStatus } from "#src/lib/events.ts";
 import type { Place, Prize, Results, ResultsState } from "#src/lib/prizes.ts";
-import type { DeskView } from "#src/lib/rewards.ts";
 
 /**
  * What is left to do once an event is over (FR-520, FR-521, FR-1719): the owner confirms the places, then reveals the
@@ -140,23 +139,6 @@ const LATEST_MS = 60 * DAY_MS;
 /** Whether the server takes this moment as the last one to collect a prize. */
 export const deadlineFits = (at: Date, now: number): boolean =>
   at.getTime() >= now + SOONEST_MS && at.getTime() <= now + LATEST_MS;
-
-/**
- * The deadline the form opens with: the desk's last closing (ADR-162, ADR-890), also one that the server no longer offers
- * because it is less than a day away; else what the server does offer. Null once the desk has closed for good: the winners
- * are told this day and it cannot be changed, so nobody is sent to a shut desk by a date we made up.
- */
-export function offeredDeadline(
-  { offered, hours }: Readonly<{ offered: string | null; hours: DeskView["hours"] }>,
-  now: number,
-): Date | null {
-  const moments = [hours?.at(-1)?.closesAt, offered ?? undefined];
-  return (
-    moments
-      .flatMap((iso) => (iso === undefined ? [] : [new Date(iso)]))
-      .find((moment) => deadlineFits(moment, now)) ?? null
-  );
-}
 
 /** The moment typed on the event's own clock; null while there is none. */
 export function momentTyped(local: string, timeZone: string): Date | null {

@@ -267,11 +267,18 @@ html:has(.saveBar) {
   --toast-rise: 6rem;
 }
 
-/* What went wrong stays until it is closed: the page gets room at its end, so its last button can be moved out from
-   under the message and pressed again. */
-html:has(.toastBad) main::after {
+/* While a message is there the page has room at its end, so its last button can be moved out from under it. What went
+   wrong stays until it is closed and may take several lines. So does a drawer without a bar at its foot. */
+html:has(.toast) main::after,
+.panel:has(.toast):not(:has(.saveBar)) .panelBody::after {
   content: "";
   display: block;
+  flex: none;
+  block-size: 5rem;
+}
+
+html:has(.toastBad) main::after,
+.panel:has(.toastBad):not(:has(.saveBar)) .panelBody::after {
   block-size: 9rem;
 }
 

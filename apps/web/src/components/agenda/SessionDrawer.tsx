@@ -16,7 +16,6 @@ import { useTranslator } from "#src/components/TermsScope.tsx";
 import { clashesOf } from "#src/lib/agenda-lanes.ts";
 import type { SessionTyped } from "#src/lib/session-form.ts";
 import { typedTime } from "#src/lib/typed-preview.ts";
-import { focusFirst } from "#src/ui/focus-first.ts";
 import { Facts } from "#src/ui/ListRow.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 
@@ -96,7 +95,7 @@ export function SessionDrawer({
   const send = async (sheet: HTMLFormElement) => {
     form.checked.send();
     if (!form.right || !(await save(steps))) {
-      focusFirst(sheet);
+      form.show(sheet);
     }
   };
   const add = t("studio.empty.agenda.action");

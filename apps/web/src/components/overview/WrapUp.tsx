@@ -193,7 +193,7 @@ function TakeAway({ info, report }: Readonly<{ info: EventInfo; report: boolean 
           {t("studio.menu.report")}
         </ButtonLink>
       ) : null}
-      <ButtonLink href={`${pages}/analytics`}>
+      <ButtonLink href={`${pages}/analytics?export=1`}>
         <Icon name="arrowDown" />
         {t("analytics.export.title")}
       </ButtonLink>

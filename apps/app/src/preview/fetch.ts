@@ -1,9 +1,13 @@
 import { PREVIEW_REFUSAL, previewRefusalOf, type PreviewAnswers } from "@questify/shared";
+import type { Live } from "#src/preview/live.ts";
 
-const answer = ({ status, body }: Readonly<{ status: number; body: unknown }>): Response =>
+const answer = (
+  { status, body }: Readonly<{ status: number; body: unknown }>,
+  headers: Readonly<Record<string, string>> = {},
+): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
   });
 
 /** The answer to `work`, unless the caller gives up first: its own time limit still holds in a preview. */
@@ -43,6 +47,8 @@ export type AnswerBook = Readonly<{
   next: () => Promise<PreviewAnswers>;
   /** Whether whoever asks right now does so because something in it has changed, and not because a screen opens. */
   lookingAgain: () => boolean;
+  /** What the server says beside its answer at this address. */
+  headers: Live["headers"];
 }>;
 
 /** An organizer's picture at the event's image door. */
@@ -103,6 +109,6 @@ export function previewFetch(book: AnswerBook): typeof fetch {
     const same = book.lookingAgain() ? last.get(url.href) : undefined;
     const told = givenTo(url, await orGivenUp(answersAt(url, same, book), signal));
     last.set(url.href, JSON.stringify(told));
-    return answer(told);
+    return answer(told, book.headers(url.pathname));
   };
 }

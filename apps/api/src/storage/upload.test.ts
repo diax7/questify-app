@@ -4,7 +4,7 @@ import type { Reencoded } from "#src/storage/images";
 import { PhotoRefused, storeUpload, type Slot } from "#src/storage/upload";
 
 const SLOT: Slot = { id: "slot-1", key: "o/a/e/b/submission/slot-1.jpg", stored: false };
-const IMAGE = { body: Buffer.from("jpeg"), width: 1, height: 1 } as Reencoded;
+const IMAGE: Reencoded = { body: Buffer.from("jpeg"), width: 1, height: 1, copies: {} };
 
 /** One upload's steps with a store whose put fails as given; records the doors it called. */
 function stepsWith(failure: Error | undefined) {
@@ -52,11 +52,15 @@ describe("storeUpload", () => {
     expect(called).toEqual(["put"]);
   });
 
-  it("puts the small copy of a photo before the photo, and one failure ends the upload", async () => {
-    const image = { ...IMAGE, small: Buffer.from("small") };
+  it("puts a picture's copies before the picture, and one failure ends the upload", async () => {
+    const image = {
+      ...IMAGE,
+      copies: { small: Buffer.from("small"), medium: Buffer.from("middle") },
+    };
     const put: string[] = [];
-    const steps = (fails: string) => ({
+    const steps = (fails: string, slot: Slot = { ...SLOT, key: "o/a/e/b/banner/slot-1.jpg" }) => ({
       ...stepsWith(undefined).steps,
+      reserve: async () => slot,
       storage: {
         put: async (key: string, body: Buffer) => {
           if (key.includes(fails)) throw new StorageError("put", "unavailable");
@@ -67,11 +71,17 @@ describe("storeUpload", () => {
     });
     await storeUpload(steps("nothing"));
     expect(put.splice(0)).toEqual([
+      "o/a/e/b/bannersmall/slot-1.jpg small",
+      "o/a/e/b/bannermedium/slot-1.jpg middle",
+      "o/a/e/b/banner/slot-1.jpg jpeg",
+    ]);
+    await storeUpload(steps("nothing", SLOT));
+    expect(put.splice(0)).toEqual([
       "o/a/e/b/submissionsmall/slot-1.jpg small",
       "o/a/e/b/submission/slot-1.jpg jpeg",
     ]);
-    const refused = await refusalOf(storeUpload(steps("submissionsmall")));
-    expect([refused?.status, put]).toEqual([503, []]);
+    const refused = await refusalOf(storeUpload(steps("bannermedium")));
+    expect([refused?.status, put]).toEqual([503, ["o/a/e/b/bannersmall/slot-1.jpg small"]]);
   });
 
   it("marks the slot stored after a put", async () => {

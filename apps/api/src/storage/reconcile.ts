@@ -86,7 +86,7 @@ function verdictsOf(
 
 type Scan = { scanned: number; unknown: string[]; over: boolean };
 
-/** Pages every byte row older than an hour and collects the keys the main database does not name, a small copy by its picture's. */
+/** Pages every byte row older than an hour and collects the keys the main database does not name, a copy by its picture's. */
 async function scan(deps: ReconcileDeps, all: boolean): Promise<Scan> {
   const now = deps.now ?? Date.now;
   const olderThan = new Date(now() - RECONCILE_AGE_MS);

@@ -23,7 +23,6 @@ import {
   type Listing,
   type Place,
 } from "#src/lib/console-texts.ts";
-import { revertBody } from "#src/lib/console-translations.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { partsOf, type Part } from "#src/lib/text-screens.ts";
 import { useChangedTexts } from "#src/lib/use-changed-texts.ts";
@@ -118,17 +117,17 @@ function TextList({
   const bar = useBarHeight();
   const openRow = open === null ? undefined : texts.rows.find(({ key }) => key === open);
   const shown = withOpen(place, found, openRow, first);
-  const focusOn = useFocusOnRow(shown);
+  const focus = useFocusOnRow(shown);
   const leave = (key: string) => {
     close(key);
-    focusOn(key);
+    focus(key);
   };
-  const { busy, put } = useTextChange(language, read, leave);
-  const latest = useRef(put);
+  const { busy, save, takeBack } = useTextChange(language, read, { leave, focus });
+  const latest = useRef(takeBack);
   useEffect(() => {
-    latest.current = put;
+    latest.current = takeBack;
   });
-  const back = useCallback((row: MatrixRow) => void latest.current(row, revertBody(row)), []);
+  const back = useCallback((row: MatrixRow) => latest.current(row), []);
   const edit = useCallback((key: string) => guarded(() => show(key)), [guarded, show]);
   return (
     <div ref={top} className={styles.texts}>
@@ -170,7 +169,7 @@ function TextList({
               row={row}
               head={<TextName language={language} row={row} />}
               busy={busy}
-              save={(changed, body) => void put(changed, body)}
+              save={save}
               cancel={() => guarded(() => leave(row.key))}
               typed={setTyped}
             />

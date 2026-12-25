@@ -96,6 +96,13 @@ export const ORGANIZER_WORDS = {
   "studio.pair.label": { ar: "{name} ({language})", en: "{name} ({language})" },
   "studio.pair.only.ar": { ar: "بالعربية فقط", en: "Only in Arabic" },
   "studio.pair.only.en": { ar: "بالإنجليزية فقط", en: "Only in English" },
+  // The quiet line of the checks before the start, and the list it opens.
+  "studio.oneLanguage.count": {
+    ar: "بلغة واحدة فقط: {count}",
+    en: "Only in one language: {count}",
+  },
+  "studio.oneLanguage.first": { ar: "أول {shown} من {count}", en: "First {shown} of {count}" },
+  "studio.oneLanguage": { ar: "بلغة واحدة فقط", en: "Only in one language" },
   "studio.check": { ar: "للمراجعة", en: "To check" },
   "studio.readyList": { ar: "جاهز", en: "Ready" },
   "studio.askQuestify": { ar: "طلب التفعيل", en: "Ask Questify to open it" },
@@ -160,11 +167,10 @@ export const ORGANIZER_WORDS = {
   "studio.new.copy": { ar: "نسخ فعالية", en: "Copy an event" },
   "studio.new.blank": { ar: "البدء من الصفر", en: "Start blank" },
   "studio.new.counts": {
-    ar: "{questMany}: {quests} · الجوائز: {rewards}",
+    ar: "{questMany}: {quests} · جوائز: {rewards}",
     en: "{questCap}: {quests} · Rewards: {rewards}",
   },
   "studio.new.open": { ar: "فتح الفعالية", en: "Open the event" },
-  "studio.new.failed": { ar: "تعذّر إنشاء الفعالية", en: "Couldn't create the event" },
   "studio.new.askOwner": {
     ar: "اطلب من المالك إنشاء الفعالية",
     en: "Ask the owner to create the event",
@@ -224,7 +230,6 @@ export const ORGANIZER_WORDS = {
   "studio.empty.players": { ar: "لم ينضم أحد بعد", en: "No one has joined yet" },
   "studio.empty.notRanked": { ar: "الجميع في الترتيب", en: "Everyone is ranked" },
   "studio.empty.awards": { ar: "لم تُمنح نقاط بعد", en: "No points given yet" },
-  "studio.empty.awards.action": { ar: "منح النقاط", en: "Give points" },
   "studio.empty.announcements": { ar: "لا إعلانات بعد", en: "No announcements yet" },
   "studio.empty.operators": { ar: "لا يوجد {operatorMany} بعد", en: "No {operatorMany} yet" },
   "studio.empty.operators.action": { ar: "إضافة {operatorOne}", en: "Add {operatorOne}" },

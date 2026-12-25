@@ -1,4 +1,5 @@
 import { publicPicturePath } from "@questify/shared";
+import { publicBanner, type Banner } from "#src/lib/banners.ts";
 import { isListEvent, type CardEvent } from "#src/lib/event-card.ts";
 import { isRecord } from "#src/lib/is-record.ts";
 
@@ -7,8 +8,8 @@ export type PublicEvent = Omit<CardEvent, "access" | "joinMethods"> &
   Readonly<{ branding?: Readonly<{ banner?: unknown; logo?: unknown }> | null }>;
 
 /** The event's own picture, when the list has the mark of one. */
-export const ownPictureOf = ({ joinCode, branding }: PublicEvent): string | null =>
-  typeof branding?.banner === "string" ? publicPicturePath(joinCode, "banner") : null;
+export const ownPictureOf = ({ joinCode, branding }: PublicEvent): Banner | null =>
+  typeof branding?.banner === "string" ? publicBanner(joinCode) : null;
 
 /** The event's emblem, when the list says that there is one. */
 export const emblemOf = ({ joinCode, branding }: PublicEvent): string | null =>

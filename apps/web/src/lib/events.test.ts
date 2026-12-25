@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   BLANK_DRAFT,
+  chipOf,
   createBodyOf,
   draftOf,
   editBodyOf,
   hasUnsavedEdits,
+  isSuspended,
   nameFor,
+  standingUnder,
   type EventView,
 } from "#src/lib/events.ts";
 
@@ -40,6 +43,33 @@ describe("nameFor", () => {
     expect(nameFor(EVENT, "en")).toBe("ملتقى نجد");
     expect(nameFor({ name: { ar: "أ", en: "B" } }, "en")).toBe("B");
     expect(nameFor({ name: { ar: null, en: null } }, "en")).toBe("");
+  });
+});
+
+describe("the state chip of an event", () => {
+  it("says what its dates say, also for an older API that names no suspension", () => {
+    expect(chipOf({ statusNow: "live" })).toEqual({ says: "events.status.live", tone: "success" });
+    expect(chipOf({ statusNow: "scheduled", suspension: null })).toEqual({
+      says: "events.status.scheduled",
+      tone: "info",
+    });
+  });
+
+  it("says that Questify has suspended it before anything else", () => {
+    const suspension = { reason: "Late papers", since: "2026-12-01T08:00:00.000Z" };
+    for (const statusNow of ["draft", "live", "ended"] as const) {
+      expect(chipOf({ statusNow, suspension })).toEqual({
+        says: "studio.state.suspended",
+        tone: "warning",
+      });
+    }
+  });
+
+  it("says so for every event of an organizer that is suspended as a whole, and for its own alone otherwise", () => {
+    const suspension = { reason: "Late papers", since: "2026-12-01T08:00:00.000Z" };
+    const events = [EVENT, { ...EVENT, id: "e2", suspension }];
+    expect(standingUnder(suspension, events).map(isSuspended)).toEqual([true, true]);
+    expect(standingUnder(null, events).map(isSuspended)).toEqual([false, true]);
   });
 });
 

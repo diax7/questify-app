@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import {
   MESSAGES,
+  MIN_GROUP_SIZE,
   buildReport,
   completionPageSchema,
   completionsTable,
@@ -170,7 +171,8 @@ async function* sponsorFile(source: FileSource): AsyncGenerator<string> {
   if (totals === undefined) {
     throw new Error("The sponsor of an opened export is no longer there.");
   }
-  yield `${BYTE_ORDER_MARK}${csvLines(sponsorRows(totals, source.language, source.t))}`;
+  const more = source.t("invCampaign.count.atLeast", { count: MIN_GROUP_SIZE });
+  yield `${BYTE_ORDER_MARK}${csvLines(sponsorRows(totals, source.language, source.t, more))}`;
 }
 
 const FILES: Readonly<Record<ExportKind, (source: FileSource) => AsyncGenerator<string>>> = {

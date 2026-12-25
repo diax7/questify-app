@@ -32,18 +32,24 @@ import { infoTip } from "#src/ui/info.tsx";
 import { Late } from "#src/ui/Late.tsx";
 import { Stack } from "#src/ui/Section.tsx";
 
-/** How many joined, play now and finished quests, and how many rewards run low; their places are kept until they come. */
+/** How many are in, play now and finished quests, and how many rewards run low; their places are kept until they come. */
 function LiveCounts({ info, view }: Readonly<{ info: EventInfo; view: ControlView | null }>) {
   const { language } = info;
   const t = useTranslator(language);
   const pages = eventPages(info);
-  const { joined, most, fills, playing, done, low, runsLow } = eveningOf(view, language);
+  const { players, most, fills, playing, done, low, runsLow } = eveningOf(view, language);
   return (
     <NumberStrip
       row
       label={t("control.counters")}
       numbers={[
-        { label: t("studio.joined"), value: joined, most, href: `${pages}/players`, waits: fills },
+        {
+          label: t("studio.menu.players"),
+          value: players,
+          most,
+          href: `${pages}/players`,
+          waits: fills,
+        },
         {
           label: t("studio.playing"),
           value: playing,

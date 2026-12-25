@@ -127,22 +127,22 @@ describe("how many players finished a quest", () => {
 describe("what publishing a campaign does", () => {
   it("counts the quests players get, from the start in Saudi time", () => {
     expect([1, 2, 3, 11].map((count) => goes(many(count), "ar")[0])).toEqual([
-      "مهمة واحدة من 4 مارس 04:00",
-      "مهمتان من 4 مارس 04:00",
-      "3 مهام من 4 مارس 04:00",
-      "11 مهمة من 4 مارس 04:00",
+      "مهمة واحدة تبدأ في 4 مارس 2027 04:00",
+      "مهمتان تبدآن في 4 مارس 2027 04:00",
+      "3 مهام تبدأ في 4 مارس 2027 04:00",
+      "11 مهمة تبدأ في 4 مارس 2027 04:00",
     ]);
     expect([1, 2, 11].map((count) => goes(many(count))[0])).toEqual([
-      "1 quest from 4 Mar 04:00",
-      "2 quests from 4 Mar 04:00",
-      "11 quests from 4 Mar 04:00",
+      "1 quest from 4 Mar 2027 04:00",
+      "2 quests from 4 Mar 2027 04:00",
+      "11 quests from 4 Mar 2027 04:00",
     ]);
     expect(goes([])).toEqual(["No quests yet", undefined]);
   });
 
   it("names the drafts that stay behind, and nothing that was retired", () => {
     expect(goes([quest(), draftOne, quest({ status: "retired" })])).toEqual([
-      "1 quest from 4 Mar 04:00",
+      "1 quest from 4 Mar 2027 04:00",
       "Not included: Visit 5 gardens",
     ]);
     expect(goes([draftOne, draftOne], "ar")).toEqual([
@@ -162,13 +162,13 @@ describe("what saving a quest does", () => {
     expect(saves(quest(), { titleEn: "Join 6 events", xp: "400", position: "2" })).toEqual([
       "Attend 6 events → Join 6 events | Every player, from now on",
       "Place in the list · 1 → 2 | Every player, from now on",
-      "+300 XP → +400 XP | From now on; what was paid stays",
+      "+300\u00a0XP → +400\u00a0XP | From now on; what was paid stays",
     ]);
   });
 
   it("reaches them from the start of a campaign that is only scheduled", () => {
     expect(saves(quest(), { xp: "400" }, NEXT)).toEqual([
-      "+300 XP → +400 XP | Every player, from 4 Mar 04:00",
+      "+300\u00a0XP → +400\u00a0XP | Every player, from 4 Mar 04:00",
     ]);
   });
 

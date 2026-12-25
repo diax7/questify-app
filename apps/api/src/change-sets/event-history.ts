@@ -119,7 +119,8 @@ const listed = (type: string, list: string, ar: string, en: string) =>
       CASE WHEN EXISTS (SELECT 1 FROM page WHERE target_type = '${type}') THEN ${list} ELSE '[]' END) one`;
 const TITLES = ["'titleAr'", "'titleEn'"] as const;
 const NAMES = ["'nameAr'", "'nameEn'"] as const;
-// The souvenirs' list is the team's alone: for Questify's support the line stays without the name.
+// The souvenirs' list is the team's alone: for Questify's support the line stays without the name, also once one is
+// deleted and its name stands in the record.
 const TEAM_ONLY = `NOT app_is_admin() AND EXISTS (
   SELECT 1 FROM organizer_member WHERE organizer_id = $1 AND staff_user_id = app_staff_user_id())`;
 const LISTED = [
@@ -135,6 +136,13 @@ const LISTED = [
     "'item'->'name'->'en'",
   ),
 ].join(" UNION ALL ");
+
+// What has its name in the records, at the latest in the one of its deletion (maps, sessions, sponsors, community goals
+// and souvenirs since 0269), and the deletions, which hold it as it was before.
+const RECORDED = `'quest','category','reward','quest_item','event_map','event_session','sponsor','community_goal',
+  'souvenir'`;
+const DELETIONS = `'quest.delete','category.delete','reward.remove','quest_item.remove','map.delete',
+  'session.delete','sponsor.delete','community.goal_delete','souvenir.delete'`;
 
 // Resolve each language as of the edit, even for an older points-only diff or a deleted quest.
 // The most recent recorded title wins. A seeded quest may lack a creation record, in which
@@ -165,12 +173,13 @@ const HISTORY = `
          m.email,
          CASE WHEN a.target_type IN ('quest','category','reward','quest_item')
               THEN left(a.target::text,8) END AS reference,
-         jsonb_build_object(
+         CASE WHEN a.target_type = 'souvenir' AND NOT (${TEAM_ONLY}) THEN '{"ar": null, "en": null}'::jsonb
+              ELSE jsonb_build_object(
            'ar', coalesce(names.title->'ar', a.after->'nameAr', a.before->'nameAr',
                           to_jsonb(q.title_ar), to_jsonb(c.name_ar), to_jsonb(r.name_ar), to_jsonb(i.name_ar), l.ar),
            'en', coalesce(names.title->'en', a.after->'nameEn', a.before->'nameEn',
                           to_jsonb(q.title_en), to_jsonb(c.name_en), to_jsonb(r.name_en), to_jsonb(i.name_en), l.en)
-         ) AS name,
+         ) END AS name,
          coalesce((
            SELECT jsonb_agg(jsonb_build_object('field', field, 'before', a.before->field, 'after', a.after->field)
                             ORDER BY ordinal)
@@ -192,13 +201,13 @@ const HISTORY = `
     SELECT jsonb_object_agg(language, label) AS title FROM (
       SELECT DISTINCT ON (language) language, label FROM audit_log h
       CROSS JOIN LATERAL (SELECT CASE
-        WHEN h.id > a.id OR h.action IN ('quest.delete','category.delete','reward.remove','quest_item.remove')
+        WHEN h.id > a.id OR h.action IN (${DELETIONS})
         THEN h.before ELSE h.after END AS data) snapshot
       CROSS JOIN LATERAL (VALUES
         ('ar', coalesce(data->'titleAr',data->'nameAr',data->'title'->'ar',data->'name'->'ar')),
         ('en', coalesce(data->'titleEn',data->'nameEn',data->'title'->'en',data->'name'->'en'))
       ) AS words(language,label)
-      WHERE a.target_type IN ('quest','category','reward','quest_item')
+      WHERE a.target_type IN (${RECORDED})
         AND h.organizer_id=$1 AND h.event_id=$2 AND h.target_type=a.target_type
         AND h.target_id=a.target::text AND h.actor_type='staff' AND h.action=ANY($3::text[])
         AND jsonb_typeof(label) IN ('string','null')

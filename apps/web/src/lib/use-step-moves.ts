@@ -42,7 +42,8 @@ export type StepMoves = Readonly<{
 
 /**
  * Every way the guided setup moves: back, skip, continue (finish on the last step), opening a step from the list, and
- * skipping the whole setup. A move that would drop edits the open step has not saved asks first (FR-1752).
+ * skipping the whole setup. A move that would drop edits the open step has not saved asks first (FR-1752); the question
+ * about skipping everything then speaks of those edits.
  */
 export function useStepMoves(input: Input): StepMoves {
   const { wizard, progress, language, leaveTo, unsaved, alone } = input;
@@ -92,8 +93,9 @@ export function useStepMoves(input: Input): StepMoves {
     skipEverything: () =>
       confirmation.ask({
         title: t("setup.skipAll.title"),
-        body: t("setup.skipAll.body"),
+        body: t(unsaved ? "setup.unsaved.body" : "setup.skipAll.body"),
         confirmLabel: t("setup.skipAll.confirm"),
+        ...(unsaved ? { tone: "danger" as const } : {}),
         run: () => leave(skipAll(progress)),
       }),
     dialog: confirmation.dialog,

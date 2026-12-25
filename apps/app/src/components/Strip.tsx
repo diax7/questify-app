@@ -10,7 +10,8 @@ export type StripTone = "lost" | "back" | "practice" | "rehearsal";
 
 const LOOK: Readonly<Record<StripTone, Readonly<{ icon: LineIcon; ink: string }>>> = {
   lost: { icon: "cloud-offline-outline", ink: c.cream },
-  back: { icon: "checkmark-circle-outline", ink: c.cream },
+  // No check mark: that is the server's yes to something a player did.
+  back: { icon: "cloud-outline", ink: c.cream },
   practice: { icon: "school-outline", ink: c.ink },
   rehearsal: { icon: "construct-outline", ink: c.ink },
 };

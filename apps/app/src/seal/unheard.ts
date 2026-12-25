@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { Paid } from "#src/event/award.ts";
+import { isAllDone } from "#src/event/next-stop.ts";
 import { questsOf, useQuestList } from "#src/event/quest-list.ts";
 import {
   paidExtrasOf,
@@ -8,13 +9,7 @@ import {
   type Quest,
   type QuestsView,
 } from "#src/event/quests-api.ts";
-import {
-  countsForStage,
-  inStage,
-  isAllDone,
-  isSpent,
-  isStageDone,
-} from "#src/event/quest-state.ts";
+import { countsForStage, inStage, isSpent, isStageDone } from "#src/event/quest-state.ts";
 
 /** What the phone knew of a quest, and what was paid for it since. */
 type News = Readonly<{ quest: Quest; answer: Paid }>;

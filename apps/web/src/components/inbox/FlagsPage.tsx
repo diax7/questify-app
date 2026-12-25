@@ -53,6 +53,7 @@ export function FlagRow({
       action={
         line.status === "open" ? (
           <Button
+            changes
             size="sm"
             id={actionId(rowKey)}
             aria-label={t("liveOps.rowAction", { action: t("liveOps.review"), name })}

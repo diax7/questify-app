@@ -467,6 +467,8 @@ export type Place = Readonly<{
   prize: Readonly<{ id: string; kind: PrizeKind; name: Bilingual }> | null;
   /** The prize's redemption status after the reveal (reserved, handed_over, cancelled, expired). */
   prizeStatus: string | null;
+  /** When the place's points were reached: of two with the same points the earlier one stands first (FR-606). */
+  reachedAt: string | null;
 }>;
 
 export type ResultsView = Readonly<{
@@ -500,6 +502,7 @@ const placeOf = (row: Readonly<Record<string, unknown>>): Place => ({
           name: textOf(row["prize_name_ar"], row["prize_name_en"]),
         },
   prizeStatus: typeof row["redemption_status"] === "string" ? row["redemption_status"] : null,
+  reachedAt: iso(row["reached_at"]),
 });
 
 async function viewOf(client: PoolClient, eventId: string): Promise<ResultsView> {

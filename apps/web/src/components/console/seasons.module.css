@@ -15,3 +15,14 @@
   font-variant-numeric: tabular-nums lining-nums;
   text-align: center;
 }
+
+/* On a phone the longest name has its line. */
+@container (max-width: 25.99rem) {
+  .top li > :first-child {
+    inline-size: 64px;
+  }
+
+  .place {
+    grid-template-columns: 1.25rem 40px;
+  }
+}

@@ -108,9 +108,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("today's ranking (database)", (
     ).map((row) => [row.enrollment_id, Number(row.score)]);
   const position = async (event: string, reader: string) =>
     (
-      await as<{ place: string | null; total: string }>(
+      await as<{ place: string | null; total: string; next_score: string | null }>(
         { playerId: reader },
-        "SELECT place, total FROM ranking_day_position($1)",
+        "SELECT place, total, next_score FROM ranking_day_position($1)",
         [event],
       )
     )[0];
@@ -132,8 +132,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("today's ranking (database)", (
     await complete(a.player, quest);
     await earnedAgo(event, b.enrollment, 500, "1 day");
     expect(await top(event, a.player)).toEqual([[a.enrollment, 50]]);
-    expect(await position(event, a.player)).toEqual({ place: "1", total: "1" });
-    expect(await position(event, b.player)).toEqual({ place: null, total: "1" });
+    expect(await position(event, a.player)).toEqual({ place: "1", total: "1", next_score: null });
+    expect(await position(event, b.player)).toEqual({ place: null, total: "1", next_score: null });
     expect(await today(event, { playerId: a.player })).toEqual({
       multi_day: true,
       live: true,
@@ -180,7 +180,12 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("today's ranking (database)", (
       [b?.enrollment, 10],
       [a?.enrollment, 10],
     ]);
-    expect(await position(event, a?.player ?? "")).toEqual({ place: "3", total: "3" });
+    expect(await position(event, a?.player ?? "")).toEqual({
+      place: "3",
+      total: "3",
+      next_score: "10",
+    });
+    expect(await position(event, b?.player ?? "")).toMatchObject({ place: "2", next_score: "20" });
     const entries = await as<{ enrollment_id: string; score: string; ranked: boolean }>(
       {},
       "SELECT enrollment_id, score, ranked FROM ranking_day_entries($1, (SELECT day FROM ranking_today($1)))",

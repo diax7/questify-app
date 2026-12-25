@@ -50,7 +50,7 @@ function Stub({
           <PrizePicture eventId={eventId} prize={picturedOf(mine, view)} width={40} height={40} />
         </View>
         <View style={s.words}>
-          <AppText variant="label" numberOfLines={1} style={s.title}>
+          <AppText variant="label" numberOfLines={3} style={s.title}>
             {title}
           </AppText>
           {under === undefined ? null : (
@@ -93,7 +93,7 @@ function Single({ mine, view, onPress }: Used & Readonly<{ onPress: () => void }
   );
 }
 
-/** The used tickets, at the end of the lane: a single one as its torn slip, several behind the slip of the last. */
+/** The used tickets, at the end of the lane: a single one as its torn slip, several behind the slip of the last pickup. */
 export function Past({
   past,
   view,
@@ -101,7 +101,7 @@ export function Past({
   width,
   onOpen,
 }: Readonly<{
-  /** The last one first. */
+  /** The one that ended last first. */
   past: readonly MyRedemption[];
   view: ShopView;
   now: number;
@@ -111,7 +111,8 @@ export function Past({
 }>) {
   const { t, language } = useI18n();
   const [open, setOpen] = useState(false);
-  const [last] = past;
+  // One that was given back or ran out was never in the player's hands.
+  const last = past.find(({ status }) => status === "handed_over") ?? past[0];
   if (last === undefined) return <View style={s.end} />;
   const cell = { width: cellOf(width) };
   const count = formatNumber(past.length, language);

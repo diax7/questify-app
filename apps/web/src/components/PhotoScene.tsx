@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type CSSProperties, type RefObject } from "react";
 import { Picture } from "#src/components/VenueStage.tsx";
-import { useSteps } from "#src/components/venue-hooks.ts";
+import { useTurns } from "#src/components/venue-hooks.ts";
 import { keptPhotos, photoAt, type WallPhoto } from "#src/lib/big-screen.ts";
 import type { Translate } from "#src/lib/language.ts";
 import { TURN_PART_MS } from "#src/lib/screen-show.ts";
@@ -61,7 +61,7 @@ export function PhotoScene({
 }: Readonly<{ photos: readonly WallPhoto[]; memory: RefObject<number>; t: Translate }>) {
   const [shown, setShown] = useState<readonly WallPhoto[]>(photos);
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
-  const step = useSteps(memory, TURN_PART_MS);
+  const step = useTurns(memory, TURN_PART_MS);
   const [first] = useState(step);
   useEffect(() => {
     setShown((before) => keptPhotos(before, photos, failed));

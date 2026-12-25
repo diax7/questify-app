@@ -30,7 +30,6 @@ type ButtonProps = Readonly<{
   disabled?: boolean;
   /** For one of a set of choices: whether it is the one chosen. */
   selected?: boolean;
-  finish?: "amber" | "leaf" | "blue";
   busy?: boolean;
   /** Higher than the usual button, with larger words: for a thumb in a hurry, as at the prize desk. */
   tall?: 56 | 64 | 72;

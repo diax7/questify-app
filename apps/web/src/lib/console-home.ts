@@ -5,7 +5,8 @@ import {
   sameQuestifyHome,
   type QuestifyHome,
 } from "@questify/shared";
-import { problemOf, type ContentFault } from "#src/lib/home-content-editor.ts";
+import { emptySlide, problemOf, type ContentFault } from "#src/lib/home-content-editor.ts";
+import { laidOver, sameValue, type Typed } from "#src/lib/laid-over.ts";
 
 /** The console's editor of Questify home (T-713, FR-1838): one document, read and saved at one address. */
 export const HOME_LAYOUT_API = "/v1/admin/catalog/home-layout";
@@ -44,6 +45,39 @@ export function bannerFault(
   return { entry: part === "banner" && place !== undefined ? Number(place) : null, field, says };
 }
 
+type Arranged = Pick<QuestifyHome, "order" | "hidden">;
+
 /** Which blocks there are, in what order, and which are shown; the banner is saved from its own drawer. */
-export const sameOrder = (a: QuestifyHome, b: QuestifyHome): boolean =>
+export const sameOrder = (a: Arranged, b: Arranged): boolean =>
   sameQuestifyHome({ ...a, banner: [] }, { ...b, banner: [] });
+
+type Slides = QuestifyHome["banner"];
+
+/** The slides that are saved: a banner without any is opened with an empty one to write in, and that one is not. */
+const written = (slides: Slides): Slides =>
+  slides.filter((slide) => !sameValue(slide, emptySlide()));
+
+/**
+ * The slides as typed, over slides that somebody else has saved meanwhile (`useDraft`), each in its place; one that was
+ * added here comes after theirs. Once one was taken away on either side the places no longer tell them apart: then the
+ * list stays as it was typed.
+ */
+export function slidesOver({ from, to }: Typed<Slides>, saved: Slides): Slides {
+  if (sameValue(from, to)) {
+    return saved;
+  }
+  const [was, now] = [written(from), written(saved)];
+  if (to.length < was.length || now.length < was.length) {
+    return to;
+  }
+  const theirs = now.map((slide, at) => {
+    const [before, typed] = [was[at], to[at]];
+    if (before === undefined || typed === undefined) {
+      return slide;
+    }
+    // What a tap opens is one choice with its address: it goes as a whole.
+    const action = sameValue(before.action, typed.action) ? slide.action : typed.action;
+    return { ...laidOver({ from: before, to: typed }, slide), action };
+  });
+  return [...theirs, ...to.slice(was.length)];
+}

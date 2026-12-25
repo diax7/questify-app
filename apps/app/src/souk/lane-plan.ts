@@ -6,14 +6,17 @@ import { prizeOf, shelvesOf, type Prize, type Shelf } from "#src/souk/shelves.ts
 
 /** Where everything of the shop stands on the lane. */
 export type LanePlan = Readonly<{
-  /** At its head: the tickets that were torn while the player looked on, those that wait at the desk, and the codes. */
+  /** At its head: the tickets that wait at the desk, those torn while the player looked on in their places, and the codes. */
   tickets: readonly MyRedemption[];
   /** Under them the prize the player saves for; null when no card shows one. */
   goal: Readonly<{ goal: Goal; prize: Prize }> | null;
   shelves: readonly Shelf[];
-  /** At its end the used tickets. */
+  /** At its end the used tickets, the one that ended last first. */
   past: readonly MyRedemption[];
 }>;
+
+/** An older API sends no date: such a ticket lies under those that have one. */
+const endOf = ({ endedAt }: MyRedemption): number => (endedAt === null ? 0 : Date.parse(endedAt));
 
 /**
  * Every prize has one place on the lane. What a ticket shows is not the goal as well, and what stands at the head is not on a
@@ -23,9 +26,8 @@ export function laneOf(
   view: ShopView,
   { now, ended, torn }: Readonly<{ now: number; ended: boolean; torn: readonly string[] }>,
 ): LanePlan {
-  const { pickup, codes, history } = groupPrizes(view.redemptions);
-  const isTorn = ({ id }: MyRedemption) => torn.includes(id);
-  const tickets = [...history.filter(isTorn), ...pickup, ...codes];
+  const { pickup, codes, history } = groupPrizes(view.redemptions, ({ id }) => torn.includes(id));
+  const tickets = [...pickup, ...codes];
   const onTicket = ({ id }: ShopReward) => tickets.some(({ rewardId }) => rewardId === id);
   const goal = goalOf(view, now);
   const wanted = view.rewards.find((reward) => reward.id === goal?.rewardId && !onTicket(reward));
@@ -40,6 +42,7 @@ export function laneOf(
     tickets,
     goal: stands,
     shelves: view.shop.state === "closed" ? [] : shelvesOf({ ...view, rewards: rest }, now),
-    past: history.filter((mine) => !isTorn(mine)),
+    // The server lists them by when they were reserved.
+    past: history.sort((a, b) => endOf(b) - endOf(a)),
   };
 }

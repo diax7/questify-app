@@ -65,6 +65,10 @@
   block-size: var(--size);
 }
 
+.ring[data-waits] {
+  visibility: hidden;
+}
+
 /* Without a round it is as large as its place. A thing that hangs low in its own picture is raised to the middle. */
 .free {
   inline-size: var(--size);

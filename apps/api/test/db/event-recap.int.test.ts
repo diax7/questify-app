@@ -11,6 +11,7 @@ type Recap = {
   rank: number | null;
   rank_state: string;
   quests_done: number;
+  together: number | null;
   souvenirs: {
     id: string;
     kind: string;
@@ -20,9 +21,9 @@ type Recap = {
 };
 
 /**
- * The recap in the database (T-410, migration 0074, ADR-339): one row for a member who played as the passport counts
- * it, the rank by own_events' rule, the quests done from the ledger with removals excluded (never XP credits), the
- * event's souvenirs in earned order, and nothing for anyone else.
+ * The recap in the database (T-410, migrations 0074 and 0263, ADR-339): one row for a member who played as the passport
+ * counts it, the rank by own_events' rule, as many quests done as lanterns burn in the member's own list, the event's
+ * souvenirs in earned order, and nothing for anyone else.
  */
 describe.skipIf(TEST_DATABASE_URL === undefined)("event_recap (database)", () => {
   let f: QuestifyFixture;
@@ -70,15 +71,32 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event_recap (database)", () =>
     );
     return entry?.id ?? "";
   };
-  const newQuest = async (event: string) =>
+  const newCategory = async (event: string, columns = "", values = "") =>
     (
       await f.owner<{ id: string }>(
-        `INSERT INTO quest (event_id, category_id, type, title_en, points, repeat_cap, visible, type_config)
-         SELECT $1, id, 'scan_qr', 'Quest', 10, 100, true, '{}' FROM category WHERE event_id = $1 LIMIT 1
-         RETURNING id`,
+        `INSERT INTO category (event_id, name_en${columns}) VALUES ($1, 'Stage'${values}) RETURNING id`,
         [event],
       )
     )[0]?.id ?? "";
+  const newQuest = async (event: string, category: string | null = null) =>
+    (
+      await f.owner<{ id: string }>(
+        `INSERT INTO quest (event_id, category_id, type, title_en, points, repeat_cap, visible, type_config)
+         SELECT $1, id, 'scan_qr', 'Quest', 10, 100, true, '{}' FROM category
+         WHERE event_id = $1 AND ($2::uuid IS NULL OR id = $2) ORDER BY created_at LIMIT 1
+         RETURNING id`,
+        [event, category],
+      )
+    )[0]?.id ?? "";
+  /** How many lanterns burn in the player's own list of quests. */
+  const litInList = async (player: string, event: string) =>
+    (
+      await f.asPlayer<{ lit: number }>(
+        player,
+        "SELECT count(*)::int AS lit FROM member_event_quests($1) WHERE done > 0",
+        [event],
+      )
+    )[0]?.lit;
 
   /** A souvenir of `event` earned by the member at `minutesAgo`, as souvenir_evaluate writes it. */
   const souvenir = async (
@@ -162,17 +180,98 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event_recap (database)", () =>
     }
   });
 
-  it("counts distinct quests done, a repeat once and a removed award not at all", async () => {
+  it("says what everybody finished together once the winners are known, also to somebody who finished nothing", async () => {
+    const event = await f.newEvent();
+    const [eager, gone, idle] = [await member(event), await member(event), await member(event)];
+    const [first, second] = [await newQuest(event), await newQuest(event)];
+    await credit(event, eager.enrollment, first, 1);
+    await credit(event, eager.enrollment, first, 2);
+    await credit(event, eager.enrollment, second, 1);
+    await credit(event, gone.enrollment, first, 1);
+    const elsewhere = await f.newEvent();
+    await credit(elsewhere, (await member(elsewhere)).enrollment, await newQuest(elsewhere), 1);
+    const together = async (player: string) => (await one(player, event)).together;
+    expect(await together(eager.player)).toBeNull();
+    await f.confirm(event);
+    expect(await together(eager.player)).toBeNull();
+    // Whoever leaves takes nothing away of what was done together.
+    await f.owner("UPDATE enrollment SET status = 'left' WHERE id = $1", [gone.enrollment]);
+    await f.reveal(event);
+    for (const who of [eager, gone, idle]) expect(await together(who.player)).toBe(3);
+    expect((await one(idle.player, event)).quests_done).toBe(0);
+    // The dashboard's wrap-up adds up the control room's numbers, quest by quest.
+    const [wrapUp] = await f.run<{ done: string }>(
+      f.team(),
+      "SELECT sum(done) AS done FROM control_done($1)",
+      [event],
+    );
+    expect(Number(wrapUp?.done)).toBe(3);
+  });
+
+  it("counts a quest from its first payment on, once, also when its points were taken back", async () => {
     const event = await f.newEvent();
     const who = await member(event);
     const twice = await newQuest(event);
     const removed = await newQuest(event);
+    await newQuest(event);
     await credit(event, who.enrollment, twice, 1);
     await credit(event, who.enrollment, twice, 2);
     const gone = await credit(event, who.enrollment, removed, 1);
-    expect((await one(who.player, event)).quests_done).toBe(2);
     await f.removeEntry(event, gone);
+    expect((await one(who.player, event)).quests_done).toBe(2);
+    expect(await litInList(who.player, event)).toBe(2);
+  });
+
+  it("counts what the player's list shows and nothing else, also for a player who has left", async () => {
+    const event = await f.newEvent();
+    const who = await member(event);
+    const stage = await newCategory(event, ", hidden", ", true");
+    const hidden = await newCategory(event, ", hidden", ", true");
+    await f.owner(
+      `INSERT INTO category_reveal (organizer_id, event_id, enrollment_id, category_id)
+       SELECT organizer_id, id, $2, $3 FROM event WHERE id = $1`,
+      [event, who.enrollment, stage],
+    );
+    const shown = await newQuest(event);
+    const found = await newQuest(event, stage);
+    const unseen = await newQuest(event, hidden);
+    const taken = await newQuest(event);
+    for (const quest of [shown, found, unseen, taken]) {
+      await credit(event, who.enrollment, quest, 1);
+    }
+    await f.owner("UPDATE quest SET visible = false WHERE id = $1", [taken]);
+    expect((await one(who.player, event)).quests_done).toBe(2);
+    expect(await litInList(who.player, event)).toBe(2);
+    await f.owner("UPDATE enrollment SET status = 'left' WHERE id = $1", [who.enrollment]);
+    expect((await one(who.player, event)).quests_done).toBe(2);
+  });
+
+  it("counts a stage that starts again as it stood at the event's last moment", async () => {
+    const event = await f.newEvent({ startedDaysAgo: 4 });
+    const who = await member(event);
+    const daily = await newCategory(event, ", refresh", ", 'daily'");
+    const [last, before] = [await newQuest(event, daily), await newQuest(event, daily)];
+    await credit(event, who.enrollment, last, 1);
+    await credit(event, who.enrollment, before, 1);
+    await f.owner(
+      `UPDATE quest_completion c SET created_at = e.ends_at - CASE WHEN c.quest_id = $2 THEN interval '1 second'
+                                                                   ELSE interval '25 hours' END
+       FROM event e WHERE e.id = c.event_id AND c.enrollment_id = $1`,
+      [who.enrollment, last],
+    );
     expect((await one(who.player, event)).quests_done).toBe(1);
+    expect(await litInList(who.player, event)).toBe(1);
+  });
+
+  it("leaves out the kinds of quests that are switched off", async () => {
+    const event = await f.newEvent();
+    const who = await member(event);
+    await credit(event, who.enrollment, await newQuest(event), 1);
+    const count = async (off: string[]) =>
+      (await f.asPlayer<Recap>(who.player, "SELECT * FROM event_recap($1, $2)", [event, off]))[0]
+        ?.quests_done;
+    expect(await count(["share", "meet"])).toBe(1);
+    expect(await count(["share", "scan_qr"])).toBe(0);
   });
 
   it("counts a quest whose first completion was removed and then done again (XP credits would drop it)", async () => {

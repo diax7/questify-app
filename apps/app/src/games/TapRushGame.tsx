@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import { useReduceMotion } from "#src/motion/settings.ts";
+import { beat, nativeDriver } from "#src/motion/timing.ts";
 import { GameStatus } from "#src/games/GameStatus.tsx";
 import { PauseCover, usePausableRound } from "#src/games/RealtimeRound.tsx";
 import { gameTime, liveTargets } from "#src/games/realtime.ts";
@@ -141,7 +142,7 @@ function shakeCell(cell: Animated.Value | undefined) {
   if (cell === undefined) return;
   Animated.sequence(
     [6, -6, 4, 0].map((toValue) =>
-      Animated.timing(cell, { toValue, duration: 40, useNativeDriver: true }),
+      Animated.timing(cell, { toValue, duration: beat.press / 2, useNativeDriver: nativeDriver }),
     ),
   ).start();
 }

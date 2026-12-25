@@ -10,7 +10,7 @@ import {
 } from "#e2e/layout.ts";
 import { createEvent, fillShop, startAndFill } from "#e2e/layout-fill.ts";
 import { freshAddress } from "#e2e/mail.ts";
-import { openMenu, openPageMenu } from "#e2e/nav.ts";
+import { closeSheet, openMenu, openPageMenu } from "#e2e/nav.ts";
 import type { Event } from "#e2e/new-event.ts";
 import { LAYOUT_PAGES, PUBLIC_PAGES, type LayoutIds, type LayoutPage } from "#e2e/pages/index.ts";
 
@@ -43,12 +43,12 @@ async function checkPage(
   page: Page,
   project: string,
   language: Language,
-  listed: Readonly<{ name: string; ready: LayoutPage["ready"] }>,
+  listed: Pick<LayoutPage, "name" | "ready" | "sheet" | "paper">,
   path: string,
 ): Promise<void> {
   const where = `${language} ${listed.name}`;
   await openPage(page, language, path, listed.ready[language], where);
-  await expectCleanLayout(page, where);
+  await expectCleanLayout(page, where, listed.paper);
   await expectNavReachable(page, where);
   await shoot(page, project, `${language}-${listed.name}`);
   if (project === "desktop") {
@@ -58,6 +58,9 @@ async function checkPage(
     }
   }
   if (project === "phone") {
+    if (listed.sheet === true) {
+      await closeSheet(page);
+    }
     await openMenu(page);
     await expectCleanLayout(page, `${where} with the menu open`);
     if (listed.name === "event") {

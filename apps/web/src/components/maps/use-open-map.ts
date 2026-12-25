@@ -6,12 +6,15 @@ import { useDropDeadLink, useOpened } from "#src/components/inbox/use-opened.ts"
 import { useChosenPin } from "#src/components/maps/use-chosen-pin.ts";
 import type { EventMaps } from "#src/components/maps/use-event-maps.ts";
 import { freeSpot, onMap, type Spot } from "#src/lib/map-board.ts";
-import { useAddress } from "#src/ui/address.tsx";
+import { useAddress, useOpening } from "#src/ui/address.tsx";
 
 /** What the page can have open: a map's own form (`edit`, `new`), or a pin's (`pin`, and `at` for where a new one goes). */
 const OVER = ["edit", "new", "pin", "at"] as const;
 /** All of it, the map that is shown, and the pin that is chosen on it. */
 const WHOLE = [...OVER, "map", "on"] as const;
+
+const isOver = (name: string): name is (typeof OVER)[number] =>
+  (OVER as readonly string[]).includes(name);
 
 const NEW = "new";
 
@@ -79,10 +82,10 @@ function useShown(maps: readonly TeamMap[], wanted: string | null): TeamMap | nu
 
 /** The address of the maps: which one is shown and what is open over it. Nothing opens over an archived event. */
 export function useOpenMap({ needs, maps, changes }: EventMaps) {
-  const over = useAddress(OVER);
+  const over = useOpening(OVER);
   const whole = useAddress(WHOLE);
   const handed = useAddress(["booth"]);
-  const { read } = whole;
+  const read: Read = (name) => (isOver(name) ? over.read(name) : whole.read(name));
   const there = changes ? maps : NO_MAPS;
   const pins = useMemo<readonly Pinned[]>(
     () => there.flatMap((map) => map.pins.map((pin) => ({ id: pin.id, map, pin }))),

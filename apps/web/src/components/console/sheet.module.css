@@ -39,7 +39,9 @@
   white-space: nowrap;
 }
 
+/* Two words of a heading share a line. */
 .sheet thead th {
+  min-inline-size: 6.5rem;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -54,12 +56,19 @@
   position: sticky;
   z-index: 1;
   inset-inline-start: 0;
-  min-inline-size: 9rem;
+  min-inline-size: 10.5rem;
   padding-inline: var(--space-lg) var(--space-sm);
   background: var(--color-surface);
   border-inline-end: var(--line);
   overflow-wrap: anywhere;
   text-align: start;
+}
+
+/* Where there is room, a name takes one line. */
+@media (min-width: 64rem) {
+  .sheet tr > th:first-child {
+    min-inline-size: 13rem;
+  }
 }
 
 .sheet tbody :is(th, td) {

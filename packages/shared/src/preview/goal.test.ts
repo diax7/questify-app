@@ -28,7 +28,7 @@ const GOAL: PreviewGoal = {
 /** The event runs now, so the phone stands inside it at every standing but the first and the last. */
 const EVENT = { startsAt: "2026-12-24T08:00:00.000Z", endsAt: "2026-12-27T08:00:00.000Z" };
 const shown = (standing: PreviewStanding, change: Partial<PreviewGoal> = {}) =>
-  goalBody({ ...GOAL, ...change }, sampleOf(EVENT, standing, NOW), NOW);
+  goalBody({ ...GOAL, ...change }, sampleOf(EVENT, standing, NOW));
 const reached = (standing: PreviewStanding) =>
   shown(standing)?.steps.map(({ reachedAt }) => reachedAt !== null);
 
@@ -45,13 +45,21 @@ describe("the community goal on the phone", () => {
   it("is there only while the event runs, and only when there is one", () => {
     expect(shown("before")).toBeNull();
     expect(shown("after")).toBeNull();
-    expect(goalBody(undefined, sampleOf(EVENT, "first", NOW), NOW)).toBeNull();
+    expect(goalBody(undefined, sampleOf(EVENT, "first", NOW))).toBeNull();
   });
 
   it("runs from now on for as long as it will, and to its own end once it has begun", () => {
     expect(shown("first")?.endsAt).toBe("2026-12-24T11:00:00.000Z");
     const begun = { startsAt: "2026-12-24T08:30:00.000Z", endsAt: "2026-12-24T09:15:00.000Z" };
     expect(shown("first", begun)?.endsAt).toBe(begun.endsAt);
+  });
+
+  it("runs in the hours of an event that is still ahead, not in today's", () => {
+    const ahead = { startsAt: "2027-01-10T14:00:00.000Z", endsAt: "2027-01-10T20:00:00.000Z" };
+    const first = goalBody({ ...GOAL, ...ahead }, sampleOf(ahead, "first", NOW));
+    expect(first?.endsAt).toBe(ahead.endsAt);
+    const half = goalBody({ ...GOAL, ...ahead }, sampleOf(ahead, "halfway", NOW));
+    expect(half?.steps[0]?.reachedAt).toBe("2027-01-10T17:00:00.000Z");
   });
 
   it("has no time left while its end is typed before its start", () => {
@@ -70,7 +78,7 @@ describe("the community goal on the phone", () => {
   it("holds nothing of the team's that has no name here", () => {
     const [step] = GOAL.steps;
     const strange = { ...GOAL, note: "SECRET", steps: [{ ...step, note: "SECRET" }] };
-    const answer = goalBody(strange as PreviewGoal, sampleOf(EVENT, "halfway", NOW), NOW);
+    const answer = goalBody(strange as PreviewGoal, sampleOf(EVENT, "halfway", NOW));
     expect(JSON.stringify(answer)).not.toContain("SECRET");
   });
 });

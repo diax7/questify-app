@@ -72,7 +72,7 @@ function Facts({
   return (
     <>
       {more === null ? null : (
-        <AppText style={s.body} numberOfLines={short ? 2 : 0}>
+        <AppText own style={s.body} numberOfLines={short ? 2 : 0}>
           {more}
         </AppText>
       )}

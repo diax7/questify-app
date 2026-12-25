@@ -37,12 +37,15 @@ type SyncValue = Readonly<{
   version: number;
   /** A page has shown its own result, and with it a new level: the celebration may come right there. */
   celebrate: (levelUp: LevelUp) => void;
+  /** One line of the app's news, for what a page that has just closed can no longer say itself. */
+  tell: (notice: Notice) => void;
 }>;
 
 const SyncContext = createContext<SyncValue>({
   syncNow: () => undefined,
   version: 0,
   celebrate: () => undefined,
+  tell: () => undefined,
 });
 
 export const useQuestifySync = (): SyncValue => useContext(SyncContext);
@@ -133,8 +136,8 @@ export function QuestifySyncProvider({ children }: Readonly<{ children: ReactNod
   const { version, present } = usePresent(add, reload);
   const syncNow = useSync(signedIn, present, reload);
   const value = useMemo<SyncValue>(
-    () => ({ syncNow, version, celebrate }),
-    [syncNow, version, celebrate],
+    () => ({ syncNow, version, celebrate, tell: (notice) => add([notice]) }),
+    [syncNow, version, celebrate, add],
   );
   return (
     <SyncContext.Provider value={value}>

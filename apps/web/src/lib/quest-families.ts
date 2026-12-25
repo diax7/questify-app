@@ -1,4 +1,4 @@
-import { QUEST_TYPE_NAMES, type MessageKey, type QuestType } from "@questify/shared";
+import type { MessageKey, QuestType } from "@questify/shared";
 
 /** What a player does, in one word: the four groups the kinds of quests stand in when somebody chooses one. */
 export const FAMILIES = ["find", "answer", "make", "meet"] as const;
@@ -48,7 +48,3 @@ export const kindsByFamily = (
     family,
     kinds: KINDS[family].filter((kind) => locationOn || kind !== "location"),
   }));
-
-/** The kind an address names; undefined for anything else. */
-export const kindNamed = (text: string | null): QuestType | undefined =>
-  QUEST_TYPE_NAMES.find((kind) => kind === text);

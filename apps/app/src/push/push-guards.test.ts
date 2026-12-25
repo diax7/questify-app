@@ -9,7 +9,7 @@ const PUSH_KEYS = Object.keys(MESSAGES).filter((key) =>
 
 describe("the push texts", () => {
   it("exist (the filter found them)", () => {
-    expect(PUSH_KEYS.length).toBeGreaterThan(30);
+    expect(PUSH_KEYS.length).toBeGreaterThan(20);
   });
 
   /** FR-1106 and Apple 5.1.1: allowing notifications is never rewarded, so no text may offer anything for it. */

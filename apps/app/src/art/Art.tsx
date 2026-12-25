@@ -1,5 +1,6 @@
 import { Image, type StyleProp, type ImageStyle } from "react-native";
 import { ART, type ArtName } from "#src/art/registry.ts";
+import { useAgain } from "#src/art/use-again.ts";
 import { platform } from "#src/platform/current.ts";
 
 /**
@@ -25,8 +26,11 @@ export function Art({
   aspect?: number;
   style?: StyleProp<ImageStyle>;
 }>) {
+  const { key, ...again } = useAgain();
   return (
     <Image
+      key={key}
+      {...again}
       accessible={false}
       importantForAccessibility="no"
       // Android fades every picture in that came with an update of the app, each time it is drawn.

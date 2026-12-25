@@ -1,4 +1,7 @@
+import type { CurrencyIcon } from "@questify/shared";
 import type { Session } from "#src/api/session.ts";
+import { keptTerms } from "#src/config/remote.ts";
+import { knownIcon } from "#src/event/amount.ts";
 import type { Home } from "#src/event/home-api.ts";
 import { keptHome } from "#src/event/kept-homes.ts";
 import {
@@ -15,7 +18,12 @@ import { fetchInvitations, type Invitation } from "#src/join/join-api.ts";
 import { isText } from "#src/operator/operator-api.ts";
 
 /** What the player has in an event: `spendable` is the balance of its shop, else it is all that was earned there. */
-export type HomePoints = Readonly<{ amount: number; spendable: boolean }>;
+export type HomePoints = Readonly<{
+  amount: number;
+  spendable: boolean;
+  /** The event's own picture for them (FR-404). */
+  icon: CurrencyIcon;
+}>;
 
 /** An event of the player's with what Home shows of it beside its name and its time. */
 export type HomeEvent = MyEvent &
@@ -41,10 +49,20 @@ export type MyEventsRead = Readonly<{
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Whether an event has an open shop to spend in, as far as this phone knows from its own Home. */
-async function hasShop(store: KeyValueStore, eventId: string): Promise<boolean> {
-  const home = await keptHome(store, eventId);
-  return home !== undefined && home.shopWindow !== null && !shopClosed(home.shopWindow);
+/** What this phone knows of an event's points: whether there is an open shop to spend them in, and their picture. */
+type Known = Readonly<{ shop: boolean; icon: CurrencyIcon }>;
+const NEVER_THERE: Known = { shop: false, icon: "coin" };
+
+const hasShop = ({ shopWindow }: Home): boolean => shopWindow !== null && !shopClosed(shopWindow);
+
+async function iconOf(store: KeyValueStore, eventId: string): Promise<CurrencyIcon> {
+  const terms = await keptTerms(store, eventId);
+  return terms === undefined ? NEVER_THERE.icon : knownIcon(terms.currency.icon);
+}
+
+async function knownOf(store: KeyValueStore, eventId: string): Promise<Known> {
+  const [home, icon] = await Promise.all([keptHome(store, eventId), iconOf(store, eventId)]);
+  return { shop: home !== undefined && hasShop(home), icon };
 }
 
 /**
@@ -53,21 +71,21 @@ async function hasShop(store: KeyValueStore, eventId: string): Promise<boolean> 
  */
 function pointsOf(
   { score, balance }: Readonly<{ score?: unknown; balance?: unknown }>,
-  shop: boolean,
+  { shop, icon }: Known,
 ): HomePoints | null {
   const amount = shop ? balance : score;
   if (typeof amount !== "number") return null;
-  return shop || amount > 0 ? { amount, spendable: shop } : null;
+  return shop || amount > 0 ? { amount, spendable: shop, icon } : null;
 }
 
 const NOWHERE: Bilingual = { ar: null, en: null };
 
-/** One event of the list with the rest of its row. `shop` is whether its points can be spent now. */
-function homeEvent(event: MyEvent, row: Record<string, unknown>, shop: boolean): HomeEvent {
+/** One event of the list with the rest of its row. */
+function homeEvent(event: MyEvent, row: Record<string, unknown>, known: Known): HomeEvent {
   return {
     ...event,
     venue: isText(row["venue"]) ? row["venue"] : NOWHERE,
-    points: pointsOf(row, shop),
+    points: pointsOf(row, known),
     rehearsal: row["rehearsal"] === true,
     banner: ownPicture(event.joinCode, row["branding"]),
   };
@@ -107,16 +125,16 @@ export async function loadMyEvents(
     homeEvent(
       event,
       rows.get(event.id) ?? {},
-      recent[event.id] !== undefined && (await hasShop(store, event.id)),
+      recent[event.id] === undefined ? NEVER_THERE : await knownOf(store, event.id),
     ),
   );
   return { events: await Promise.all(events), recent, clockOffsetMs };
 }
 
 /** An event as its own Home last said it is. */
-function fromHome({ event, standing, shopWindow }: Home): HomeEvent {
+function fromHome(home: Home, icon: CurrencyIcon): HomeEvent {
+  const { event, standing } = home;
   const { locationPrompt: _onlyInside, ...shown } = event;
-  const open = shopWindow !== null && !shopClosed(shopWindow);
   return {
     ...shown,
     // Neither is in an event's Home: the name stands without the code, and the cover is ours until the list is here.
@@ -124,15 +142,18 @@ function fromHome({ event, standing, shopWindow }: Home): HomeEvent {
     banner: null,
     status: standing.status,
     waitlisted: standing.status === "pending" && standing.waitlisted,
-    points: standing.status === "active" ? pointsOf(standing, open) : null,
+    points: standing.status === "active" ? pointsOf(standing, { shop: hasShop(home), icon }) : null,
   };
 }
 
 /** The events that were opened on this phone, as they were then: what Home stands on until the server has answered. */
 export async function keptMyEvents(store: KeyValueStore): Promise<MyEventsRead | null> {
   const recent = await readRecent(store);
-  const homes = await Promise.all(Object.keys(recent).map((id) => keptHome(store, id)));
-  const events = homes.flatMap((home) => (home === undefined ? [] : [fromHome(home)]));
+  const kept = async (id: string): Promise<readonly HomeEvent[]> => {
+    const home = await keptHome(store, id);
+    return home === undefined ? [] : [fromHome(home, await iconOf(store, id))];
+  };
+  const events = (await Promise.all(Object.keys(recent).map(kept))).flat();
   return events.length === 0 ? null : { events, recent, clockOffsetMs: 0 };
 }
 

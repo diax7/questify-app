@@ -166,7 +166,11 @@ function Its({ visible, seat, onClose, ...shown }: Shown & Frame) {
       <State session={session} moved={shown.moved} />
       <Refused id={session.id} seat={seat} />
       <Facts {...shown} />
-      {description === "" ? null : <AppText style={s.about}>{description}</AppText>}
+      {description === "" ? null : (
+        <AppText own style={s.about}>
+          {description}
+        </AppText>
+      )}
       <View style={s.report}>
         <ReportButton subject={{ kind: "session", targetId: session.id }} />
       </View>

@@ -24,18 +24,23 @@ import {
   freshKey,
   isAchievementDirty,
   isLevelTitlesDirty,
+  isOwnSetup,
   isTemplateDirty,
   levelTitlesDraftOf,
+  newKeyAmong,
   newTemplateDraft,
   parseBody,
   readAchievements,
   readLevelTitles,
+  readSavedAchievement,
+  readSavedTemplate,
   readTemplates,
   revertPath,
   rowPath,
   storedBodyIssues,
   templateCounts,
   templateDraftOf,
+  templateHolds,
   unlockChoices,
 } from "#src/lib/console-catalog.ts";
 
@@ -88,11 +93,17 @@ describe("the readers", () => {
         revertible: false,
       }),
     ).toEqual({ titles: [{ levelFrom: 1, name: { ar: "ا", en: "A" } }], revertible: false });
-    for (const read of [readTemplates, readAchievements, readLevelTitles]) {
+    const others = [readSavedTemplate, readSavedAchievement];
+    for (const read of [readTemplates, readAchievements, readLevelTitles, ...others]) {
       expect(read({}), read.name).toBeUndefined();
       expect(read(null), read.name).toBeUndefined();
       expect(read({ extra: true }), read.name).toBeUndefined();
     }
+  });
+
+  it("reads the row that a change answers with as a list of one", () => {
+    expect(readSavedTemplate({ template })).toEqual([template]);
+    expect(readSavedAchievement({ achievement })).toEqual([achievement]);
   });
 
   it("builds the API path of a row and of its revert", () => {
@@ -136,7 +147,47 @@ describe("the id of something new", () => {
   });
 });
 
+const garden = (taken: readonly string[]) =>
+  freshKey("Garden", taken, { spare: "template", join: "_" });
+
+describe("the key of something new, over what is there when it is sent", () => {
+  const holds = { name: "Garden", quests: [{ xp: 5 }] };
+
+  it("is a free one, also when somebody has just used the same name", () => {
+    expect(newKeyAmong([], null, garden)).toBe("garden");
+    expect(newKeyAmong([{ key: "garden", holds }], null, garden)).toBe("garden_2");
+  });
+
+  it("stays the same for what was sent and has arrived, though no answer came back", () => {
+    const sent = { key: "garden", holds };
+    const same = { key: "garden", holds: { quests: [{ xp: 5 }], name: "Garden" } };
+    expect(newKeyAmong([same], sent, garden)).toBe("garden");
+    expect(newKeyAmong([], sent, garden)).toBe("garden");
+  });
+
+  it("is another one when what stands there is not what was sent", () => {
+    const theirs = { key: "garden", holds: { ...holds, quests: [] } };
+    expect(newKeyAmong([theirs], { key: "garden", holds }, garden)).toBe("garden_2");
+  });
+});
+
 describe("a template draft", () => {
+  it("holds of a row what was sent for it, the texts as they were written", () => {
+    const checkedNow = checkTemplate(templateDraftOf(template));
+    expect(checkedNow.ok && templateHolds(checkedNow.doc)).toEqual(templateHolds(template));
+    const inOne = { ...template, name: { ar: "Fair", en: "Fair" } };
+    expect(templateHolds(inOne).name).toEqual({ ar: "", en: "Fair" });
+  });
+
+  it("knows a setup that somebody has written in from one that a template brings", () => {
+    const rows = [template, { ...template, key: "campus", body: { ...body, rewards: [{}] } }];
+    for (const from of [undefined, ...rows]) {
+      expect(isOwnSetup(rows, ` ${newTemplateDraft(from).body}\n`)).toBe(false);
+    }
+    expect(isOwnSetup(rows, newTemplateDraft(template).body.replace("10", "20"))).toBe(true);
+    expect(isOwnSetup([], "{")).toBe(true);
+  });
+
   it("round-trips a stored template into a valid edit document and is not dirty until changed", () => {
     const draft = templateDraftOf(template);
     const checked = checkTemplate(draft);

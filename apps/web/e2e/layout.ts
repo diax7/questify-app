@@ -7,6 +7,9 @@ export { watchRequests } from "#e2e/open-requests.ts";
 /** The smallest text a dashboard page may show (ADR-364). */
 export const MIN_TEXT_PX = 14;
 
+/** The smallest text of a sheet that is printed: 8 points, as the pixels a screen draws them with. */
+export const PAPER_TEXT_PX = (8 * 96) / 72 - 0.01;
+
 /** The contrast the web content guidelines (WCAG AA) ask for: 4.5 to 1 for text, 3 to 1 for large text. */
 export const MIN_CONTRAST = 4.5;
 export const MIN_CONTRAST_LARGE = 3;
@@ -23,16 +26,23 @@ export type LayoutProblems = Readonly<{
   nestedBoxes: string[];
 }>;
 
+/** The smallest text of a screen and of a sheet of paper, in pixels, and the selector of the sheets on the page. */
+type TextLimits = Readonly<{ screen: number; print: number; paper: string | undefined }>;
+
 /**
  * Reads the page as the person sees it: how far it scrolls sideways, which visible controls cover each other, which
- * lines of text cover each other or a control, which visible text is under 14px, and which text is squeezed so narrow
+ * lines of text cover each other or a control, which visible text is too small, and which text is squeezed so narrow
  * that its words break apart, which text or controls are crammed into a narrow column, and which boxes sit inside
- * other boxes. What lies under a bar at the bottom of the screen is read at the page's end, where no scroll brings it out
- * any more. While a modal dialog is open it reads the dialog alone, and it leaves out what sits in an
+ * other boxes. What lies under a bar that stays at the bottom while the rest scrolls is read at the end of the scroll,
+ * and what lies under one that stays at the top at its start: there no scroll brings it out any more. While a modal dialog is open it reads the dialog alone, and it leaves out what sits in an
  * inert part of the page (behind the phone menu), since that is covered on purpose. Runs inside the browser, so it may
  * only use what it is given.
  */
-function measure(minText: number): LayoutProblems {
+function measure({ screen, print, paper }: TextLimits): LayoutProblems {
+  // Rows the browser leaves undrawn until they come near have no layout of their own yet: all of them are drawn to be read.
+  const drawn = new CSSStyleSheet();
+  drawn.replaceSync("* { content-visibility: visible !important; }");
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, drawn];
   // What is left of a box to see, or null when nothing is. A scrolling box (the navigation column, the phone's menu sheet)
   // keeps the rows it scrolled up and out of sight at their place on the page, above its top edge and under whatever is
   // there; rows below the fold are read whole, since they are one scroll away. A box that cuts off what does not fit (a
@@ -126,12 +136,13 @@ function measure(minText: number): LayoutProblems {
       continue;
     }
     const size = Number.parseFloat(getComputedStyle(parent).fontSize);
-    if (size < minText) {
+    const onPaper = paper !== undefined && parent.closest(paper) !== null;
+    if (size < (onPaper ? print : screen)) {
       smallText.push(`${describe(parent)} at ${size}px`);
     }
     // A box too narrow for its words breaks them letter by letter: more lines than words. Text with a long single
-    // token (an email address, a link) may wrap inside it and is left out.
-    const words = text.split(/\s+/);
+    // token (an email address, a link) may wrap inside it and is left out. A word with a hyphen may break after it.
+    const words = text.split(/\s+|(?<=\p{L}-)(?=\p{L})/u);
     const range = document.createRange();
     range.selectNodeContents(node);
     const rects = [...range.getClientRects()];
@@ -189,16 +200,25 @@ function measure(minText: number): LayoutProblems {
 
   // How many lines the words of a control wrap onto. Only its text counts: the edge of a chip inside a link stands higher
   // than its words, and the number beside a word is set smaller. A name with its state on a line of its own under it is
-  // two texts of one line each.
+  // two texts of one line each; what stands side by side and wraps is one. Lines that are cut off count as well. A single number (how many a
+  // tab holds) may stand under its word; a time range or a phone number is read like words.
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate sends only this function's source.
+  const standsAlone = (block: Element): boolean => {
+    const outer = block.parentElement === null ? null : getComputedStyle(block.parentElement);
+    const beside =
+      outer?.display.endsWith("flex") === true && outer.flexDirection.startsWith("row");
+    return !/^(inline|contents)/.test(getComputedStyle(block).display) && !beside;
+  };
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate sends only this function's source.
   const linesIn = (control: Element): number => {
     const texts = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
     const blocks = new Map<Element, DOMRect[]>();
     for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
-      if (node.parentElement !== null && visible(node.parentElement)) {
+      const words = /\p{L}|\S\s+\S/u.test(node.textContent ?? "");
+      if (words && node.parentElement !== null && visible(node.parentElement)) {
         let block = node.parentElement;
         while (block !== control && block.parentElement !== null) {
-          if (getComputedStyle(block).display !== "inline") {
+          if (standsAlone(block)) {
             break;
           }
           block = block.parentElement;
@@ -235,15 +255,22 @@ function measure(minText: number): LayoutProblems {
     }
   }
   for (const line of readLines()) {
-    const block = line.owner.getBoundingClientRect();
+    // The column the text stands in; a name inside a line is only as wide as its longest part.
+    let column = line.owner;
+    while (getComputedStyle(column).display === "inline" && column.parentElement !== null) {
+      column = column.parentElement;
+    }
+    const { paddingLeft, paddingRight } = getComputedStyle(column);
+    const edges =
+      column === line.owner ? 0 : Number.parseFloat(paddingLeft) + Number.parseFloat(paddingRight);
+    const width = column.getBoundingClientRect().width - edges;
     const heading = line.owner.closest("h1, h2, h3") !== null;
-    const rowsInBlock = Math.round(block.height / Math.max(1, line.height));
     if (
       line.text.split(/\s+/).length >= 3 &&
-      rowsInBlock >= 3 &&
-      block.width < (heading ? 200 : 140)
+      width < (heading ? 200 : 140) &&
+      linesIn(line.owner) >= 3
     ) {
-      cramped.push(`${describe(line.owner)} squeezed into ${Math.round(block.width)}px`);
+      cramped.push(`${describe(line.owner)} squeezed into ${Math.round(width)}px`);
     }
   }
 
@@ -257,9 +284,9 @@ function measure(minText: number): LayoutProblems {
   const textOverlaps: string[] = [];
   const compare = (asked: (first: Element, second: Element) => boolean): void => {
     const lines = readLines();
-    const drawn = controls.map((control) => ({ control, boxes: boxesOf(control) }));
-    for (const [index, first] of drawn.entries()) {
-      for (const second of drawn.slice(index + 1)) {
+    const placed = controls.map((control) => ({ control, boxes: boxesOf(control) }));
+    for (const [index, first] of placed.entries()) {
+      for (const second of placed.slice(index + 1)) {
         if (
           !first.control.contains(second.control) &&
           !second.control.contains(first.control) &&
@@ -280,7 +307,7 @@ function measure(minText: number): LayoutProblems {
           textOverlaps.push(`"${first.text.slice(0, 30)}" and "${second.text.slice(0, 30)}"`);
         }
       }
-      for (const { control, boxes: sides } of drawn) {
+      for (const { control, boxes: sides } of placed) {
         if (
           !control.contains(first.owner) &&
           !isFaceOf(first.owner, control) &&
@@ -293,45 +320,68 @@ function measure(minText: number): LayoutProblems {
     }
   };
 
-  // A bar that stands at the bottom of the screen (the main action on a phone, "Save") lies over what one scroll brings
-  // out from under it. Only what it covers at the page's end stays out of reach, so that is where it is read.
-  const bars = [...(modal ?? document.body).querySelectorAll("*")].filter(
-    (element) =>
-      /fixed|sticky/.test(getComputedStyle(element).position) &&
-      element.getBoundingClientRect().top > window.innerHeight / 2,
-  );
-  const inBar = (element: Element): Element | undefined =>
-    bars.find((bar) => bar.contains(element));
-  const throughBar = (first: Element, second: Element): boolean => inBar(first) !== inBar(second);
+  // A bar that stays in its place while the rest scrolls (the main action on a phone, "Save", the head of a drawer or of a
+  // part of a list) lies over what one scroll brings out from under it. Only what a bar at the bottom covers at the end of
+  // the scroll, and one at the top at its start, stays out of reach, so that is where each is read.
+  type Edge = "top" | "bottom";
+  const bars = new Map<Element, Edge>();
+  for (const element of (modal ?? document.body).querySelectorAll("*")) {
+    const style = getComputedStyle(element);
+    const frame = element.getBoundingClientRect();
+    const low = frame.top > window.innerHeight / 2;
+    const high = frame.bottom < window.innerHeight / 2;
+    if (style.position === "fixed" && (low || high)) {
+      bars.set(element, low ? "bottom" : "top");
+    } else if (style.position === "sticky" && style.bottom !== "auto" && low) {
+      bars.set(element, "bottom");
+    } else if (style.position === "sticky" && style.top !== "auto") {
+      bars.set(element, "top");
+    }
+  }
+  const barOf = (element: Element): Element | undefined => {
+    for (let up: Element | null = element; up !== null; up = up.parentElement) {
+      if (bars.has(up)) {
+        return up;
+      }
+    }
+    return undefined;
+  };
+  /** The edge at which one of the two lies in a bar that the other is not in. */
+  const edgeBetween = (first: Element, second: Element): Edge | undefined => {
+    const [one, other] = [barOf(first), barOf(second)];
+    if (one === other) {
+      return undefined;
+    }
+    const edges = [one, other].map((bar) => (bar === undefined ? undefined : bars.get(bar)));
+    return edges.includes("bottom") ? "bottom" : "top";
+  };
   const scrolling = [
-    document.scrollingElement,
-    ...(modal?.querySelectorAll("*") ?? []),
-    modal,
+    ...(modal === null && document.scrollingElement !== null ? [document.scrollingElement] : []),
+    ...(modal === null ? [] : [modal]),
+    ...(modal ?? document.body).querySelectorAll("*"),
   ].filter(
     (element) =>
-      element !== null &&
-      (element === document.scrollingElement
-        ? modal === null
-        : /auto|scroll/.test(getComputedStyle(element).overflowY)) &&
-      element.scrollHeight - element.clientHeight - element.scrollTop > 1,
-  ) as Element[];
-  if (bars.length === 0 || scrolling.length === 0) {
-    compare(() => true);
-  } else {
-    compare((first, second) => !throughBar(first, second));
-    const opened = scrolling.map((element) => ({ element, top: element.scrollTop }));
-    for (const { element } of opened) {
-      element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
+      element.scrollHeight - element.clientHeight > 1 &&
+      (element === document.scrollingElement ||
+        /auto|scroll/.test(getComputedStyle(element).overflowY)),
+  );
+  const before = scrolling.map((element) => element.scrollTop);
+  compare((first, second) => edgeBetween(first, second) === undefined);
+  for (const edge of new Set(bars.values())) {
+    for (const element of scrolling) {
+      element.scrollTo({ top: edge === "top" ? 0 : element.scrollHeight, behavior: "instant" });
     }
-    compare(throughBar);
-    for (const { element, top } of opened) {
-      element.scrollTo({ top, behavior: "instant" });
-    }
+    compare((first, second) => edgeBetween(first, second) === edge);
+  }
+  for (const [index, element] of scrolling.entries()) {
+    element.scrollTo({ top: before[index] ?? 0, behavior: "instant" });
   }
 
   const root = document.documentElement;
+  const overflow = root.scrollWidth - root.clientWidth;
+  document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== drawn);
   return {
-    overflow: root.scrollWidth - root.clientWidth,
+    overflow,
     overlaps,
     textOverlaps,
     smallText,
@@ -634,25 +684,35 @@ export async function openPage(
   await waitUntilSettled(page, where);
 }
 
-/** The open page's layout problems, as the check sees them. */
-export function readLayout(page: Page, minText = MIN_TEXT_PX): Promise<LayoutProblems> {
-  return page.evaluate(measure, minText);
+/** From this width on a sheet lies on the page as it is printed (`report.module.css`); under it, it is a page like others. */
+const PAPER_FROM_PX = 1152;
+
+/** The open page's layout problems, as the check sees them; `paper` finds the sheets on it that are there to be printed. */
+export function readLayout(
+  page: Page,
+  minText = MIN_TEXT_PX,
+  paper?: string,
+): Promise<LayoutProblems> {
+  const printed = (page.viewportSize()?.width ?? 0) >= PAPER_FROM_PX;
+  return page.evaluate(measure, {
+    screen: minText,
+    print: PAPER_TEXT_PX,
+    paper: printed ? paper : undefined,
+  });
 }
 
 /**
  * Fails the test when the open page scrolls sideways, has controls or lines of text on top of each other, text under
- * 14px, or words squeezed apart. `minText` is for what is no screen: a sheet of paper has its own smallest size.
+ * 14px, or words squeezed apart. On the sheets that `paper` finds, printed as they lie there, 8 points are enough.
  */
-export async function expectCleanLayout(
-  page: Page,
-  where: string,
-  minText = MIN_TEXT_PX,
-): Promise<void> {
-  const problems = await readLayout(page, minText);
+export async function expectCleanLayout(page: Page, where: string, paper?: string): Promise<void> {
+  const problems = await readLayout(page, MIN_TEXT_PX, paper);
   expect.soft(problems.overflow, `${where}: scrolls sideways by ${problems.overflow}px`).toBe(0);
   expect.soft(problems.overlaps, `${where}: controls on top of each other`).toEqual([]);
   expect.soft(problems.textOverlaps, `${where}: text on top of text or a control`).toEqual([]);
-  expect.soft(problems.smallText, `${where}: text under ${minText}px`).toEqual([]);
+  expect
+    .soft(problems.smallText, `${where}: text under ${MIN_TEXT_PX}px, or 8 points on paper`)
+    .toEqual([]);
   expect.soft(problems.brokenWords, `${where}: words broken across lines`).toEqual([]);
   expect
     .soft(problems.cramped, `${where}: text or controls crammed into a narrow column`)

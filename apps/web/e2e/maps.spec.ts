@@ -79,14 +79,14 @@ test("adds, renames, orders and deletes maps and puts pins on them by hand and b
   await page.keyboard.press("Shift+ArrowRight");
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Enter");
-  const prayer = floor.getByRole("button", { name: "Prayer room, Amenity" });
+  const prayer = floor.getByRole("button", { name: "Prayer room, Service" });
   await expect(prayer).toBeFocused();
   await expect(page.getByRole("button", { name: "Pins 2" })).toBeVisible();
 
   // "Add a pin" has the same things, and what is chosen there is put down by a press on the map.
   await choose(page, "Add a pin", "First aid");
   await floor.click({ position: { x: 240, y: 60 } });
-  await expect(floor.getByRole("button", { name: "First aid, Amenity" })).toBeVisible();
+  await expect(floor.getByRole("button", { name: "First aid, Service" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Pins 3" })).toBeVisible();
 
   // The list of the pins and the map share one choice, whichever of them it is made on.
@@ -96,7 +96,7 @@ test("adds, renames, orders and deletes maps and puts pins on them by hand and b
   await expect(booth).toHaveAttribute("aria-current", "true");
   await prayer.click();
   await expect(booth).not.toHaveAttribute("aria-current");
-  await expect(names.getByRole("button", { name: "Prayer room, Amenity" })).toHaveAttribute(
+  await expect(names.getByRole("button", { name: "Prayer room, Service" })).toHaveAttribute(
     "aria-current",
     "true",
   );
@@ -157,21 +157,37 @@ test("takes back the pin that was put last, and moves a pin without losing what 
   await page.goto(base + "/maps");
   const floor = boardOf(page, "Floor 1");
 
-  // The second is put before the server has answered about the first.
-  const both = gate();
+  // The second is put before the server has answered about the first: that answer offers no way back any more.
+  const [first, second, third] = [gate(), gate(), gate()];
+  const waits = [first, second];
   await page.route("**/pins", async (route) => {
-    await both.opened;
+    await waits.shift()?.opened;
     await route.continue();
   });
-  await choose(page, "Add a pin", "First aid");
-  await floor.click({ position: { x: 80, y: 60 } });
-  await choose(page, "Add a pin", "Toilets");
-  await floor.click({ position: { x: 240, y: 60 } });
-  both.open();
-  await expect(page.getByRole("button", { name: "Pins 2" })).toBeVisible();
-  await page.getByRole("button", { name: "Undo" }).click();
+  const put = async (name: string, x: number) => {
+    await choose(page, "Add a pin", name);
+    await floor.click({ position: { x, y: 60 } });
+  };
+  const undo = page.getByRole("button", { name: "Undo" });
+  await put("First aid", 80);
+  await put("Toilets", 240);
+  first.open();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(undo).toHaveCount(0);
+  second.open();
+  await undo.click();
   await expect(page.getByRole("button", { name: "Pins 1" })).toBeVisible();
-  await expect(floor.getByRole("button", { name: "Toilets, Amenity" })).toHaveCount(0);
+  await expect(floor.getByRole("button", { name: "Toilets, Service" })).toHaveCount(0);
+  // One that is offered goes with the next press.
+  await put("Toilets", 240);
+  await expect(undo).toBeVisible();
+  waits.push(third);
+  await put("Prayer room", 160);
+  await expect(undo).toHaveCount(0);
+  third.open();
+  await undo.click();
+  await expect(floor.getByRole("button", { name: "Prayer room, Service" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pins 2" })).toBeVisible();
 
   // What the page reads by its own clock waits while a colleague is at work: it is the move that has to find that out.
   let reads = Promise.resolve();
@@ -196,9 +212,9 @@ test("takes back the pin that was put last, and moves a pin without losing what 
   if (pin === undefined) throw new Error("the pin is not on the map");
   const path = `/${id}/pins/${pin.id}`;
   const tent = { kind: pin.kind, amenity: pin.amenity, nameEn: "Aid tent", x: pin.x, y: pin.y };
-  const aid = floor.getByRole("button", { name: "First aid, Amenity" });
+  const aid = floor.getByRole("button", { name: "First aid, Service" });
   await moveAfter(() => colleague("PUT", path, tent), aid);
-  const renamed = floor.getByRole("button", { name: "Aid tent, Amenity" });
+  const renamed = floor.getByRole("button", { name: "Aid tent, Service" });
   await expect(renamed).toBeVisible();
 
   await moveAfter(() => colleague("DELETE", path), renamed);

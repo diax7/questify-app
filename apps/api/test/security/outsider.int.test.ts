@@ -1849,6 +1849,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
       "decline_desk_sale",
       "my_desk_sales",
       "my_desk_watch",
+      "my_desk_handovers",
       "operator_desk",
       "event_shop",
       "reserve_reward",
@@ -1901,6 +1902,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("outsider (public credential on
       "SELECT public.decline_desk_sale(gen_random_uuid())",
       "SELECT * FROM public.my_desk_sales()",
       "SELECT public.my_desk_watch()",
+      "SELECT * FROM public.my_desk_handovers()",
     ]) {
       await expect(db.outsider.query(sql), sql).rejects.toThrow(/permission denied/);
     }

@@ -53,11 +53,14 @@ function Corner({ look }: Pick<SpotQuest["view"], "look">) {
   );
 }
 
-/** The lantern: it burns once the quest is done. A shut one has a padlock instead. */
-function Lantern({ look, size }: Pick<SpotQuest["view"], "look"> & Readonly<{ size: number }>) {
-  if (look === "shut")
+/** The lantern: it burns as on the trail. A shut one that is dark has a padlock instead. */
+function Lantern({
+  look,
+  lit,
+  size,
+}: Pick<SpotQuest["view"], "look" | "lit"> & Readonly<{ size: number }>) {
+  if (look === "shut" && !lit)
     return <Ionicons name="lock-closed" size={size * 0.46} color={c.shade} aria-hidden />;
-  const lit = look === "done";
   return (
     <>
       {lit ? <Art name="light-lantern" size={size * 1.5} style={s.light} /> : null}
@@ -77,7 +80,7 @@ function Head({
   chosen,
   next,
 }: Readonly<{ quest: SpotQuest; small: boolean; chosen: boolean; next: boolean }>) {
-  const { look } = quest.view;
+  const { look, lit } = quest.view;
   const size = small ? 27 : 35;
   const shape = {
     width: size,
@@ -92,13 +95,13 @@ function Head({
         style={[
           s.shape,
           shape,
-          look === "done" && s.done,
           look === "shut" && s.shut,
+          lit && s.lit,
           chosen && s.lifted,
           next && s.next,
         ]}
       />
-      <Lantern look={look} size={size} />
+      <Lantern look={look} lit={lit} size={size} />
       <Corner look={look} />
     </View>
   );
@@ -313,8 +316,8 @@ const s = StyleSheet.create({
     borderColor: c.gold,
     boxShadow: "2px 2px 5px #2A170A80",
   },
-  done: { backgroundColor: c.night },
   shut: { backgroundColor: c.sand, borderColor: c.edge },
+  lit: { backgroundColor: c.night, borderColor: c.gold },
   light: { position: "absolute" },
   corner: { position: "absolute", end: -6, bottom: -2 },
   plate: {

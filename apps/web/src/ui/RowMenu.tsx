@@ -3,10 +3,18 @@
 import type { Language } from "@questify/shared";
 import { translatorFor } from "#src/lib/language.ts";
 import { IconButton } from "#src/ui/IconControl.tsx";
-import { MenuPanel, useMenu, type MenuItems } from "#src/ui/Menu.tsx";
+import { MenuPanel, useMenu, type MenuItem, type MenuItems } from "#src/ui/Menu.tsx";
 import styles from "#src/ui/menu.module.css";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 
-/** Everything that can be done with one row or one page, behind one "⋯" button. What is harmful stands last, in red. */
+/** What a line does is a change unless it says otherwise, and a page it opens is there to read unless it says otherwise. */
+const onlyReads = (item: MenuItem): boolean =>
+  item.href === undefined ? item.reads === true : item.changes !== true;
+
+/**
+ * Everything that can be done with one row or one page, behind one "⋯" button. What is harmful stands last, in red. Where
+ * nothing can be changed only the lines that read are left.
+ */
 export function RowMenu({
   language,
   title,
@@ -19,7 +27,10 @@ export function RowMenu({
 }>) {
   const t = translatorFor(language);
   const { menu, trigger } = useMenu();
-  const shown = items.filter((item) => item !== null && item !== undefined && item !== false);
+  const readOnly = useReadOnly();
+  const shown = items
+    .filter((item) => item !== null && item !== undefined && item !== false)
+    .filter((item) => !readOnly || onlyReads(item));
   if (shown.length === 0) {
     return null;
   }

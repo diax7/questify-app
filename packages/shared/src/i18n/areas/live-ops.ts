@@ -137,14 +137,14 @@ export const LIVE_OPS_WORDS = {
   "liveOps.emailWrong": { ar: "أدخل بريدًا إلكترونيًا صحيحًا", en: "Enter a valid email" },
   "liveOps.cancelCodeTitle": { ar: "إلغاء الرمز «{name}»؟", en: "Cancel the code “{name}”?" },
   "liveOps.cancelCodeBody": { ar: "يتوقف عن العمل فورًا.", en: "It stops working at once." },
-  "liveOps.codeCancelled": { ar: "أُلغي الرمز", en: "Code cancelled" },
+  "liveOps.codeCancelled": { ar: "أُلغي الرمز", en: "Code canceled" },
   "liveOps.cancelInvite": { ar: "إلغاء الدعوة", en: "Cancel invite" },
   "liveOps.cancelInviteTitle": { ar: "إلغاء دعوة {name}؟", en: "Cancel the invite to {name}?" },
   "liveOps.cancelInviteBody": {
     ar: "يتوقف رابطها عن العمل فورًا.",
     en: "Its link stops working at once.",
   },
-  "liveOps.inviteCancelled": { ar: "أُلغيت الدعوة", en: "Invite cancelled" },
+  "liveOps.inviteCancelled": { ar: "أُلغيت الدعوة", en: "Invite canceled" },
   "liveOps.personRemoved": { ar: "أُزيل {name}", en: "{name} removed" },
   "liveOps.messagesSent": {
     ar: "الرسائل إلى كل {operatorOne}",
@@ -156,7 +156,7 @@ export const LIVE_OPS_WORDS = {
   "liveOps.did.checkIn": { ar: "تسجيل حضور", en: "Checked in" },
   "liveOps.did.award": { ar: "منح نقاط", en: "Gave points" },
   "liveOps.did.handOver": { ar: "تسليم جائزة", en: "Handed over" },
-  "liveOps.did.cancel": { ar: "إلغاء حجز", en: "Cancelled" },
+  "liveOps.did.cancel": { ar: "إلغاء حجز", en: "Canceled" },
   "liveOps.did.review": { ar: "مراجعة إجابة", en: "Reviewed" },
   "liveOps.did.answer": { ar: "رد على طلب", en: "Replied" },
   /** Under a message that is still being written: how many it will go to. */

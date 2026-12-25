@@ -65,11 +65,8 @@ export function usePageHeading(
     sync();
     const watcher = new MutationObserver(sync);
     watcher.observe(main, { childList: true, subtree: true, characterData: true });
-    const titleElement = document.querySelector("title");
-    if (titleElement !== null) {
-      // The router may change the words of the title or put a new text into it: both are watched.
-      watcher.observe(titleElement, { childList: true, characterData: true, subtree: true });
-    }
+    // The router may change the words of the title or put another title in its place: both are watched.
+    watcher.observe(document.head, { childList: true, characterData: true, subtree: true });
     return () => {
       watcher.disconnect();
       if (moveFocus) namedPage = OWED;

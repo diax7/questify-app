@@ -2,6 +2,7 @@ import { EXPEDITION as c } from "@questify/shared";
 import { StyleSheet, View } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import { OrganizerImage } from "#src/event/OrganizerImage.tsx";
+import { sizeFor } from "#src/event/organizer-images.ts";
 import { drawingOf, type Pictured } from "#src/souk/pictured.ts";
 
 /**
@@ -22,6 +23,7 @@ export function PrizePicture({
           eventId={eventId}
           imageId={image}
           label=""
+          size={sizeFor(Math.max(width, height))}
           style={{ width, height }}
           fallback={<Art name={drawingOf(prize)} size={Math.min(width, height) * 0.84} />}
         />

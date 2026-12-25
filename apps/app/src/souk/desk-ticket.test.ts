@@ -53,11 +53,13 @@ type Given = Readonly<{
   language?: Language;
   state?: Shown["state"];
   pressed?: Parameters<typeof DeskTicket>[0]["pressed"];
+  aheadMs?: number;
 }>;
-const ticket = (shown: Shown, { language = "en", pressed = null }: Given) =>
-  draw(h(DeskTicket, { ticket: shown, shop: SHOP, pressed, answer: async () => undefined }), {
-    language,
-  });
+const ticket = (shown: Shown, { language = "en", pressed = null, aheadMs = 0 }: Given) =>
+  draw(
+    h(DeskTicket, { ticket: shown, shop: SHOP, aheadMs, pressed, answer: async () => undefined }),
+    { language },
+  );
 /** A prize that is the player's already, ready at the desk or held out to them. */
 const pass = (item: Partial<DeskItemNow>, given: Given = {}) =>
   ticket({ from: "pass", item: { ...PASS, ...item }, state: given.state ?? "here" }, given);
@@ -144,5 +146,14 @@ describe("the two answers", () => {
 
   it("rest when the desk no longer lists it and nobody knows yet what became of it", () => {
     expect(shut(pass({ state: "offered" }, { state: "left" }))).toEqual([true, true]);
+  });
+});
+
+describe("the time an offer has left", () => {
+  it("runs by the server's clock on a phone that is an hour behind", () => {
+    const until = new Date(Date.now() + 3_600_000 + 90_500).toISOString();
+    const [given, words] = [{ aheadMs: 3_600_000 }, /(?<!\d)1:3[01]/u];
+    expect(wordsOf(pass({ until }, given))).toMatch(words);
+    expect(wordsOf(sale({ until }, given))).toMatch(words);
   });
 });

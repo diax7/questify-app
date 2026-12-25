@@ -5,7 +5,9 @@ import { notFound, recapNotEnded, unauthenticated } from "#src/auth/http-errors"
 import { parse } from "#src/auth/request";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
+import { switchedOffTypes } from "#src/quests/switched-off";
 import { readRecap } from "#src/recap/recap";
+import type { SettingsService } from "#src/settings/service";
 
 const eventParams = z.object({ eventId: z.uuid() });
 
@@ -14,7 +16,10 @@ const eventParams = z.object({ eventId: z.uuid() });
  * counts it, `left` included). 404 for anyone else, an unknown event or a rehearsal account; 409 `not_ended` before
  * the end. Never cached.
  */
-export function registerRecapRoutes(app: FastifyInstance, deps: Readonly<{ pool: Pool }>): void {
+export function registerRecapRoutes(
+  app: FastifyInstance,
+  deps: Readonly<{ pool: Pool; settings: SettingsService }>,
+): void {
   app.get("/v1/events/:eventId/recap", { config: { access: "player" } }, async (request, reply) => {
     reply.header("cache-control", "private, no-store");
     const { eventId } = parse(eventParams, request.params);
@@ -23,8 +28,9 @@ export function registerRecapRoutes(app: FastifyInstance, deps: Readonly<{ pool:
     if (player === undefined) {
       throw unauthenticated();
     }
+    const off = await switchedOffTypes(deps.settings, eventId, player.id);
     const answer = await withConnection(deps.pool, (client) =>
-      withRequestContext(client, { playerId: player.id }, () => readRecap(client, eventId)),
+      withRequestContext(client, { playerId: player.id }, () => readRecap(client, eventId, off)),
     );
     if (answer.kind === "not_found") {
       throw notFound();

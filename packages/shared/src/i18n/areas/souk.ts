@@ -1,7 +1,7 @@
 /** Words of what points buy and where things are: rewards, passes, the map, the programme and event help. Every key starts with `souk.` and has both languages (`areas.test.ts`). */
 export const SOUK_WORDS = {
   "souk.placeCount": { ar: "الأماكن: {count}", en: "Places: {count}" },
-  "souk.cancelled": { ar: "أُلغي الحجز", en: "Reservation cancelled" },
+  "souk.cancelled": { ar: "أُلغي الحجز", en: "Reservation canceled" },
   "souk.keep": { ar: "إبقاء الحجز", en: "Keep it" },
   "souk.pickedUp": { ar: "استلمتها", en: "Picked up" },
   "souk.confirmed": { ar: "أُكّدت التجربة", en: "Experience confirmed" },
@@ -21,7 +21,7 @@ export const SOUK_WORDS = {
     en: "If the time runs out, your balance comes back by itself.",
   },
   "souk.codeNow": { ar: "يظهر الرمز فورًا", en: "The code shows right away" },
-  "souk.final": { ar: "لا يمكن الإلغاء", en: "Can't be cancelled" },
+  "souk.final": { ar: "لا يمكن الإلغاء", en: "Can't be canceled" },
   "souk.rulePay": {
     ar: "يُخصم السعر من رصيدك عند الحجز",
     en: "Reserving takes the price from your balance",

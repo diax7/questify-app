@@ -312,18 +312,21 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("analytics (database)", () => {
       ]);
     });
 
-    it("widens the bucket from hours to days to weeks as the span grows", async () => {
+    it("keeps hours for a week, as the activity does, then days for 90 days, then weeks", async () => {
       const event = await f.newEvent({ phase: "live" });
-      const first = await addPlayer(event);
-      const last = await addPlayer(event);
-      await f.owner("UPDATE enrollment SET joined_at = now() - interval '3 days' WHERE id = $1", [
-        first,
-      ]);
-      expect((await participation(event)).unit).toBe("day");
-      await f.owner("UPDATE enrollment SET joined_at = now() - interval '100 days' WHERE id = $1", [
-        last,
-      ]);
-      expect((await participation(event)).unit).toBe("week");
+      const [first, last] = [await addPlayer(event), await addPlayer(event)];
+      const joined = (enrollment: string, at: string) =>
+        f.owner("UPDATE enrollment SET joined_at = $2 WHERE id = $1", [enrollment, at]);
+      await joined(first, "2026-10-01T09:00:00Z");
+      for (const [at, unit] of [
+        ["2026-10-08T09:00:00Z", "hour"],
+        ["2026-10-08T09:00:01Z", "day"],
+        ["2026-12-30T09:00:00Z", "day"],
+        ["2026-12-30T09:00:01Z", "week"],
+      ] as const) {
+        await joined(last, at);
+        expect((await participation(event)).unit, at).toBe(unit);
+      }
     });
 
     it("answers counts only: no player, enrollment or contact detail", async () => {

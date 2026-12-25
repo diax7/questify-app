@@ -72,7 +72,7 @@ const valueOf = <T>(result: QuestItemDone<T>): T =>
 export function registerQuestItemRoutes(scope: FastifyInstance, deps: QuestItemDeps): void {
   scope.get("/events/:eventId/quest-items", member, async (request) => {
     const { eventId } = parse(eventParams, request.params);
-    return { items: valueOf(await listItems(deps, organizerContextOf(request), eventId)) };
+    return valueOf(await listItems(deps, organizerContextOf(request), eventId));
   });
 
   scope.post("/events/:eventId/quest-items", creating, async (request, reply) => {

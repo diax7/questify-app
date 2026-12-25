@@ -16,30 +16,13 @@ import { Enter } from "#src/motion/Enter.tsx";
 import { Book, useColumns } from "#src/questify/Book.tsx";
 import { emptyPlaces, stampLook } from "#src/questify/stamp-look.ts";
 import { canOpenRecap, emblemOf, stampState, type StampState } from "#src/questify/stamps.ts";
-import {
-  EmptyPlace,
-  StampLetter,
-  StampMark,
-  StampMedal,
-  StampRing,
-} from "#src/questify/StampRing.tsx";
+import { EmptyPlace, StampMark, StampMedal, StampRing } from "#src/questify/StampRing.tsx";
 
 type Bilingual = Readonly<{ ar: string; en: string }>;
 
 /** The text in the screen's language, else the other one (an organizer may have written only one). */
 export const wordsIn = (text: Bilingual, language: Language): string =>
   text[language] || text[language === "ar" ? "en" : "ar"];
-
-/** A small stamp with an event's first letter, on the card a player shares of an event. */
-export function StampEmblem({ letter }: Readonly<{ letter: string }>) {
-  return (
-    <View aria-hidden>
-      <StampRing size={56} ink={c.leather}>
-        <StampLetter letter={letter} size={28} ink={c.leather} />
-      </StampRing>
-    </View>
-  );
-}
 
 type StampProps = Readonly<{
   /** What tells this stamp from the others: how it was pressed follows from it. */

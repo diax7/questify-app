@@ -10,7 +10,8 @@ import {
   restartApp,
   setDocumentDirection,
 } from "#src/i18n/native.web.ts";
-import { DIRECTION_KEY } from "#src/i18n/preference.ts";
+import { decideBoot } from "#src/i18n/language.ts";
+import { DIRECTION_KEY, LANGUAGE_KEY } from "#src/i18n/preference.ts";
 import { nfcModule, readTag, stopReading, writeTag } from "#src/nfc/native.web.ts";
 import { ZXING_WASM_PATH } from "#src/platform/camera-decoder.web.ts";
 import { impactAsync, notificationAsync } from "#src/platform/haptics.web.ts";
@@ -19,9 +20,13 @@ import { onNetwork } from "#src/platform/network.web.ts";
 import { pushEvents, pushNative } from "#src/push/push-native.web.ts";
 
 // `expo-localization` loads React Native, which only a bundler can read.
-vi.mock("expo-localization", () => ({ getLocales: () => [] }));
+const locales = vi.hoisted(() => ({ now: [] as Array<{ languageCode: string }> }));
+vi.mock("expo-localization", () => ({ getLocales: () => locales.now }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  locales.now = [];
+});
 
 const sha256 = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
 
@@ -139,6 +144,48 @@ describe("the page's direction on the web", () => {
     setDocumentDirection("en");
     expect(html).toEqual({ dir: "ltr", lang: "en" });
     expect(layoutIsRtl()).toBe(false);
+  });
+
+  it.each([
+    { browser: "ar", kept: null, starts: "ar" },
+    { browser: "en", kept: null, starts: "en" },
+    { browser: "fr", kept: null, starts: "en" },
+    { browser: "ar", kept: "en", starts: "en" },
+    { browser: "en", kept: "ar", starts: "ar" },
+  ])(
+    "starts in $starts in a browser that speaks $browser and kept $kept, and needs no second start",
+    async (row) => {
+      const { html, store } = page();
+      if (row.kept !== null) {
+        store.set(DIRECTION_KEY, row.kept);
+        store.set(LANGUAGE_KEY, row.kept);
+      }
+      locales.now = [{ languageCode: row.browser }];
+      vi.resetModules();
+      const { deviceLocales, layoutIsRtl: startsRtl } = await import("#src/i18n/native.web.ts");
+      expect(html.lang).toBe(row.starts);
+      expect(
+        decideBoot({
+          stored: store.get(LANGUAGE_KEY) ?? null,
+          device: deviceLocales(),
+          layoutIsRtl: startsRtl(),
+          restartTriedFor: null,
+        }),
+      ).toEqual({ language: row.starts, needsRestart: false, fellBack: false });
+    },
+  );
+
+  it("starts in the browser's language where the storage is blocked", async () => {
+    const { html } = page();
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+    });
+    locales.now = [{ languageCode: "ar" }];
+    vi.resetModules();
+    await import("#src/i18n/native.web.ts");
+    expect(html).toEqual({ dir: "rtl", lang: "ar" });
   });
 
   it("remembers the language for the next page load and applies it now", () => {

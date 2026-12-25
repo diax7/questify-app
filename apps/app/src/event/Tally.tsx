@@ -37,7 +37,7 @@ function Cell({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={spoken}
+      accessibilityLabel={spoken === undefined ? undefined : `${label}: ${spoken}`}
       onPress={onPress}
       style={({ pressed }) => [s.cell, pressed && s.pressed]}
     >

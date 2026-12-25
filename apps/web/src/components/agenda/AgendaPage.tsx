@@ -41,7 +41,9 @@ import { useAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
 import { Stack } from "#src/ui/Section.tsx";
 import { StateView } from "#src/ui/StateView.tsx";
@@ -123,6 +125,7 @@ function Head({
             sessions.length > 0 && {
               label: t("sessions.page.export"),
               icon: "download",
+              reads: true,
               select: report,
             },
             changes && explainItem(place, "sessions", t),
@@ -142,6 +145,7 @@ function Days({
 }: Readonly<{ place: Place; agenda: Agenda; shown: Shown; ways: OpenSession }>) {
   const t = useTranslator(language);
   const Shape = useNarrow() ? DayLine : DayBoard;
+  const adds = !useReadOnly() && changes;
   return (
     <>
       {days.length < 2 ? null : (
@@ -165,7 +169,7 @@ function Days({
         now={now}
         current={open?.kind === "edit" ? open.session.id : null}
         hrefOf={changes ? hrefOf : undefined}
-        start={changes ? (minute, lane) => start(localAt(day, minute), lane) : undefined}
+        start={adds ? (minute, lane) => start(localAt(day, minute), lane) : undefined}
       />
     </>
   );
@@ -250,7 +254,9 @@ export function AgendaPage(place: Place) {
             art="calendar"
             title={t("studio.empty.agenda")}
             action={
-              changes && <Button onClick={ways.add}>{t("studio.empty.agenda.action")}</Button>
+              <FirstAction onClick={changes ? ways.add : undefined}>
+                {t("studio.empty.agenda.action")}
+              </FirstAction>
             }
           />
         ) : (

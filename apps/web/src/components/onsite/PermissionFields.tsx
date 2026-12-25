@@ -21,37 +21,58 @@ import { BulletList } from "#src/ui/Section.tsx";
 type About = Readonly<{
   language: Language;
   operator: OperatorView;
-  /** The quests that are done by an operator's scan. */
-  stations: readonly Station[];
+  /** The quests that are done by an operator's scan; null until they were read. */
+  stations: readonly Station[] | null;
 }>;
 
-/** Every quest, or only some: choosing one leaves the others out, and "Every quest" takes the choice back. */
+/**
+ * What a limit names that is no station any more: it lets the operator scan nothing, and it holds until the owner lifts it.
+ * Nothing is said before the list was read.
+ */
+const goneFrom = (questIds: readonly string[], stations: readonly Station[] | null) =>
+  stations === null ? [] : questIds.filter((id) => !stations.some((station) => station.id === id));
+
+/**
+ * Every quest, or only some: choosing one leaves the others out, and "Every quest" takes the choice back. What was saved and
+ * is gone since stands as one line, "Removed", until the choice is saved without it.
+ */
 function QuestChoice({
   language,
   stations,
+  saved,
   chosen,
   change,
 }: Readonly<{
   language: Language;
-  stations: readonly Station[];
+  stations: readonly Station[] | null;
+  saved: readonly string[];
   chosen: readonly string[];
   change: (questIds: readonly string[]) => void;
 }>) {
   const t = useTranslator(language);
-  return stations.length === 0 && chosen.length === 0 ? null : (
+  const gone = goneFrom(saved, stations);
+  const without = (ids: readonly string[]) => chosen.filter((id) => !ids.includes(id));
+  return (stations ?? []).length === 0 && saved.length === 0 ? null : (
     <FieldGroup legend={t("operators.quests")} layout="choices">
       <Checkbox
         checked={chosen.length === 0}
         onChange={() => change([])}
         label={t("operators.allQuests")}
       />
-      {stations.map(({ id, title }) => (
+      {gone.length === 0 ? null : (
+        <Checkbox
+          checked={gone.some((id) => chosen.includes(id))}
+          onChange={({ target }) =>
+            change(target.checked ? [...without(gone), ...gone] : without(gone))
+          }
+          label={t("players.status.removed")}
+        />
+      )}
+      {stations?.map(({ id, title }) => (
         <Checkbox
           key={id}
           checked={chosen.includes(id)}
-          onChange={({ target }) =>
-            change(target.checked ? [...chosen, id] : chosen.filter((other) => other !== id))
-          }
+          onChange={({ target }) => change(target.checked ? [...chosen, id] : without([id]))}
           label={<bdi>{title}</bdi>}
         />
       ))}
@@ -110,6 +131,7 @@ export function PermissionsForm({
       <QuestChoice
         language={language}
         stations={stations}
+        saved={kept.questIds}
         chosen={draft.questIds}
         change={(questIds) => edit({ questIds })}
       />
@@ -128,7 +150,7 @@ export function PermissionsForm({
 export function PermissionsRead({ language, operator, stations }: About) {
   const t = useTranslator(language);
   const { abilities, canPlay, questIds } = operator;
-  const limited = stations.filter(({ id }) => questIds.includes(id));
+  const limited = (stations ?? []).filter(({ id }) => questIds.includes(id));
   return (
     <>
       <DrawerPart title={t("operators.abilities")}>
@@ -147,6 +169,9 @@ export function PermissionsRead({ language, operator, stations }: About) {
               <bdi>{title}</bdi>
             </li>
           ))}
+          {goneFrom(questIds, stations).length === 0 ? null : (
+            <li>{t("players.status.removed")}</li>
+          )}
         </BulletList>
       </DrawerPart>
     </>

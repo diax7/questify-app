@@ -84,6 +84,7 @@ export function SouvenirRow({
       action={
         activate === undefined ? undefined : (
           <Button
+            changes
             size="sm"
             aria-label={t("liveOps.rowAction", { action: label, name })}
             onClick={activate}

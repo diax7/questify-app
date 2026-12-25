@@ -118,7 +118,7 @@ function useOpenDrawer({ settings, items, may, known }: Winners) {
   const answered = useAnswered(opened !== null, close);
   const asks = adding || editing !== null;
   useDropDeadLink(known && asks && opened === null, close);
-  const done = (says: string) => (opened === null ? say(says) : answered({ says }));
+  const done = (says: string) => (opened === null ? say(says) : answered({ says, settled: true }));
   return { drawers, opened, answered, done };
 }
 
@@ -203,15 +203,14 @@ function Head({
   return (
     <PageHeader
       title={t("prizes.link")}
-      actions={
-        act === null && results?.state === "revealed" ? (
-          <ButtonLink href={`${eventPages(place)}/analytics/report`}>
-            {t("studio.menu.report")}
-          </ButtonLink>
-        ) : undefined
-      }
       primary={
-        act === null ? undefined : (
+        act === null ? (
+          results?.state === "revealed" ? (
+            <ButtonLink variant="primary" href={`${eventPages(place)}/analytics/report`}>
+              {t("studio.menu.report")}
+            </ButtonLink>
+          ) : undefined
+        ) : (
           <Button
             variant="primary"
             disabled={settling}
@@ -225,8 +224,8 @@ function Head({
           </Button>
         )
       }
-      // The list of who still waits changes nothing; every other step does.
-      primaryReads={act === "handOver"}
+      // The report and the list of who still waits change nothing; every other step does.
+      primaryReads={act === null || act === "handOver"}
       menu={
         may.rest ? (
           <RowMenu

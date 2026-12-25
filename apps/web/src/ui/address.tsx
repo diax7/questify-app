@@ -1,7 +1,10 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { catchUpNow, isUpToDate, onBehind } from "#src/lib/behind.ts";
 import { AppLink, type AppLinkProps } from "#src/ui/AppLink.tsx";
+import { useToast } from "#src/ui/Toast.tsx";
 
 /** What an entry of the browser's history holds when a drawer was opened from its page, so closing it can step back. */
 const FROM_PAGE = "questifyDrawer";
@@ -39,7 +42,8 @@ export function addressWith(
 /**
  * What a page has open over it, kept in its address under these names: a link opens it, the browser's Back button closes
  * it, and a reload keeps it. Opening one thing closes the others. The change stays in the browser (the router's history
- * calls), so it is there at once and the page behind it is not read again.
+ * calls), so it is there at once and the page behind it is not read again. This is for a view, a day, a choice; a drawer is
+ * opened by `useOpening`.
  */
 export function useAddress<Name extends string>(names: readonly Name[]) {
   const pathname = usePathname();
@@ -73,11 +77,69 @@ export function useAddress<Name extends string>(names: readonly Name[]) {
   };
 }
 
+/** A press is answered with a word when what it opens takes longer than this to come, and given up after that long. */
+const SOON_MS = 400;
+const LONGEST_MS = 15_000;
+
+/**
+ * Whether what the address asks for has to wait: it opens (`asked` was empty before) while the page still shows what was
+ * there before a change made on it, and a form would start from that. The page is brought up to date at once, which takes a
+ * moment; when that fails, `leave` takes the address back and it is said. What is open already never waits.
+ */
+function useWaiting(asked: string, leave: () => void): boolean {
+  const { loading } = useToast();
+  const upToDate = useSyncExternalStore(onBehind, isUpToDate, () => true);
+  const [open, setOpen] = useState("");
+  const waits = open === "" && asked !== "" && !upToDate;
+  if (!waits && open !== asked) {
+    setOpen(asked);
+  }
+  useEffect(() => {
+    if (!waits) {
+      return undefined;
+    }
+    let ends: ((there: boolean) => void) | undefined;
+    let waiting = true;
+    const giveUp = () => {
+      waiting = false;
+      (ends ?? loading())(false);
+      leave();
+    };
+    const soon = setTimeout(() => {
+      ends = loading();
+    }, SOON_MS);
+    const late = setTimeout(giveUp, LONGEST_MS);
+    void catchUpNow().then((there) => {
+      if (waiting && !there) {
+        giveUp();
+      }
+    });
+    return () => {
+      clearTimeout(soon);
+      clearTimeout(late);
+      if (waiting) {
+        waiting = false;
+        ends?.(true);
+      }
+    };
+    // `leave` is a new function on every drawing; only the wait itself starts this.
+  }, [waits, loading]);
+  return waits;
+}
+
+/** `useAddress` for what holds a form or shows one thing of a list: it opens with what is there now, never with what was. */
+export function useOpening<Name extends string>(names: readonly Name[]) {
+  const address = useAddress(names);
+  const asked = names.map((name) => address.read(name)).filter((value) => value !== null);
+  const waits = useWaiting(asked.join(" "), address.close);
+  return { ...address, read: (name: Name): string | null => (waits ? null : address.read(name)) };
+}
+
 const DRAWER = ["edit", "new"] as const;
 
 /** The drawer of a list page: `?edit={id}` for one item, `?new=1` for a new one. */
 export function useDrawerAddress() {
-  const { read, href, open, turn, close } = useAddress(DRAWER);
+  const { read, href, open, turn, close } = useOpening(DRAWER);
   return {
     /** The item whose drawer is open. */
     editing: read("edit"),

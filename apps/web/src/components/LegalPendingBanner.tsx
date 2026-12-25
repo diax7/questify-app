@@ -1,11 +1,10 @@
 "use client";
 
 import type { Language } from "@questify/shared";
-import { useRouter } from "next/navigation";
-import { Problem, keyed, useWrite } from "#src/components/ConsoleOversight.tsx";
+import { useChange } from "#src/components/organizer/use-change.ts";
 import { translatorFor } from "#src/lib/language.ts";
-import { requestJson } from "#src/lib/post-json.ts";
 import type { Membership } from "#src/lib/staff-api.ts";
+import { useRefresh } from "#src/lib/use-refresh.ts";
 import { Button } from "#src/ui/Button.tsx";
 import { Notice } from "#src/ui/Feedback.tsx";
 import { BulletList, Toolbar } from "#src/ui/Section.tsx";
@@ -26,22 +25,22 @@ export function LegalPendingBanner({
   membership,
 }: Readonly<{ language: Language; membership: Membership }>) {
   const t = translatorFor(language);
-  const router = useRouter();
-  const write = useWrite(language, () => router.refresh());
+  const { refresh } = useRefresh();
+  const { busy, change } = useChange(
+    language,
+    `/v1/organizers/${encodeURIComponent(membership.organizerId)}`,
+  );
   if (membership.legalPending.length === 0) {
     return null;
   }
-  const accept = (): void => {
-    void write.run(
-      () =>
-        requestJson(
-          "POST",
-          `/v1/organizers/${encodeURIComponent(membership.organizerId)}/legal/accept`,
-          { documents: membership.legalPending },
-          keyed(),
-        ),
+  const accept = async () => {
+    const accepted = await change(
+      { method: "POST", path: "/legal/accept", payload: { documents: membership.legalPending } },
       t("legalPending.accepted"),
     );
+    if (accepted !== null) {
+      refresh();
+    }
   };
   return (
     <Notice as="div" tone="warning" role="note">
@@ -57,10 +56,9 @@ export function LegalPendingBanner({
           </li>
         ))}
       </BulletList>
-      <Problem problem={write.problem} />
       {membership.role === "owner" ? (
         <Toolbar>
-          <Button variant="primary" disabled={write.busy} onClick={accept}>
+          <Button variant="primary" disabled={busy} aria-busy={busy} onClick={() => void accept()}>
             {t("legalPending.accept")}
           </Button>
         </Toolbar>

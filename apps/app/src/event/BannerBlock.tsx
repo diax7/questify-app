@@ -223,7 +223,7 @@ export function BannerBlock({
   const name = textIn(event.name, language);
   if (slides.length === 0)
     return own === null ? null : (
-      <OrganizerImage eventId={eventId} imageId={own} label={name} style={s.alone} />
+      <OrganizerImage eventId={eventId} imageId={own} size="medium" label={name} style={s.alone} />
     );
   const days = daysText(event, language);
   const poster: Face = {

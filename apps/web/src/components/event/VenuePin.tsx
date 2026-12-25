@@ -20,7 +20,7 @@ const typing = ({ basics, disabled, change, left }: DetailsFieldsProps, at: PinF
   value: basics[at],
   disabled,
   onChange: (typed: ChangeEvent<HTMLInputElement>) =>
-    change(pinTypedAt(at, typed.currentTarget.value)),
+    change(pinTypedAt(at, typed.currentTarget.value, basics)),
   onBlur: (blur: FocusEvent<HTMLInputElement>) => {
     if (movedOn(blur)) {
       left(at);

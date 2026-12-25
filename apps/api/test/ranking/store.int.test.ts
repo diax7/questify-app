@@ -15,6 +15,11 @@ const entry = (score: number, version: number, ranked = true): RebuildEntry => (
   ranked,
 });
 
+/** What a read says of a copy with nobody in it. */
+const NOBODY = { top: [], total: 0, place: null, nextScore: null };
+/** What a write says that brought its player to the first of so many places. */
+const firstOf = (total: number) => ({ top: [], total, place: 1, nextScore: null });
+
 /**
  * The Redis copy of a ranking (T-106, ADR-118): the order, versioned writes, tombstones, and rebuilds that lose nothing
  * written while they run.
@@ -60,8 +65,24 @@ describe.skipIf(TEST_REDIS_URL === undefined)("the ranking store (Redis)", () =>
       ],
       total: 3,
       place: 3,
+      nextScore: 10n,
     });
     expect((await store.read(event, 1, randomUUID()))?.place).toBeNull();
+  });
+
+  it("says the points of the player directly before, also beyond the rows it was asked for", async () => {
+    const event = await newEvent();
+    const [first, second, third] = [entry(70, 1), entry(40, 2), entry(15, 3)];
+    await store.rebuild(event, async () => [first, second, third]);
+    const before = async (of: RebuildEntry | undefined, rows = 1) =>
+      (await store.read(event, rows, of?.enrollmentId))?.nextScore;
+    expect(await before(third)).toBe(40n);
+    expect(await before(third, 0)).toBe(40n);
+    expect(await before(second, 10)).toBe(70n);
+    // Nobody stands before the first, and somebody without a place has no one directly before them.
+    expect(await before(first)).toBeNull();
+    expect(await before(entry(1, 9))).toBeNull();
+    expect(await before(undefined)).toBeNull();
   });
 
   it("moves a player with each newer write and ignores an older or repeated one", async () => {
@@ -82,7 +103,7 @@ describe.skipIf(TEST_REDIS_URL === undefined)("the ranking store (Redis)", () =>
     await store.upsert(event, a);
     await store.remove(event, a.enrollmentId, 5n);
     await store.upsert(event, a);
-    expect(await store.read(event, 10, a.enrollmentId)).toEqual({ top: [], total: 0, place: null });
+    expect(await store.read(event, 10, a.enrollmentId)).toEqual(NOBODY);
     await store.upsert(event, { ...a, version: 6n });
     expect((await store.read(event, 10, a.enrollmentId))?.place).toBe(1);
   });
@@ -105,7 +126,7 @@ describe.skipIf(TEST_REDIS_URL === undefined)("the ranking store (Redis)", () =>
     const event = await newEvent();
     await store.upsert(event, entry(5, 1));
     await store.rebuild(event, async () => [entry(9, 2, false)]);
-    expect(await store.read(event, 10, undefined)).toEqual({ top: [], total: 0, place: null });
+    expect(await store.read(event, 10, undefined)).toEqual(NOBODY);
   });
 
   it("loses nothing written while a rebuild runs, and a late write cannot undo a removal in it", async () => {
@@ -205,6 +226,7 @@ describe.skipIf(TEST_REDIS_URL === undefined)("the ranking store (Redis)", () =>
       top: [],
       total: 25,
       place: 18,
+      nextScore: 84n,
     });
   });
 
@@ -225,18 +247,10 @@ describe.skipIf(TEST_REDIS_URL === undefined)("the ranking store (Redis)", () =>
     it("writes and answers the place and total with no top, under the same version rule", async () => {
       const event = await newEvent();
       const [a, b] = [entry(10, 5), entry(30, 6)];
-      expect(await store.upsertRead(event, a)).toEqual({ top: [], total: 1, place: 1 });
-      expect(await store.upsertRead(event, b)).toEqual({ top: [], total: 2, place: 1 });
-      expect(await store.upsertRead(event, { ...a, score: 40n, version: 7n })).toEqual({
-        top: [],
-        total: 2,
-        place: 1,
-      });
-      expect(await store.upsertRead(event, { ...a, score: 1n, version: 7n })).toEqual({
-        top: [],
-        total: 2,
-        place: 1,
-      });
+      expect(await store.upsertRead(event, a)).toEqual(firstOf(1));
+      expect(await store.upsertRead(event, b)).toEqual(firstOf(2));
+      expect(await store.upsertRead(event, { ...a, score: 40n, version: 7n })).toEqual(firstOf(2));
+      expect(await store.upsertRead(event, { ...a, score: 1n, version: 7n })).toEqual(firstOf(2));
       expect(await order(event)).toEqual([a.enrollmentId, b.enrollmentId]);
     });
 
@@ -251,7 +265,7 @@ describe.skipIf(TEST_REDIS_URL === undefined)("the ranking store (Redis)", () =>
       const event = await newEvent();
       const a = entry(10, 5);
       await store.remove(event, a.enrollmentId, 6n);
-      expect(await store.upsertRead(event, a)).toEqual({ top: [], total: 0, place: null });
+      expect(await store.upsertRead(event, a)).toEqual(NOBODY);
     });
 
     it("writes the copy being rebuilt as well, so a rebuild loses nothing", async () => {

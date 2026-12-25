@@ -160,6 +160,13 @@ export const AREAS = [
   [/components\/run\//, ["control-room", "announcements", "flash-boosts"]],
   // An event's own page, from its first day to the archive, and Home, which shows the same cards.
   [/components\/overview\//, ["event-day", "events", "readiness", "rehearsal"]],
+  // What a page offers, and what it does not: its one main action, and nothing the server refuses.
+  [/first-?action|read-?only|page-?header|event-?scope|components\/overview\//i, ["offers"]],
+  // An open form keeps what is typed while the page reads again, and opens with what the server has.
+  [
+    /event-?scope|use-?(console-?read|event-?read|pages|draft|unchanged|document|form-save|change|steps|refresh)|post-json/i,
+    ["open-form"],
+  ],
   // How people come in is a page of its own and a step of the guided setup.
   [/components\/joining\//, ["audience", "setup"]],
   // What a quest is made of and what came of it: its form, its votes and answers, its tags.

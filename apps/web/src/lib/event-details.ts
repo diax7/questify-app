@@ -1,9 +1,9 @@
 import { VENUE_RADIUS, toWesternDigits, type MessageKey } from "@questify/shared";
 import { isCoordinate, isRadius, pinTyped } from "#src/lib/coordinates.ts";
 import { eventTimeLocks } from "#src/lib/event-time-locks.ts";
-import { draftOf, type EventDraft, type EventView } from "#src/lib/events.ts";
+import { compared, draftOf, type EventDraft, type EventView } from "#src/lib/events.ts";
 import { readMapPlace } from "#src/lib/map-place.ts";
-import { between, timeProblems, type Times } from "#src/lib/wall-clock.ts";
+import { between, movedEnd, timeProblems, type Times } from "#src/lib/wall-clock.ts";
 
 /** What the Details form holds: the event as it is typed, for how long it runs, and what its pin was read from. */
 export type Details = EventDraft &
@@ -11,11 +11,37 @@ export type Details = EventDraft &
   Readonly<{
     /** A map link, or two numbers. Only the pin it holds is saved. */
     venueLink: string;
+    /** The pin's numbers as they were before a link filled them, for when it is taken out again. */
+    beforeLink: Pick<EventDraft, "venueLat" | "venueLng"> | null;
   }>;
 
 export function detailsOf(event: EventView): Details {
   const draft = draftOf(event);
-  return { ...draft, lengthMs: between(draft.startsAt, draft.endsAt), venueLink: "" };
+  const lengthMs = between(draft.startsAt, draft.endsAt);
+  return { ...draft, lengthMs, venueLink: "", beforeLink: null };
+}
+
+/** The fields that say one thing together: my latitude over somebody else's longitude is no place at all. */
+const ONE_PIN: readonly (keyof Details)[] = ["venueLink", "venueLat", "venueLng", "beforeLink"];
+
+/**
+ * The form over an event that has moved on meanwhile: what was typed here stays, and all the rest is as the event has it
+ * now, so the next save does not put back what a colleague has changed.
+ */
+export function movedAlong(typed: Details, before: EventView, now: EventView): Details {
+  const [was, is] = [detailsOf(before), detailsOf(now)];
+  const own = (field: keyof Details) => compared(typed[field]) !== compared(was[field]);
+  const kept = (Object.keys(is) as (keyof Details)[]).filter((field) =>
+    ONE_PIN.includes(field) ? ONE_PIN.some((part) => own(part)) : own(field),
+  );
+  const details = { ...is, ...Object.fromEntries(kept.map((field) => [field, typed[field]])) };
+  const { endsAt, beforeLink } = details;
+  const { venueLat, venueLng } = is;
+  return {
+    ...details,
+    ...movedEnd(details, endsAt),
+    beforeLink: beforeLink === null ? null : { venueLat, venueLng },
+  };
 }
 
 /** The fields that can be wrong. */
@@ -43,19 +69,30 @@ export type PinField = (typeof PIN)[number];
 
 const PLACE = ["venueAr", "venueEn", ...PIN] as const;
 
-/** What a map link was pasted for: the pin it holds, when it holds one. */
-export function pinnedBy(venueLink: string): Partial<Details> {
+/** What a map link was pasted for: the pin it holds. While it holds none, the pin is as it was before the link. */
+export function pinnedBy(
+  venueLink: string,
+  { venueLat, venueLng, beforeLink }: Details,
+): Partial<Details> {
+  const before = beforeLink ?? { venueLat, venueLng };
   const place = readMapPlace(venueLink);
-  return place === null ? { venueLink } : { venueLink, venueLat: place.lat, venueLng: place.lng };
+  return place === null
+    ? { venueLink, ...before, beforeLink: null }
+    : { venueLink, venueLat: place.lat, venueLng: place.lng, beforeLink: before };
 }
 
-/** What was typed into a field of the pin, with the digits of either keyboard; a radius may be written "1,000". */
-export function pinTypedAt(at: PinField, text: string): Partial<Details> {
+/**
+ * What was typed into a field of the pin, with the digits of either keyboard; a radius may be written "1,000". A number
+ * that is put right by hand after a link is the person's own, and stays when the link goes.
+ */
+export function pinTypedAt(at: PinField, text: string, details: Details): Partial<Details> {
   if (at === "venueLink") {
-    return pinnedBy(text);
+    return pinnedBy(text, details);
   }
   const digits = toWesternDigits(text).replaceAll("٫", ".");
-  return { [at]: at === "venueRadius" ? digits.replaceAll(/[,٬\s]/gu, "") : digits };
+  return at === "venueRadius"
+    ? { venueRadius: digits.replaceAll(/[,٬\s]/gu, "") }
+    : { [at]: digits, beforeLink: null };
 }
 
 /** Whether the pin's fields have to be in sight: something in them is not saved, or has to be put right. */
@@ -89,7 +126,21 @@ export function openTo(details: Details, event: EventView): Details {
   return { ...details, ...Object.fromEntries(kept.map((field) => [field, saved[field]])) };
 }
 
-/** The venue's pin is two numbers or none, and a link must hold one; its radius is always a number. */
+/**
+ * What a save sends. Whoever takes the pin away empties its three fields; without a pin nobody asks how far around it is
+ * the venue, so an empty radius stays as it was saved.
+ */
+export function sentOf(details: Details, event: EventView): Details {
+  const { venueLat, venueLng, venueRadius } = details;
+  return pinTyped(venueLat, venueLng) || radiusIsValid(venueRadius)
+    ? details
+    : { ...details, venueRadius: detailsOf(event).venueRadius };
+}
+
+const radiusIsValid = (radius: string): boolean =>
+  isRadius(radius, VENUE_RADIUS.min, VENUE_RADIUS.max);
+
+/** The venue's pin is two numbers and how far around it is still the venue, or none; and a link must hold one. */
 const placeProblems = ({
   venueLink,
   venueLat,
@@ -103,11 +154,9 @@ const placeProblems = ({
     ? {
         ...(isCoordinate(venueLat, 90) ? {} : { venueLat: "studio.details.lat" }),
         ...(isCoordinate(venueLng, 180) ? {} : { venueLng: "studio.details.lng" }),
+        ...(radiusIsValid(venueRadius) ? {} : { venueRadius: "studio.details.radius" }),
       }
     : {}),
-  ...(isRadius(venueRadius, VENUE_RADIUS.min, VENUE_RADIUS.max)
-    ? {}
-    : { venueRadius: "studio.details.radius" }),
 });
 
 /** What has to be put right before the event can be saved, by field. */

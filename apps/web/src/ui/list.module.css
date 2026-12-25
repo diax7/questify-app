@@ -133,7 +133,7 @@
 }
 
 /* The mark of a longer explanation stays beside its name, also where the name takes two lines. */
-.name:has(> span [aria-describedby]) {
+.name:has(> span:last-child [aria-describedby]) {
   flex-wrap: nowrap;
 }
 
@@ -274,6 +274,11 @@ button.open[aria-expanded="true"]:dir(rtl) svg {
   grid-column: 4;
   position: relative;
   justify-self: end;
+}
+
+/* A button that is not there where nothing can be changed takes no line on a phone. */
+.action:empty {
+  display: none;
 }
 
 /* A switch named by its row has no second name beside it: it stands in the middle of its press area, as a sign does. */
@@ -438,6 +443,10 @@ button.open[aria-expanded="true"]:dir(rtl) svg {
   /* A name that is a sentence has the line for itself, beside the menu: the figure ends the one under it. */
   .list[data-long] > .row:has(> .facts):has(> .figure) > .name {
     grid-column-end: 4;
+  }
+
+  .list[data-long] > .row:has(> .facts):has(> .figure):not(:has(> .menu:not(:empty))) > .name {
+    grid-column-end: -1;
   }
 
   .list[data-long]:not([data-short]) > .row:has(> .facts):has(> .figure) > .facts {

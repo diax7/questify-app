@@ -120,7 +120,7 @@ export function sendBlob(
 /**
  * The media route (ADR-840): `GET /v1/media/<key>?e=<expiry>&s=<signature>`, public because the link is the
  * authorization. Every refusal (a path that is not a key, a bad, old or too long link, no such bytes, no media store)
- * is the same 404, decided before any database read except the last. A link to a small copy that was never made gives its
+ * is the same 404, decided before any database read except the last. A link to a copy that was never made gives its
  * picture. No address limit (plan review 86 MAJOR 2: a venue's phones share one NAT). Fastify answers HEAD from the same
  * handler.
  */

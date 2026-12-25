@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isReadOnly, saysReadOnly } from "#src/lib/read-only.ts";
+import { isReadOnly, saysMovedOn } from "#src/lib/read-only.ts";
 import type { Membership } from "#src/lib/staff-api.ts";
 
 const OWNER: Membership = {
@@ -48,13 +48,15 @@ describe("isReadOnly", () => {
   });
 });
 
-describe("saysReadOnly", () => {
+describe("saysMovedOn", () => {
   it("knows the refusals of a page that did not know yet", () => {
-    expect(
-      ["event_suspended", "organizer_suspended", "support_view_only"].every(saysReadOnly),
-    ).toBe(true);
-    expect(saysReadOnly("organizer_acceptance_required")).toBe(true);
-    expect(saysReadOnly("not_found")).toBe(false);
-    expect(saysReadOnly(undefined)).toBe(false);
+    expect(["event_suspended", "organizer_suspended", "support_view_only"].every(saysMovedOn)).toBe(
+      true,
+    );
+    expect(saysMovedOn("organizer_acceptance_required")).toBe(true);
+    // The event started a moment ago, and the page still says it will.
+    expect(saysMovedOn("confirm_required")).toBe(true);
+    expect(saysMovedOn("not_found")).toBe(false);
+    expect(saysMovedOn(undefined)).toBe(false);
   });
 });

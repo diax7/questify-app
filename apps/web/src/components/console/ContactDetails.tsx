@@ -3,7 +3,9 @@
 import type { Language, SupportContactAdmin } from "@questify/shared";
 import { useState, type ReactNode } from "react";
 import { Answer } from "#src/components/console/Answer.tsx";
+import { useDraft } from "#src/components/console/use-draft.ts";
 import { useSaving } from "#src/components/console/use-saving.ts";
+import { useUnchanged, type Source } from "#src/components/console/use-unchanged.ts";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
 import {
   CONTACT_API,
@@ -19,6 +21,7 @@ import {
   type ModerationAddresses,
 } from "#src/lib/console-reports.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { sameValue } from "#src/lib/laid-over.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import type { useDrawerAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
@@ -74,14 +77,16 @@ function ReachField({
   );
 }
 
-type Opened<T> = Speaks & Readonly<{ row: T; close: () => void; done: () => void }>;
+type Opened<T> = Speaks & Readonly<{ source: Source<T>; close: () => void; done: () => void }>;
 
 /** Where players reach support: the contact page, the app and the legal texts show what is filled in, and nothing else. */
-function ContactDrawer({ language, row, close, done }: Opened<SupportContactAdmin>) {
+function ContactDrawer({ language, source, close, done }: Opened<SupportContactAdmin>) {
   const t = translatorFor(language);
-  const [draft, setDraft] = useState(() => contactDraftOf(row));
+  const row = source.known;
+  const { draft, put } = useDraft(row, contactDraftOf);
   const [tried, setTried] = useState(false);
   const { busy, taken, save } = useSaving(language, done);
+  const unchanged = useUnchanged(language);
   const wrong = contactProblems(draft);
   const field = (name: keyof typeof draft, label: string, type: "tel" | "email") => (
     <ReachField
@@ -94,7 +99,7 @@ function ContactDrawer({ language, row, close, done }: Opened<SupportContactAdmi
           : undefined
       }
       busy={busy}
-      change={(value) => setDraft({ ...draft, [name]: value })}
+      change={(value) => put({ ...draft, [name]: value })}
     />
   );
   return (
@@ -108,7 +113,12 @@ function ContactDrawer({ language, row, close, done }: Opened<SupportContactAdmi
       send={(form) => {
         setTried(true);
         if (wrong.size === 0) {
-          void save([{ method: "PUT", path: CONTACT_API, payload: contactDocOf(draft) }]);
+          const payload = contactDocOf(draft);
+          void save(async () =>
+            (await unchanged(source, contactDraftOf)) === null
+              ? null
+              : [{ method: "PUT", path: CONTACT_API, payload }],
+          );
         } else {
           focusFirst(form);
         }
@@ -121,13 +131,19 @@ function ContactDrawer({ language, row, close, done }: Opened<SupportContactAdmi
   );
 }
 
+const addressesDraftOf = ({ alertEmail, appealEmail }: ModerationAddresses) => ({
+  alertEmail: alertEmail ?? "",
+  appealEmail: appealEmail ?? "",
+});
+
 /** Where urgent reports and ban appeals go (T-701b, ADR-495): an empty one is the address Questify's mail comes from. */
-function AddressesDrawer({ language, row, close, done }: Opened<ModerationAddresses>) {
+function AddressesDrawer({ language, source, close, done }: Opened<ModerationAddresses>) {
   const t = translatorFor(language);
-  const was = { alertEmail: row.alertEmail ?? "", appealEmail: row.appealEmail ?? "" };
-  const [draft, setDraft] = useState(was);
+  const row = source.known;
+  const { draft, put } = useDraft(row, addressesDraftOf);
   const [tried, setTried] = useState(false);
   const { busy, taken, save } = useSaving(language, done);
+  const unchanged = useUnchanged(language);
   const wrong = (["alertEmail", "appealEmail"] as const).filter((name) =>
     contactProblems({ whatsapp: "", phone: "", email: draft[name] }).has("email"),
   );
@@ -139,7 +155,7 @@ function AddressesDrawer({ language, row, close, done }: Opened<ModerationAddres
       placeholder={row.sendingAddress}
       error={tried && wrong.includes(name) ? t("liveOps.emailWrong") : undefined}
       busy={busy}
-      change={(value) => setDraft({ ...draft, [name]: value })}
+      change={(value) => put({ ...draft, [name]: value })}
     />
   );
   return (
@@ -148,9 +164,7 @@ function AddressesDrawer({ language, row, close, done }: Opened<ModerationAddres
       title={t("console.modAddresses.title")}
       action={t("studio.save.save")}
       busy={busy}
-      unsaved={
-        !taken && (draft.alertEmail !== was.alertEmail || draft.appealEmail !== was.appealEmail)
-      }
+      unsaved={!taken && !sameValue(draft, addressesDraftOf(row))}
       close={close}
       send={(form) => {
         setTried(true);
@@ -162,7 +176,11 @@ function AddressesDrawer({ language, row, close, done }: Opened<ModerationAddres
           alertEmail: draft.alertEmail.trim() || null,
           appealEmail: draft.appealEmail.trim() || null,
         };
-        void save([{ method: "PUT", path: MODERATION_ADDRESSES_API, payload }]);
+        void save(async () =>
+          (await unchanged(source, addressesDraftOf)) === null
+            ? null
+            : [{ method: "PUT", path: MODERATION_ADDRESSES_API, payload }],
+        );
       }}
     >
       {field("alertEmail", t("hq.contact.alerts"))}
@@ -229,7 +247,17 @@ export function ContactDetails({
                 <Reach name={t("contact.email")} at={row.email} none={none} />
               </FactList>
               {editing === "support" ? (
-                <ContactDrawer language={language} row={row} close={close} done={after(contact)} />
+                <ContactDrawer
+                  language={language}
+                  source={{
+                    path: CONTACT_API,
+                    read: readContact,
+                    known: row,
+                    renew: contact.refresh,
+                  }}
+                  close={close}
+                  done={after(contact)}
+                />
               ) : null}
             </>
           )}
@@ -259,7 +287,12 @@ export function ContactDetails({
               {editing === "moderation" ? (
                 <AddressesDrawer
                   language={language}
-                  row={row}
+                  source={{
+                    path: MODERATION_ADDRESSES_API,
+                    read: readAddresses,
+                    known: row,
+                    renew: addresses.refresh,
+                  }}
                   close={close}
                   done={after(addresses)}
                 />

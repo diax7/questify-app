@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { translatorFor } from "#src/lib/language.ts";
 import { postJson } from "#src/lib/post-json.ts";
 import { describeProblem } from "#src/lib/sign-in-errors.ts";
+import { smallArt } from "#src/lib/site-pictures.ts";
 import { AppLink } from "#src/ui/AppLink.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import { Notice } from "#src/ui/Feedback.tsx";
@@ -21,7 +22,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function SignTitle({ who, children }: Readonly<{ who: string; children: ReactNode }>) {
   return (
     <div className={styles.signTitle}>
-      <img alt="" src="/expedition/v3-lantern.webp" width={52} height={52} />
+      <img alt="" src={smallArt("lantern-lit")} width={52} height={52} />
       <div>
         <strong>{who}</strong>
         {children}

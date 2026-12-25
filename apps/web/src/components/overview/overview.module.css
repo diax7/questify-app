@@ -671,8 +671,8 @@
   }
 }
 
-/* The smallest phone: a name has the whole line, and the points stand under it. */
-@container (max-width: 20rem) {
+/* A small phone: a name has the whole line, and the points stand under it. */
+@container (max-width: 21rem) {
   .who {
     grid-column: 2 / -1;
   }

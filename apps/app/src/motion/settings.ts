@@ -33,6 +33,12 @@ export function useReduceMotion(): boolean | undefined {
   return useContext(StillContext) ? true : setting;
 }
 
+/** `false` around a tab while another one, or a page over it, is what the player looks at. */
+export const InFrontContext = createContext(true);
+
+/** Whether the page this stands on is in front: what goes on by itself, such as a light that breathes, rests until it is. */
+export const useInFront = (): boolean => useContext(InFrontContext);
+
 /** Whether a screen reader is running, followed as it changes; undefined until the phone has said, and in a browser. */
 export function useScreenReader(): boolean | undefined {
   return useSetting(screenReader);

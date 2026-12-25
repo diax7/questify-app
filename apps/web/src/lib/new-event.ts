@@ -1,5 +1,12 @@
 import { toLocalInput, type Language, type MessageKey } from "@questify/shared";
-import { BLANK_DRAFT, createBodyOf, type EventDraft, type EventView } from "#src/lib/events.ts";
+import {
+  BLANK_DRAFT,
+  createBodyOf,
+  isSuspended,
+  readEvents,
+  type EventDraft,
+  type EventView,
+} from "#src/lib/events.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import type { WebArtName } from "#src/lib/art-names.ts";
 import { between, later, timeProblems, type Times } from "#src/lib/wall-clock.ts";
@@ -111,6 +118,10 @@ export function createCallOf(events: string, source: Source, basics: Basics): Cr
 /** What step 2 starts from when nothing is copied: the template its address names, or nothing. */
 export const startOf = (template: string | null): Source =>
   template === null ? { kind: "blank" } : { kind: "template", key: template };
+
+/** The events that can be copied: the server takes nothing for one that Questify has suspended, not even a copy. */
+export const copyable = (body: unknown): readonly EventView[] | undefined =>
+  readEvents(body)?.filter((event) => !isSuspended(event));
 
 /** The event an address says to copy; undefined when it is not among this organizer's: then the person chooses one. */
 export function copyOf(id: string | null, events: readonly EventView[]): Source | undefined {

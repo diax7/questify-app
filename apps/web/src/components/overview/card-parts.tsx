@@ -37,10 +37,10 @@ export type CardRead = Readonly<{ news: CardNews | "none" | null; step: Step | n
 /** The one read behind a card; the card stands without it, only with less to say. */
 export function useCard({ when, of }: HomeCard): CardRead {
   const { statusNow } = of.event;
-  const { owner } = of;
+  const { owner, readOnly } = of;
   const read = useCallback(
-    (body: unknown) => newsOf(when, { statusNow, owner }, body),
-    [when, statusNow, owner],
+    (body: unknown) => newsOf(when, { statusNow, owner, readOnly }, body),
+    [when, statusNow, owner, readOnly],
   );
   const { state } = useConsoleRead(
     `${apiOf(of)}${CARD_READS[when]}`,

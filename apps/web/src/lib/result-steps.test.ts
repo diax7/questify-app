@@ -5,7 +5,6 @@ import {
   deadlineFits,
   momentTyped,
   nextAct,
-  offeredDeadline,
   piecesOf,
   prizesOut,
   stepState,
@@ -148,30 +147,6 @@ describe("the last moment to collect a prize", () => {
     expect(deadlineFits(after(1), now)).toBe(true);
     expect(deadlineFits(after(60 * 24), now)).toBe(true);
     expect(deadlineFits(after(60 * 24 + 1), now)).toBe(false);
-  });
-
-  /** The desk's hours: the evening before, and the one that ends this many hours from now. */
-  const desk = (closes: number) => [
-    { opensAt: after(-26).toISOString(), closesAt: after(-22).toISOString() },
-    { opensAt: after(closes - 5).toISOString(), closesAt: after(closes).toISOString() },
-  ];
-
-  it("opens with the desk's last closing, also on the last evening, when the server offers none", () => {
-    expect(offeredDeadline({ offered: null, hours: desk(4) }, now)).toEqual(after(4));
-    const late = { offered: after(72).toISOString(), hours: desk(72) };
-    expect(offeredDeadline(late, now)).toEqual(after(72));
-  });
-
-  it("opens with what the server offers for a desk without hours, or one that closes in many weeks", () => {
-    const offered = after(48).toISOString();
-    expect(offeredDeadline({ offered, hours: null }, now)).toEqual(after(48));
-    expect(offeredDeadline({ offered, hours: desk(24 * 90) }, now)).toEqual(after(48));
-  });
-
-  it("opens empty once the desk has closed for good", () => {
-    expect(offeredDeadline({ offered: null, hours: desk(0.5) }, now)).toBeNull();
-    expect(offeredDeadline({ offered: null, hours: desk(-2) }, now)).toBeNull();
-    expect(offeredDeadline({ offered: null, hours: null }, now)).toBeNull();
   });
 
   it("is read on the event's own clock, and is nothing while the field is empty", () => {

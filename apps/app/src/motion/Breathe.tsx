@@ -1,17 +1,19 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Animated, type StyleProp, type ViewStyle } from "react-native";
-import { useReduceMotion } from "#src/motion/settings.ts";
+import { useInFront, useReduceMotion } from "#src/motion/settings.ts";
 import { beat, ease, nativeDriver } from "#src/motion/timing.ts";
 
-/** A value that swings between 0 and 1 for as long as `active` holds and motion is allowed; 0 otherwise. */
+/**
+ * A value that swings between 0 and 1 for as long as `active` holds and motion is allowed; 0 otherwise. While another page is
+ * in front it stands where it was, and goes on from there.
+ */
 export function useSwing(active: boolean, duration: number = beat.breathe): Animated.Value {
   const moves = useReduceMotion() === false && active;
+  const inFront = useInFront();
   const [value] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    if (!moves) {
-      value.setValue(0);
-      return;
-    }
+    if (!moves) value.setValue(0);
+    if (!moves || !inFront) return undefined;
     const half = (toValue: number) =>
       Animated.timing(value, {
         toValue,
@@ -20,13 +22,12 @@ export function useSwing(active: boolean, duration: number = beat.breathe): Anim
         useNativeDriver: nativeDriver,
         isInteraction: false,
       });
-    const loop = Animated.loop(Animated.sequence([half(1), half(0)]));
+    const swing = Animated.sequence([half(1), half(0)]);
+    // It ends where it began, so nothing has to be put back; that would be a jump after a rest.
+    const loop = Animated.loop(swing, { resetBeforeIteration: false });
     loop.start();
-    return () => {
-      loop.stop();
-      value.setValue(0);
-    };
-  }, [moves, duration, value]);
+    return () => loop.stop();
+  }, [moves, inFront, duration, value]);
   return value;
 }
 

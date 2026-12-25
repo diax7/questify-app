@@ -28,6 +28,8 @@ describe("itemOf", () => {
         units_out: 4,
         stock_left: 6,
         missed: 2,
+        redeemed: 4,
+        unclaimed: 1,
         quests: [{ id: "q1", ar: null, en: "Lion" }],
         categories: [{ id: "c1", ar: "المرحلة", en: "Stage" }],
       }),
@@ -39,6 +41,8 @@ describe("itemOf", () => {
       unitsOut: 4,
       stockLeft: 6,
       missed: 2,
+      redeemed: 4,
+      unclaimed: 1,
       quests: [{ id: "q1", name: { ar: null, en: "Lion" } }],
       categories: [{ id: "c1", name: { ar: "المرحلة", en: "Stage" } }],
     });

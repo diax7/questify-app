@@ -7,11 +7,14 @@ import { becomes } from "#src/components/console/Becomes.tsx";
 import styles from "#src/components/console/catalog.module.css";
 import { InBoth, bothWrong, type Both } from "#src/components/console/InBoth.tsx";
 import { InBothViews, Name } from "#src/components/console/PlayerView.tsx";
-import { useRowBack } from "#src/components/console/use-row-back.ts";
-import { useSaving } from "#src/components/console/use-saving.ts";
+import { useDraft } from "#src/components/console/use-draft.ts";
+import { useRowBack, type Rows } from "#src/components/console/use-row-back.ts";
+import { useCalls, useSaving } from "#src/components/console/use-saving.ts";
+import { useUnchanged, type Source } from "#src/components/console/use-unchanged.ts";
 import { Fold } from "#src/components/event/Fold.tsx";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
-import { useChange } from "#src/components/organizer/use-change.ts";
+import { useReadNow } from "#src/components/organizer/use-read-now.ts";
+import { useConfirmation } from "#src/components/useConfirmation.tsx";
 import { WEB_ART } from "#src/lib/art-names.ts";
 import { templateBecoming } from "#src/lib/console-becoming.ts";
 import {
@@ -19,19 +22,25 @@ import {
   bodyText,
   checkTemplate,
   freshKey,
+  isOwnSetup,
   isTemplateDirty,
+  newKeyAmong,
   newTemplateDraft,
   parseBody,
+  readSavedTemplate,
   readTemplates,
   rowPath,
   storedBodyIssues,
   templateCounts,
   templateDraftOf,
+  templateHolds,
+  type Keyed,
   type TemplateDraft,
 } from "#src/lib/console-catalog.ts";
 import { textIn } from "#src/lib/console-daily.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { coverOf } from "#src/lib/new-event.ts";
+import type { PostResult } from "#src/lib/post-json.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
 import { ArtImage } from "#src/ui/ArtImage.tsx";
@@ -43,6 +52,12 @@ import { useToast } from "#src/ui/Toast.tsx";
 
 type Speaks = Readonly<{ language: Language }>;
 type Templates = readonly TemplateAdmin[];
+
+const ROWS: Rows<TemplateAdmin> = {
+  path: TEMPLATES_API,
+  read: readTemplates,
+  holds: (key) => (rows) => rows.filter((row) => row.key === key).map(templateHolds),
+};
 
 /** Nothing is wrong, or nobody has tried to save yet. */
 const NO_FAULTS = {
@@ -93,24 +108,42 @@ function OfferCard({
   );
 }
 
+const offered = ({ name, description, body }: TemplateAdmin, on: boolean) => ({
+  name,
+  description,
+  body,
+  enabled: on,
+});
+
 /** Whether organizers are offered it: saved at once, with the way back in the message. */
 function Offered({
   language,
-  row: { key, name, description, body, enabled },
+  row: { key, name, enabled },
   reload,
 }: Speaks & Readonly<{ row: TemplateAdmin; reload: () => Promise<void> }>) {
   const t = translatorFor(language);
-  const { busy, change } = useChange(language, "");
+  const { busy, run } = useCalls(language);
+  const readNow = useReadNow(language, TEMPLATES_API, readTemplates);
+  const { saved } = useToast();
   /** Where it was put, until the list says so too. */
   const [put, setPut] = useState<boolean | null>(null);
+  /** A template is sent whole: the rest of it goes along as it is by now. */
   const offer = async (on: boolean): Promise<void> => {
     setPut(on);
-    const whole = { name, description, body, enabled: on };
-    const path = rowPath(TEMPLATES_API, key);
-    const undo = () => void offer(!on);
-    if ((await change({ method: "PUT", path, payload: whole }, undefined, undo)) !== null) {
-      await reload();
-    }
+    await run(
+      async () => {
+        const now = (await readNow())?.find((row) => row.key === key);
+        return now === undefined
+          ? null
+          : [{ method: "PUT", path: rowPath(TEMPLATES_API, key), payload: offered(now, on) }];
+      },
+      async ({ all }) => {
+        if (all) {
+          saved(() => void offer(!on));
+          await reload();
+        }
+      },
+    );
     setPut(null);
   };
   return (
@@ -160,27 +193,38 @@ type Opened = Speaks &
   Readonly<{
     /** Null for a new one. */
     row: TemplateAdmin | null;
-    rows: Templates;
+    source: Source<Templates>;
     close: () => void;
-    done: () => void;
+    done: (last: PostResult | null) => void;
   }>;
 
 /** Whether closing would lose something: words typed for a new one, or a change to one that is there. */
-const holdsEdits = (row: TemplateAdmin | null, draft: TemplateDraft): boolean =>
+const holdsEdits = (row: TemplateAdmin | null, rows: Templates, draft: TemplateDraft): boolean =>
   row === null
-    ? [draft.name, draft.description].some(({ ar, en }) => `${ar}${en}` !== "")
+    ? [draft.name, draft.description].some(({ ar, en }) => `${ar}${en}` !== "") ||
+      isOwnSetup(rows, draft.body)
     : isTemplateDirty(row, draft);
 
 /** What is typed about a template, what is wrong with it, and its save. */
-function useTemplateForm({ language, row, rows, done }: Opened) {
-  const [draft, setDraft] = useState<TemplateDraft>(() =>
-    row === null ? newTemplateDraft(rows[0]) : templateDraftOf(row),
+function useTemplateForm({ language, row, source, done }: Opened) {
+  const rows = source.known;
+  const { draft, put } = useDraft(row, (stored: TemplateAdmin | null) =>
+    stored === null ? newTemplateDraft(rows[0]) : templateDraftOf(stored),
   );
   const [tried, setTried] = useState(row !== null && storedBodyIssues(row).length > 0);
+  const [sent, setSent] = useState<Keyed | null>(null);
   const { busy, taken, save } = useSaving(language, done);
+  const unchanged = useUnchanged(language);
   const checked = checkTemplate(draft);
-  const keys = rows.map(({ key }) => key);
-  const key = row?.key ?? freshKey(draft.name.en, keys, { spare: "template", join: "_" });
+  /** The key of a new one is made from its name and never one that is taken: a save would replace what stands there. */
+  const newKeyIn = (all: Templates): string => {
+    const there = all.map((one) => ({ key: one.key, holds: templateHolds(one) }));
+    const { name } = draft;
+    return newKeyAmong(there, sent, (keys) =>
+      freshKey(name.en, keys, { spare: "template", join: "_" }),
+    );
+  };
+  const key = row?.key ?? newKeyIn(rows);
   const faults = tried && !checked.ok ? checked : NO_FAULTS;
   return {
     draft,
@@ -189,16 +233,22 @@ function useTemplateForm({ language, row, rows, done }: Opened) {
     /** What is wrong with the setup, line by line, as the check says it. */
     lines: faults.messages.filter((line) => line.startsWith("body")),
     busy,
-    unsaved: !taken && holdsEdits(row, draft),
-    change: (part: Partial<TemplateDraft>) => setDraft({ ...draft, ...part }),
+    unsaved: !taken && holdsEdits(row, rows, draft),
+    change: (part: Partial<TemplateDraft>) => put({ ...draft, ...part }),
     send: (form: HTMLFormElement) => {
       setTried(true);
-      if (checked.ok) {
-        const path = rowPath(TEMPLATES_API, key);
-        void save([{ method: "PUT", path, payload: checked.doc }]);
-      } else {
+      if (!checked.ok) {
         focusFirst(form);
+        return;
       }
+      const { doc } = checked;
+      void save(async () => {
+        if ((await unchanged(source, row === null ? newKeyIn : ROWS.holds(key))) === null) {
+          return null;
+        }
+        setSent({ key, holds: templateHolds(doc) });
+        return [{ method: "PUT", path: rowPath(TEMPLATES_API, key), payload: doc }];
+      });
     },
   };
 }
@@ -241,37 +291,47 @@ function Setup({
   );
 }
 
-/** Which template a new one takes its setup from. */
+/** Which template a new one takes its setup from. What somebody has written in the setup is not replaced unasked. */
 function StartsFrom({
   language,
   rows,
-  busy,
-  change,
-}: Speaks &
-  Readonly<{ rows: Templates; busy: boolean; change: (part: Partial<TemplateDraft>) => void }>) {
+  form: { draft, busy, change },
+}: Speaks & Readonly<{ rows: Templates; form: Form }>) {
+  const t = translatorFor(language);
   const [from, setFrom] = useState(rows[0]?.key ?? "");
+  const { ask, dialog } = useConfirmation(language);
+  const start = (next: string) => {
+    setFrom(next);
+    change({ body: bodyText(rows.find(({ key }) => key === next)?.body ?? {}) });
+  };
+  const choose = (next: string) =>
+    isOwnSetup(rows, draft.body)
+      ? ask({
+          title: t("setup.unsaved.title"),
+          body: t("common.unsavedBody"),
+          confirmLabel: t("setup.unsaved.confirm"),
+          tone: "danger",
+          run: () => start(next),
+        })
+      : start(next);
   return (
-    <Field label={translatorFor(language)("hq.catalog.template.start")}>
-      <Select
-        value={from}
-        disabled={busy}
-        onChange={({ target }) => {
-          setFrom(target.value);
-          change({ body: bodyText(rows.find(({ key }) => key === target.value)?.body ?? {}) });
-        }}
-      >
-        {rows.map(({ key, name }) => (
-          <option key={key} value={key}>
-            {textIn(name, language)}
-          </option>
-        ))}
-      </Select>
-    </Field>
+    <>
+      <Field label={t("hq.catalog.template.start")}>
+        <Select value={from} disabled={busy} onChange={({ target }) => choose(target.value)}>
+          {rows.map(({ key, name }) => (
+            <option key={key} value={key}>
+              {textIn(name, language)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {dialog}
+    </>
   );
 }
 
 function TemplateDrawer(props: Opened) {
-  const { language, row, rows, close } = props;
+  const { language, row, source, close } = props;
   const t = translatorFor(language);
   const form = useTemplateForm(props);
   const { draft, key, wrong, busy, unsaved, change, send } = form;
@@ -300,9 +360,7 @@ function TemplateDrawer(props: Opened) {
           <OfferCard language={code} cover={key} name={draft.name} body={parseBody(draft.body)} />
         )}
       />
-      {row === null ? (
-        <StartsFrom language={language} rows={rows} busy={busy} change={change} />
-      ) : null}
+      {row === null ? <StartsFrom language={language} rows={source.known} form={form} /> : null}
       <InBoth
         language={language}
         labels={{ ar: t("events.field.nameAr"), en: t("events.field.nameEn") }}
@@ -336,7 +394,7 @@ export function CatalogTemplates({ language }: Speaks) {
   const read = useConsoleRead(TEMPLATES_API, readTemplates);
   const { editing, adding, close } = useDrawerAddress();
   const { saved } = useToast();
-  const { back, dialog } = useRowBack(language, TEMPLATES_API, read.reload);
+  const { back, dialog } = useRowBack(language, ROWS, read.refresh);
   return (
     <>
       <Answer language={language} read={read}>
@@ -352,7 +410,7 @@ export function CatalogTemplates({ language }: Speaks) {
                       language={language}
                       row={row}
                       reload={read.reload}
-                      back={() => back(row.key)}
+                      back={() => back(row.key, rows)}
                     />
                   ))}
                 </List>
@@ -362,10 +420,11 @@ export function CatalogTemplates({ language }: Speaks) {
                   key={adding ? "new" : open?.key}
                   language={language}
                   row={adding ? null : open}
-                  rows={rows}
+                  source={{ ...ROWS, known: rows, renew: read.refresh }}
                   close={close}
-                  done={() => {
-                    saved(open === null ? undefined : () => back(open.key));
+                  done={(last) => {
+                    const now = open === null ? undefined : readSavedTemplate(last?.body);
+                    saved(now && open ? () => back(open.key, now) : undefined);
                     close();
                     void read.reload();
                   }}

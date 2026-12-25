@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { awardOf } from "#src/event/award.ts";
 import { emptyPurses, noteBalance } from "#src/event/purse.ts";
 import { paidExtrasOf } from "#src/event/quests-api.ts";
-import { usePurseSteps } from "#src/seal/use-purse-steps.ts";
+import { useFirstPurse, usePurseSteps } from "#src/seal/use-purse-steps.ts";
 import { aQuest } from "#src/testing/quests.ts";
 import { runHook } from "#src/testing/run-hook.ts";
 
@@ -30,6 +30,30 @@ describe("the purse on the seal of a quest the event's team finished", () => {
     const award = won({ balance: 160 });
     const hook = await runHook(() => usePurseSteps(EVENT, award));
     expect(hook.now()).toEqual({ before: 120, sealed: 160, after: 160 });
+    await hook.leaves();
+  });
+});
+
+describe("the purse of the first beat", () => {
+  it("keeps its number while a code is checked, also once the answer has been noted", async () => {
+    noteBalance(EVENT, 120);
+    let award: ReturnType<typeof won> | null = null;
+    const hook = await runHook(() => useFirstPurse(EVENT, award));
+    expect(hook.now()).toEqual({ before: 120, after: 120 });
+    // The answer goes into the purse as it is read, and the seal tells of it a moment later.
+    await hook.does(() => noteBalance(EVENT, 160));
+    expect(hook.now()).toEqual({ before: 120, after: 120 });
+    award = won({ balance: 160 });
+    await hook.draws();
+    expect(hook.now()).toEqual({ before: 120, after: 160 });
+    await hook.leaves();
+  });
+
+  it("takes the first number that comes, and shows none before", async () => {
+    const hook = await runHook(() => useFirstPurse(EVENT, null));
+    expect(hook.now()).toBeNull();
+    await hook.does(() => noteBalance(EVENT, 40));
+    expect(hook.now()).toEqual({ before: 40, after: 40 });
     await hook.leaves();
   });
 });

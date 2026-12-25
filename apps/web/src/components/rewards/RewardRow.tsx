@@ -115,6 +115,7 @@ function Refill({
   return (
     <span className={styles.refill}>
       <Button
+        changes
         size="sm"
         aria-label={t("liveOps.rowAction", { action: label, name: rewardNameIn(reward, language) })}
         onClick={open}

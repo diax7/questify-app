@@ -22,10 +22,11 @@ import {
 import { useTierMoves } from "#src/components/sponsors/use-tier-moves.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { LISTED_NAMES, sponsorName, taggedLabels, type TagChoices } from "#src/lib/sponsors.ts";
-import { useAddress } from "#src/ui/address.tsx";
+import { useOpening } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
@@ -87,7 +88,7 @@ function useLosses(place: Place, choices: TagChoices) {
 
 /** Which sponsor the address opens, or a new one and the tier whose band was pressed. Nothing of an archived event. */
 function useOpenSponsor({ needs, sponsors, changes }: EventSponsors) {
-  const address = useAddress(["edit", "new"]);
+  const address = useOpening(["edit", "new"]);
   const asked = address.read("new");
   const named = address.read("edit");
   const opened = useOpened(changes ? sponsors : [], named);
@@ -157,7 +158,7 @@ function NoSponsors({
     <StateView
       art="guide-point"
       title={t("studio.empty.sponsors")}
-      action={add && <Button onClick={add}>{t("studio.empty.sponsors.action")}</Button>}
+      action={<FirstAction onClick={add}>{t("studio.empty.sponsors.action")}</FirstAction>}
     />
   );
 }

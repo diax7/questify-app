@@ -330,3 +330,10 @@
 [data-flat] > .opened {
   padding-inline: var(--space-md);
 }
+
+/* So have all rows on a phone. */
+@container (max-width: 42rem) {
+  .opened {
+    padding-inline: var(--space-md);
+  }
+}

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { groupCount, groupParts } from "#src/analytics/sponsor";
+import { groupCount, groupPartSchema, groupParts } from "#src/analytics/sponsor";
 import type { Economy, Participation, QuestsAnalytics } from "#src/analytics/analytics";
 import type { ExportStart, SurveyExport } from "#src/exports/exports";
 
@@ -7,7 +7,8 @@ import type { ExportStart, SurveyExport } from "#src/exports/exports";
  * The event's one-page report (T-608, FR-1208, ADR-393): the headline numbers, the most popular quests and rewards and
  * each survey's results, for a client or a sponsor. It holds no player. Event-wide figures are shown as they are (the
  * reader ran the event); the count of one quest, one reward or one answer choice is left out when it is one to four
- * players, and a survey with fewer than that many responses shows no result at all.
+ * players, and a survey with fewer than that many responses shows no result at all. A larger reward or choice that is
+ * left out with them, so that the total does not give one back, says "more" (`groupParts`).
  */
 
 /** How many quests, rewards, surveys, questions and choices fit on the page. */
@@ -29,7 +30,7 @@ const surveyQuestionSchema = z.strictObject({
   /** Players who answered; null when fewer than the floor. */
   answered: shown,
   average: z.number().nullable(),
-  choices: z.array(z.strictObject({ text, count: shown })).nullable(),
+  choices: z.array(z.strictObject({ text, count: groupPartSchema })).nullable(),
   /** Written answers are counted, never quoted: free text can point at a person. */
   written: shown,
 });
@@ -61,7 +62,7 @@ export const reportSchema = z.strictObject({
     redeemed: count,
   }),
   quests: z.array(z.strictObject({ title: text, done: shown })),
-  rewards: z.array(z.strictObject({ name: text, redeemed: shown })),
+  rewards: z.array(z.strictObject({ name: text, redeemed: groupPartSchema })),
   surveys: z.array(surveySchema),
   moreSurveys: count,
 });

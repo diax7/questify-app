@@ -208,8 +208,8 @@ function Edit(props: Props) {
           error={says(problems.bonusPoints)}
         >
           <Input
-            type="number"
             inputMode="numeric"
+            autoComplete="off"
             dir="ltr"
             value={draft.bonus}
             disabled={saving}

@@ -12,6 +12,7 @@ import { Animated, Pressable, StyleSheet } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import type { ArtName } from "#src/art/registry.ts";
 import { useReduceMotion } from "#src/motion/settings.ts";
+import { beat, nativeDriver } from "#src/motion/timing.ts";
 import { GamePicture, useGameArt } from "#src/games/art.tsx";
 import { GameStatus, useTimeLeft } from "#src/games/GameStatus.tsx";
 import type { Room } from "#src/games/room.tsx";
@@ -67,8 +68,10 @@ function Card({
       setFace(up);
       return;
     }
-    Animated.timing(turn, { toValue: up ? 1 : 0, duration: 220, useNativeDriver: true }).start();
-    const swap = setTimeout(() => setFace(up), 110);
+    const timing = { duration: beat.arrive, useNativeDriver: nativeDriver };
+    Animated.timing(turn, { ...timing, toValue: up ? 1 : 0 }).start();
+    // Seen from its edge, a card changes its face.
+    const swap = setTimeout(() => setFace(up), beat.arrive / 2);
     return () => clearTimeout(swap);
   }, [up, reduce, turn]);
   const rotation = turn.interpolate({
@@ -100,6 +103,7 @@ function Card({
           <GamePicture
             imageId={own}
             label={pictureName}
+            size="small"
             style={[box, s.own]}
             fallback={<Art name={card.art} size={size} />}
           />

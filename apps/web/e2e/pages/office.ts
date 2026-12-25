@@ -17,6 +17,7 @@ export const OFFICE_PAGES: readonly LayoutPage[] = [
     name: "analytics-report",
     path: (ids) => `${event(ids)}/analytics/report`,
     ready: titled("report.title"),
+    paper: "main article",
   },
   eventPage("change-sets", "studio.menu.history"),
   { name: "team", path: (ids) => `${organizer(ids)}/team`, ready: titled("staff.team") },

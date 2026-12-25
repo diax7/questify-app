@@ -69,7 +69,7 @@ function JoinForm({
         readOnly
         hidden
       />
-      <NewPasswordFields language={language} disabled={busy} errors={errors} />
+      <NewPasswordFields language={language} newAccount disabled={busy} errors={errors} />
       <WaitButton language={language} variant="primary" wait={wait} busy={busy}>
         {t("staff.acceptInvite")}
       </WaitButton>

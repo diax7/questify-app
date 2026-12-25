@@ -22,6 +22,7 @@ import { Avatar } from "#src/ui/Avatar.tsx";
 import { Drawer } from "#src/ui/Drawer.tsx";
 import { Badge, Muted } from "#src/ui/Feedback.tsx";
 import { Facts } from "#src/ui/ListRow.tsx";
+import { Changes } from "#src/ui/ReadOnly.tsx";
 import { Stack, SubHeading } from "#src/ui/Section.tsx";
 import { Prose, TextLink } from "#src/ui/Text.tsx";
 
@@ -173,14 +174,16 @@ export function TicketDrawer({
     >
       <Asked language={language} ticket={ticket} pages={pages} textId={textId} />
       {waits ? (
-        <ReplyForm
-          language={language}
-          api={api}
-          ticketId={ticket.id}
-          field={field}
-          textId={textId}
-          done={done}
-        />
+        <Changes>
+          <ReplyForm
+            language={language}
+            api={api}
+            ticketId={ticket.id}
+            field={field}
+            textId={textId}
+            done={done}
+          />
+        </Changes>
       ) : null}
       {passing ? (
         <AskQuestify

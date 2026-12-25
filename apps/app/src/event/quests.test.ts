@@ -11,7 +11,12 @@ import {
 } from "#src/event/quests-api.ts";
 import { aQuest, aStage } from "#src/testing/quests.ts";
 
-const EVENT = { statusNow: "live", timezone: "Asia/Riyadh" };
+const EVENT = {
+  statusNow: "live",
+  timezone: "Asia/Riyadh",
+  startsAt: "2026-11-12T13:00:00.000Z",
+  endsAt: null,
+};
 
 const withQuest = (fields: Record<string, unknown>) => ({
   event: EVENT,
@@ -39,6 +44,21 @@ describe("readQuests and questsAnswer", () => {
   it("reads the event and well-formed categories", () => {
     expect(questsAnswer(ok(body))).toEqual({ kind: "quests", view: body });
     expect(readQuests({ event: EVENT, categories: [] })).toEqual({ event: EVENT, categories: [] });
+  });
+
+  it("reads the event's own times and the steps its team skipped, which an older API does not say", () => {
+    const older = { statusNow: "live", timezone: "Asia/Riyadh" };
+    expect(readQuests({ event: older, categories: [] })?.event).toEqual({
+      ...older,
+      startsAt: null,
+      endsAt: null,
+    });
+    const read = [true, false, undefined].map((skipped) => readQuests(withQuest({ skipped })));
+    expect(read.map((view) => view?.categories[0]?.quests[0]?.skipped)).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   it("keeps the next quest as the server names it, apart from an older API that names none", () => {
@@ -121,24 +141,27 @@ describe("categorySummary", () => {
     ).toBe(10);
   });
 
-  it("adds points earned of those available, and quests finished (the FR-230 example)", () => {
+  it("adds points earned of those available, and quests done, once is enough (the FR-230 example)", () => {
     const quests = [
       aQuest("a", { points: 1000, done: 1, earned: 1000, state: "done" }),
       aQuest("b", { points: 500, repeatCap: 2, done: 2, earned: 1000, state: "done" }),
       aQuest("c", { points: 1000, repeatCap: 2, done: 1, earned: 0 }),
-      ...Array.from({ length: 7 }, (_, n) => aQuest(`x${n}`, { points: 1000 })),
+      aQuest("d", { points: 1000, waiting: 1 }),
+      ...Array.from({ length: 6 }, (_, n) => aQuest(`x${n}`, { points: 1000 })),
     ];
     expect(categorySummary({ quests })).toEqual({
       earned: 2000,
       available: 1000 + 1000 + 2000 + 7000,
-      finished: 2,
+      finished: 3,
       total: 10,
     });
   });
 
   it("shows earned points as they are, even above what the quest gives now", () => {
     expect(
-      categorySummary({ quests: [aQuest("a", { points: 50, earned: 100, state: "done" })] }),
+      categorySummary({
+        quests: [aQuest("a", { points: 50, earned: 100, done: 1, state: "done" })],
+      }),
     ).toEqual({
       earned: 100,
       available: 50,
@@ -599,6 +622,7 @@ describe("readQuests, field by field", () => {
       waiting: 0,
       waitingPoints: null,
       livePoll: false,
+      skipped: false,
       lock: null,
       steps: null,
       item: null,

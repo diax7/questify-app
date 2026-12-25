@@ -16,6 +16,8 @@ import {
 } from "#src/lib/home-content-editor.ts";
 
 const WRONG = "Put this right";
+/** What a text says itself while it is written in neither language. */
+const NEITHER = "Write it in Arabic or English.";
 const words = (en: string) => ({ ar: "", en });
 const slide = { ...emptySlide(), title: words("Hi") };
 const link = { ...emptyLink(), label: words("Go") };
@@ -60,20 +62,23 @@ const entries = (html: string) => html.split("<section").slice(1);
 
 describe("what is wrong with an organizer's words", () => {
   it.each([
-    ["the second slide", "banner", { banner: [slide, emptySlide()] }],
-    ["the second link", "quickLinks", { quickLinks: [link, emptyLink()] }],
+    ["the second slide", NEITHER, "banner", { banner: [slide, emptySlide()] }],
+    ["the second link", NEITHER, "quickLinks", { quickLinks: [link, emptyLink()] }],
     [
       "a link's address",
+      WRONG,
       "quickLinks",
       { quickLinks: [link, { ...link, action: { type: "link", url: "" } }] },
     ],
     [
       "a slide's quest",
+      WRONG,
       "banner",
       { banner: [slide, { ...slide, action: { type: "quest", questId: "" } }] },
     ],
     [
       "the picture of a part of the page",
+      WRONG,
       "page",
       {
         page: {
@@ -82,12 +87,12 @@ describe("what is wrong with an organizer's words", () => {
         },
       },
     ],
-  ] as const)("is said once, under its field, in %s", (_name, block, parts) => {
+  ] as const)("is said once, under its field, in %s", (_name, says, block, parts) => {
     const content: HomeContent = { ...EMPTY_CONTENT, ...(parts as Partial<HomeContent>) };
     const [first = "", second = ""] = entries(home(block, content, faultIn(content)));
-    expect(count(second, WRONG)).toBe(1);
+    expect(count(second, says)).toBe(1);
     expect(second).toContain('aria-invalid="true"');
-    expect(first).not.toContain(WRONG);
+    expect(first).not.toContain(says);
     expect(first).not.toContain("aria-invalid");
   });
 
@@ -101,7 +106,7 @@ describe("what is wrong with an organizer's words", () => {
       ...EMPTY_CONTENT,
       page: { title: words(""), blocks: [{ kind: "text", text: words("No bags") }] },
     };
-    expect(count(home("page", titleless, faultIn(titleless)), WRONG)).toBe(1);
+    expect(count(home("page", titleless, faultIn(titleless)), NEITHER)).toBe(1);
   });
 
   it("is said in the sections of the info page", () => {

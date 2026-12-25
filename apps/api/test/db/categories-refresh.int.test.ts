@@ -23,6 +23,9 @@ const refusal = async (work: Promise<unknown>): Promise<string> => {
 };
 
 const as = (player: string): RequestContext => ({ playerId: player });
+/** A moment of the event `e` in SQL: so many event days from today, and hours after that day's start. */
+const days = (offset: number, hours = 0) =>
+  `event_day_start(e, event_day(now(), e) + ${offset}) + interval '${hours} hours'`;
 const VERIFICATION: Readonly<Record<string, string>> = {
   scan_qr: "{quest_qr}",
   challenge: "{my_qr}",
@@ -31,8 +34,8 @@ const VERIFICATION: Readonly<Record<string, string>> = {
 /**
  * Daily and weekly category refresh in the database (T-304c, migration 0046, ADR-204): the repeat cap, "done", the
  * gates, the bonus and what the list says was earned (0260), all counted inside the current period; the occurrence and
- * the points kept for life; switches between refresh modes; only repeatable types in a refreshing category. A day
- * passing is played by moving rows back a day.
+ * the points kept for life; switches between refresh modes; only repeatable types in a refreshing category; the clock
+ * that stops with the event (0262, ADR-901). A day passing is played by moving rows back a day.
  */
 describe.skipIf(TEST_DATABASE_URL === undefined)("category refresh (database)", () => {
   let db: TestDatabase;
@@ -197,6 +200,56 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("category refresh (database)", 
         [event, offset],
       )
     )[0]?.at;
+
+  /** An event that began ten event days ago and ends at the moment given, in event days from today. */
+  const endingAt = async (end: string, start = days(-10, 6)): Promise<string> => {
+    const event = await newEvent();
+    await owner(`UPDATE event e SET starts_at = ${start}, ends_at = ${end} WHERE e.id = $1`, [
+      event,
+    ]);
+    return event;
+  };
+  /** A quest done an hour into an event day, and the stage's bonus of that day's or week's start, as they were paid. */
+  const paidOn = async (
+    paid: Readonly<{ event: string; group: string; quest: string; enrollment: string }>,
+    day: number,
+    period = day,
+  ) => {
+    const { event, group, quest, enrollment } = paid;
+    const [completion] = await owner<{ id: string }>(
+      `INSERT INTO quest_completion (organizer_id, event_id, enrollment_id, quest_id, occurrence, method,
+                                     idempotency_key, created_at)
+       SELECT $1, $2, $3, $4, 100 + $5::int, 'code', 'day ' || $5::int, ${days(day, 1)} FROM event e WHERE e.id = $2
+       RETURNING id`,
+      [ids.orgA, event, enrollment, quest, day],
+    );
+    await owner(
+      `INSERT INTO ledger_entry (organizer_id, event_id, enrollment_id, kind, score_delta, balance_delta, quest_id,
+                                 completion_id, actor)
+       VALUES ($1, $2, $3, 'quest', 10, 10, $4, $5, 'player')`,
+      [ids.orgA, event, enrollment, quest, completion?.id],
+    );
+    const [bonus] = await owner<{ id: string }>(
+      `INSERT INTO ledger_entry (organizer_id, event_id, enrollment_id, kind, score_delta, balance_delta,
+                                 category_id, actor, bonus_period)
+       VALUES ($1, $2, $3, 'bonus', 25, 25, $4, 'system', $5) RETURNING id`,
+      [ids.orgA, event, enrollment, group, await dayStart(event, period)],
+    );
+    await owner(
+      `INSERT INTO category_bonus (organizer_id, event_id, enrollment_id, category_id, entry_id, period_start)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [ids.orgA, event, enrollment, group, bonus?.id, await dayStart(event, period)],
+    );
+  };
+  /** When a stage of an event with that end starts again, and the day its next period would begin. */
+  const nextStart = async (refresh: string, end: string) => {
+    const event = await endingAt(end);
+    const [row] = await owner<{ at: Date | null }>(
+      `SELECT category_resets_at(c, e) AS at FROM category c JOIN event e ON e.id = c.event_id WHERE c.id = $1`,
+      [await newCategory(event, { refresh })],
+    );
+    return { at: row?.at ?? null, day: await dayStart(event, refresh === "daily" ? 1 : 4) };
+  };
 
   describe("the repeat cap per period", () => {
     it("refuses a daily quest twice in one day and pays it again the next, points kept", async () => {
@@ -570,6 +623,98 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("category refresh (database)", 
     });
   });
 
+  describe("once the event is over (ADR-901)", () => {
+    const asItStood = {
+      done: 1,
+      earned: "10",
+      bonus_earned: "25",
+      bonus_settled: true,
+      resets_at: null,
+    };
+    const empty = { done: 0, earned: "0", bonus_earned: "0", bonus_settled: false };
+
+    it("keeps the last day as it stood, and nobody adds to it", async () => {
+      // The last day began two days ago and the event ended 20 hours later.
+      const event = await endingAt(days(-2, 20));
+      const group = await newCategory(event, { bonus: 25, order: "in_order" });
+      const quest = await newQuest(event, group);
+      const next = await newQuest(event, group);
+      const { player, enrollment } = await member(event);
+      await paidOn({ event, group, quest, enrollment }, -3);
+      await paidOn({ event, group, quest, enrollment }, -2);
+      expect(await readQuest(player, event, quest)).toMatchObject(asItStood);
+      expect(await readQuest(player, event, next)).toMatchObject({ done: 0, lock: null });
+      expect(await refusal(code(player, next))).toBe("QN403:event_not_live");
+      expect(await refusal(award(event, enrollment, next))).toBe("QN403:event_not_live");
+    });
+
+    it("leaves what was open at the end open: the day before the last does not count", async () => {
+      const event = await endingAt(days(-2, 20));
+      const group = await newCategory(event, { bonus: 25 });
+      const quest = await newQuest(event, group);
+      const { player, enrollment } = await member(event);
+      await paidOn({ event, group, quest, enrollment }, -3);
+      expect(await readQuest(player, event, quest)).toMatchObject({ ...empty, resets_at: null });
+    });
+
+    it("counts an end exactly at the start of a day with the day before it", async () => {
+      const event = await endingAt(days(-1));
+      const group = await newCategory(event, { bonus: 25 });
+      const quest = await newQuest(event, group);
+      const { player, enrollment } = await member(event);
+      await paidOn({ event, group, quest, enrollment }, -2);
+      expect(await readQuest(player, event, quest)).toMatchObject(asItStood);
+    });
+
+    it("keeps the last week as it stood", async () => {
+      // Began 24 event days ago, so its weeks began 24, 17, 10 and 3 days ago; it ended on the last day of the third.
+      const event = await endingAt(days(-4, 20), days(-24, 6));
+      const group = await newCategory(event, { refresh: "weekly", bonus: 25 });
+      const quest = await newQuest(event, group);
+      const { player, enrollment } = await member(event);
+      await paidOn({ event, group, quest, enrollment }, -11, -17);
+      await paidOn({ event, group, quest, enrollment }, -9, -10);
+      expect(await readQuest(player, event, quest)).toMatchObject(asItStood);
+    });
+
+    it("stands still from the moment a team ends the event early, also on the days after", async () => {
+      const event = await newEvent();
+      const quest = await newQuest(event, await newCategory(event));
+      const { player, enrollment } = await member(event);
+      await code(player, quest);
+      expect((await readQuest(player, event, quest))?.resets_at).toEqual(await dayStart(event, 1));
+      await query(team(), "SELECT end_event_early($1, $2)", [event, randomUUID()]);
+      const ended = { done: 1, earned: "10", resets_at: null };
+      expect(await readQuest(player, event, quest)).toMatchObject(ended);
+      await nextDay(enrollment);
+      await owner(
+        `UPDATE event SET starts_at = starts_at - interval '1 day', ends_at = ends_at - interval '1 day' WHERE id = $1`,
+        [event],
+      );
+      expect(await readQuest(player, event, quest)).toMatchObject(ended);
+    });
+
+    it("names the next start only when the event is still on then", async () => {
+      for (const refresh of ["daily", "weekly"]) {
+        const first = refresh === "daily" ? 1 : 4;
+        expect((await nextStart(refresh, days(first))).at, refresh).toBeNull();
+        const going = await nextStart(refresh, `${days(first)} + interval '1 second'`);
+        expect(going.at, refresh).toEqual(going.day);
+      }
+    });
+
+    it("goes by today in a draft, whatever dates it has: a rehearsal has no end", async () => {
+      const event = await endingAt(days(-2, 20));
+      await owner("UPDATE event SET status = 'draft' WHERE id = $1", [event]);
+      const [row] = await owner<{ starts: Date; resets: Date }>(
+        `SELECT category_period_start(c, e) AS starts, category_resets_at(c, e) AS resets
+         FROM category c JOIN event e ON e.id = c.event_id WHERE c.id = $1`,
+        [await newCategory(event)],
+      );
+      expect(row).toEqual({ starts: await dayStart(event), resets: await dayStart(event, 1) });
+    });
+  });
+
   describe("switching the refresh", () => {
     it("daily to none: the bonus is not repaid and a capped quest stays capped", async () => {
       const event = await newEvent();
@@ -643,6 +788,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("category refresh (database)", 
         "SELECT category_period_start(NULL::category, NULL::event)",
         "SELECT category_resets_at(NULL::category, NULL::event)",
         "SELECT period_count(gen_random_uuid(), NULL::quest)",
+        "SELECT event_clock(NULL::event)",
       ]) {
         await expect(query(team(), sql), sql).rejects.toMatchObject({ code: "42501" });
       }

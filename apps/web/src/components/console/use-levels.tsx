@@ -9,16 +9,18 @@ import {
   type XpTableDoc,
   type XpTablePreview,
 } from "@questify/shared";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAgreed, type Question } from "#src/components/console/use-agreed.ts";
 import { useDraft } from "#src/components/console/use-draft.ts";
-import { useChange } from "#src/components/organizer/use-change.ts";
+import { useCalls, type Sent } from "#src/components/console/use-saving.ts";
+import { useUnchanged } from "#src/components/console/use-unchanged.ts";
 import { useConfirmation, type Confirmation } from "#src/components/useConfirmation.tsx";
 import {
   LEVEL_TITLES_API,
   checkLevelTitles,
   isLevelTitlesDirty,
   levelTitlesDraftOf,
+  readLevelTitles,
   revertPath,
   type LevelTitleDraft,
 } from "#src/lib/console-catalog.ts";
@@ -31,7 +33,11 @@ import {
   isEmptyTitle,
   isXpTableDirty,
   readPreview,
+  readXpTable,
+  rowsOver,
   sentTitles,
+  tableHolds,
+  titlesOver,
   withLevelAdded,
   wrongTitles,
   xpDraftOf,
@@ -55,17 +61,19 @@ export function openAt(editing: string | null, kind: "level" | "title"): number 
 
 const NO_TITLE: LevelTitleDraft = { levelFrom: "", name: { ar: "", en: "" } };
 
-type Saved = Readonly<{
+type Stored = Readonly<{
   table: XpTableAdmin;
   set: LevelTitlesAdmin;
+  /** Reads everything again after a change of its own, and `refresh` after one that somebody else has made. */
   reload: () => Promise<void>;
+  refresh: () => Promise<void>;
 }>;
 
 /** What a table does to players, asked before it is saved: about how many go up and are paid, and how many go down. */
 function questionOf(
   language: Language,
   { up, down, levels }: XpTablePreview,
-  run: () => Promise<void>,
+  run: Confirmation["run"],
 ): Confirmation {
   const t = translatorFor(language);
   const lines = [
@@ -109,9 +117,9 @@ const loweringOf =
  * The drafts of the two documents, what is wrong in them, and every way to change them. What was added and left empty is not
  * part of them, and only wrong while its drawer is open.
  */
-function useDrafts({ table, set }: Saved, editing: string | null) {
-  const xp = useDraft(table, xpDraftOf);
-  const names = useDraft(set, levelTitlesDraftOf);
+function useDrafts({ table, set }: Stored, editing: string | null) {
+  const xp = useDraft(table, xpDraftOf, rowsOver);
+  const names = useDraft(set, levelTitlesDraftOf, titlesOver);
   const rows = begunRows(xp.draft);
   const titles = sentTitles(names.draft);
   const checkedRows = checkXpTable(rows);
@@ -134,6 +142,8 @@ function useDrafts({ table, set }: Saved, editing: string | null) {
     checkedRows,
     checkedTitles,
     wrongNames,
+    /** Whether the title at this place is the one that is saved for the first level: it stays there. */
+    isFirst: (at: number): boolean => set.titles[at]?.levelFrom === 1,
     /** The drawers in which something is wrong, the first one first. */
     faults: [...wrongRows, ...[...wrongNames].map((name) => titleKey(Number.parseInt(name, 10)))],
     tableUnsaved: isXpTableDirty(table, rows),
@@ -157,6 +167,7 @@ function useDrafts({ table, set }: Saved, editing: string | null) {
     /** Its place stays, empty, so the drawer that is still open never shows the title after it. */
     removeTitle: (at: number) =>
       names.put(names.draft.map((title, place) => (place === at ? NO_TITLE : title))),
+    dropRows: xp.drop,
     drop: () => {
       xp.drop();
       names.drop();
@@ -166,55 +177,91 @@ function useDrafts({ table, set }: Saved, editing: string | null) {
 
 type Drafts = ReturnType<typeof useDrafts>;
 
+const titlesHold = ({ titles }: LevelTitlesAdmin) => titles;
+
 /** The calls: the table first, since it asks what it does to players, then the titles; and the way back for each. */
-function useCalls(language: Language, drafts: Drafts, { reload }: Saved, done: () => void) {
+function useSends(
+  language: Language,
+  drafts: Drafts,
+  { table, set, reload, refresh }: Stored,
+  leave: () => void,
+) {
   const t = translatorFor(language);
   const { ask, dialog: question } = useConfirmation(language);
   const agreed = useAgreed(language);
   const { saved, say, failed } = useToast();
-  const { busy, send } = useChange(language, "", (body) =>
+  const unchanged = useUnchanged(language);
+  const { busy, run } = useCalls(language, (body) =>
     isBusy(undefined, body) ? t("console.catalog.xp.busy") : agreed.own(body),
   );
-  const back = (api: string) =>
-    void agreed.start(loweringOf(language), async (yes) => {
+  /** The titles may stand in other places by now, so an open drawer closes: what is typed in it waits in the page. */
+  const renew = async () => {
+    leave();
+    await refresh();
+  };
+  const tableIs = (known: XpTableAdmin) =>
+    unchanged({ path: XP_TABLE_API, read: readXpTable, known, renew }, tableHolds);
+  const titlesAre = (known: LevelTitlesAdmin) =>
+    unchanged({ path: LEVEL_TITLES_API, read: readLevelTitles, known, renew }, titlesHold);
+  const back = (api: string, stillThere: () => Promise<unknown>) =>
+    void agreed.start(loweringOf(language), (yes) => {
       const payload = yes ? { confirmed: true } : {};
-      if ((await send({ method: "POST", path: revertPath(api), payload })) !== null) {
-        say(t("console.catalog.reverted"));
-        await reload();
+      return run(
+        async () =>
+          (await stillThere()) === null
+            ? null
+            : [{ method: "POST", path: revertPath(api), payload }],
+        async ({ all }) => {
+          if (all) {
+            say(t("console.catalog.reverted"));
+            await reload();
+          }
+        },
+      );
+    });
+  const backTitles = (known: LevelTitlesAdmin) => back(LEVEL_TITLES_API, () => titlesAre(known));
+  const { checkedTitles, titlesUnsaved } = drafts;
+  const titles =
+    titlesUnsaved && checkedTitles.ok
+      ? ({ method: "PUT", path: LEVEL_TITLES_API, payload: checkedTitles.doc } as const)
+      : null;
+  /** A refused document keeps what was typed; one that was taken before it is saved all the same. */
+  const settle = async ({ all, taken }: Sent, undo?: () => void) => {
+    if (all) {
+      saved(undo);
+      leave();
+    }
+    if (taken > 0) {
+      await reload();
+      (all ? drafts.drop : drafts.dropRows)();
+    }
+  };
+  const saveTitles = () =>
+    run(
+      async () => (titles === null || (await titlesAre(set)) === null ? null : [titles]),
+      (sent) => {
+        const now = readLevelTitles(sent.last?.body);
+        return settle(sent, now && (() => backTitles(now)));
+      },
+    );
+  const saveTable = (doc: XpTableDoc) => {
+    const put = () =>
+      run(async () => {
+        const same =
+          (await tableIs(table)) !== null && (titles === null || (await titlesAre(set)) !== null);
+        const payload = { ...doc, confirmed: true };
+        return same
+          ? [{ method: "PUT", path: XP_TABLE_API, payload }, ...(titles === null ? [] : [titles])]
+          : null;
+      }, settle);
+    return run([{ method: "POST", path: XP_PREVIEW_API, payload: doc }], ({ last }) => {
+      const preview = last === null ? null : readPreview(last.body);
+      if (preview === undefined) {
+        failed();
+      } else if (preview !== null) {
+        ask(questionOf(language, preview, put));
       }
     });
-  const saveTitles = async (): Promise<boolean> => {
-    const { checkedTitles, titlesUnsaved } = drafts;
-    if (!titlesUnsaved || !checkedTitles.ok) {
-      return true;
-    }
-    const payload = checkedTitles.doc;
-    return (await send({ method: "PUT", path: LEVEL_TITLES_API, payload })) !== null;
-  };
-  /** A refused document keeps what was typed; one that was taken before it is saved all the same. */
-  const finish = async (undo?: () => void) => {
-    if (await saveTitles()) {
-      saved(undo);
-      done();
-    }
-    await reload();
-  };
-  const saveTable = async (doc: XpTableDoc) => {
-    const answer = await send({ method: "POST", path: XP_PREVIEW_API, payload: doc });
-    const preview = answer === null ? null : readPreview(answer.body);
-    if (preview === undefined) {
-      failed();
-    }
-    if (preview === null || preview === undefined) {
-      return;
-    }
-    const put = async () => {
-      const payload = { ...doc, confirmed: true };
-      if ((await send({ method: "PUT", path: XP_TABLE_API, payload })) !== null) {
-        await finish();
-      }
-    };
-    ask(questionOf(language, preview, put));
   };
   const dialog: ReactNode = (
     <>
@@ -226,9 +273,9 @@ function useCalls(language: Language, drafts: Drafts, { reload }: Saved, done: (
     busy,
     dialog,
     saveTable,
-    finish,
-    backTable: () => back(XP_TABLE_API),
-    backTitles: () => back(LEVEL_TITLES_API),
+    saveTitles,
+    backTable: () => back(XP_TABLE_API, () => tableIs(table)),
+    backTitles: () => backTitles(set),
   };
 }
 
@@ -236,16 +283,21 @@ function useCalls(language: Language, drafts: Drafts, { reload }: Saved, done: (
  * The levels as the page edits them: the XP table and the titles, each a document that is saved whole. What is typed in a
  * drawer waits in the page until Save, which sends the documents that have changed and nothing else.
  */
-export function useLevels(language: Language, stored: Saved) {
+export function useLevels(language: Language, stored: Stored) {
   const { editing, edit, turnTo, close } = useDrawerAddress();
   const drafts = useDrafts(stored, editing);
   const [tried, setTried] = useState(false);
-  const calls = useCalls(language, drafts, stored, () => {
-    setTried(false);
-    if (editing !== null) {
-      close();
-    }
+  /** What is open now, not when the call was made: the way back in a message is pressed later, maybe on another tab. */
+  const leave = useRef<() => void>(undefined);
+  useEffect(() => {
+    leave.current = () => {
+      setTried(false);
+      if (editing !== null) {
+        close();
+      }
+    };
   });
+  const calls = useSends(language, drafts, stored, () => leave.current?.());
   const { faults, checkedRows, tableUnsaved, titlesUnsaved } = drafts;
   const unsaved = tableUnsaved || titlesUnsaved;
   const show = (fault: string, form: HTMLFormElement | undefined) => {
@@ -266,7 +318,7 @@ export function useLevels(language: Language, stored: Saved) {
     } else if (tableUnsaved && checkedRows.ok) {
       void calls.saveTable(checkedRows.doc);
     } else if (titlesUnsaved) {
-      void calls.finish(calls.backTitles);
+      void calls.saveTitles();
     } else {
       close();
     }

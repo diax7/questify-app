@@ -1,10 +1,8 @@
 import { cookies, headers } from "next/headers";
 import type { ReactNode } from "react";
-import { ImageScope } from "#src/components/ImageField.tsx";
 import { EventScope, type EventInfo } from "#src/components/organizer/EventScope.tsx";
 import { TitleState } from "#src/components/organizer/EventState.tsx";
 import { OrganizerShell } from "#src/components/OrganizerShell.tsx";
-import { TermsScope } from "#src/components/TermsScope.tsx";
 import { webConfig } from "#src/lib/config.ts";
 import { fetchEventFrame, type EventFrame } from "#src/lib/event-frame.ts";
 import { organizerPage, type OrganizerPage } from "#src/lib/organizer-page.ts";
@@ -37,26 +35,20 @@ export default async function EventLayout({ children, params }: Props) {
   ]);
   const shell = (
     <OrganizerShell page={page} event={{ id: eventId, suspension: frame.suspension }}>
-      <ImageScope organizerId={organizerId} eventId={eventId} photos={frame.photos}>
-        <PageStateScope state={<TitleState language={page.language} />}>{children}</PageStateScope>
-      </ImageScope>
+      <PageStateScope state={<TitleState language={page.language} />}>{children}</PageStateScope>
     </OrganizerShell>
   );
-  return (
-    <TermsScope terms={frame.terms}>
-      {page.kind === "member" ? (
-        <EventScope info={infoOf(page, eventId, frame)}>{shell}</EventScope>
-      ) : (
-        shell
-      )}
-    </TermsScope>
+  return page.kind === "member" ? (
+    <EventScope info={infoOf(page, eventId, frame)}>{shell}</EventScope>
+  ) : (
+    shell
   );
 }
 
 function infoOf(
   { language, membership }: Extract<OrganizerPage, { kind: "member" }>,
   eventId: string,
-  { facts, activation, bigScreen, invitations, suspension }: EventFrame,
+  { facts, activation, bigScreen, invitations, suspension, terms, photos }: EventFrame,
 ): EventInfo {
   const owner = membership.role === "owner";
   return {
@@ -69,5 +61,7 @@ function infoOf(
     facts,
     activation,
     gates: { owner, bigScreen, invitations },
+    terms,
+    photos,
   };
 }

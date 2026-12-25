@@ -49,6 +49,8 @@ export const EXPEDITION = {
     fall: 2300,
     /** Night falling over the town, or a lantern catching light. */
     dusk: 1700,
+    /** How long the place of a picture that does not come stays empty, before our own drawing stands in it. */
+    bones: 6000,
     /** One card of a story that goes on by itself. */
     story: 2600,
   },

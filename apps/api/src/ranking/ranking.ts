@@ -36,8 +36,10 @@ export type RankingRow = Readonly<{
 }>;
 
 /**
- * The top 10 and the reader's own place (ADR-052); `me` is null when the reader is not ranked. `today` says whether the
- * event has a today's ranking now (multi-day and live, T-216); the route also applies the owner's switch.
+ * The top 10 and the reader's own place (ADR-052), as they were kept once the event's results are confirmed (FR-606); `me`
+ * is null when the reader is not ranked, and its `nextScore` is the points of the player directly before, null for the
+ * first. `today` says whether the event has a today's ranking now
+ * (multi-day and live, T-216); the route also applies the owner's switch.
  */
 export type RankingView = Readonly<{
   rows: readonly RankingRow[];
@@ -49,6 +51,7 @@ export type RankingView = Readonly<{
     equipment: Equipment;
     level: number;
     score: number;
+    nextScore: number | null;
   }> | null;
   total: number;
   today: boolean;
@@ -60,7 +63,7 @@ export type RankingView = Readonly<{
 export type RankingScope = "event" | "today";
 
 export type Ranking = Readonly<{
-  /** Copies the player's place after their completion committed; their rank, or null (not ranked, Redis failed). */
+  /** Copies the player's place after their completion committed: the rank, or null (none, not shown, Redis failed). */
   afterCompletion: (playerId: string, completionId: string) => Promise<number | null>;
   /**
    * The same, from the entries the completion's own statement read (complete_quest_answer, ADR-671): no PostgreSQL
@@ -132,6 +135,78 @@ function rebuild(deps: RankingDeps, store: RankingStore, board: Board) {
   );
 }
 
+/** A row of a board as the database gives it; the username is null for a player the reader is not shown. */
+type ShownRow = Readonly<{
+  enrollment_id: string;
+  username: string | null;
+  avatar: string | null;
+  equipment: Equipment | null;
+  score: string;
+  level: number;
+}>;
+
+const rowOf = (row: ShownRow, rank: number, me: Own): BoardView["rows"][number] => ({
+  rank,
+  enrollmentId: row.enrollment_id,
+  username: row.username,
+  fullName: null,
+  avatar: row.avatar,
+  equipment: row.equipment,
+  hidden: row.username === null,
+  level: row.level,
+  score: Number(row.score),
+  isMe: row.enrollment_id === me.enrollmentId,
+});
+
+/** A place kept with the event's results, with how many there are. */
+type KeptRow = ShownRow & Readonly<{ place: number; total: number }>;
+
+/** The places kept with the event's results: the top, the reader's own and the one directly before; none until then. */
+async function keptIn(client: PoolClient, eventId: string): Promise<readonly KeptRow[]> {
+  const { rows } = await client.query<KeptRow>(
+    `SELECT place, enrollment_id, username, avatar, equipment, level, score, total FROM ranking_kept($1, $2)`,
+    [eventId, TOP],
+  );
+  return rows;
+}
+
+/** The ranking after the results: the kept places and the points of that moment, whatever has moved since. */
+function keptView(kept: readonly KeptRow[], me: Own): BoardView {
+  const own = kept.find((row) => row.enrollment_id === me.enrollmentId);
+  const ahead = own && kept.find((row) => row.place === own.place - 1);
+  return {
+    rows: kept.filter((row) => row.place <= TOP).map((row) => rowOf(row, row.place, me)),
+    me:
+      own === undefined
+        ? null
+        : meOf({ ...me, score: Number(own.score) }, own.place, ahead?.score ?? null),
+    total: kept[0]?.total ?? 0,
+  };
+}
+
+type Position = Readonly<{ place: number | null; total: number; nextScore: string | null }>;
+
+/** The reader's own place on a board, how many are on it, and the points of the player directly before. */
+async function positionIn(client: PoolClient, board: Board): Promise<Position> {
+  const { rows } = await client.query<{
+    place: string | null;
+    total: string;
+    next_score: string | null;
+  }>(
+    board.day === undefined
+      ? "SELECT place, total, next_score FROM ranking_position($1)"
+      : "SELECT place, total, next_score FROM ranking_day_position($1)",
+    [board.eventId],
+  );
+  // Stryker disable next-line ObjectLiteral,StringLiteral: unreachable: the reader's own active enrollment was found first, so the position always answers one row
+  const row = rows[0] ?? { place: null, total: "0", next_score: null };
+  return {
+    place: row.place === null ? null : Number(row.place),
+    total: Number(row.total),
+    nextScore: row.next_score,
+  };
+}
+
 function fromPostgres(
   deps: RankingDeps,
   board: Board,
@@ -140,46 +215,17 @@ function fromPostgres(
 ): Promise<BoardView> {
   const daily = board.day !== undefined;
   return inContext(deps, { playerId }, async (client) => {
-    const top = await client.query<{
-      enrollment_id: string;
-      username: string | null;
-      avatar: string | null;
-      equipment: Equipment | null;
-      score: string;
-      level: number;
-    }>(
+    const top = await client.query<ShownRow>(
       daily
         ? "SELECT enrollment_id, username, avatar, equipment, score, level FROM ranking_day_top($1, $2)"
         : "SELECT enrollment_id, username, avatar, equipment, score, level FROM ranking_top($1, $2)",
       [board.eventId, TOP],
     );
-    const { rows } = await client.query<{ place: string | null; total: string }>(
-      daily
-        ? "SELECT place, total FROM ranking_day_position($1)"
-        : "SELECT place, total FROM ranking_position($1)",
-      [board.eventId],
-    );
-    const position = rows[0];
+    const position = await positionIn(client, board);
     return {
-      rows: top.rows.map((row, index) => ({
-        rank: index + 1,
-        enrollmentId: row.enrollment_id,
-        username: row.username,
-        fullName: null,
-        avatar: row.avatar,
-        equipment: row.equipment,
-        hidden: row.username === null,
-        level: row.level,
-        score: Number(row.score),
-        isMe: row.enrollment_id === me.enrollmentId,
-      })),
-      me: meOf(
-        me,
-        // Stryker disable next-line ConditionalExpression,LogicalOperator: unreachable: the reader's own active enrollment was found first, so ranking_position always answers one row
-        position === undefined || position.place === null ? null : Number(position.place),
-      ),
-      // Stryker disable next-line OptionalChaining: unreachable for the same reason
-      total: Number(position?.total ?? 0),
+      rows: top.rows.map((row, index) => rowOf(row, index + 1, me)),
+      me: meOf(me, position.place, position.nextScore),
+      total: position.total,
     };
   });
 }
@@ -293,10 +339,12 @@ export type EntryRow = Readonly<{
   score: string;
   score_version: string | null;
   ranked: boolean;
+  /** Whether the event shows its ranking: while it is off the copy is kept, and the player is not told the place. */
+  shown: boolean;
 }>;
 
 /** A completion's event-day entry, as `ranking_day_entry_of` answers it, with the day as YYYY-MM-DD. */
-export type DayEntryRow = EntryRow & Readonly<{ day: string }>;
+export type DayEntryRow = Omit<EntryRow, "shown"> & Readonly<{ day: string }>;
 
 /**
  * The two entries `complete_quest_answer` read for its completion (ADR-671). `failed` when the database could not read
@@ -330,6 +378,9 @@ async function placeAfter(
     score: BigInt(entry.score),
     version,
   });
+  if (!entry.shown) {
+    return null;
+  }
   if (copy === undefined) {
     // The event's first completion, or a lost copy: build it now so the answer carries the place.
     await rebuild(deps, store, { eventId: entry.event_id, day: undefined });
@@ -451,7 +502,7 @@ async function dayWrite(
   }
 }
 
-type Today = Readonly<{ day: string; available: boolean; myScore: number }>;
+type Today = Readonly<{ day: string; live: boolean; available: boolean; myScore: number }>;
 
 /** The event's day now and whether it has a today's ranking (multi-day and live); undefined for a stranger. */
 async function todayIn(client: PoolClient, eventId: string): Promise<Today | undefined> {
@@ -467,6 +518,7 @@ async function todayIn(client: PoolClient, eventId: string): Promise<Today | und
   }
   const today: Today = {
     day: row.day,
+    live: row.live,
     available: row.multi_day && row.live,
     myScore: Number(row.my_score ?? 0),
   };
@@ -537,33 +589,48 @@ async function withNames(
   };
 }
 
+type Reader = Readonly<{ own: Own; today: Today; names: NameDisplay; kept: readonly KeptRow[] }>;
+
+/** What a read needs of its reader and the event; undefined for somebody who does not play it. */
+async function readerIn(
+  client: PoolClient,
+  eventId: string,
+  playerId: string,
+): Promise<Reader | undefined> {
+  const own = await ownIn(client, eventId, playerId);
+  const today = own === undefined ? undefined : await todayIn(client, eventId);
+  if (own === undefined || today === undefined) {
+    return undefined;
+  }
+  return {
+    own,
+    today,
+    names: await nameDisplayIn(client, eventId),
+    kept: today.live ? [] : await keptIn(client, eventId),
+  };
+}
+
 async function read(
   deps: RankingDeps,
   eventId: string,
   playerId: string,
   scope: RankingScope,
 ): Promise<RankingView | "not_enrolled" | "today_off"> {
-  const { own, today, names } = await inContext(deps, { playerId }, async (client) => {
-    const mine = await ownIn(client, eventId, playerId);
-    return {
-      own: mine,
-      today: mine === undefined ? undefined : await todayIn(client, eventId),
-      names: mine === undefined ? "username" : await nameDisplayIn(client, eventId),
-    } as const;
-  });
-  if (own === undefined || today === undefined) {
+  const reader = await inContext(deps, { playerId }, (client) =>
+    readerIn(client, eventId, playerId),
+  );
+  if (reader === undefined) {
     return "not_enrolled";
   }
+  const { own, today, names, kept } = reader;
   const daily = scope === "today";
   if (daily && !today.available) {
     return "today_off";
   }
   const me = daily ? { ...own, score: today.myScore } : own;
-  const view = await boardView(deps, {
-    board: { eventId, day: daily ? today.day : undefined },
-    playerId,
-    me,
-  });
+  const board = { eventId, day: daily ? today.day : undefined };
+  const view =
+    kept.length > 0 ? keptView(kept, me) : await boardView(deps, { board, playerId, me });
   if (view === "not_enrolled") {
     return view;
   }
@@ -642,7 +709,11 @@ type Own = Readonly<{
 type BoardView = Omit<RankingView, "today" | "names" | "rows"> &
   Readonly<{ rows: readonly (RankingRow & Readonly<{ enrollmentId: string }>)[] }>;
 
-const meOf = (me: Own, place: number | null): RankingView["me"] =>
+const meOf = (
+  me: Own,
+  place: number | null,
+  nextScore: bigint | string | null,
+): RankingView["me"] =>
   place === null
     ? null
     : {
@@ -653,6 +724,7 @@ const meOf = (me: Own, place: number | null): RankingView["me"] =>
         equipment: me.equipment,
         level: me.level,
         score: me.score,
+        nextScore: nextScore === null ? null : Number(nextScore),
       };
 
 /**
@@ -687,7 +759,7 @@ function viewOf(copy: Read, named: Named, me: Own): BoardView {
       score: Number(row.score),
       isMe: row.enrollmentId === me.enrollmentId,
     })),
-    me: meOf(me, copy.place),
+    me: meOf(me, copy.place, copy.nextScore),
     total: copy.total,
   };
 }

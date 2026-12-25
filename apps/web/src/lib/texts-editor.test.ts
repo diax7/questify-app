@@ -68,8 +68,8 @@ describe("the labels draft", () => {
   it("names the label and language the server would refuse, and nothing for good text", () => {
     const saved = draftOf(PRIZES);
     expect(problemOf(saved)).toBeNull();
-    expect(problemOf(withText(saved, "en", "nav.profile", "Me {points}"))).toEqual({
-      key: "nav.profile",
+    expect(problemOf(withText(saved, "en", "nav.ranking", "Race {points}"))).toEqual({
+      key: "nav.ranking",
       language: "en",
     });
     expect(problemOf(withText(saved, "ar", "nav.quests", "{x}"))).toEqual({

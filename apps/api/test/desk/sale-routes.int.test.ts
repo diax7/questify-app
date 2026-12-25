@@ -288,6 +288,19 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("desk sale over HTTP", () => {
       const paid = await pay(s, sale);
       expect(paid.statusCode).toBe(200);
       expect(paid.json()).toMatchObject({ status: "accepted", balance: 900, replayed: false });
+      // The offer has left the desk, and the list says itself what became of it, on the server's clock.
+      const left = (await app("GET", "/v1/me/desk-items", s.buyer.token, undefined, null)).json<{
+        sales: [];
+        handedOver: { saleId: string; at: string }[];
+        serverNow: string;
+      }>();
+      expect(left).toMatchObject({
+        sales: [],
+        handedOver: [{ id: paid.json().redemptionId, eventId: s.event, saleId: sale }],
+      });
+      const at = Date.parse(left.handedOver[0]?.at ?? "");
+      expect(at).toBeLessThanOrEqual(Date.parse(left.serverNow));
+      expect(at).toBeGreaterThan(Date.parse(left.serverNow) - 60_000);
       const polled = await poll(s, sale);
       expect(polled.headers["cache-control"]).toBe("no-store");
       expect(polled.json()).toEqual({

@@ -2,7 +2,7 @@
 
 import type { AccountBack, Language } from "@questify/shared";
 import { useState, type ReactNode } from "react";
-import { LinkWaits, Said } from "#src/components/public/LinkStates.tsx";
+import { DeadLink, LinkWaits, Said } from "#src/components/public/LinkStates.tsx";
 import { WaitButton } from "#src/components/public/WaitButton.tsx";
 import { readAccountBack } from "#src/lib/account-back.ts";
 import { tokenFromHash } from "#src/lib/invite-link.ts";
@@ -112,7 +112,7 @@ function Contact({
   return link.state === "taken" ? (
     <StateView
       size="page"
-      art="guide-lost"
+      art="guide-guard"
       title={t("visit.back.title")}
       fact={<Said bad>{t("visit.back.taken", { contact })}</Said>}
       action={
@@ -132,24 +132,6 @@ function Contact({
   );
 }
 
-/** A link that opens nothing any more. Support opens a new way, so that is where the page leads. */
-function NoLink({ language }: Readonly<{ language: Language }>) {
-  const t = translatorFor(language);
-  return (
-    <StateView
-      size="page"
-      art="guide-lost"
-      title={t("visit.back.title")}
-      fact={<Said bad>{t("visit.back.noLink")}</Said>}
-      action={
-        <ButtonLink variant="primary" href={`/${language}/contact`}>
-          {t("contact.title")}
-        </ButtonLink>
-      }
-    />
-  );
-}
-
 /** What stands behind the link, once the server said so. The focus moves only when a press changes it. */
 function Answer({
   language,
@@ -160,6 +142,7 @@ function Answer({
   read,
   confirm,
 }: WayProps & Omit<ReturnType<typeof useAccountBack>, "shown"> & Readonly<{ shown: Answered }>) {
+  const t = translatorFor(language);
   const again = () => void read();
   useFocusNew(shown.state);
   switch (shown.state) {
@@ -170,7 +153,9 @@ function Answer({
         <LinkWaits language={language} why={shown.why} wait={wait} busy={busy} again={again} />
       );
     case "none":
-      return <NoLink language={language} />;
+      return (
+        <DeadLink language={language} title={t("visit.back.title")} why={t("visit.back.noLink")} />
+      );
     default:
       return (
         <Contact
@@ -185,7 +170,7 @@ function Answer({
               busy={busy}
               onClick={() => void confirm(shown)}
             >
-              {translatorFor(language)("visit.back.button")}
+              {t("visit.back.button")}
             </WaitButton>
           }
         />

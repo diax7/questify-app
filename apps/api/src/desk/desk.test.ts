@@ -597,8 +597,15 @@ describe("the poll and the player's calls", () => {
           },
         ];
       }
+      if (sql.includes("my_desk_handovers")) {
+        const at = new Date(LATER.getTime() - 60_000);
+        return [
+          { redemption_id: "d2", event_id: EVENT, sale_id: null, at },
+          { redemption_id: "d3", event_id: EVENT, sale_id: "s3", at },
+        ];
+      }
       return sql.includes("my_desk_watch")
-        ? [{ watch: true }]
+        ? [{ watch: true, now: LATER }]
         : [
             {
               redemption_id: "d1",
@@ -646,14 +653,28 @@ describe("the poll and the player's calls", () => {
         { ...offered, id: "s2", desk: null, rules: null, currency: DEFAULT_TERMS.currency },
       ],
       watch: true,
+      handedOver: [
+        { id: "d2", eventId: EVENT, saleId: null, at: expect.stringMatching(/Z$/) },
+        { id: "d3", eventId: EVENT, saleId: "s3", at: expect.stringMatching(/Z$/) },
+      ],
+      serverNow: LATER.toISOString(),
     });
     expect(statements.map((s) => s.sql)).toEqual([
       "SELECT * FROM my_desk_items()",
-      "SELECT my_desk_watch() AS watch",
+      "SELECT my_desk_watch() AS watch, now() AS now",
+      "SELECT * FROM my_desk_handovers()",
       "SELECT * FROM my_desk_sales()",
     ]);
-    const none = fakePool((sql) => (sql.includes("my_desk_watch") ? [{ watch: "yes" }] : []));
-    expect(await myDeskItems(none.deps, PLAYER)).toEqual({ items: [], sales: [], watch: false });
+    const none = fakePool((sql) =>
+      sql.includes("my_desk_watch") ? [{ watch: "yes", now: LATER }] : [],
+    );
+    expect(await myDeskItems(none.deps, PLAYER)).toEqual({
+      items: [],
+      sales: [],
+      watch: false,
+      handedOver: [],
+      serverNow: LATER.toISOString(),
+    });
   });
 
   it("throws when My QR's reads are refused, which they never should be", async () => {

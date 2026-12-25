@@ -1,3 +1,5 @@
+import { WEB_ART, type WebArtName } from "#src/lib/art-names.ts";
+
 /**
  * The pictures only the public site needs, made from the product's own by `scripts/site-pictures.mjs` and
  * `scripts/site-screens.mjs`.
@@ -14,6 +16,41 @@ export const SITE_PICTURES = {
   "town-tall": "/site/town-tall.webp",
   "town-tall-night": "/site/town-tall-night.webp",
 } as const;
+
+const SMALL: ReadonlySet<WebArtName> = new Set<WebArtName>([
+  "calendar",
+  "coin-classic",
+  "coin-crown",
+  "coin-gem",
+  "coin-leaf",
+  "coin-star",
+  "help-app",
+  "help-prize",
+  "help-problem",
+  "help-question",
+  "help-report",
+  "lantern-lit",
+  "lantern-unlit",
+  "phone",
+  "quest-challenge",
+  "quest-code",
+  "quest-game",
+  "quest-location",
+  "quest-meet",
+  "quest-passport",
+  "quest-quiz",
+  "quest-scan",
+  "quest-share",
+  "quest-submission",
+  "quest-survey",
+  "quest-vote",
+  "tab-map",
+  "tab-quests",
+]);
+
+/** A picture beside words on the public site, 48 points at most: its small copy, or the picture itself without one. */
+export const smallArt = (name: WebArtName): string =>
+  SMALL.has(name) ? `/site/small-${name}.webp` : WEB_ART[name];
 
 /** The covers as a chat app takes them for a shared link. */
 export const SHARED_COVERS = {

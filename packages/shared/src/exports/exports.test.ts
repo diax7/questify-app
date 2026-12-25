@@ -228,7 +228,10 @@ describe("the sponsor file", () => {
         visits: 3,
         completions: 20,
         redemptions: 0,
-        quests: [{ id: ID, title: { ar: null, en: "Stage" }, players: 12 }],
+        quests: [
+          { id: ID, title: { ar: null, en: "Stage" }, players: 12 },
+          { id: ID, title: { ar: null, en: "Booth" }, players: 1 },
+        ],
         categories: [],
         rewards: [],
         souvenirs: [
@@ -238,13 +241,15 @@ describe("the sponsor file", () => {
       }),
       "en",
       english,
+      "5+",
     );
     expect(rows[1]).toEqual(["Totals", "Acme", "Visits", "Fewer than 5"]);
     expect(rows[2]).toEqual(["Totals", "", "Completions", 20]);
     expect(rows[3]).toEqual(["Totals", "", "Redemptions", 0]);
-    expect(rows[4]).toEqual(["Quest", "Stage", "Players", 12]);
-    expect(rows[5]).toEqual(["Souvenir", "Gold frame", "Players", 30]);
-    expect(rows[6]).toEqual(["Souvenir", "Rare title", "Players", "Fewer than 5"]);
+    expect(rows[4]).toEqual(["Quest", "Stage", "Players", "5+"]);
+    expect(rows[5]).toEqual(["Quest", "Booth", "Players", "Fewer than 5"]);
+    expect(rows[6]).toEqual(["Souvenir", "Gold frame", "Players", 30]);
+    expect(rows[7]).toEqual(["Souvenir", "Rare title", "Players", "Fewer than 5"]);
     expect(JSON.stringify(rows)).not.toMatch(/username/i);
   });
 });

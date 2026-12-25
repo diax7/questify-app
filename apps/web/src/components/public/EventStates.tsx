@@ -5,7 +5,7 @@ import { WaitButton } from "#src/components/public/WaitButton.tsx";
 import styles from "#src/components/public/invitation.module.css";
 import { appLink } from "#src/lib/app-link.ts";
 import { translatorFor } from "#src/lib/language.ts";
-import { useReadAgain } from "#src/lib/use-read-again.ts";
+import { useReadAgain } from "#src/lib/use-refresh.ts";
 import { ButtonLink } from "#src/ui/Button.tsx";
 import { FailedPage } from "#src/ui/FailedPage.tsx";
 import { StateView } from "#src/ui/StateView.tsx";

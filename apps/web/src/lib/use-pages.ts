@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { startBeat } from "#src/lib/beat.ts";
 import { isRecord } from "#src/lib/is-record.ts";
 import { FROM_A_TIMER, afterChanges, requestJson, type PostResult } from "#src/lib/post-json.ts";
+import { useBehind } from "#src/lib/use-behind.ts";
 
 /** One answer of a list: its rows, where the next ones start, and what else it says (counts, a switch). */
 export type Page<Row, Extra> = Readonly<{
@@ -171,6 +172,43 @@ export async function readUpTo<Row, Extra>(
   }
 }
 
+/** How old a list is (`useBehind`), counted in the changes made under it since its rows were asked for. */
+function useAge() {
+  const age = useBehind();
+  const changes = useRef(0);
+  /** The read that runs, and after how many changes it was asked for. */
+  const running = useRef<Readonly<{ of: number; read: Promise<void> }> | null>(null);
+  return useMemo(
+    () => ({
+      /** A read from the start; it hears how many changes it knows of, and says so once it has `landed`. */
+      reads: (ask: (of: number) => Promise<void>): Promise<void> => {
+        const of = changes.current;
+        const read = ask(of).finally(() => {
+          if (running.current?.read === read) {
+            running.current = null;
+          }
+        });
+        running.current = { of, read };
+        return read;
+      },
+      landed: (of: number, brought: boolean, result: PostResult) => {
+        if (of === changes.current) {
+          age.landed(brought, result);
+        }
+      },
+      changed: (again: () => Promise<void>) => {
+        changes.current += 1;
+        age.fell(() => {
+          const now = running.current;
+          return now !== null && now.of === changes.current ? now.read : again();
+        });
+      },
+      gone: age.gone,
+    }),
+    [age],
+  );
+}
+
 /** Rows that were taken off, put back in front; one that a newer answer has brought back already is not there twice. */
 export const inFront = <Row extends Readonly<{ id: string }>>(
   gone: readonly Row[],
@@ -213,6 +251,65 @@ export function joinPages<Row extends Readonly<{ id: string }>, Extra>(
 }
 
 /**
+ * Reads what is shown of a list, from the start. Every read, and every ask for further rows, is a new round: what an older
+ * one still brings is dropped.
+ */
+function useRounds<Row, Extra>(
+  {
+    path,
+    read,
+    after,
+    least,
+    sized,
+  }: Required<Pick<Options<Row, Extra>, "path" | "read" | "after" | "least">> &
+    Readonly<{ sized: boolean | undefined }>,
+  { shown, put }: Pick<ReturnType<typeof useHeld<Row, Extra>>, "shown" | "put">,
+  age: ReturnType<typeof useAge>,
+) {
+  const [growing, setGrowing] = useState(false);
+  const round = useRef(0);
+  /** The round in which further rows were asked for, until they are there. */
+  const further = useRef(0);
+  const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  /** Reads what is shown, from the start. */
+  const start = useCallback(
+    (quiet: boolean, patient = true): Promise<void> =>
+      age.reads(async (of) => {
+        round.current += 1;
+        const mine = round.current;
+        clearTimeout(wait.current);
+        const headers = quiet ? FROM_A_TIMER : {};
+        const { result, page } = await readUpTo(shown.current, {
+          ask: (query) => requestJson("GET", withQuery(path, query), undefined, headers),
+          read,
+          after,
+          least,
+          sized,
+          stop: () => mine !== round.current,
+        });
+        if (mine !== round.current) {
+          return;
+        }
+        setGrowing(false);
+        const slow = waitAsked(result);
+        if (slow !== null && patient) {
+          wait.current = setTimeout(() => void start(quiet, false), slow);
+          return;
+        }
+        put((before) =>
+          page === undefined
+            ? afterNoAnswer(before)
+            : { kind: "ready", ...page, at: new Date(), late: false },
+        );
+        age.landed(of, page !== undefined, result);
+      }),
+    [path, read, after, least, sized, put, shown, age],
+  );
+  return { growing, setGrowing, round, further, wait, start };
+}
+
+/**
  * A list of the event that grows by itself: its first page, further pages on request, and the whole of what is shown
  * again every minute while the page is looked at and right after anything in the event was changed here. None of the reads
  * it makes by itself keeps the session alive (CP12). A list longer than one answer holds is read again only after a change.
@@ -231,43 +328,11 @@ export function usePages<Row extends Readonly<{ id: string }>, Extra>({
   keep = false,
 }: Options<Row, Extra>) {
   const { pages, next, extra, shown, put } = useHeld<Row, Extra>(path, keep);
-  const [growing, setGrowing] = useState(false);
-  const round = useRef(0);
-  /** The round in which further rows were asked for, until they are there. */
-  const further = useRef(0);
-  const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  /** Reads what is shown, from the start. */
-  const start = useCallback(
-    async (quiet: boolean, patient = true): Promise<void> => {
-      round.current += 1;
-      const mine = round.current;
-      clearTimeout(wait.current);
-      const headers = quiet ? FROM_A_TIMER : {};
-      const { result, page } = await readUpTo(shown.current, {
-        ask: (query) => requestJson("GET", withQuery(path, query), undefined, headers),
-        read,
-        after,
-        least,
-        sized,
-        stop: () => mine !== round.current,
-      });
-      if (mine !== round.current) {
-        return;
-      }
-      setGrowing(false);
-      const slow = waitAsked(result);
-      if (slow !== null && patient) {
-        wait.current = setTimeout(() => void start(quiet, false), slow);
-        return;
-      }
-      put((before) =>
-        page === undefined
-          ? afterNoAnswer(before)
-          : { kind: "ready", ...page, at: new Date(), late: false },
-      );
-    },
-    [path, read, after, least, sized, put, shown],
+  const age = useAge();
+  const { growing, setGrowing, round, further, wait, start } = useRounds(
+    { path, read, after, least, sized },
+    { shown, put },
+    age,
   );
 
   useEffect(() => {
@@ -279,14 +344,16 @@ export function usePages<Row extends Readonly<{ id: string }>, Extra>({
         void start(true);
       }
     }, everyMs);
-    const stopHearing = afterChanges(`${under}/`, () => void start(true));
+    const again = () => start(true);
+    const stopHearing = afterChanges(`${under}/`, again, () => age.changed(again));
     return () => {
+      age.gone();
       round.current += 1;
       clearTimeout(wait.current);
       stopBeat();
       stopHearing();
     };
-  }, [start, under, everyMs, most, shown]);
+  }, [start, under, everyMs, most, shown, age, further, round, wait]);
 
   /**
    * The rows after the last one shown. Resolves to the answer, or to null when something was changed meanwhile: the list

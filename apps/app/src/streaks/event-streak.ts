@@ -18,11 +18,6 @@ export function streakBonusPaidOf(value: unknown): StreakBonus | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** The success card's line: "Streak day 3! +25". */
-export function streakBonusLine(t: Translate, paid: StreakBonus): string {
-  return t("streak.bonusPaid", { days: paid.days, points: paid.points });
-}
-
 /** The history row's label: "Streak bonus, day 3". */
 export const streakHistoryLabel = (t: Translate, days: number): string =>
   t("history.streak", { days });

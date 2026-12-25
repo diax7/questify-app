@@ -1,9 +1,9 @@
-import type {
-  ColorRole,
-  MemberSponsor,
-  PresentedBySponsor,
-  SponsorTier,
-  Theme,
+import {
+  SPONSOR_MEDALS,
+  type MemberSponsor,
+  type PresentedBySponsor,
+  type SponsorTier,
+  type Theme,
 } from "@questify/shared";
 import { View } from "react-native";
 import { AppText } from "#src/components/AppText.tsx";
@@ -13,14 +13,10 @@ import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import { useTheme, useThemedStyles } from "#src/theme/theme.tsx";
 
-/** The colour that rings a sponsor's mark, by tier. */
-const TIER_COLOR: Readonly<Record<SponsorTier, ColorRole>> = {
-  platinum: "highlight",
-  gold: "tierGold",
-  silver: "tierSilver",
-  bronze: "tierBronze",
-  partner: "border",
-};
+/** The ring around a sponsor's mark: the rim of its tier's medal, as the dashboard draws it; a partner's is plain. */
+const ringOf = (tier: SponsorTier, theme: Theme) => ({
+  borderColor: SPONSOR_MEDALS[tier]?.rim ?? theme.colors.border,
+});
 
 /** How large a mark is: beside words, on a plate of its own, or as the sign over the sponsor's own page. */
 type Size = "logo" | "plate" | "sign";
@@ -39,6 +35,7 @@ function Logo({ sponsor, size }: Readonly<{ sponsor: PresentedBySponsor; size: S
       eventId={sponsor.eventId ?? current}
       imageId={sponsor.logo}
       label={name}
+      size={size === "sign" ? undefined : "small"}
       style={size === "logo" ? styles.logo : styles.whole}
       resizeMode="contain"
       // The mark is light on every ground, so its letter is always ink.
@@ -64,12 +61,11 @@ export function SponsorMark({
 }: Readonly<{ sponsor: PresentedBySponsor; plate?: boolean }>) {
   const styles = useThemedStyles(makeStyles);
   const { theme } = useTheme();
-  const ring = { borderColor: theme.colors[TIER_COLOR[sponsor.tier]] };
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.mark, plate ? styles.plate : ring]}
+      style={[styles.mark, plate ? styles.plate : ringOf(sponsor.tier, theme)]}
     >
       <Logo sponsor={sponsor} size={plate ? "plate" : "logo"} />
     </View>
@@ -84,7 +80,7 @@ export function SponsorSign({ sponsor }: Readonly<{ sponsor: MemberSponsor }>) {
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.sign, { borderColor: theme.colors[TIER_COLOR[sponsor.tier]] }]}
+      style={[styles.sign, ringOf(sponsor.tier, theme)]}
     >
       <Logo sponsor={sponsor} size="sign" />
     </View>

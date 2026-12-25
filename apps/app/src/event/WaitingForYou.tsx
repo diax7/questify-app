@@ -90,8 +90,8 @@ function PrizeRow({
   const { t, language } = useI18n();
   const { width } = useWindowDimensions();
   const scale = useWordScale();
-  // Beside a button the narrowest phones, and large words, leave a name no room; there it stands under the words.
-  const beside = width >= 360 && scale <= 1.2;
+  // Beside a button most phones, and large words, leave the time no whole line; there it stands under the words.
+  const beside = width >= 412 && scale <= 1.2;
   const name = textIn(prize.name, language);
   const collect =
     button === null ? null : (

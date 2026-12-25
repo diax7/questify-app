@@ -37,7 +37,6 @@ const PLAIN: Readonly<Record<string, string>> = {
   "signIn.profileTitle": "the name of a Questify account",
   "profile.public": "a Questify account's page",
   "ban.reason.": "the reasons for a ban from Questify",
-  "locker.empty": "what a Questify account owns",
   "visit.": "Questify's own front page",
   "alerts.type.sizeLimit": "an organizer's alerts, over all of their events",
   // The app's two modes have one name on Questify home and inside every event.
@@ -125,7 +124,9 @@ describe("how a text uses a renamed word (ADR-058)", () => {
   });
 
   it("keeps that form for a name that stands alone: inside a text the word is indefinite", () => {
-    const alone = /^\{\w+Heading\}(?: و(?:\{\w+Heading\}|ال[\u0621-\u0652]+))*$/;
+    // One noun may stand before it («هدايا المغامرات»): the pair is still a heading and takes the definite word.
+    const alone =
+      /^(?:[\u0621-\u0652]+ )?\{\w+Heading\}(?: و(?:\{\w+Heading\}|ال[\u0621-\u0652]+))*$/;
     const wrong = KEYS.filter((key) => {
       const { ar, en } = MESSAGES[key];
       return (ar.includes("Heading}") && !alone.test(ar)) || en.includes("Heading}");

@@ -25,18 +25,28 @@ export type QuestItemInput = Readonly<{
 
 type Named = Readonly<{ id: string; name: Bilingual }>;
 
+/**
+ * How many were taken, and how many of those still wait at the desk; the others are handed over. The analytics say it
+ * of a reward of the shop by the same two names.
+ */
+export type Taken = Readonly<{ redeemed: number; unclaimed: number }>;
+
 /** An item as the dashboard sees it: its stock, what is out, who missed it and what gives it (FR-522, FR-1617). */
-export type QuestItemRecord = Readonly<{
-  id: string;
-  name: Bilingual;
-  description: Bilingual;
-  stockTotal: number;
-  unitsOut: number;
-  stockLeft: number;
-  missed: number;
-  quests: readonly Named[];
-  categories: readonly Named[];
-}>;
+export type QuestItemRecord = Taken &
+  Readonly<{
+    id: string;
+    name: Bilingual;
+    description: Bilingual;
+    stockTotal: number;
+    unitsOut: number;
+    stockLeft: number;
+    missed: number;
+    quests: readonly Named[];
+    categories: readonly Named[];
+  }>;
+
+/** The event's items, and what became of everything quests gave in it, the removed items included. */
+export type QuestItemList = Readonly<{ items: readonly QuestItemRecord[]; total: Taken }>;
 
 /** One player who completed a source while the item was out (FR-1617): the team can make it up to them by hand. */
 export type QuestItemMiss = Readonly<{
@@ -120,6 +130,11 @@ const namedOf = (value: unknown): Named[] =>
     name: textOf(entry["ar"], entry["en"]),
   }));
 
+const takenOf = (row: Row): Taken => ({
+  redeemed: Number(row["redeemed"]),
+  unclaimed: Number(row["unclaimed"]),
+});
+
 export const itemOf = (row: Row): QuestItemRecord => ({
   id: String(row["id"]),
   name: textOf(row["name_ar"], row["name_en"]),
@@ -128,6 +143,7 @@ export const itemOf = (row: Row): QuestItemRecord => ({
   unitsOut: Number(row["units_out"]),
   stockLeft: Number(row["stock_left"]),
   missed: Number(row["missed"]),
+  ...takenOf(row),
   quests: namedOf(row["quests"]),
   categories: namedOf(row["categories"]),
 });
@@ -167,13 +183,17 @@ async function openEvent(
   return event.statusNow === "archived" ? { kind: "event_archived" } : undefined;
 }
 
-/** The event's quest items (FR-522), with stock left and misses (FR-1617). Owners and editors. */
+/** The event's quest items (FR-522), with stock left, misses (FR-1617) and what was taken. Owners and editors. */
 export function listItems(
   deps: QuestItemDeps,
   actor: Actor,
   eventId: string,
-): Promise<QuestItemDone<readonly QuestItemRecord[]>> {
-  return asTeam(deps, actor, async (client) => done(await readAll(client, eventId)));
+): Promise<QuestItemDone<QuestItemList>> {
+  return asTeam(deps, actor, async (client) => {
+    const items = await readAll(client, eventId);
+    const { rows } = await client.query<Row>("SELECT * FROM quest_items_taken($1)", [eventId]);
+    return done({ items, total: takenOf(rows[0] ?? { redeemed: 0, unclaimed: 0 }) });
+  });
 }
 
 /** Adds a quest item; the database refuses it while the event has no prize desk (DL409). */

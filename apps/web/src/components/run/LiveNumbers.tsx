@@ -24,7 +24,7 @@ export function LiveNumbers({
       label={t("control.counters")}
       numbers={[
         {
-          label: t("studio.joined"),
+          label: t("studio.menu.players"),
           value: number(counts.players),
           most: limit === null ? undefined : number(limit),
           href: `${pages}/players`,

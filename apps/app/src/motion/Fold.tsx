@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, StyleSheet, View } from "react-native";
+import { Animated, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { useReduceMotion } from "#src/motion/settings.ts";
 import { usePresence } from "#src/motion/use-presence.ts";
 
@@ -16,6 +16,15 @@ function useStandsOpen(open: boolean, value: Animated.Value): boolean {
     return () => value.removeListener(told);
   }, [open, value]);
   return open && (arrived || !moves);
+}
+
+/** What opens is drawn without any space first, and begins once its height is known: else it would jump open at the end. */
+function useUnfolding(open: boolean, atOnce: boolean) {
+  const [height, setHeight] = useState<number>();
+  const { drawn, value } = usePresence(open, { ready: atOnce || height !== undefined });
+  if (!drawn && height !== undefined) setHeight(undefined);
+  const measure = ({ nativeEvent }: LayoutChangeEvent) => setHeight(nativeEvent.layout.height);
+  return { drawn, value, height: height ?? 0, measure };
 }
 
 /**
@@ -36,9 +45,7 @@ export function Fold({
   onSpace?: (() => void) | undefined;
   children: ReactNode;
 }>) {
-  const { drawn, value } = usePresence(open);
-  // What is open from the start takes its space at once; what opens later is measured first.
-  const [height, setHeight] = useState<number | undefined>(open ? undefined : 0);
+  const { drawn, value, height, measure } = useUnfolding(open, atOnce);
   const free = useStandsOpen(open, value) || atOnce;
   const told = useRef(onSpace);
   told.current = onSpace;
@@ -50,14 +57,13 @@ export function Fold({
         s.box,
         {
           opacity: value,
-          height:
-            height === undefined || free
-              ? undefined
-              : value.interpolate({ inputRange: [0, 1], outputRange: [0, height] }),
+          height: free
+            ? undefined
+            : value.interpolate({ inputRange: [0, 1], outputRange: [0, height] }),
         },
       ]}
     >
-      <View onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}>{children}</View>
+      <View onLayout={measure}>{children}</View>
     </Animated.View>
   );
 }

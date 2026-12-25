@@ -5,6 +5,7 @@ import { Animated, Image, Pressable, StyleSheet, View } from "react-native";
 import { ART, type ArtName } from "#src/art/registry.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { useReduceMotion } from "#src/motion/settings.ts";
+import { beat, nativeDriver } from "#src/motion/timing.ts";
 import { GameStatus, useTimeLeft } from "#src/games/GameStatus.tsx";
 import { GamePicture, useGameArt } from "#src/games/art.tsx";
 import type { Room } from "#src/games/room.tsx";
@@ -61,7 +62,8 @@ function Tile({
       offset.setValue(to);
       return;
     }
-    Animated.timing(offset, { toValue: to, duration: 120, useNativeDriver: true }).start();
+    const timing = { duration: beat.press, useNativeDriver: nativeDriver };
+    Animated.timing(offset, { ...timing, toValue: to }).start();
   }, [now.column, now.row, cell, reduce, offset]);
   const home = { row: Math.trunc((tile - 1) / size), column: (tile - 1) % size };
   const own = useGameArt().images.picture;

@@ -1,6 +1,7 @@
 import { readEventTerms, type EventTerms, type LocalizedText } from "@questify/shared";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import { undecided } from "#src/api/undecided.ts";
+import { clockOffset } from "#src/event/games.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
 import { lockNoteOf, type CommunityLock } from "#src/event/unlock.ts";
 import { deskInfoOf, type DeskInfo } from "#src/operator/desk.ts";
@@ -449,15 +450,46 @@ function saleOf(row: unknown): DeskSaleNow[] {
   ];
 }
 
+/** What changed hands at a desk: the reservation, and the offer it was paid under when the desk sold it. */
+export type DeskHandover = Readonly<{ id: string; saleId: string | null }>;
+
+/** The desk's own word on what it handed over lately; null from an older API, which does not say it. */
+const handoversOf = (rows: unknown): readonly DeskHandover[] | null =>
+  Array.isArray(rows)
+    ? rows.flatMap((row: unknown) =>
+        isRecord(row) && typeof row["id"] === "string"
+          ? [{ id: row["id"], saleId: stringOr(row["saleId"]) }]
+          : [],
+      )
+    : null;
+
+/**
+ * What an answer says of the server's clock: how far it was ahead of this phone's as the answer came, and how long asking
+ * took. The truth lies between the two, because part of that time had passed since the server looked at its clock.
+ */
+export type SaidClock = Readonly<{ aheadMs: number; tookMs: number }>;
+
+/** Null where the answer names no time. */
+function clockIn(serverNow: unknown, askedAt: number): SaidClock | null {
+  const now = Date.now();
+  const aheadMs = typeof serverNow === "string" ? clockOffset(serverNow, now) : NaN;
+  return Number.isNaN(aheadMs) ? null : { aheadMs, tookMs: Math.max(0, now - askedAt) };
+}
+
 export async function fetchDeskItems(session: Pick<Session, "request">): Promise<
   | Readonly<{
       kind: "items";
       items: readonly DeskItemNow[];
       sales: readonly DeskSaleNow[];
       watch: boolean;
+      /** What became of a prize that is no longer listed; null from an older API. */
+      handedOver: readonly DeskHandover[] | null;
+      /** The clock by which every `until` runs out; null from an older API. */
+      clock: SaidClock | null;
     }>
   | Readonly<{ kind: "network" | "signed_out" }>
 > {
+  const askedAt = Date.now();
   const answer = await session.request({ method: "GET", path: "/v1/me/desk-items" });
   if (answer.kind === "signed_out") {
     return { kind: "signed_out" };
@@ -480,7 +512,14 @@ export async function fetchDeskItems(session: Pick<Session, "request">): Promise
       : [],
   );
   const sales = Array.isArray(answer.body["sales"]) ? answer.body["sales"].flatMap(saleOf) : [];
-  return { kind: "items", items, sales, watch: answer.body["watch"] === true };
+  return {
+    kind: "items",
+    items,
+    sales,
+    watch: answer.body["watch"] === true,
+    handedOver: handoversOf(answer.body["handedOver"]),
+    clock: clockIn(answer.body["serverNow"], askedAt),
+  };
 }
 
 export type DeskCallAnswer = Readonly<{ kind: "done" }> | NotDone;

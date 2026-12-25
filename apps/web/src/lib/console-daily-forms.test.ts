@@ -7,6 +7,7 @@ import {
   challengeBodyOf,
   challengeDraftOf,
   chunkWords,
+  languagesOf,
   parseWordLines,
   questionBodyOf,
   questionDraftOf,
@@ -99,10 +100,22 @@ const question = (patch: Partial<AdminDailyQuestion>): AdminDailyQuestion => ({
   ...patch,
 });
 
+const only = (text: string) => ({ ar: text, en: text });
+
 describe("questionDraftOf and canPick", () => {
   it("opens a saved question as the form holds it", () => {
     expect(questionDraftOf(question({}))).toMatchObject({ promptEn: "Question", answer: "2" });
     expect(questionBodyOf(questionDraftOf(question({}))).ok).toBe(true);
+  });
+
+  it("reads a question that is the same in both languages once, in the one it was written in", () => {
+    const game = { ar: "PS5", en: "PS5" };
+    expect(languagesOf(question({}))).toEqual(["ar", "en"]);
+    expect(languagesOf(question({ prompt: only("سؤال"), options: [game, only("ب")] }))).toEqual([
+      "ar",
+    ]);
+    expect(languagesOf(question({ prompt: only("Which one?"), options: [game] }))).toEqual(["en"]);
+    expect(languagesOf(question({ prompt: only("Which one?") }))).toEqual(["ar", "en"]);
   });
 
   it("offers a ready question that is free, or already in the challenge being edited", () => {

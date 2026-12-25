@@ -18,12 +18,16 @@ export function isReadOnly(
   return shut !== null || legalPending.length > 0;
 }
 
-/** The API's refusals that say so: what stands around the page is then older than the event. */
-const SAYS_SO: ReadonlySet<string | undefined> = new Set([
+/**
+ * The API's refusals that say that what stands around the page is older than the event: nothing can be changed here any
+ * more, or the event has started since, and a change that players see at once is asked about first.
+ */
+const MOVED_ON: ReadonlySet<string | undefined> = new Set([
   "event_suspended",
   "organizer_suspended",
   "organizer_acceptance_required",
   "support_view_only",
+  "confirm_required",
 ]);
 
-export const saysReadOnly = (code: string | undefined): boolean => SAYS_SO.has(code);
+export const saysMovedOn = (code: string | undefined): boolean => MOVED_ON.has(code);

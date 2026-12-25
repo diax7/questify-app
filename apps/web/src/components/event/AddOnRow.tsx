@@ -85,13 +85,11 @@ function Locked({ info, row, words }: Props) {
       language={language}
       icon={known?.icon ?? "lock"}
       title={addonName(row.key, t)}
-      state={
-        <>
-          {known === undefined ? null : infoTip(words ?? t, known.about)}
-          <Standing kind={state.kind} t={t} />
-        </>
-      }
-      facts={[day !== null && t("wizard.addon.askAgainAt", { date: day })]}
+      state={known === undefined ? undefined : infoTip(words ?? t, known.about)}
+      facts={[
+        <Standing key="standing" kind={state.kind} t={t} />,
+        day !== null && t("wizard.addon.askAgainAt", { date: day }),
+      ]}
       action={asks ? <Ask info={info} row={row} state={state} /> : undefined}
       menu={[{ label: t("contact.title"), icon: "mail", href: `/${language}/contact` }]}
     />

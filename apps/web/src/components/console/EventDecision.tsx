@@ -1,6 +1,6 @@
 "use client";
 
-import { joinList, toWesternDigits, type Language } from "@questify/shared";
+import { joinList, type Language } from "@questify/shared";
 import { useState } from "react";
 import styles from "#src/components/console/console.module.css";
 import { useCalls } from "#src/components/console/use-saving.ts";
@@ -89,7 +89,7 @@ function Terms({
                   ...draft,
                   limit: {
                     ...limit,
-                    value: toWesternDigits(typed.target.value).replace(/\D/g, ""),
+                    value: typed.target.value.replace(/\D/g, ""),
                   },
                 })
               }

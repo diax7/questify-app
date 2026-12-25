@@ -34,13 +34,7 @@ export function Failed({
       art={online ? "guide-repair" : "guide-offline"}
       title={t(online ? "state.failed" : "state.offline")}
       action={
-        // Never `disabled`: that would take the focus from whoever pressed it.
-        <Button
-          variant="primary"
-          aria-disabled={busy}
-          aria-busy={busy}
-          onClick={() => (busy ? undefined : retry())}
-        >
+        <Button variant="primary" aria-busy={busy} onClick={() => retry()}>
           {t("common.retry")}
         </Button>
       }

@@ -47,7 +47,7 @@ export function EventScreen({
 }
 
 /** A page inside an event that is not a tab. Opened from a push, its Back leads to the event, not to the app's start. */
-export function EventPage({ children, ...page }: Omit<ComponentProps<typeof Screen>, "header">) {
+export function EventPage({ children, ...page }: ComponentProps<typeof Screen>) {
   const { eventId } = useEvent();
   return (
     <Screen back={`/event/${eventId}`} {...page}>

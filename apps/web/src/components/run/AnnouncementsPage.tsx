@@ -30,6 +30,7 @@ import { Icon } from "#src/ui/Icon.tsx";
 import { InfoTip } from "#src/ui/InfoTip.tsx";
 import { List } from "#src/ui/ListRow.tsx";
 import { ListToolbar, NoMatch, SEARCH_FROM, useListFilter } from "#src/ui/ListToolbar.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
 import { Stack } from "#src/ui/Section.tsx";
@@ -122,7 +123,11 @@ function NoneYet({
     <StateView
       art="horn"
       title={t("studio.empty.announcements")}
-      action={add === undefined ? undefined : <Button onClick={add}>{t("studio.announce")}</Button>}
+      action={
+        <FirstAction icon="megaphone" onClick={add}>
+          {t("studio.announce")}
+        </FirstAction>
+      }
     />
   );
 }

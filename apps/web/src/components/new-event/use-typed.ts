@@ -7,6 +7,8 @@ import { isTyped, startName, type Basics, type Source } from "#src/lib/new-event
 export type Typed = Readonly<{
   typed: Basics | undefined;
   type: (first: Basics, patch: Partial<Basics>) => void;
+  /** Whether anything typed is only on this page, for this start or for another one: whoever leaves it loses all of it. */
+  unsaved: boolean;
 }>;
 
 type Kept = Readonly<Record<string, Readonly<{ first: Basics; basics: Basics }>>>;
@@ -17,6 +19,7 @@ type Kept = Readonly<Record<string, Readonly<{ first: Basics; basics: Basics }>>
  */
 export function useTyped(): Readonly<{ typedFor: (source: Source) => Typed; unsaved: boolean }> {
   const [kept, setKept] = useState<Kept>({});
+  const unsaved = Object.values(kept).some(({ first, basics }) => isTyped(basics, first));
   const typedFor = (source: Source): Typed => {
     const start = startName(source);
     return {
@@ -26,10 +29,8 @@ export function useTyped(): Readonly<{ typedFor: (source: Source) => Typed; unsa
           ...before,
           [start]: { first, basics: { ...(before[start]?.basics ?? first), ...patch } },
         })),
+      unsaved,
     };
   };
-  return {
-    typedFor,
-    unsaved: Object.values(kept).some(({ first, basics }) => isTyped(basics, first)),
-  };
+  return { typedFor, unsaved };
 }

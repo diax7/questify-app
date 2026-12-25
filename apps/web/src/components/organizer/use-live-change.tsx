@@ -27,8 +27,8 @@ export type LiveChange = Readonly<{
 
 /**
  * One press, saved at once with an "Undo" beside it. While people play it asks first (ADR-891), and what was asked about
- * has no way back beside it. One is sent after another: the later press is about what the earlier one leaves. Draw
- * `dialog` once in the page.
+ * has no way back beside it. One is sent after another: the later press is about what the earlier one leaves, and only
+ * the last can be taken back. Draw `dialog` once in the page.
  */
 export function useLiveChange(
   language: Language,
@@ -36,8 +36,8 @@ export function useLiveChange(
 ): Readonly<{ apply: (wanted: LiveChange) => void; dialog: ReactNode }> {
   const t = useTranslator(language);
   const live = useStage().stage === "live";
-  const { send, change } = useChange(language, api);
-  const { saved } = useToast();
+  const { carry, change } = useChange(language, api);
+  const { saved, pressed } = useToast();
   const [waiting, setWaiting] = useState<LiveChange | null>(null);
   const [busy, setBusy] = useState(false);
   const last = useRef<Promise<void>>(Promise.resolve());
@@ -46,16 +46,20 @@ export function useLiveChange(
       void change(opposite);
     }
   };
-  const carryOut = async ({ asked, back, settled }: LiveChange): Promise<void> => {
+  const carryOut = async (
+    { asked, back, settled }: LiveChange,
+    isLast: () => boolean,
+  ): Promise<void> => {
     const made = typeof asked === "function" ? await asked() : asked;
-    const answer = made === null ? null : await send(made);
+    const answer = made === null ? null : await carry(made);
     if (answer !== null) {
-      saved(live ? undefined : () => takeBack(back(answer)));
+      saved(live || !isLast() ? undefined : () => takeBack(back(answer)));
     }
     settled?.(answer);
   };
   const run = (wanted: LiveChange): Promise<void> => {
-    last.current = last.current.catch(() => undefined).then(() => carryOut(wanted));
+    const isLast = pressed();
+    last.current = last.current.catch(() => undefined).then(() => carryOut(wanted, isLast));
     return last.current;
   };
   const publish = async (wanted: LiveChange): Promise<void> => {

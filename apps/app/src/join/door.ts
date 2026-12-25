@@ -99,7 +99,7 @@ const faceOf = (event: CardEvent | InvitedEvent): CardFace => ({
 function openCard(event: CardEvent, card: JoinCard): DoorCard {
   const { joinCode: code } = event;
   const { branding, currency, hasRules, quests, ...shop } = readEventInvitation(event);
-  const banner = branding.banner === null ? null : publicPicturePath(code, "banner");
+  const banner = branding.banner === null ? null : publicPicturePath(code, "banner", "medium");
   return {
     kind: "card",
     face: { ...faceOf(event), banner, coin: CURRENCY_ART[currency.icon] },

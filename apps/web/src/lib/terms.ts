@@ -1,6 +1,7 @@
 import {
   DEFAULT_TERMS,
   readEventTerms,
+  termsAsWritten,
   termsInBoth,
   validateEventTerms,
   type EventTerms,
@@ -16,6 +17,7 @@ export const FORMS = ["one", "many"] as const;
 /** The field a refusal names, as the form labels it: `player.en.one`. */
 export type TermField = Readonly<{ word: WordKey; language: Language; form: "one" | "many" }>;
 
+/** Nobody wrote it, in either language: the event says Questify's own word. */
 const isBlank = (word: Word): boolean =>
   [word.ar.one, word.ar.many, word.en.one, word.en.many].every((text) => text.trim() === "");
 
@@ -24,6 +26,32 @@ const sameWord = (a: Word, b: Word): boolean =>
   a.ar.many === b.ar.many &&
   a.en.one === b.en.one &&
   a.en.many === b.en.many;
+
+const NOT_WRITTEN = { ar: { one: "", many: "" }, en: { one: "", many: "" } } as const;
+
+/**
+ * The event's words as the form opens with them: what somebody wrote, in the language it was written in. A word that is
+ * Questify's own is not written: its fields are empty, so that a name given in one language is not left beside Questify's
+ * word in the other, as if that had been chosen (ADR-898).
+ */
+export function termsToWrite(terms: EventTerms): EventTerms {
+  const written = termsAsWritten(terms);
+  const own = WORDS.filter((key) => sameWord(terms[key], DEFAULT_TERMS[key]));
+  return {
+    ...written,
+    ...Object.fromEntries(own.map((key) => [key, { ...written[key], ...NOT_WRITTEN }])),
+  };
+}
+
+/** One form of Questify's own word, while nobody has written any of that word: players see it until somebody does. */
+export function questifysForm(
+  draft: EventTerms,
+  word: WordKey,
+  form: TermField["form"],
+): Readonly<Record<Language, string>> | undefined {
+  const { ar, en } = DEFAULT_TERMS[word];
+  return isBlank(draft[word]) ? { ar: ar[form], en: en[form] } : undefined;
+}
 
 /**
  * What the form sends: the whole set, since a save replaces it. One language is enough for each form (ADR-898). A word

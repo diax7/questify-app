@@ -8,9 +8,9 @@ import { CopyStep } from "#src/components/new-event/CopyStep.tsx";
 import { StartStep } from "#src/components/new-event/StartStep.tsx";
 import { Steps } from "#src/components/new-event/Steps.tsx";
 import { useTyped, type Typed } from "#src/components/new-event/use-typed.ts";
-import { readEvents, type EventView } from "#src/lib/events.ts";
+import type { EventView } from "#src/lib/events.ts";
 import { translatorFor } from "#src/lib/language.ts";
-import { copyOf, startOf, type Source } from "#src/lib/new-event.ts";
+import { copyable, copyOf, startOf, type Source } from "#src/lib/new-event.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useNow } from "#src/lib/use-now.ts";
 import { useStepFocus } from "#src/lib/use-step-focus.ts";
@@ -64,7 +64,7 @@ const canCopy = ({ state }: Events): boolean | null =>
 /** The step the address asks for: `?step=basics` with `template=` or `copy=`, `?step=copy` to choose which, or the start. */
 function Step({ step, typedFor, ...flow }: FlowProps & Asks & Readonly<{ step: string }>) {
   const asked = useSearchParams();
-  const events = useConsoleRead(`/v1/organizers/${flow.organizerId}/events`, readEvents);
+  const events = useConsoleRead(`/v1/organizers/${flow.organizerId}/events`, copyable);
   if (step === "copy" || asked.has("copy")) {
     return <Copying {...flow} typedFor={typedFor} events={events} />;
   }

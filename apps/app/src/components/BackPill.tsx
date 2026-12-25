@@ -66,7 +66,7 @@ export function BackPill({
 
 const s = StyleSheet.create({
   /** Clear of the Scan button, which rises from the bar. */
-  place: { position: "absolute", bottom: 26, start: 0, end: 0, alignItems: "center" },
+  place: { position: "absolute", bottom: 29, start: 0, end: 0, alignItems: "center" },
   docked: { ...StyleSheet.absoluteFill, alignItems: "flex-start", justifyContent: "center" },
   pill: {
     flexDirection: "row",

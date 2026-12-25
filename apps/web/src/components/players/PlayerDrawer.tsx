@@ -76,7 +76,7 @@ function MainAct({
     return <LetIn language={language} player={player} answers={acts.answers} />;
   }
   return (
-    <Button variant="primary" onClick={() => acts.give(player)}>
+    <Button changes variant="primary" onClick={() => acts.give(player)}>
       {t("studio.menu.give")}
     </Button>
   );

@@ -23,10 +23,10 @@ const recordingStore = (upserts: Upsert[]): RankingStore => ({
   },
   upsertRead: async (event, entry) => {
     upserts.push({ event, enrollment: entry.enrollmentId, score: entry.score });
-    return { top: [], total: 2, place: 1 };
+    return { top: [], total: 2, place: 1, nextScore: null };
   },
   remove: async () => undefined,
-  read: async () => ({ top: [], total: 2, place: 1 }),
+  read: async () => ({ top: [], total: 2, place: 1, nextScore: null }),
   rebuild: async () => "rebuilt",
   builtAt: async () => undefined,
 });

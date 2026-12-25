@@ -52,7 +52,7 @@ function AddHere({
   const t = useTranslator(language);
   const label = t("quests.addQuest");
   return (
-    <Button size="sm" aria-label={`${label}: ${name}`} onClick={add}>
+    <Button changes size="sm" aria-label={`${label}: ${name}`} onClick={add}>
       <Icon name="plus" />
       <span className={styles.addWord}>{label}</span>
     </Button>

@@ -1,8 +1,24 @@
 import { formatNumber } from "@questify/shared";
+import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "#src/components/AppText.tsx";
 import { Field } from "#src/components/Controls.tsx";
+import { useBring } from "#src/components/PageBody.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
+
+/** What keeps a field in view while it grows with its text: on the field itself, and `box` around it. */
+function useGrowing() {
+  const bring = useBring();
+  const box = useRef<View>(null);
+  const typed = useRef(false);
+  const enter = (here: boolean) => () => {
+    typed.current = here;
+  };
+  const follow = () => {
+    if (typed.current && box.current !== null) bring(box.current, "whole");
+  };
+  return { box, on: { onFocus: enter(true), onBlur: enter(false), onContentSizeChange: follow } };
+}
 
 /** A text of several lines, with how much of its room is used. */
 export function LongField({
@@ -25,9 +41,11 @@ export function LongField({
   onChange: (text: string) => void;
 }>) {
   const { t, language } = useI18n();
+  const { box, on } = useGrowing();
   return (
-    <View style={s.field}>
+    <View ref={box} collapsable={false} style={s.field}>
       <Field
+        {...on}
         label={label}
         {...(info === undefined ? {} : { info })}
         value={value}

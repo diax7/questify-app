@@ -93,7 +93,7 @@ describe("pagesFor", () => {
   });
 });
 
-const tabsAt = (open: string, gates: EventPageGates = ALL) =>
+const tabRow = (open: string, gates: EventPageGates = ALL) =>
   menuTabs({
     rows: pagesFor(gates),
     base: "",
@@ -102,7 +102,9 @@ const tabsAt = (open: string, gates: EventPageGates = ALL) =>
     lit: linkOf(EVENT_PAGES, open),
     view: null,
     waits: {},
-  }).tabs.map(({ href }) => href);
+  }).tabs;
+const tabsAt = (open: string, gates: EventPageGates = ALL) =>
+  tabRow(open, gates).map(({ href }) => href);
 
 describe("the event's menu and tabs", () => {
   it("draws the overview first, and a group of one link without a heading", () => {
@@ -132,6 +134,8 @@ describe("the event's menu and tabs", () => {
     expect(tabsAt("inbox")).toEqual(["/inbox", "/help", "/flags", "/submissions"]);
     expect(tabsAt("players")).toEqual(["/players", "/awards", "/players?view=excluded"]);
     expect(tabsAt("preview")).toEqual(["/design", "/layout", "/texts"]);
+    // The preview is the look seen on the phone: its tab is the one that is marked.
+    expect(tabRow("preview").find(({ current }) => current)?.href).toBe("/design");
     // Details and Features are two lines of the menu: each stands alone, and a row of one tab is not drawn (`PageTabs`).
     expect(tabsAt("details")).toEqual(["/details"]);
     expect(tabsAt("features")).toEqual(["/features"]);

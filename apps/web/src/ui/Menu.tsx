@@ -30,8 +30,18 @@ export type MenuItem = Readonly<{
   hrefLang?: string;
 }> &
   (
-    | Readonly<{ select: () => void; href?: undefined }>
-    | Readonly<{ href: string; select?: undefined }>
+    | Readonly<{
+        select: () => void;
+        href?: undefined;
+        /** It changes nothing (it prints, copies, shows), so it stays in a row's menu where nothing can be changed. */
+        reads?: boolean;
+      }>
+    | Readonly<{
+        href: string;
+        select?: undefined;
+        /** The page behind it is only there to change something, so the line goes where nothing can be changed. */
+        changes?: boolean;
+      }>
   );
 
 /** A menu's lines; one that is not for this person or this moment is left out (`allowed && {…}`), never greyed out. */

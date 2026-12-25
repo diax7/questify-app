@@ -3,6 +3,7 @@ import {
   itemChoice,
   linked,
   questItemMissesOf,
+  questItemsCollectedOf,
   questItemsOf,
   ranOut,
   type QuestItem,
@@ -20,6 +21,8 @@ const item = (fields: Partial<QuestItem> = {}): QuestItem => ({
   categories: [],
   ...fields,
 });
+
+const list = (total?: unknown) => questItemsCollectedOf({ items: [], total });
 
 describe("quest items (T-304d)", () => {
   it("reads the lists, and nothing that is not one", () => {
@@ -40,6 +43,14 @@ describe("quest items (T-304d)", () => {
     });
     expect(ranOut([item(), unlinked, left, grouped]).map((one) => one.id)).toEqual(["i1", "i4"]);
     expect(linked(unlinked)).toBe(false);
+  });
+
+  it("counts what quests gave and somebody has, of things removed since too", () => {
+    expect(list({ redeemed: 12, unclaimed: 3 })).toBe(9);
+    expect(list({ redeemed: 0, unclaimed: 0 })).toBe(0);
+    expect(list()).toBeUndefined();
+    expect(list({ redeemed: "12", unclaimed: 3 })).toBeUndefined();
+    expect(questItemsCollectedOf(null)).toBeUndefined();
   });
 
   it("sends an empty choice as no item", () => {

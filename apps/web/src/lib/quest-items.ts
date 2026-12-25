@@ -39,6 +39,19 @@ export function questItemsOf(body: unknown): readonly QuestItem[] | undefined {
     : undefined;
 }
 
+/**
+ * How many things given for quests are in somebody's hands, those since removed too; undefined when the answer does not
+ * say (an API from before 0270).
+ */
+export function questItemsCollectedOf(body: unknown): number | undefined {
+  const total = isRecord(body) ? body["total"] : undefined;
+  return isRecord(total) &&
+    typeof total["redeemed"] === "number" &&
+    typeof total["unclaimed"] === "number"
+    ? Math.max(0, total["redeemed"] - total["unclaimed"])
+    : undefined;
+}
+
 /** Reads the misses answer; undefined when it is not one. */
 export function questItemMissesOf(body: unknown): readonly QuestItemMiss[] | undefined {
   return isRecord(body) && Array.isArray(body["misses"])

@@ -147,8 +147,11 @@ export function menuTabs({
     isLink(row) ? row.slug === lit : row.parent === lit && row.away === undefined,
   );
   const link = family.find(isLink);
+  // An address of the link's own page (the event's preview) marks its tab; a page about one thing (`[id]`) marks none.
+  const own = rows.find((row) => row.slug === open && !row.slug.includes("["));
+  const at = own === undefined || isLink(own) || own.away === undefined ? open : own.parent;
   // An address with a view nobody knows is its plain page.
-  const shown = family.find((row) => row.slug === open && row.view === view)?.view;
+  const shown = family.find((row) => row.slug === at && row.view === view)?.view;
   return {
     label: link === undefined ? "" : nameOf(link, t),
     tabs: family.map((row) => {
@@ -156,7 +159,7 @@ export function menuTabs({
       return {
         href: `${base}${pathOf(row)}`,
         label: t(row.label),
-        current: row.slug === open && row.view === shown,
+        current: row.slug === at && row.view === shown,
         waiting: count === 0 ? undefined : { count, says: t("studio.menu.waiting", { count }) },
       };
     }),

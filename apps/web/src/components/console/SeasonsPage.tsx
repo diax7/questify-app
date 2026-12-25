@@ -40,7 +40,7 @@ function TopTen({ language, season }: Speaks & Readonly<{ season: QuestifySeason
     return <StateView art="guide-sleep" title={t("console.seasons.empty", { month })} />;
   }
   return (
-    <List flat ordered label={t("console.seasons.top", { month })}>
+    <List flat long ordered label={t("console.seasons.top", { month })}>
       {season.rows.map(({ rank, username, avatar, equipment, xp, level }) => (
         <ListRow
           key={rank}

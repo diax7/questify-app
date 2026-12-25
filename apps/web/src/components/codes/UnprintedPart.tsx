@@ -95,7 +95,7 @@ export function UnprintedPart({
                 facts={ways(quest)}
                 action={
                   waits && (
-                    <ButtonLink size="sm" href={`${pages}/devices?new=1`}>
+                    <ButtonLink changes size="sm" href={`${pages}/devices?new=1`}>
                       {t("devices.pair")}
                     </ButtonLink>
                   )

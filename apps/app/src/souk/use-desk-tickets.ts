@@ -7,9 +7,28 @@ import { useFresh } from "#src/api/use-fresh.ts";
 import { fetchDeskItems, fetchShop, type ShopAnswer, type ShopView } from "#src/event/shop-api.ts";
 import { OFFER_POLL_MS } from "#src/operator/desk.ts";
 import { useEvery, useHere } from "#src/operator/use-every.ts";
-import { isOpen, withEnd, withHeld, type DeskTicket, type Held } from "#src/souk/desk-tickets.ts";
+import {
+  aheadAfter,
+  cameSince,
+  handedIn,
+  isOpen,
+  layOf,
+  withEnd,
+  withHeld,
+  type DeskTicket,
+  type Held,
+  type Lay,
+} from "#src/souk/desk-tickets.ts";
 import { noteTorn } from "#src/souk/ticket-memory.ts";
-import { cameOf, noteTold, sayNo, sayYes, untoldYeses, type Came } from "#src/souk/yeses.ts";
+import {
+  cameOf,
+  noteTold,
+  paidFor,
+  sayNo,
+  sayYes,
+  untoldYeses,
+  type Came,
+} from "#src/souk/yeses.ts";
 
 /** Without anything at the desk My QR stops asking after this long; "Check again" starts it once more. */
 const WATCH_LIMIT_MS = 3 * 60_000;
@@ -49,12 +68,22 @@ function takenAt(shop: ShopAnswer, ticketId: string): boolean | undefined {
   return shop.kind === "gone" || (shop.kind === "network" && shop.refused) ? false : undefined;
 }
 
-/** What became of a ticket the desk no longer lists. */
+/**
+ * What became of a ticket the desk no longer lists. `handed` is what the desk's own list says of it. Without its yes a
+ * yes of the player that nobody heard of is still asked about, for the server's words.
+ */
 async function endOf(
   ticket: Held,
+  handed: boolean | undefined,
   shopOf: (eventId: string) => Promise<ShopAnswer>,
 ): Promise<Came> {
+  if (handed === true) {
+    paidFor(api.session, ticket);
+    return { kind: "taken" };
+  }
   const came = await cameOf(api.session, ticket);
+  if (handed === false) return came;
+  // An older server only lists what is there, so its event's shop is asked.
   const { id, eventId } = ticket.item;
   // What the desk sold was withdrawn or ran out; what is the player's already may have been handed over.
   if (came.kind !== "gone" || ticket.from === "sale" || eventId === null) return came;
@@ -62,9 +91,6 @@ async function endOf(
   if (taken === undefined) return { kind: "network" };
   return taken ? { kind: "taken" } : came;
 }
-
-/** An end without its words, such as "Ask the desk to try again" when the desk just did. */
-const unsaid = (came: Came): Came => (came.kind === "gone" ? { kind: "gone" } : came);
 
 /** What the player said yes to on an earlier visit, which went before it could tell them what became of it. */
 const stillOpen = (): readonly DeskTicket[] =>
@@ -80,8 +106,10 @@ function useTickets() {
   }, []);
   const end = useCallback(
     ({ from, item: { id, eventId } }: Held, taken: boolean) => {
-      show(withEnd(newest.current, id, taken));
       noteTold(id);
+      // Known already, by another answer: a torn ticket stays torn, whatever is said to a later Not now.
+      if (!isOpen(newest.current, id)) return;
+      show(withEnd(newest.current, id, taken));
       // It is torn here, so it is not torn again among the rewards.
       if (taken && from === "pass" && eventId !== null) void noteTorn(keyValueStore, eventId, id);
     },
@@ -95,6 +123,10 @@ type Pressed = Readonly<{ id: string; takes: boolean }>;
 /** Why it did nothing, or that nobody can say it (`lost`). */
 type Told = Readonly<{ id: string; words: LocalizedText; lost: boolean }>;
 
+/** What the server said to a yes whose answer was lost, once that is known; null when it said nothing. */
+const lateWords = (id: string, came: Came): Told | null =>
+  came.kind === "gone" && came.problem ? { id, words: came.problem, lost: false } : null;
+
 /** Accept or Pay, and Not now: one call at a time. */
 function useAnswers(
   here: Readonly<{ current: boolean }>,
@@ -102,6 +134,26 @@ function useAnswers(
 ) {
   const [pressed, setPressed] = useState<Pressed | null>(null);
   const [told, setTold] = useState<Told | null>(null);
+  /** What lay there when the player last pressed, or was told why it did nothing. */
+  const lay = useRef<Lay>(new Map());
+  /**
+   * Whether words still stand. What lay there already leaves them there to be read; what the desk has brought since takes
+   * them away, or "Ask the desk to try again" would stand over what it just did. Only the loss of an answer stands beside
+   * another thing, for as long as nobody knows what became of it.
+   */
+  const stands = useCallback(
+    ({ id, lost }: Told) =>
+      cameSince(lay.current, newest.current).every(
+        ({ item }) => lost && item.id !== id && isOpen(newest.current, id),
+      ),
+    [newest],
+  );
+  /** No press goes without a word, whatever the desk has brought by now, unless that is the same prize once more. */
+  const reply = (next: Told) => {
+    const anew = cameSince(lay.current, newest.current).some(({ item }) => item.id === next.id);
+    if (!next.lost) lay.current = layOf(newest.current);
+    setTold(anew ? null : next);
+  };
   /** Raised by every answer of the server: what was read before it says how things were before it. */
   const turn = useRef(0);
   const sending = useRef(false);
@@ -112,13 +164,14 @@ function useAnswers(
     // A look at the desk may have ended it by now; then nothing is left to say about it.
     if (!isOpen(newest.current, id)) return;
     const words = came.problem ?? MESSAGES["join.network"];
-    setTold({ id, words, lost: came.kind === "network" });
+    reply({ id, words, lost: came.kind === "network" });
     // What is said to Not now says nothing about a payment nobody heard of.
     if (takes && came.kind === "refused") noteTold(id);
   };
   const answer = async (held: Held, takes: boolean) => {
     if (sending.current) return;
     sending.current = true;
+    lay.current = layOf(newest.current);
     setPressed({ id: held.item.id, takes });
     setTold(null);
     const came = await (takes ? sayYes : sayNo)(api.session, held);
@@ -138,18 +191,19 @@ function useAnswers(
       if (came.kind !== "taken" && came.kind !== "gone") return;
       const { id } = held.item;
       end(held, came.kind === "taken");
+      const late = lateWords(id, came);
       setTold((now) => {
         if (now !== null && now.id !== id) return now;
-        if (came.kind === "gone" && came.problem) return { id, words: came.problem, lost: false };
+        if (late !== null) return stands(late) ? late : null;
         return came.kind === "taken" || now?.lost ? null : now;
       });
     },
-    [end],
+    [end, stands],
   );
-  /** Something new lies there: what was said of an offer that is over is not said over it. */
+  /** After every look at the desk. Words that go are gone for good, also when what took them away goes as well. */
   const outdate = useCallback(
-    () => setTold((now) => (now !== null && isOpen(newest.current, now.id) ? now : null)),
-    [newest],
+    () => setTold((now) => (now !== null && stands(now) ? now : null)),
+    [stands],
   );
   return { pressed, told, turn, answer, settle, outdate };
 }
@@ -188,6 +242,7 @@ export function useDeskTickets() {
   const { shops, read: readShop, meet } = useShops();
   const { tickets, newest, show, end } = useTickets();
   const [watch, setWatch] = useState(false);
+  const [aheadMs, setAhead] = useState<number | null>(null);
   const { pressed, told, turn, answer, settle, outdate } = useAnswers(here, { newest, end });
   const read = useMemo(
     () =>
@@ -201,16 +256,15 @@ export function useDeskTickets() {
           ...next.items.map((item): Held => ({ from: "pass", item })),
         ];
         setWatch(next.watch);
-        const before = newest.current;
-        const fresh = held.some(({ item: { id } }) => before.every(({ item }) => item.id !== id));
-        show(withHeld(before, held));
-        if (fresh) outdate();
+        setAhead((known) => aheadAfter(known, next.clock));
+        show(withHeld(newest.current, held));
+        outdate();
         meet(held);
         const left = newest.current.filter(({ state }) => state === "left");
         await Promise.all(
           left.map(async (ticket) => {
-            const came = await endOf(ticket, readShop);
-            if (here.current) settle(ticket, fresh ? unsaid(came) : came);
+            const came = await endOf(ticket, handedIn(next.handedOver, ticket), readShop);
+            if (here.current) settle(ticket, came);
           }),
         );
       }),
@@ -221,6 +275,8 @@ export function useDeskTickets() {
   return {
     tickets,
     shops,
+    /** How far the server's clock is ahead of the phone's: every offer runs out by the server's. */
+    aheadMs: aheadMs ?? 0,
     pressed,
     answer,
     again,

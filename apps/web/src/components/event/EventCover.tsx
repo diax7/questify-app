@@ -1,9 +1,9 @@
 "use client";
 
-import { teamImagePath } from "@questify/shared";
 import { useState } from "react";
 import styles from "#src/components/event/cover.module.css";
 import { WEB_ART } from "#src/lib/art-names.ts";
+import { teamBanner } from "#src/lib/banners.ts";
 import { coverArt } from "#src/lib/covers.ts";
 
 type Loading = Readonly<{
@@ -12,7 +12,10 @@ type Loading = Readonly<{
 }>;
 
 /** One picture of the two. When it cannot be had, also when that was before the page listened, it lets what is under it show. */
-function Picture({ src, lazy = false }: Loading & Readonly<{ src: string }>) {
+function Picture({
+  lazy = false,
+  ...picture
+}: Loading & Readonly<{ src: string; srcSet?: string }>) {
   const [lost, setLost] = useState(false);
   return lost ? null : (
     <img
@@ -21,7 +24,8 @@ function Picture({ src, lazy = false }: Loading & Readonly<{ src: string }>) {
           setLost(true);
         }
       }}
-      src={src}
+      {...picture}
+      sizes={lazy ? "(max-width: 45rem) 100vw, 30rem" : "100vw"}
       alt=""
       width={1200}
       height={675}
@@ -57,7 +61,7 @@ export function EventCover({
     <span className={styles.cover} data-cover="">
       <Picture src={WEB_ART[coverArt({ id: eventId, name })]} lazy={lazy} />
       {banner == null ? null : (
-        <Picture key={banner} src={teamImagePath(organizerId, eventId, banner)} lazy={lazy} />
+        <Picture key={banner} {...teamBanner(organizerId, eventId, banner)} lazy={lazy} />
       )}
     </span>
   );

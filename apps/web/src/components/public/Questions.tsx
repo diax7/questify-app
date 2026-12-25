@@ -1,7 +1,7 @@
 import { HELP_GROUPS, shownHelp, type HelpPublic, type Language } from "@questify/shared";
 import styles from "#src/components/public/fold.module.css";
-import { WEB_ART } from "#src/lib/art-names.ts";
 import { directionOf, translatorFor } from "#src/lib/language.ts";
+import { smallArt } from "#src/lib/site-pictures.ts";
 import { ArtImage } from "#src/ui/ArtImage.tsx";
 import { Badge } from "#src/ui/Feedback.tsx";
 import { Section } from "#src/ui/Section.tsx";
@@ -65,7 +65,7 @@ export function Questions({ language, articles }: ListProps) {
       key={group}
       title={
         <span className={styles.topic}>
-          <ArtImage src={WEB_ART[`help-${group}`]} width={48} height={48} />
+          <ArtImage src={smallArt(`help-${group}`)} width={48} height={48} />
           {translatorFor(language)(`visit.topic.${group}`)}
         </span>
       }

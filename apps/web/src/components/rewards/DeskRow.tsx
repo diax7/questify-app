@@ -60,7 +60,7 @@ function NoPlace({ language, shelf: { rewards }, href, open }: Desk) {
       state={<Badge tone={missing ? "danger" : "neutral"}>{t("office.notSet")}</Badge>}
       action={
         missing && open !== undefined ? (
-          <Button size="sm" onClick={open}>
+          <Button changes size="sm" onClick={open}>
             {t("studio.do.desk")}
           </Button>
         ) : undefined

@@ -39,7 +39,7 @@ const idsOf = ({ entries }: Readonly<{ entries: readonly ActivityEntry[] }>) =>
 const translate = createTranslator(MESSAGES);
 const words = (entry: ActivityEntry, language: "en" | "ar" = "en") =>
   historyWords(entry, (key, params) => translate(key, language, params), language);
-const art = (entry: ActivityEntry, type?: string) => historyArt(entry, () => type, "coin-date");
+const art = (entry: ActivityEntry, type?: string) => historyArt(entry, () => type, "coin-gem");
 
 describe("a line of the points history", () => {
   it("says what it was for, in either language (FR-410)", () => {
@@ -126,7 +126,7 @@ describe("a line of the points history", () => {
     expect(art(line({ kind: "pending", points: 30 }))).toBe("quest-submission");
     expect(art(about("redeem", { title: { en: "Brass pin", ar: "دبوس" } }))).toBe("reward-pin");
     expect(art(about("streak", { title: null }))).toBe("flame");
-    expect(art(about("adjust", { title: null }))).toBe("coin-date");
+    expect(art(about("adjust", { title: null }))).toBe("coin-gem");
   });
 });
 
@@ -167,10 +167,10 @@ describe("what a line moved", () => {
     expect(tells(line({ scoreDelta: 0, balanceDelta: 0, points: 150 }))).toBe(true);
   });
 
-  it("keeps its sign before the number in Arabic too, with Western digits", () => {
-    expect(signed(1500, "ar")).toBe("\u200E+1,500");
-    expect(signed(-40, "ar")).toBe("\u200E-40");
-    expect(signed(0, "en")).toBe("\u200E0");
+  it("keeps its sign before the number in Arabic too, with Western digits, and apart from what follows", () => {
+    expect(signed(1500, "ar")).toBe("\u2066+1,500\u2069");
+    expect(signed(-40, "ar")).toBe("\u2066-40\u2069");
+    expect(signed(0, "en")).toBe("\u20660\u2069");
   });
 });
 

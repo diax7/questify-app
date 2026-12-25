@@ -7,6 +7,7 @@ import { eventPages, type EventInfo } from "#src/components/organizer/EventScope
 import { useEventZone } from "#src/components/organizer/use-event-zone.ts";
 import { StepButton, type HereSteps } from "#src/components/overview/EventHead.tsx";
 import { Lanterns } from "#src/components/overview/Lanterns.tsx";
+import { OneLanguageLine } from "#src/components/overview/OneLanguage.tsx";
 import styles from "#src/components/overview/overview.module.css";
 import type { Standing } from "#src/components/overview/use-activation.ts";
 import { StatusMark } from "#src/components/ReadinessParts.tsx";
@@ -178,6 +179,7 @@ export function ChecklistGroups({
     <>
       <Group {...around} title={t("studio.need")} rows={needed} />
       <Group {...around} title={t("studio.check")} rows={check} />
+      <OneLanguageLine info={around.info} />
       {ready.length === 0 ? null : (
         <Fold
           group

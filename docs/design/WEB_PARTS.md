@@ -33,20 +33,29 @@ The layouts draw the top bar, menu, search, tabs, strips and live bar. A page dr
   the tab out (a page about one thing, a tool). `view: "excluded"` is the same page at `?view=excluded`: read `searchParams.view` and draw another header.
 - **Which event, and how it stands**, is said once, by the frame: over the menu on a wide window, in the top bar on a narrow one. Only Overview has the
   chip beside its title too: leave `state` out there. "Not activated yet" leads to the activation card, so that card's heading keeps
-  `id="activation-title"`. A page about one thing that has a state of its own passes its own `Badge`.
+  `id="activation-title"`. A page about one thing that has a state of its own passes its own `Badge`. An event in a list, on a card or in a menu has
+  `EventChip` (`components/event/`): it says "Suspended" before anything its dates say.
 - **The top bar stays** over everything that opens on a phone inside an event: `Drawer`, `PhoneSheet`, `ConfirmDialog` and `MenuPanel` start under it by
   themselves (`--clear-top`).
 - **`back`** only on a page about one thing that has no place in the menu or the tabs (one submission, one ticket).
 - **Numbers** in the menu and on tabs read again by themselves right after any change made through `requestJson` or `postJson`: never call `fetch`
   for a change. The same numbers in a page: `useWaits()` (`components/organizer/EventScope.tsx`), `useConsoleWaits()` (`components/console/ConsoleScope.tsx`).
 - **The event around you**: `useEventInfo()` gives its name, state, times, the person's role and `gates`; `eventApi(info)` and `eventPages(info)` its two
-  addresses. The console's first page takes all it shows from `useOverview()`.
+  addresses. When a newer read fails, what was read last stays, so an open form never gives way to it. The console's first page takes all it shows from
+  `useOverview()`.
+- **Drawing the page again by the server**: `useRefresh()` (`lib/use-refresh.ts`), never `router.refresh()`; a test says so. It asks first whether the server answers.
+  While it does not, the page stays with all that is typed on it, and the question is asked again. `useReadAgain(unread)` does it for a part that could not be read.
+- **What opens is never older than the last change**: a drawer that is opened while its page still reads what a change made waits that moment
+  (`useDrawerAddress`, `useOpening`), and says "Couldn't load" when the answer does not come. The reads take part by themselves: `useEventRead`, `usePages`, `useConsoleRead`.
+  A read made by hand does with `useBehind()` (`lib/`).
 - **A sign-in that has ended**: do nothing but end your busy state. The shell says it over the page, keeps unsaved edits, and leads back to the same
   address. Never jump to `/sign-in` yourself, and never show "signed out" as an error of yours.
 - **No connection**: the shell shows a strip; `Failed` says it in the place that could not load.
 - **Nothing can be changed** (a suspended event or organizer, documents to accept, support that only looks): the shell says why, once. `Switch`, `SaveBar`,
   `FormDrawer` and a header's `primary` shut or go by themselves; `primaryReads` keeps a main action that changes nothing (it prints, copies or leads on).
-  Whatever else a page offers as a change asks `useReadOnly()` (`ui/ReadOnly.tsx`).
+  A `Button`, `ButtonLink` or `IconButton` that changes something, or opens the form that does, says `changes` and goes too. In a `RowMenu` every `select`
+  goes unless it `reads`, and every link stays unless it `changes`. Anything else stands in `<Changes>` or asks `useReadOnly()` (`ui/ReadOnly.tsx`). One
+  event's card among others stands in `ReadOnlyPart`. The shell asks again when another page is opened or the tab is shown.
 - **Page change**: the browser's title and the focus follow the page's `h1` by themselves. The same when a page takes away the button somebody stands on: inside an
   event and the console its title has the focus then, in a drawer or a question its heading. A page outside those calls `useKeptFocus()` (`lib/`).
 
@@ -99,28 +108,46 @@ export const generateMetadata = async ({ params }: Props): Promise<Metadata> =>
 - **The public list of events**: `forEveryone(() => fetchPublicEvents({ apiOrigin }, 12), 60_000)` (`lib/public-events.ts`) at the top of the module, so a crowd
   is one read.
 
+## How a public page stays light
+
+A guest's phone fetches 170 KB of script, not the dashboard. What keeps it so:
+
+- **Texts**: a public page brings the texts that public pages name, in its own language, inside its document. The list is `lib/public-text-keys.ts`; a test finds
+  the keys in the imports of the pages, and when a new text makes it fail, one command writes the list again: `pnpm exec vitest run
+  apps/web/src/lib/public-texts.test.ts -u`. A text that did not come is named in the browser's log and shows nothing, never its key. The pages of a team
+  have the whole table (`AllTexts`, in the layouts of `organizers`, `account` and `console`).
+- **No text is read while a file loads** (`const LABEL = t("…")` at the top of a module): the table may not be there yet. Read it inside the component or a function.
+- **The first page of a guest** is `app/[lang]/welcome`: the proxy puts it at `/ar` and `/en` for a browser with no session, so the dashboard's home stays out of it.
+- **The shared package** has no file that does something only by being imported (`"sideEffects": false`), so a page takes the parts it names. A public page reads a small
+  answer of the API by hand (`lib/is-text.ts`), because the schema library is 60 KB.
+- **Pictures**: site art that stands beside words is `smallArt("…")` (`lib/site-pictures.ts`, 144 px; `scripts/site-pictures.mjs` makes them). An uploaded picture
+  shown at 200 px or less is asked for as `publicPicturePath(code, which, "small")`.
+- **Letters**: the four files in `src/fonts` hold what the pages use: Arabic with پ چ ڤ گ, Latin with its accents, and the weights of the styles. A new weight or
+  another alphabet needs its file made again from the full face (fonttools: `subset`, then the weight range of `[lang]/layout.tsx`).
+- **The player app at `/play`** has no staff pages in the browser (`STAFF_PAGE` in `apps/app/metro.config.js`), and `scripts/build-play.mjs` packs its scripts with Brotli.
+
 ## Which part for what
 
 | You need | Part (`src/ui/` unless named) | Notes |
 | --- | --- | --- |
-| The top of a page | `PageHeader` | `title`, `state` (see above), `primary` (one button; on a phone it stays at the bottom edge), `menu`, `back`, `info`, `meta`. `compact` is for a live event's Overview and Control room: on a phone the button stands in the head and the picture is 56 px, so nothing covers the list. `search` is one search over all the page holds, its own tabs included (Catalog). `actions` is only for pages not rebuilt yet |
+| The top of a page | `PageHeader` | `title`, `state` (see above), `primary` (one button; on a phone it stays at the bottom edge), `menu`, `back`, `info`, `meta`. `compact` is for a live event's Overview and Control room: on a phone the button stands in the head and the picture is 56 px, so nothing covers the list. `search` is one search over all the page holds, its own tabs included (Catalog). `beside` is what has to be in sight but is no action: a choice, a count, links of the start page. A second action goes into `menu` |
 | Search, filters, one more action over a list | `ListToolbar` + `useListFilter()` | Search from 8 rows on; the filter lives in the address (`?show=&q=`). Lists of people: `useListFilter({ personal: true })`, so no name reaches the address. On a phone more than three filters are one choice ("Waiting 9 ▾") by themselves; `oneChoice` makes it one however few they are, for filters named by the organizer. `jump` is one button before them that leads to a part of a long list ("Categories 4") |
 | A list | `List` + `ListRow` | Picture (`art`, `icon` or `picture`), name, `state`, `facts`, **one** `action`, `menu`. The name opens the row's `href`. `ordered` for a ranking. `menuRoom` on the rows of a list without menus that stands over one with them: all its switches share their line. `figure` is the one short thing that is compared down the list (how long somebody waits, how many points): it has a column of its own and ends the name's line on a phone. `long` on the `List` is for names that are sentences: on a phone only the menu stands beside a name, and the figure ends the line under it. `quote` is what somebody wrote. Where a button's words are longer in one language the page sets `--action-room`, where names carry chips `--facts-room`, so both languages share their columns |
 | The other actions of a row or a page | `RowMenu` | `{ label, icon, select }` or `{ label, icon, href }`. `danger: true` puts it last, after a line, red. Leave out what is not allowed: `canEdit && {…}`. `sign` stands in place of the icon where the thing has a picture of its own; `id` tells two lines of the same words apart |
-| Editing one item, adding one | `Drawer` + `useDrawerAddress()` (`ui/address.tsx`) | `?edit={id}`, `?new=1`: a link opens it, Back closes it. `beside` holds the live phone and makes it wide. `picture` stands before the title when the drawer is about what a person sent: their `Avatar`, 44. More than one kind of thing opens over the page: `useAddress(names)` |
+| Editing one item, adding one | `Drawer` + `useDrawerAddress()` (`ui/address.tsx`) | `?edit={id}`, `?new=1`: a link opens it, Back closes it. `beside` holds the live phone and makes it wide. `picture` stands before the title when the drawer is about what a person sent: their `Avatar`, 44. More than one kind of thing opens over the page: `useOpening(names)`; a view or a day in the address: `useAddress(names)` |
 | A rule a person truly needs | `infoTip(t, "key")` (`info.tsx`) as `info` of the title, part, field or switch it belongs to | It is named after that title, gives a finger 44 px and never stands alone on a line. By hand: `InfoTip`, and `Titled` around a heading of your own |
 | Something beside the page that a phone has no room for | `PhoneSheet` | Same inputs as `Drawer` |
 | The player app beside a form, as it will look | `usePhoneSource()` + `usePhone()` + `PhoneFrame` (`components/phone/`) | The real app, with what is on the page, saved or not. Example below; never a second phone. `usePhoneBeside(language, phone)` gives a drawer its three places: `beside`, `second` (the button where there is no room) and `sheet` |
 | Saving a form | `SaveBar` | One per page or drawer. It guards unsaved edits by itself, links and Back included; do not add a `DraftGuard`. `outcome` says over the button what becomes what and for whom, where that is not plain to see: a change in the console reaches every phone |
-| Saying it worked, or did not | `useToast()` (`Toast.tsx`) | `saved(undo?)`, `say(text, undo?)`, `failed(reason?)`. No message above a form. What went wrong stays in the layer it was said in, so it never lies on the buttons of a question that opens later; `again()` takes it away when the same thing is tried once more |
-| Showing which field is wrong | `Field error={…}` + `focusFirst(form)` | The text stands under the field; `focusFirst` brings the first one into sight. `focusFirst(form, nowhere)`: `nowhere` hears that no field on the form is marked, so what is wrong has to be said another way |
+| Saying it worked, or did not | `useToast()` (`Toast.tsx`) | `saved(undo?)`, `say(text, undo?)`, `failed(reason?)`. No message above a form. What went wrong stays in the layer it was said in, so it never lies on the buttons of a question that opens later; `again()` takes it away when the same thing is tried once more. `pressed()` at a press that can be taken back: the older Undo goes, and the answer says later whether it still was the last |
+| Showing which field is wrong | `Field error={…}` + `focusFirst(form)` | The text stands under the field; `focusFirst` brings the first one into sight. `focusFirst(form, nowhere)`: `nowhere` hears that no field on the form is marked, so what is wrong has to be said another way. In a drawer the form's hook does both with `show(sheet)`, once the errors are drawn |
 | Asking before something | `useConfirmation(language)` (`components/`) | `tone: "danger"` for what cannot be taken back. `ConfirmDialog` takes `children` for facts and `noteLabel` for a reason |
-| Nothing here yet, closed, gone, not included | `StateView` | Picture, short title, one action. `size="page"` when it is the whole page; there `tab` is the page's own name for the browser's tab when the title says something else |
+| Nothing here yet, closed, gone, not included | `StateView` | Picture, short title, one action. `size="page"` when it is the whole page; there `tab` is the page's own name for the browser's tab when the title says something else. `said` (`"alert"`, `"status"`) has a title that is news read out at once |
 | The fennec anywhere else | `Guide` | `pose`, and `side` or a class with a width. It blinks and waves by itself; `StateView` uses it too. Never `<img src="/art/guide-…">` |
 | A picture from `WEB_ART` beside words that say it all | `ArtImage` | Leaves its place empty when it cannot be loaded, never a broken frame. `onArrived(image)` says when it is there, for what may only be shown with its picture |
 | Nothing matches the search | `NoMatch` (`ListToolbar.tsx`) | Brings its Clear button |
 | Could not load | `Failed` | In the place of the list; header and tabs stay. Knows "No connection" by itself |
-| The server could not read what a page needs | `FailedPage` | For the whole page. The server is asked again on a press, and by itself for five minutes; `useReadAgain(unread)` (`lib/`) does it for a part |
+| The server could not read what a page needs | `FailedPage` | For the whole page. The server is asked again on a press, and by itself for five minutes |
 | Loading | `Skeleton`, `PageSkeleton` | `shape`: `list`, `form` or `figures`. Appears after 150 ms |
 | A file | `FileButton` inside a `Field` | Our words instead of the browser's |
 | A day and a time | `DateTimeInput` inside a `Field` | "Fri, 25 Dec 2026 · 23:30" over the browser's own field and picker, which writes dates by the browser's settings. Takes what `Input type="datetime-local"` took, and `language`; `day` for a day alone, `empty` for other words than "Choose". The year 26 stays in sight as it was typed: your form refuses it with `isTime` (`lib/wall-clock.ts`). The zone stands once, in the group's title |
@@ -147,17 +174,19 @@ These parts (`components/organizer/`, unless named) know the event around them: 
 | To change something | `useChange(language, api)` | `change({ method, path, payload }, says?, undo?)`: it carries the request key and says "Saved" or why it was refused. `send` leaves saying it to you |
 | A switch that is saved at once | `useFlip` | Goes back when it is refused; its message has Undo |
 | A drawer that is one form | `FormDrawer` | Its button stays at the bottom edge and is never grey for what is missing; leaving asks first when something was typed. `outcome` as in `SaveBar` |
-| A text in both languages | `TwoLanguages` | Side by side where there is room, the page's own first. One of the two is enough (ADR-898): the empty field shows the other's words and a quiet mark. With neither written, `error` becomes one sentence under the pair; `errors` stand under one of the two. Where a text may be missing, `own` is what players see then and stands in both empty fields. `pairLabels(t, name)` names the two |
+| A text in both languages | `TwoLanguages` | Side by side where there is room, the page's own first. One of the two is enough (ADR-898): the empty field shows the other's words and a quiet mark. With neither written, `error` becomes one sentence under the pair; `errors` stand under one of the two. Where a text may be missing, `own` is what players see then and stands in both empty fields. `pairLabels(t, name)` names the two. A list of short texts (answers, stamps) is made of `PairRow`s: the same pair without labels, its mark in the empty field. In the console `InBoth` holds the pair as one value; its `needsBoth` is for the texts Questify itself keeps in both. A form opens with `asWritten(…)`, a preview shows `filledIn(…)`, and a request is read with `eitherLanguage(…)` (`packages/shared/src/text/one-language.ts`) |
 | A form as it is typed | `useTyped(first, wrongIn)` | `typed`, `set`, `dirty`; `shows(field)` and `refusal(field)` under the field, `leave(field)`, `send()`, `refuse(field, says)`. It holds `useChecked` |
 | One button that makes several calls | `useSteps` | Each only once the one before it was taken; what was saved is not sent again |
 | When a field may say it is wrong | `useChecked()` | Never before it was left (`leave(name)` for `onBlur`) or the form was sent (`send()`); then `says(name, empty)` |
 | What is wrong with a form, field by field | `useProblems(language, draft, own, refusedAs)` with `lib/form-problems.ts` | It holds `useChecked`. `problem(name)` under each field, `checked.send()` at every send, `show(form)` after one that did not go through, `refuse(body)` for what the server says. What has no field on the form just now is said in the page's message. Models: `lib/quest-problems.ts`, `lib/goal-problems.ts` |
 | One of several in a form: a question, a milestone | `FormCard` | Folded to its name and a few words of what is in it |
 | A whole number in a form | `NumberBox` | Takes the digits of any keyboard; an emptied box is `NaN` |
+| A whole number held as it is typed until Save checks it | `NumberField`, or `typedDigits(box)` (`lib/typed-digits.ts`) in a box of your own | The digits of an Arabic keyboard become Western ones where the caret stands; `type="number"` takes none of them |
 | What is typed, on the live phone | `typedText`, `typedTime` (`lib/typed-preview.ts`) | A text and a time as the server would keep them |
 | An order changed by hand | `useCarry` (`components/design/use-carry.ts`) | `move` hears of every new place at once; for an order that is saved when the row is let go, give `put(key)` |
 | The way to a quest's sign | `signHref(pages, id)` (`lib/qr-codes.ts`) | Also for a quest without a printed code: it leads to its line on QR codes, with where it is scanned (`lib/scan-places.ts`) |
-| One press that players see at once | `useLiveChange` | While people play it asks first, otherwise it saves and offers Undo |
+| One press that players see at once | `useLiveChange` | While people play it asks first, otherwise it saves and offers Undo, for the last press only. A change that sends a thing whole reads it fresh right before: `asked` is then a function with `useReadNow` in it |
+| A document that is saved whole, or a question about something others can change too | `useUnchanged` with `useDraft` (`components/console/`) | What the form or the question was made from is read again right before sending. When it is another by now nothing is sent, that is said, and what was typed is laid over the new state (`lib/laid-over.ts`): a field nobody typed in follows. In a browser check `colleague` (`e2e/colleague.ts`) is the second person |
 | Taking something off a list | `useRemoval` | Asks with its name, then says what is gone |
 | A change that needs a fresh sign-in | `useFreshChange` | The code from an email comes in between, then the same change is sent again |
 | Own words for a refusal | `useRefusal` | For a form that sends by itself; `useChange` has it inside |
@@ -222,8 +251,8 @@ rules is a card over the app and has no page, so leave `live` out to show it; a 
 the phone reads every new one. Until the app has drawn, its place shows the town by day or night with a lantern that breathes; after 40 seconds without it, "Could not load"
 with Try again.
 
-A page that writes in one language at a time has one pair of `LanguageKeys` for its boxes and the phone (`value={phone.language} choose={phone.setLanguage}`), and its phone
-gets `languageKeys={false}`, as on Layout and Words.
+The phone has language keys of its own on its stand. Beside texts in both languages it also follows the field somebody writes in: `phone.setLanguage` with the field's own
+`lang`, as on Layout and Words (`DesignForm` in `components/design/DesignPage.tsx`).
 
 **Something harmful**
 
@@ -233,7 +262,8 @@ ask({ title: t("quests.delete.title"), body: t("quests.delete.body"), confirmLab
 return <>{page}{dialog}</>;
 ```
 
-**An empty page**: `<StateView art="guide-chest" title={t("studio.empty.rewards")} action={<Button variant="primary" onClick={drawer.add}>{t("studio.empty.rewards.action")}</Button>} />`
+**An empty page**: `<StateView art="guide-chest" title={t("studio.empty.rewards")} action={<FirstAction onClick={drawer.add}>{t("rewards.add")}</FirstAction>} />`. `FirstAction`
+(`ui/MainAction.tsx`) is the header's `primary` in the empty page: the header has none while it is there. Without `onClick`, or where nothing can be changed, it is not there
 
 ## Rules the parts expect
 
@@ -247,7 +277,8 @@ return <>{page}{dialog}</>;
   harmful one. A switch saves at once and says so with a toast; a form saves with its bar. Nothing mixes the two.
 - **A class you give a part** is written with its place, `.form > .go` and not `.go`: alone it weighs as much as the part's own class, and whichever
   style file the browser read last wins.
-- **Undo** only where nothing was asked before and the opposite call exists.
+- **Undo** only where nothing was asked before and the opposite call exists. It goes when the next change starts, not when that one is answered.
+- **A button that is on its way** gets `disabled={busy} aria-busy={busy}`: it keeps the focus and takes no second press (`Button.tsx`).
 - **Lists** up to 70rem, forms 40rem. Text 14 px or more, press areas 44 px, one level of boxes. Spaces, colours and corners only from the theme's
   variables; logical CSS (`inline`, `block`), so Arabic mirrors by itself. Each style sheet has a hand-kept type file beside it.
 - **Check** at 1440×900 and 390×844, English and Arabic, with the keyboard: loading, empty, no match, error, offline, long names.

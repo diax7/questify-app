@@ -6,7 +6,7 @@ import styles from "#src/components/history/history.module.css";
 import { fieldLabel } from "#src/lib/change-sets.ts";
 import { changeText, type Telling } from "#src/lib/change-values.ts";
 import { nameIn } from "#src/lib/console.ts";
-import { describeProblem } from "#src/lib/sign-in-errors.ts";
+import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
 import { Badge, Muted, Notice } from "#src/ui/Feedback.tsx";
 import { Checkbox } from "#src/ui/Field.tsx";
 import { FactList } from "#src/ui/Section.tsx";
@@ -78,13 +78,20 @@ function Choices({ item, t }: Readonly<{ item: ChangeSetItem; t: Telling["t"] }>
   return lines.map((line) => <Muted key={line}>{line}</Muted>);
 }
 
+/** Refusals that ask something. Whoever prepared the change was not asked, so here they only say that the event moved on. */
+const ASKS: ReadonlySet<string | undefined> = new Set([
+  "apply_required",
+  "points_choice_required",
+  "confirm_required",
+]);
+
 /** Why an item cannot be applied: its refusal in the API's own words, or that its target changed. */
 function Problem({
   language,
   item,
   t,
 }: Readonly<{ language: Language; item: ChangeSetItem; t: Telling["t"] }>) {
-  if (item.state === "stale") {
+  if (item.state === "stale" || ASKS.has(errorCodeOf(item.problem))) {
     return <Notice tone="warning">{t("changeSets.stale")}</Notice>;
   }
   return item.problem === null ? null : (

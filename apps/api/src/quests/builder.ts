@@ -235,6 +235,12 @@ const blankToNull = (text: string | undefined): string | null => {
 export const bilingual = (text: Text | undefined, current: Bilingual): Bilingual =>
   text === undefined ? current : { ar: blankToNull(text.ar), en: blankToNull(text.en) };
 
+/** The same for a text whose languages two people may write: the language that is left out stays, a blank one goes. */
+export const eachLanguage = (text: Text | undefined, current: Bilingual): Bilingual => ({
+  ar: text?.ar === undefined ? current.ar : blankToNull(text.ar),
+  en: text?.en === undefined ? current.en : blankToNull(text.en),
+});
+
 export const NO_TEXT: Bilingual = { ar: null, en: null };
 
 export const done = <T>(value: T): Done<T> => ({ kind: "done", value });

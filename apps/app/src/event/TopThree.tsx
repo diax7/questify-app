@@ -65,7 +65,14 @@ export function TopThree({ eventId, ranking }: Props) {
         {topOf(ranking).map((row) => (
           <Row
             key={row.key}
-            lead={<Avatar name={row.avatar} username={row.username} size={40} />}
+            lead={
+              <Avatar
+                name={row.avatar}
+                username={row.username}
+                size={40}
+                equipment={row.equipment}
+              />
+            }
             title={nameOf(row, t("ranking.hiddenPlayer"))}
             end={
               <View style={s.place}>

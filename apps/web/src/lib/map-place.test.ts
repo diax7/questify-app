@@ -35,6 +35,19 @@ describe("the place in what was pasted", () => {
     ).toEqual(PLACE);
   });
 
+  it.each([
+    "https://www.google.com/maps/dir/24.70,46.60/24.7136,46.6753/@24.75,46.65,13z/data=!3m1!4b1!4m2!4m1!3e0",
+    "https://www.google.com/maps/dir//24.7136,46.6753",
+    "https://www.google.com/maps/dir/24.70,46.60/24.71,46.64/24.7136,46.6753/data=!4m2!4m1!3e2?entry=ttu",
+    "https://www.google.com/maps/dir/Old+Gate/24.7136,+46.6753/@24.75,46.65,13z/data=!4m9!4m8!1m5!1m1!1s0x3e2f!2m2!1d46.60!2d24.70!1m0!3e0",
+    "https://www.google.com/maps/dir/Old+Gate/Oasis+Gate/@24.75,46.65,13z/data=!4m14!4m13!1m5!1m1!1s0x3e2f!2m2!1d46.60!2d24.70!1m5!1m1!1s0x3e30!2m2!1d46.6753!2d24.7136!3e0",
+    "https://www.google.com/maps/dir/?api=1&origin=24.70,46.60&destination=24.7136%2C46.6753",
+    "https://maps.apple.com/?saddr=24.70,46.60&daddr=24.7136,46.6753&ll=24.75,46.65",
+    "https://maps.apple.com/directions?source=24.70,46.60&destination=24.7136,46.6753&mode=driving",
+  ])("is where the directions of %s lead", (pasted) => {
+    expect(readMapPlace(pasted)).toEqual(PLACE);
+  });
+
   it("keeps the south and the west, and no more digits than a map needs", () => {
     expect(readMapPlace("33.8688° S, 151.2093° E")).toEqual({ lat: "-33.8688", lng: "151.2093" });
     expect(readMapPlace("-22.90684670, -43.17289650")).toEqual({
@@ -54,6 +67,10 @@ describe("the place in what was pasted", () => {
     "95, 46",
     "24.7136, 200",
     "https://www.google.com/maps?q=24.7136,1234",
+    "https://www.google.com/maps/dir/Old+Gate/Oasis+Gate/@24.75,46.65,13z",
+    "https://www.google.com/maps/dir/24.70,46.60/Oasis+Gate/@24.75,46.65,13z",
+    "https://www.google.com/maps/dir/?api=1&origin=24.70,46.60&destination=Oasis+Gate",
+    "https://maps.apple.com/?saddr=24.70,46.60&daddr=Oasis%20Gate&ll=24.75,46.65",
   ])("is not there in %j", (pasted) => {
     expect(readMapPlace(pasted)).toBeNull();
   });

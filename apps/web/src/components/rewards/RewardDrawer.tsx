@@ -22,7 +22,6 @@ import {
   type RewardView,
 } from "#src/lib/rewards.ts";
 import { Badge } from "#src/ui/Feedback.tsx";
-import { focusFirst } from "#src/ui/focus-first.ts";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 
 type Place = Readonly<{ language: Language; organizerId: string; eventId: string }>;
@@ -174,7 +173,7 @@ export function RewardDrawer({
   const send = async (sheet: HTMLFormElement) => {
     form.checked.send();
     if (!form.right || !(await save(steps))) {
-      focusFirst(sheet);
+      form.show(sheet);
     }
   };
   return (

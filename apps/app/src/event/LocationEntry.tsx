@@ -1,11 +1,9 @@
-import type { Theme } from "@questify/shared";
 import { useEffect, useRef, useState } from "react";
-import { Linking, Modal, View } from "react-native";
+import { Linking } from "react-native";
 import { api } from "#src/api/app-session.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { Alarm, Button } from "#src/components/Controls.tsx";
-import { modalAnimation } from "#src/components/motion-choice.ts";
-import { sheetOpened } from "#src/components/sheet-count.ts";
+import { Sheet } from "#src/components/Sheet.tsx";
 import type { EntryProps } from "#src/event/entry.ts";
 import { useEvent } from "#src/event/EventContext.tsx";
 import {
@@ -20,9 +18,7 @@ import { useSending } from "#src/event/sending.ts";
 import { useRefusal } from "#src/event/use-refusal.ts";
 import { openProof } from "#src/event/Verification.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { useReduceMotion } from "#src/motion/settings.ts";
 import { platform } from "#src/platform/current.ts";
-import { useThemedStyles } from "#src/theme/theme.tsx";
 
 let shared: Promise<LocationReader | null> | undefined;
 
@@ -48,7 +44,7 @@ export function useLocationReader(): LocationReader | null | undefined {
  * Why Questify reads location, with one button, "Continue", that always opens the system prompt (ADR-208; Apple 5.1.1
  * (iv): no "Not now" and no close on this message).
  */
-export function LocationExplanation({ onContinue }: Readonly<{ onContinue: () => void }>) {
+function LocationExplanation({ onContinue }: Readonly<{ onContinue: () => void }>) {
   const { t } = useI18n();
   return (
     <>
@@ -61,41 +57,24 @@ export function LocationExplanation({ onContinue }: Readonly<{ onContinue: () =>
   );
 }
 
-/** The explanation on its own, shown once after joining an in-person event with a venue pin. */
+/** The explanation on its own, shown once after joining an in-person event with a venue pin. Its one button is the way on. */
 export function LocationPrompt({
   visible,
   onContinue,
 }: Readonly<{ visible: boolean; onContinue: () => void }>) {
-  const styles = useThemedStyles(makeStyles);
-  const reduce = useReduceMotion();
-  // A sheet of its own: the live poll card waits while it is open (T-306).
-  useEffect(() => (visible ? sheetOpened() : undefined), [visible]);
+  const { t } = useI18n();
   return (
-    <Modal
+    <Sheet
+      only
       visible={visible}
-      transparent
-      animationType={modalAnimation(reduce)}
-      onRequestClose={onContinue}
+      title={t("location.explainTitle")}
+      onClose={onContinue}
+      footer={<Button label={t("location.continue")} onPress={onContinue} />}
     >
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <LocationExplanation onContinue={onContinue} />
-        </View>
-      </View>
-    </Modal>
+      <AppText>{t("location.explainBody")}</AppText>
+    </Sheet>
   );
 }
-
-const makeStyles = (theme: Theme) => ({
-  backdrop: { flex: 1, justifyContent: "flex-end" as const },
-  sheet: {
-    gap: theme.spacing.md,
-    padding: theme.spacing.xl,
-    borderTopLeftRadius: theme.radius.lg,
-    borderTopRightRadius: theme.radius.lg,
-    backgroundColor: theme.colors.background,
-  },
-});
 
 /** Why no position could be read, and what else gets the player on. */
 const UNREAD = {

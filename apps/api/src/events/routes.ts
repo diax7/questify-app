@@ -237,7 +237,7 @@ export function registerEventRoutes(
 
   scope.get("/events", member, async (request) => {
     const list = await events.list(organizerContextOf(request));
-    return { events: list.map(view) };
+    return { events: list.map((event) => ({ ...view(event), suspension: event.suspension })) };
   });
 
   // A double click must not make two events: the Idempotency-Key replays the first answer.

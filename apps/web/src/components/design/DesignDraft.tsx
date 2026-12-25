@@ -38,6 +38,7 @@ import {
 import { refusalText } from "#src/lib/design-refusal.ts";
 import type { PhoneSource } from "#src/lib/phone-team.ts";
 import { requestJson } from "#src/lib/post-json.ts";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import { useToast } from "#src/ui/Toast.tsx";
 
 /** One event and the language its team reads the page in. */
@@ -212,6 +213,7 @@ function useDesignValue(
 ) {
   const { saving, savedAt, found, pointed, save, change } = useSave(place, held, atOnce);
   const [told, tell] = useState("");
+  const readOnly = useReadOnly();
   const now = held.held;
   const base =
     source === undefined || now === null
@@ -220,7 +222,7 @@ function useDesignValue(
           language: place.language,
           source,
           draft: now.draft,
-          closed: source.event.statusNow === "archived",
+          closed: readOnly || source.event.statusNow === "archived",
           unsaved: changedParts(now.saved, now.draft).length > 0,
           fault: found !== null && stillWrong(found, now.draft) ? found.fault : null,
           saving,

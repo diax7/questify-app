@@ -1,12 +1,13 @@
 "use client";
 
+import { EventChip } from "#src/components/event/EventChip.tsx";
 import { EventState } from "#src/components/organizer/EventState.tsx";
 import { useEventInfo, type EventInfo } from "#src/components/organizer/EventScope.tsx";
 import { useOtherEvents, type OtherEvents } from "#src/components/organizer/use-other-events.ts";
 import { useTranslator } from "#src/components/TermsScope.tsx";
-import { STATUS_TONE, nameFor, type EventView } from "#src/lib/events.ts";
+import { nameFor, type EventView } from "#src/lib/events.ts";
 import type { Translate } from "#src/lib/language.ts";
-import { Badge, ScreenReaderOnly } from "#src/ui/Feedback.tsx";
+import { ScreenReaderOnly } from "#src/ui/Feedback.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { MenuPanel, useMenu, type MenuHandle, type MenuItem } from "#src/ui/Menu.tsx";
 import { ShortLine } from "#src/ui/Text.tsx";
@@ -79,9 +80,7 @@ function EventsPanel({
   const line = (event: EventView): MenuItem => ({
     label: nameFor(event, language),
     href: `${events}/${event.id}`,
-    state: (
-      <Badge tone={STATUS_TONE[event.statusNow]}>{t(`events.status.${event.statusNow}`)}</Badge>
-    ),
+    state: <EventChip language={language} event={event} />,
   });
   return (
     <MenuPanel

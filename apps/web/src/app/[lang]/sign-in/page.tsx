@@ -8,6 +8,7 @@ import { returnPath, signInPath } from "#src/lib/return-path.ts";
 import { currentStaff } from "#src/lib/session.ts";
 import { AppShell } from "#src/ui/Shell.tsx";
 import { ButtonLink } from "#src/ui/Button.tsx";
+import { Icon } from "#src/ui/Icon.tsx";
 import styles from "#src/ui/entrance.module.css";
 
 type Props = Readonly<{
@@ -46,7 +47,7 @@ export default async function SignInPage({ params, searchParams }: Props) {
         <div className={styles.forPlayers}>
           <strong>{translatorFor(lang)("trail.playAccess")}</strong>
           <ButtonLink href={`/play?lang=${lang}`}>
-            <img alt="" src="/expedition/v3-compass.webp" width={28} height={28} />
+            <Icon name="play" />
             {translatorFor(lang)("eventPage.browser")}
           </ButtonLink>
         </div>

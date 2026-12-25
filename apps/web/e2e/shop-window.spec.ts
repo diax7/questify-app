@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { openPageMenu } from "#e2e/nav.ts";
 import { send } from "#e2e/new-event.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
@@ -73,7 +74,8 @@ function settingsOf(page: Page, language: Language) {
     days: drawer.getByRole("textbox", { name: t.days }),
     pickup: drawer.getByRole("combobox", { name: t.pickup }),
     open: async () => {
-      await page.getByRole("main").getByRole("button", { name: t.settings }).click();
+      const menu = await openPageMenu(page);
+      await menu.getByRole("menuitem", { name: t.settings }).click();
       await expect(drawer).toBeVisible();
     },
     /** Presses Save; the answer is the request's body. */

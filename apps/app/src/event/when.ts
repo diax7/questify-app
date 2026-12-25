@@ -38,7 +38,10 @@ export function startText(instant: string, zone: string, language: Language): st
   return withArabicComma(`${day}, ${toLocalInput(at, zone).slice(11)}`, language);
 }
 
-/** The day and the time of something that is over: "24 Dec · 13:28". It is one word, so no line breaks inside it. */
+/**
+ * The day and the time of something that is over: "24 Dec · 13:28". A line may break before the time and nowhere else: as one
+ * word it would be cut inside the time where large letters leave it no room.
+ */
 export function dateText(instant: string, zone: string, language: Language): string {
   const at = new Date(instant);
   const day = new Intl.DateTimeFormat(LOCALES[language], {
@@ -46,7 +49,17 @@ export function dateText(instant: string, zone: string, language: Language): str
     day: "numeric",
     month: "short",
   }).format(at);
-  return `${day} · ${toLocalInput(at, zone).slice(11)}`.replaceAll(" ", "\u00a0");
+  return `${day.replaceAll(" ", "\u00a0")}\u00a0· ${toLocalInput(at, zone).slice(11)}`;
+}
+
+/** A day of the phone's own calendar: "2 Nov", and with its year once that is not the running one. */
+export function ownDayText(at: Date, language: Language): string {
+  const thisYear = at.getFullYear() === new Date().getFullYear();
+  return new Intl.DateTimeFormat(LOCALES[language], {
+    day: "numeric",
+    month: "short",
+    ...(thisYear ? {} : { year: "numeric" }),
+  }).format(at);
 }
 
 type Days = Readonly<{ startsAt: string | null; endsAt: string | null; timezone: string }>;

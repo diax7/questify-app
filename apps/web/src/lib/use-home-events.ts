@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { startBeat } from "#src/lib/beat.ts";
 import { readEvents } from "#src/lib/events.ts";
-import type { OwnedEvent } from "#src/lib/home-cards.ts";
+import { ownedBy, type OwnedEvent } from "#src/lib/home-cards.ts";
 import { FROM_A_TIMER, requestJson } from "#src/lib/post-json.ts";
 import type { Membership } from "#src/lib/staff-api.ts";
 
@@ -25,20 +25,15 @@ const AT_ONCE = 4;
 type Answer = Readonly<{ name: string; events: readonly OwnedEvent[] | undefined }>;
 
 async function eventsOf(
-  { organizerId, organizerName, role }: Membership,
+  membership: Membership,
   headers: Readonly<Record<string, string>>,
 ): Promise<Answer> {
-  const path = `/v1/organizers/${organizerId}/events`;
+  const path = `/v1/organizers/${membership.organizerId}/events`;
   const result = await requestJson("GET", path, undefined, headers);
   const events = result.ok ? readEvents(result.body) : undefined;
   return {
-    name: organizerName,
-    events: events?.map((event) => ({
-      event,
-      organizerId,
-      organizerName,
-      owner: role === "owner",
-    })),
+    name: membership.organizerName,
+    events: events === undefined ? undefined : ownedBy(membership, events),
   };
 }
 

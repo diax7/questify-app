@@ -23,6 +23,7 @@ import { Button } from "#src/ui/Button.tsx";
 import { Badge } from "#src/ui/Feedback.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { PageState } from "#src/ui/PageState.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
@@ -76,6 +77,7 @@ function Head({
     print !== undefined && {
       label: t("operators.print"),
       icon: "scan" as const,
+      reads: true,
       select: print,
     },
     explainItem(place, "operators", t),
@@ -114,9 +116,9 @@ function Nobody({
       art="op-tools"
       title={t("studio.empty.operators")}
       action={
-        add === undefined ? undefined : (
-          <Button onClick={add}>{t("studio.empty.operators.action")}</Button>
-        )
+        <FirstAction icon="userPlus" onClick={add}>
+          {t("studio.empty.operators.action")}
+        </FirstAction>
       }
     />
   );

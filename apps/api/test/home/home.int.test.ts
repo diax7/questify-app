@@ -218,8 +218,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the event home over HTTP", () 
           timezone: "Asia/Riyadh",
           statusNow: "live",
         },
-        // `twice` is done once of two, so only `small` is finished; the hidden quest counts for nothing.
-        standing: { status: "active", score: 25, balance: 25, questsDone: 1, questsTotal: 3 },
+        // `twice` can be done once more, and its lantern burns already; the hidden quest counts for nothing.
+        standing: { status: "active", score: 25, balance: 25, questsDone: 2, questsTotal: 3 },
         upNext: {
           questId: next,
           title: { ar: null, en: "Second stop" },
@@ -229,6 +229,31 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the event home over HTTP", () 
         rankingOn: true,
       });
       expect(home.body).not.toContain("SECRET");
+    });
+
+    it("says as many lit lanterns as the list, and the story says the same once the event is over", async () => {
+      const event = await newEvent();
+      const player = await newPlayer(event.id);
+      await complete(player.id, await newQuest(event));
+      await complete(player.id, await newQuest(event, { cap: 3 }));
+      await newQuest(event);
+      const said = async () => {
+        const home = await asPlayer(player.token, `/v1/events/${event.id}/home`);
+        const list = await asPlayer(player.token, `/v1/events/${event.id}/quests`);
+        const { categories } = list.json<{ categories: { quests: { done: number }[] }[] }>();
+        const quests = categories.flatMap((stage) => stage.quests);
+        return {
+          home: home.json<{ standing: { questsDone: number } }>().standing.questsDone,
+          list: quests.filter((quest) => quest.done > 0).length,
+        };
+      };
+      expect(await said()).toEqual({ home: 2, list: 2 });
+      await owner("UPDATE event SET ends_at = now() - interval '1 second' WHERE id = $1", [
+        event.id,
+      ]);
+      expect(await said()).toEqual({ home: 2, list: 2 });
+      const story = await asPlayer(player.token, `/v1/events/${event.id}/recap`);
+      expect(story.json()).toMatchObject({ questsDone: 2 });
     });
 
     it("follows the organizer's pin while the quest is open for the player", async () => {

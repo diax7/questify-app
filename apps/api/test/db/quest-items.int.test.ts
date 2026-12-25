@@ -850,6 +850,42 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("quest items (database)", () =>
   });
 
   describe("readers and closed doors", () => {
+    it("says how many of each were taken and how many of them wait, and in all also what a removed one gave", async () => {
+      const { event, item, quest } = await itemQuest();
+      const given = [];
+      for (let i = 0; i < 3; i += 1) {
+        const { player, enrollment } = await member(event);
+        const { completion_id: completion } = await code(player, quest);
+        const [redemption] = await redemptions(enrollment);
+        given.push({ player, completion, redemption: redemption?.id ?? "" });
+      }
+      const [first, , third] = given;
+      await handOver(event, first?.player ?? "", first?.redemption ?? "");
+      const each = () => asTeam("SELECT redeemed, unclaimed FROM quest_items($1)", [event]);
+      const all = () => asTeam("SELECT redeemed, unclaimed FROM quest_items_taken($1)", [event]);
+      expect([await each(), await all()]).toEqual([
+        [{ redeemed: 3, unclaimed: 2 }],
+        [{ redeemed: 3, unclaimed: 2 }],
+      ]);
+      // One that is taken back counts no more.
+      const [entry] = await owner<{ id: string }>(
+        "SELECT id FROM ledger_entry WHERE completion_id = $1 AND kind = 'quest'",
+        [third?.completion],
+      );
+      await remove(event, entry?.id ?? "");
+      expect([await each(), await all()]).toEqual([
+        [{ redeemed: 2, unclaimed: 1 }],
+        [{ redeemed: 2, unclaimed: 1 }],
+      ]);
+      await owner("UPDATE quest SET item_id = NULL WHERE id = $1", [quest]);
+      await owner("UPDATE quest_item SET status = 'removed' WHERE id = $1", [item]);
+      expect([await each(), await all()]).toEqual([[], [{ redeemed: 2, unclaimed: 1 }]]);
+      const quiet = await newEvent();
+      expect(
+        await asTeam("SELECT redeemed, unclaimed FROM quest_items_taken($1)", [quiet]),
+      ).toEqual([{ redeemed: 0, unclaimed: 0 }]);
+    });
+
     it("lists the items and who missed them for the team, and nothing for a stranger", async () => {
       const { event, item, quest } = await itemQuest({ stock: 1 });
       await code((await member(event)).player, quest);
@@ -870,9 +906,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("quest items (database)", () =>
         organizerId: ids.orgB,
         staffUserId: await addMember(db.owner, ids.orgB, "owner"),
       };
-      expect(await refusal(query(stranger, "SELECT * FROM quest_items($1)", [event]))).toBe(
-        "AN404",
-      );
+      for (const list of ["quest_items", "quest_items_taken"]) {
+        expect(await refusal(query(stranger, `SELECT * FROM ${list}($1)`, [event]))).toBe("AN404");
+      }
       expect(
         await refusal(query(stranger, "SELECT * FROM quest_item_misses($1, $2)", [event, item])),
       ).toBe("AN404");

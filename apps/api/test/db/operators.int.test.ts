@@ -453,6 +453,116 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operators (database)", () => {
       expect(await failure(scan(stranger, quest, player))).toMatchObject({ code: "OP403" });
     });
 
+    it.each(["quest", "stage"])(
+      "keeps an operator to the limit when its %s is deleted, until the owner chooses another",
+      async (gone) => {
+        const event = await newEvent();
+        const other = await newQuest(event);
+        const [stage] = await owner<{ id: string }>(
+          "INSERT INTO category (event_id, name_en, position) VALUES ($1, 'Its own', 1) RETURNING id",
+          [event],
+        );
+        const own = await newQuest(event);
+        await owner("UPDATE quest SET category_id = $2 WHERE id = $1", [own, stage?.id]);
+        const { player: operator, assignment } = await newOperator(event);
+        const abilities = ["award", "scan_quests"];
+        expect(await setOperator(event, assignment, { abilities, quests: [own] })).toBe("changed");
+        const player = await newPlayer();
+        const enrollment = await enroll(event, player);
+
+        // As the builder deletes them: the quests of a stage first, then the stage.
+        await as(seatA(), "DELETE FROM quest WHERE category_id = $1", [stage?.id]);
+        if (gone === "stage") {
+          await as(seatA(), "DELETE FROM category WHERE id = $1", [stage?.id]);
+        }
+
+        const limitOf = async () =>
+          (
+            await as<{ id: string; quest_ids: string[] }>(
+              seatA(),
+              "SELECT id, quest_ids FROM event_operators($1)",
+              [event],
+            )
+          ).find((row) => row.id === assignment)?.quest_ids;
+        const award = () =>
+          as(
+            { playerId: operator },
+            "SELECT * FROM operator_award($1, $2, $3, NULL, 'Helped', $4)",
+            [event, enrollment, other, randomUUID()],
+          );
+        // The team still reads the limit, and it holds: at the scan, at the points by hand and in the operator's lists.
+        const holds = async () => {
+          expect(await limitOf()).toEqual([own]);
+          expect(await failure(scan(operator, other, player))).toMatchObject({ code: "OS403" });
+          expect(await failure(award())).toMatchObject({ code: "OS403" });
+          for (const list of ["operator_stations", "operator_award_quests"]) {
+            expect(await as({ playerId: operator }, `SELECT * FROM ${list}($1)`, [event])).toEqual(
+              [],
+            );
+          }
+        };
+        await holds();
+        // Another right is saved together with the limit as the page holds it.
+        const saved = { abilities, canPlay: true, quests: [own] };
+        expect(await setOperator(event, assignment, saved)).toBe("changed");
+        await holds();
+        expect(await setOperator(event, assignment, saved)).toBe("unchanged");
+
+        expect(await setOperator(event, assignment, { ...saved, quests: [own, other] })).toBe(
+          "changed",
+        );
+        expect(await limitOf()).toEqual([own, other].toSorted());
+        expect(await scan(operator, other, player)).toHaveLength(1);
+        expect(await setOperator(event, assignment, { ...saved, quests: [] })).toBe("changed");
+        expect(await limitOf()).toEqual([]);
+      },
+    );
+
+    it("takes into a limit only the event's own quests and what stands in it already", async () => {
+      const event = await newEvent();
+      const own = await newQuest(event);
+      const foreign = await newQuest(await newEvent());
+      const { assignment } = await newOperator(event);
+      const { assignment: colleague } = await newOperator(event);
+      expect(await setOperator(event, assignment, { quests: [own] })).toBe("changed");
+      await as(seatA(), "DELETE FROM quest WHERE id = $1", [own]);
+      expect(await setOperator(event, colleague, { quests: [own] })).toBe("bad_quest");
+      for (const wrong of [randomUUID(), foreign]) {
+        expect(await setOperator(event, assignment, { quests: [own, wrong] })).toBe("bad_quest");
+      }
+      // Once it has left the limit it does not come back.
+      const next = await newQuest(event);
+      expect(await setOperator(event, assignment, { quests: [next] })).toBe("changed");
+      expect(await setOperator(event, assignment, { quests: [own, next] })).toBe("bad_quest");
+    });
+
+    it("lets a limit go with its operator and with its event, also when its quest went before", async () => {
+      const limits = async (event: string) =>
+        (await owner("SELECT 1 FROM staff_assignment_quest WHERE event_id = $1", [event])).length;
+      const limited = async (status: string) => {
+        const event = await newEvent({ status });
+        const own = await newQuest(event);
+        const [assignment] = await owner<{ id: string }>(
+          "INSERT INTO staff_assignment (organizer_id, event_id, player_id) VALUES ($1, $2, $3) RETURNING id",
+          [ids.orgA, event, await newPlayer()],
+        );
+        await setOperator(event, assignment?.id ?? "", { quests: [own] });
+        await owner("DELETE FROM quest WHERE id = $1", [own]);
+        expect(await limits(event)).toBe(1);
+        return { event, assignment: assignment?.id };
+      };
+      const running = await limited("live");
+      await as(seatA(), "SELECT remove_operator($1, $2, $3)", [
+        running.event,
+        running.assignment,
+        randomUUID(),
+      ]);
+      expect(await limits(running.event)).toBe(0);
+      const { event } = await limited("draft");
+      await owner("DELETE FROM event WHERE id = $1", [event]);
+      expect(await limits(event)).toBe(0);
+    });
+
     it("refuses an earlier My QR version, a player not in the event and a quest without My QR", async () => {
       const event = await newEvent();
       const quest = await newQuest(event);

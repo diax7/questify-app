@@ -176,17 +176,17 @@ function Decide({
   if (item.status === "pending") {
     return (
       <>
-        <Button disabled={!ready} onClick={reject}>
+        <Button changes disabled={!ready} onClick={reject}>
           {t("submissions.reject")}
         </Button>
-        <Button variant="primary" disabled={!ready} aria-busy={busy} onClick={approve}>
+        <Button changes variant="primary" disabled={!ready} aria-busy={busy} onClick={approve}>
           {t("submissions.approve")}
         </Button>
       </>
     );
   }
   return (
-    <Button variant="primary" disabled={!ready} aria-busy={busy} onClick={markRead}>
+    <Button changes variant="primary" disabled={!ready} aria-busy={busy} onClick={markRead}>
       {t("liveOps.markRead")}
     </Button>
   );

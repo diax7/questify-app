@@ -143,7 +143,7 @@ test("marking auto-approved submissions as read shows at once and rolls back on 
   await expect(mark).toHaveAttribute("aria-busy", "true");
   answers[0]?.(503);
   await expect(items).toHaveCount(2);
-  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "حاول مرة أخرى" })).toBeVisible();
   await expect(mark).toBeFocused();
 
   await mark.click();

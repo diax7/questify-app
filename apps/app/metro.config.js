@@ -23,7 +23,18 @@ const IN_PLACE = [
   },
 ];
 
-function inPlaceOf(moduleName, asker) {
+/**
+ * Staff work is done on a phone (T-803): in the browser each page of operator mode leads back to Home, so what those pages
+ * do is not in the script a player waits for. The router asks for a page by its whole path, from its own list of them.
+ */
+const STAFF_PAGE = /[\\/]app[\\/]operator(?:-invite|[\\/]\[eventId\])[\\/]/;
+const ROUTER_LIST = /[\\/]app\?ctx=\w+$/;
+const ON_PHONES = join(__dirname, "src", "operator", "OnPhones.tsx");
+
+function inPlaceOf(moduleName, asker, platform) {
+  if (platform === "web" && STAFF_PAGE.test(moduleName) && ROUTER_LIST.test(asker)) {
+    return ON_PHONES;
+  }
   const rule = IN_PLACE.find(({ name, askedFrom }) => name === moduleName && askedFrom.test(asker));
   return rule === undefined ? undefined : join(dirname(asker), rule.takes);
 }
@@ -45,7 +56,7 @@ function webSiblingOf(moduleName, platform) {
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const filePath =
-    inPlaceOf(moduleName, context.originModulePath) ?? webSiblingOf(moduleName, platform);
+    inPlaceOf(moduleName, context.originModulePath, platform) ?? webSiblingOf(moduleName, platform);
   return filePath === undefined
     ? context.resolveRequest(context, moduleName, platform)
     : { type: "sourceFile", filePath };

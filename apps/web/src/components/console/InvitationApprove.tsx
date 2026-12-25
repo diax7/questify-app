@@ -2,7 +2,6 @@
 
 import {
   formatNumber,
-  toWesternDigits,
   type AdminInvitationDetail,
   type InvitationApproveBody,
   type Language,
@@ -135,7 +134,7 @@ function Terms({
             dir="ltr"
             value={draft.cap}
             readOnly={busy}
-            onChange={(typed) => change({ cap: toWesternDigits(typed.target.value) })}
+            onChange={(typed) => change({ cap: typed.target.value })}
           />
         </Field>
       </div>

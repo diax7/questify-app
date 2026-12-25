@@ -1,6 +1,7 @@
 import {
   asWritten,
   XP_AMOUNTS,
+  achievementAdminAnswerSchema,
   achievementDocSchema,
   achievementsAdminListSchema,
   amountsAdminSchema,
@@ -8,6 +9,7 @@ import {
   loweredTiersSchema,
   levelTitlesAdminSchema,
   levelTitlesDocSchema,
+  templateAdminAnswerSchema,
   templateBodyIssues,
   templateDocSchema,
   templatesAdminListSchema,
@@ -23,6 +25,7 @@ import {
   type TemplateDoc,
   type TemplateAdmin,
 } from "@questify/shared";
+import { sameValue } from "#src/lib/laid-over.ts";
 
 /** The console's catalog editors (T-709b to T-709d, FR-1403); the XP table and items are in console-catalog-xp. */
 export const CATALOG_API = "/v1/admin/catalog";
@@ -56,6 +59,15 @@ export function readTemplates(body: unknown): TemplateAdmin[] | undefined {
 export function readAchievements(body: unknown): AchievementAdmin[] | undefined {
   const parsed = achievementsAdminListSchema.safeParse(body);
   return parsed.success ? parsed.data.achievements : undefined;
+}
+/** The row that a change answers with, as a list of one. */
+export function readSavedTemplate(body: unknown): TemplateAdmin[] | undefined {
+  const parsed = templateAdminAnswerSchema.safeParse(body);
+  return parsed.success ? [parsed.data.template] : undefined;
+}
+export function readSavedAchievement(body: unknown): AchievementAdmin[] | undefined {
+  const parsed = achievementAdminAnswerSchema.safeParse(body);
+  return parsed.success ? [parsed.data.achievement] : undefined;
 }
 export function readLevelTitles(body: unknown): LevelTitlesAdmin | undefined {
   const parsed = levelTitlesAdminSchema.safeParse(body);
@@ -126,6 +138,22 @@ export function freshKey(
   return key;
 }
 
+/** Something new as it is sent, or a row as it is there: its key and what it holds. */
+export type Keyed = Readonly<{ key: string; holds: unknown }>;
+
+/**
+ * The key of something new among what is there. What was `sent` before and stands there exactly so is the same thing, whose
+ * answer was lost on the way: it keeps its key, so that pressing again makes no second one.
+ */
+export function newKeyAmong(
+  there: readonly Keyed[],
+  sent: Keyed | null,
+  fresh: (taken: readonly string[]) => string,
+): string {
+  const arrived = sent !== null && there.some((one) => sameValue(one, sent));
+  return arrived ? sent.key : fresh(there.map(({ key }) => key));
+}
+
 /** Whole numbers only: "12" is 12, "1.5", "" and "1e3" are not numbers the API takes. */
 export const wholeNumber = (text: string): number =>
   /^\d{1,9}$/.test(text.trim()) ? Number(text) : NaN;
@@ -164,6 +192,25 @@ export const newTemplateDraft = (from: TemplateAdmin | undefined): TemplateDraft
   enabled: false,
   body: from === undefined ? "{}" : bodyText(from.body),
 });
+
+/** What a template holds, of a row or of a document that is sent: its place, its picture and its stamp are the server's. */
+export const templateHolds = ({
+  name,
+  description,
+  enabled,
+  body,
+}: Pick<TemplateAdmin, "name" | "description" | "enabled"> & Readonly<{ body: unknown }>) => ({
+  name: asWritten(name),
+  description: asWritten(description),
+  enabled,
+  body,
+});
+
+/** Whether somebody has written in the setup of a new template: none of the others has it like that. */
+export const isOwnSetup = (rows: readonly TemplateAdmin[], body: string): boolean =>
+  ![newTemplateDraft(undefined).body, ...rows.map((row) => bodyText(row.body))].includes(
+    body.trim(),
+  );
 
 /** The JSON of the setup box, or undefined when it is not JSON. */
 export function parseBody(text: string): unknown {
@@ -255,23 +302,15 @@ function itemChange(
   return same ? {} : { item: { tier: draft.itemTier, itemId: draft.itemId } };
 }
 
-/** Everything that is wrong at once: the schema ends its check at a name in neither language, before its rule of the numbers. */
+/** Everything that is wrong at once, also about a name in neither language and numbers that do not rise. */
 export function checkAchievement(row: AchievementAdmin, draft: AchievementDraft) {
-  const bronze = wholeNumber(draft.bronze);
-  const silver = wholeNumber(draft.silver);
-  const gold = wholeNumber(draft.gold);
-  const change = itemChange(row, draft);
-  const result = checked(achievementDocSchema, {
+  return checked(achievementDocSchema, {
     name: draft.name,
-    bronze,
-    silver,
-    gold,
-    ...change,
+    bronze: wholeNumber(draft.bronze),
+    silver: wholeNumber(draft.silver),
+    gold: wholeNumber(draft.gold),
+    ...itemChange(row, draft),
   });
-  const rises = bronze < silver && silver < gold;
-  return result.ok || rises
-    ? result
-    : { ...result, fields: new Set([...result.fields, "thresholds"]) };
 }
 
 export const isAchievementDirty = (row: AchievementAdmin, draft: AchievementDraft): boolean =>

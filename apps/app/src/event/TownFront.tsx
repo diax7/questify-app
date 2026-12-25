@@ -19,6 +19,16 @@ function Stands({ pose, size }: Readonly<{ pose: Pose; size: number }>) {
   );
 }
 
+/** The facts under the name, or their place while they are on their way; they join a name that stands there already. */
+function FactsLine({ waits, children }: Readonly<{ waits: boolean; children: ReactNode }>) {
+  if (children === undefined) return <View style={waits && s.factsSoon} />;
+  return (
+    <Enter rise={0} style={s.facts}>
+      {children}
+    </Enter>
+  );
+}
+
 /** What stands in front of the town: the event's name on its road with a few facts under it, and the fennec. */
 export function TownFront({
   stage,
@@ -32,6 +42,7 @@ export function TownFront({
   name: string;
   /** The town behind the words is dark. */
   dark: boolean;
+  /** Left out while they are on their way. */
   facts?: ReactNode;
   /** The fennec comes `soon` once it is known what for, and his place waits; `null` when he does not come. */
   pose: Pose | "soon" | null;
@@ -63,7 +74,7 @@ export function TownFront({
           >
             {name}
           </AppText>
-          <View style={[s.facts, pose === "soon" && s.factsSoon]}>{facts}</View>
+          <FactsLine waits={pose === "soon"}>{facts}</FactsLine>
         </View>
       </Enter>
       {pose === "soon" ? <View style={{ height: OVER_GUIDE + size }} /> : null}

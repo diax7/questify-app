@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  deviceName,
   formatNumber,
   type AdminAccount,
   type AdminSession,
@@ -23,6 +22,7 @@ import {
 } from "#src/lib/console-platform.ts";
 import { isolate, translatorFor } from "#src/lib/language.ts";
 import { clockOf } from "#src/lib/saudi-time.ts";
+import { deviceIn } from "#src/lib/staff-sessions.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
@@ -64,7 +64,7 @@ function EndDialog({
       title={t("hq.session.title")}
       body={t("hq.session.body", {
         email: isolate(email),
-        device: isolate(deviceName(session.userAgent, language)),
+        device: isolate(deviceIn(session.userAgent, language)),
       })}
       action={t("console.admins.end")}
       danger
@@ -105,7 +105,7 @@ function Sessions({
                 <ListRow
                   key={session.id}
                   language={language}
-                  title={deviceName(session.userAgent, language)}
+                  title={deviceIn(session.userAgent, language)}
                   state={
                     session.current ? (
                       <Badge tone="info">{t("console.admins.current")}</Badge>

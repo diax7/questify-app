@@ -140,7 +140,7 @@ export function TwoLanguages({
   info?: ReactNode;
   texts: Texts;
   /** What players see while neither is written, where that is allowed: it stands in the empty fields. */
-  own?: Texts;
+  own?: Texts | undefined;
   /** What is wrong with the text: with neither written it is the pair's own sentence that is said. */
   error?: string | undefined;
   /** What is wrong with one of the two, under it. */

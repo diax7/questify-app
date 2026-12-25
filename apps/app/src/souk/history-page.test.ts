@@ -1,4 +1,4 @@
-import { draw } from "#src/testing/draw.ts";
+import { draw, stylesIn } from "#src/testing/draw.ts";
 import { hasArt, wordsOf } from "#src/testing/souk.ts";
 import { DEFAULT_TERMS, type Language } from "@questify/shared";
 import { createElement as h, type ReactNode } from "react";
@@ -42,7 +42,7 @@ function page(language: Language, line: object) {
   return draw(h(History, { eventId: "fair" }), { language });
 }
 const line = (language: Language, given: object) =>
-  wordsOf(page(language, given)).replaceAll("\u200E", "");
+  wordsOf(page(language, given)).replaceAll(/[\u2066\u2069]/gu, "");
 
 beforeEach(() => {
   emptyPurses();
@@ -79,5 +79,17 @@ describe("the points history", () => {
     const reserved = { kind: "redeem", title: pin, balanceDelta: -40 };
     expect(line("en", reserved)).toMatch(/Brass pin Reserved · 13:28 -40$/u);
     expect(hasArt(page("en", reserved), "check")).toBe(false);
+  });
+
+  it("says what the ranking lost beside the time, which an Arabic line would draw in its place", () => {
+    const taken = { kind: "removal", scoreDelta: -50, balanceDelta: -20 };
+    expect(line("en", taken)).toMatch(/Ranking points -50 · 13:28 -20$/u);
+    expect(wordsOf(page("ar", taken))).toMatch(/نقاط الترتيب \u2066-50\u2069 · 13:28/u);
+  });
+
+  it("cuts nothing off: the reason, the ranking's points and the time stand nowhere else", () => {
+    const title = { en: "Tell us about your visit", ar: "حدّثنا عن زيارتك" };
+    const html = page("en", { kind: "removal", title, scoreDelta: -50, balanceDelta: -20 });
+    expect(stylesIn(html).flatMap((style) => style["-webkit-line-clamp"] ?? [])).toEqual([]);
   });
 });

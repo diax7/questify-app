@@ -88,15 +88,25 @@ const surveys = (count: number): Report["surveys"] => {
 const report = (change: Partial<Report>): Report => ({ surveys: [], ...change }) as Report;
 
 /** Nothing was handed over but the rewards of the shop. */
-const shopOnly = { results: { places: [] } as unknown as Results, items: [] };
+const shopOnly = { results: { places: [] } as unknown as Results, items: 0, done: 0 };
 
 const lines = ({ rows, more }: Readonly<{ rows: readonly unknown[]; more: number }>): number =>
   rows.length + (more > 0 ? 1 : 0);
 
 const hour = (at: string, completions: number) => ({ at, completions, players: completions });
 
+/** So many quests, and nothing finished that no list names. */
+const finished = (done: readonly number[]) => ({
+  quests: quests(done),
+  done: done.reduce((sum, count) => sum + count, 0),
+});
+
 /** The first sheet of an event with these hours and these finished quests. */
-const sheet = (series: ActivityAnalytics["series"], done: readonly number[]) =>
+const sheet = (
+  series: ActivityAnalytics["series"],
+  done: readonly number[],
+  all = finished(done).done,
+) =>
   paperOf({
     report: {
       event: { name: named("Trail"), startsAt: null, endsAt: null, zone: "UTC" },
@@ -105,6 +115,7 @@ const sheet = (series: ActivityAnalytics["series"], done: readonly number[]) =>
     },
     activity: { unit: "hour", series },
     quests: quests(done),
+    done: all,
     economy: economy([{ redeemed: 3 }]),
     list: list({}),
     shelf: shelf([]),
@@ -112,7 +123,7 @@ const sheet = (series: ActivityAnalytics["series"], done: readonly number[]) =>
     souvenirs: { rules: [] },
     prizes: { rankPrizes: false, prizes: [] },
     results: { state: "not_ended", places: [], claimUntil: null },
-    items: [],
+    items: 0,
   } as unknown as Sources);
 
 /** The first places, each with a prize that is still at the desk, with its winner, or was not collected in time. */
@@ -150,7 +161,7 @@ const runsAt = (generatedAt: string): boolean =>
 
 describe("the short lists of the first sheet", () => {
   it("name the quests most people finished, each with the picture of its type", () => {
-    const rows = mostDone(quests([12, 40, 3, 2, 8, 9, 20]), list({ q1: "scan_qr", q0: "quiz" }));
+    const rows = mostDone(finished([12, 40, 3, 2, 8, 9, 20]), list({ q1: "scan_qr", q0: "quiz" }));
     expect(rows.map(({ id, count }) => [id, count])).toEqual([
       ["q1", 40],
       ["q6", 20],
@@ -166,11 +177,11 @@ describe("the short lists of the first sheet", () => {
   });
 
   it("leave out a number of one to four people, and what nobody finished", () => {
-    expect(mostDone(quests([4, 0]), list({})).map(({ count }) => count)).toEqual(["fewer"]);
+    expect(mostDone(finished([4, 0]), list({})).map(({ count }) => count)).toEqual(["fewer"]);
   });
 
   it("do not let the number of finished quests give a small one away", () => {
-    const rows = mostDone(quests([40, 20, 3]), list({}));
+    const rows = mostDone(finished([40, 20, 3]), list({}));
     expect(rows.map(({ count }) => count)).toEqual([40, "more", "fewer"]);
   });
 
@@ -208,7 +219,7 @@ describe("the short lists of the first sheet", () => {
     const results = {
       places: places(["handed_over", "handed_over", "handed_over"]),
     } as unknown as Results;
-    const sources = { economy: sold, results, items: [] };
+    const sources = { economy: sold, results, items: 0, done: 0 };
     const listed = given({ ...sources, shelf: shelf([]) });
     const tables = tablesOf({ ...sources, quests: quests([]), report: report({}) });
     expect(listed.map(({ count }) => count)).toEqual([40, "more"]);
@@ -270,6 +281,18 @@ describe("the first sheet", () => {
       "fewer",
       "fewer",
     ]);
+  });
+
+  it("counts each player's first time of a quest, however often it was done again", () => {
+    const again = [hour("2030-01-01T18:00", 90), hour("2030-01-01T19:00", 60)];
+    expect(sheet(again, [40, 30]).done).toBe(70);
+    // Hidden and deleted quests are in the number too, although no list names them.
+    expect(sheet(again, [40, 30], 95).done).toBe(95);
+  });
+
+  it("never lets the total say how few finished a quest that no list names", () => {
+    const paper = sheet([hour("2030-01-01T18:00", 90)], [40, 30], 73);
+    expect([paper.done, paper.mostDone.map(({ count }) => count)]).toEqual([73, [40, "more"]]);
   });
 
   it("says how many people took part, and never the share of a number it does not tell", () => {

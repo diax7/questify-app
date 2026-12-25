@@ -64,9 +64,13 @@ const pictures = (more: object) => listed(more).map(ownPictureOf);
 const emblems = (more: object) => listed(more).map(emblemOf);
 
 describe("an event's own picture on the first page", () => {
-  it("is the one at the public picture door when the list has its mark", () => {
+  it("is the one at the public picture door when the list has its mark, with its copies to choose from", () => {
+    const door = "/v1/public/events/AAAA/images/banner";
     expect(pictures({ branding: { banner: "1f2e" } })).toEqual([
-      "/v1/public/events/AAAA/images/banner",
+      {
+        src: door,
+        srcSet: `${door}?size=small 400w, ${door}?size=medium 1080w, ${door} 2048w`,
+      },
     ]);
   });
 

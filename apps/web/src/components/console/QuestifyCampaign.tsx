@@ -1,12 +1,13 @@
 "use client";
 
-import type { Language } from "@questify/shared";
-import { useState } from "react";
+import type { AdminQuestify, Language } from "@questify/shared";
 import { becomes } from "#src/components/console/Becomes.tsx";
 import { InBoth } from "#src/components/console/InBoth.tsx";
 import { Phase, SeasonViews, windowOf } from "#src/components/console/QuestifyParts.tsx";
+import { useDraft } from "#src/components/console/use-draft.ts";
 import { useQuestProblems } from "#src/components/console/use-quest-problems.ts";
 import { useSaving } from "#src/components/console/use-saving.ts";
+import { useUnchanged, type Source } from "#src/components/console/use-unchanged.ts";
 import { Fixed } from "#src/components/event/Fixed.tsx";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
 import {
@@ -17,9 +18,11 @@ import {
   phaseOf,
   saudiStamp,
   stampOf,
+  standingIn,
   type Campaign,
   type CampaignDraft,
 } from "#src/lib/console-questify.ts";
+import { sameValue } from "#src/lib/laid-over.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { campaignAction, campaignBecoming } from "#src/lib/questify-becoming.ts";
 import { DateTimeInput } from "#src/ui/DateTimeInput.tsx";
@@ -29,6 +32,7 @@ import { focusFirst } from "#src/ui/focus-first.ts";
 
 type Opened = Readonly<{
   language: Language;
+  source: Source<AdminQuestify>;
   /** Null for a new one. */
   campaign: Campaign | null;
   now: number;
@@ -36,12 +40,15 @@ type Opened = Readonly<{
   done: () => void;
 }>;
 
+const firstDraft = (campaign: Campaign | null): CampaignDraft =>
+  campaign === null ? BLANK_CAMPAIGN : campaignDraftOf(campaign);
+
 /** What is typed about a campaign, what is wrong with it, and its save. */
-function useCampaignForm({ language, campaign, done }: Opened) {
-  const [first] = useState(() => (campaign === null ? BLANK_CAMPAIGN : campaignDraftOf(campaign)));
-  const [draft, setDraft] = useState(first);
+function useCampaignForm({ language, source, campaign, done }: Opened) {
+  const { draft, put } = useDraft(campaign, firstDraft);
   const { problems, mark, clear, own } = useQuestProblems(language);
   const { busy, taken, save } = useSaving(language, done, own);
+  const unchanged = useUnchanged(language);
   const send = async (form: HTMLFormElement) => {
     const checked = campaignBodyOf(draft);
     if (!checked.ok) {
@@ -50,11 +57,15 @@ function useCampaignForm({ language, campaign, done }: Opened) {
       return;
     }
     const path = `${QUESTIFY_API}/campaigns`;
-    const taking = await save([
-      campaign === null
-        ? { method: "POST", path, payload: checked.body }
-        : { method: "PUT", path: `${path}/${campaign.id}`, payload: checked.body },
-    ]);
+    const payload = checked.body;
+    const taking = await save(async () => {
+      if (campaign === null) {
+        return [{ method: "POST", path, payload }];
+      }
+      const { id } = campaign;
+      const now = await unchanged(source, (all) => standingIn(all, id));
+      return now === null ? null : [{ method: "PUT", path: `${path}/${id}`, payload }];
+    });
     if (taking === 0) {
       focusFirst(form);
     }
@@ -63,9 +74,9 @@ function useCampaignForm({ language, campaign, done }: Opened) {
     draft,
     problems,
     busy,
-    unsaved: !taken && JSON.stringify(draft) !== JSON.stringify(first),
+    unsaved: !taken && !sameValue(draft, firstDraft(campaign)),
     change: (part: Partial<CampaignDraft>) => {
-      setDraft({ ...draft, ...part });
+      put({ ...draft, ...part });
       clear();
     },
     send,

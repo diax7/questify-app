@@ -113,6 +113,7 @@ export const OFFICE_WORDS = {
   "office.openDesk": { ar: "فتح مكتب الجوائز · {count}", en: "Open prize desk · {count}" },
   /** Beside equal points. */
   "office.tie": { ar: "تعادل", en: "Tie" },
+  "office.tieAt": { ar: "تعادل · بلغ النقاط: {time}", en: "Tie · reached at {time}" },
   /** How many pieces of a prize to have ready, and what became of them. */
   "office.needed": { ar: "المطلوب: {count}", en: "Needed: {count}" },
   "office.waitingCount": { ar: "بانتظار الاستلام: {count}", en: "{count} waiting" },
@@ -158,7 +159,6 @@ export const OFFICE_WORDS = {
   "office.souvenirAdded": { ar: "أُضيف التذكار", en: "Souvenir added" },
   "office.souvenirActive": { ar: "فُعّل التذكار", en: "Souvenir activated" },
   "office.souvenirStopped": { ar: "أُوقف منح التذكار", en: "Souvenir stopped" },
-  "office.twoNames": { ar: "اكتب الاسم باللغتين", en: "Write the name in both languages" },
   /** Who gets a souvenir, with the name of the stage they finished. */
   "office.finishersOf": { ar: "من أكمل: {name}", en: "Finishers of {name}" },
   "office.receivedBy": { ar: "حصلوا عليه: {count}", en: "Received by {count}" },

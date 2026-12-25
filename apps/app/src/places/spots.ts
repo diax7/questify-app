@@ -91,7 +91,7 @@ function toldByMap(quest: NonNullable<MemberMapPin["quest"]>, told: Told): SpotQ
   const title = textIn(quest.title, told.language);
   const gives = look === "open" && quest.points > 0;
   const points = gives ? `\u2066+${formatNumber(quest.points, told.language)}\u2069` : null;
-  const view = { look, title, points, mark: null, said: title };
+  const view = { look, lit: look === "done", title, points, mark: null, said: title };
   const ended = quest.state === "closed";
   return { id: quest.id, type: "", view, facts: null, free: look === "open", ended };
 }

@@ -21,7 +21,7 @@ const calls = ({ from, item, state }: Shown): boolean =>
  */
 export function DeskItems() {
   const { t } = useI18n();
-  const { tickets, shops, pressed, problem, answer, again, stopped } = useDeskTickets();
+  const { tickets, shops, aheadMs, pressed, problem, answer, again, stopped } = useDeskTickets();
   const bring = useBring();
   const top = useRef<View>(null);
   const calling = tickets.some(calls);
@@ -36,6 +36,7 @@ export function DeskItems() {
           <DeskTicket
             ticket={ticket}
             shop={shops[ticket.item.eventId ?? ""]}
+            aheadMs={aheadMs}
             pressed={pressed}
             answer={answer}
           />

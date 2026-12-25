@@ -16,9 +16,9 @@ type Row = Record<string, unknown>;
 /** A ranking cache that answers first place for everyone; the tests read the rank from the answer, not from the cache. */
 const firstPlaceStore: RankingStore = {
   upsert: async () => undefined,
-  upsertRead: async () => ({ top: [], total: 1, place: 1 }),
+  upsertRead: async () => ({ top: [], total: 1, place: 1, nextScore: null }),
   remove: async () => undefined,
-  read: async () => ({ top: [], total: 1, place: 1 }),
+  read: async () => ({ top: [], total: 1, place: 1, nextScore: null }),
   rebuild: async () => "rebuilt",
   builtAt: async () => undefined,
 };

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { CHANGED_MEANWHILE, colleague, heldBy } from "#e2e/colleague.ts";
 import { openMore } from "#e2e/nav.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
@@ -9,9 +10,9 @@ const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
  * The console's catalog (T-709b to T-709d, FR-1403, FR-1746), desktop and phone, English and Arabic: achievements, levels,
  * items, event templates and amounts, each a list that opens to a drawer, and one search over all of them. Over the button
  * of a form stands what becomes what and whom it reaches, and it is read with the button. A name in one of the two
- * languages is enough (ADR-898). The database is shared by the runs, so each
- * project edits its own rows and every test leaves them as shipped (it takes back what it saved, which also proves the way
- * back). Nothing new is made: a template or an item can never be deleted again.
+ * languages is enough (ADR-898). What a colleague changed meanwhile is never saved over. The database is shared by the
+ * runs, so each project edits its own rows and every test leaves them as shipped (it takes back what it saved, which also
+ * proves the way back). Nothing new is made: a template or an item can never be deleted again.
  */
 const OWN = {
   desktop: {
@@ -62,6 +63,14 @@ async function open(page: Page, name: string): Promise<Locator> {
 /** The one search of the page, in its head. */
 const searchOf = (page: Page): Locator =>
   page.getByRole("main").getByRole("searchbox", { name: /^(Search catalog|بحث في الكتالوج)$/ });
+
+/** Puts back what a test and its colleague changed, whatever state it ended in. */
+let putBack: (() => Promise<void>) | undefined;
+test.afterEach(async () => {
+  const restore = putBack;
+  putBack = undefined;
+  await restore?.();
+});
 
 /** "Undo the last change" in the menu of a row or a part. */
 async function goBack(page: Page, about: string): Promise<void> {
@@ -129,6 +138,75 @@ test("in English a template shows its card, says what is wrong with it, is saved
   await page.keyboard.press("Escape");
   await questionOf(page).getByRole("button", { name: "Discard" }).click();
   await expect(drawer).toHaveCount(0);
+
+  // A setup of one's own is something typed too: another start does not replace it unasked.
+  await page.getByRole("button", { name: "New template" }).click();
+  await drawer.getByText("Setup (JSON)").click();
+  await setup.fill('{"mine":true}');
+  await drawer.getByLabel("Starts from").selectOption({ label: own });
+  await questionOf(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(setup).toHaveValue('{"mine":true}');
+  await drawer.getByLabel("Starts from").selectOption({ label: own });
+  await questionOf(page).getByRole("button", { name: "Discard" }).click();
+  await expect(setup).toHaveValue(stored);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+});
+
+type Both = Readonly<Record<"ar" | "en", string>>;
+type Template = Readonly<{
+  key: string;
+  name: Both;
+  description: Both;
+  body: unknown;
+  enabled: boolean;
+}>;
+
+test("a template is not saved over a colleague's change: that is said, and what was typed stands over theirs", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const own = ownOf(info.project.name).template;
+  await asAdmin(page, info.project.name);
+  await page.goto("/en/console/catalog?tab=templates");
+  const offered = rowOf(page, own).getByRole("checkbox");
+  await expect(offered).toBeChecked();
+  const all = async () =>
+    (await heldBy<{ templates: readonly Template[] }>(page, "/catalog/templates")).templates;
+  const { key = "", ...shipped } = (await all()).find(({ name }) => name.en === own) ?? {};
+  const now = async () => (await all()).find((template) => template.key === key);
+  const path = `/catalog/templates/${key}`;
+  const { name, description, body, enabled } = shipped as Omit<Template, "key">;
+  const asShipped = { name, description, body, enabled };
+  const theirs = (en: string) =>
+    colleague(page, "PUT", path, { ...asShipped, description: { ...description, en } });
+  putBack = () => colleague(page, "PUT", path, asShipped);
+  // The switch in the row changes itself and nothing else, and so does its Undo.
+  await theirs("Their first words");
+  await offered.click();
+  await expect
+    .poll(now)
+    .toMatchObject({ enabled: false, description: { en: "Their first words" } });
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(now).toMatchObject({ enabled: true, description: { en: "Their first words" } });
+  await expect(offered).toBeChecked();
+
+  const drawer = await open(page, own);
+  await theirs("Their last words");
+  const english = drawer.getByLabel("Name in English");
+  const save = drawer.getByRole("button", { name: "Save", exact: true });
+  await english.fill(`${own} Plus`);
+  await save.click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(drawer.getByLabel("Description in English")).toHaveValue("Their last words");
+  await expect(english).toHaveValue(`${own} Plus`);
+  expect(await now()).toMatchObject({ name, description: { en: "Their last words" } });
+  await save.click();
+  await expect(drawer).toHaveCount(0);
+  expect(await now()).toMatchObject({
+    name: { en: `${own} Plus` },
+    description: { en: "Their last words" },
+  });
 });
 
 test("in Arabic an achievement's name and numbers are edited, and what pays players asks first", async ({
@@ -186,6 +264,52 @@ test("in Arabic an achievement's name and numbers are edited, and what pays play
   await expect(page.getByText("عدنا إلى ما قبل التغيير.")).toBeVisible();
   await expect.poll(() => rowOf(page, own).innerText()).toBe(shown);
   await expectNoSidewaysScroll(page);
+});
+
+type Achievement = Readonly<{
+  id: string;
+  name: Both;
+  bronze: number;
+  silver: number;
+  gold: number;
+  item: unknown;
+}>;
+
+test("an achievement keeps the name a colleague gave it while its numbers were typed", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const own = ownOf(info.project.name).achievement.en;
+  await asAdmin(page, info.project.name);
+  await page.goto("/en/console/catalog");
+  const drawer = await open(page, own);
+  const now = async () =>
+    (
+      await heldBy<{ achievements: readonly Achievement[] }>(page, "/catalog/achievements")
+    ).achievements.find((one) => one.name.en.startsWith(own));
+  const { id = "", name, bronze = 0, silver = 0, gold = 0, item } = (await now()) ?? {};
+  const path = `/catalog/achievements/${id}`;
+  const theirs = { ar: name?.ar, en: `${own} of theirs` };
+  putBack = () =>
+    colleague(page, "PUT", path, { name, bronze, silver, gold, item, confirmed: true });
+  await colleague(page, "PUT", path, { name: theirs, bronze, silver, gold, item });
+  await drawer.getByLabel("Gold", { exact: true }).fill(String(gold + 1));
+  const save = drawer.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(drawer.getByLabel("Name in English")).toHaveValue(theirs.en);
+  await expect(drawer.getByLabel("Gold", { exact: true })).toHaveValue(String(gold + 1));
+  // The message stays until it is closed, so it stands over what the save is about to do, never on it.
+  const message = await drawer.getByRole("alert").boundingBox();
+  const line = await drawer
+    .getByText(/^Gold · \d/)
+    .last()
+    .boundingBox();
+  expect((message?.y ?? 0) + (message?.height ?? 0)).toBeLessThanOrEqual(line?.y ?? 0);
+  expect(await now()).toMatchObject({ name: theirs, gold });
+  await save.click();
+  await expect(drawer).toHaveCount(0);
+  expect(await now()).toMatchObject({ name: theirs, gold: gold + 1 });
 });
 
 /** The words of the achievement "Unlocks" flow in each language of the console (T-404d). */
@@ -271,15 +395,15 @@ test("a save of the amounts names each changed one once, and the way back asks t
   await expect(gold).toHaveValue(String(stored + 1));
 
   await save.click();
-  await expect(question).toContainText("Save the new amounts?");
+  await expect(question).toContainText("Save the new XP awards?");
   await expect(question).toContainText(`From now on: Gold tier ${stored} → ${stored + 1} XP.`);
-  await question.getByRole("button", { name: "Save amounts" }).click();
+  await question.getByRole("button", { name: "Save XP awards" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect(save).toHaveCount(0);
   await expect(gold).toHaveValue(String(stored + 1));
 
   await goBack(page, "XP");
-  await expect(question).toContainText("Go back to the earlier amounts?");
+  await expect(question).toContainText("Go back to the earlier XP awards?");
   await expect(question).toContainText(`Gold tier ${stored + 1} → ${stored} XP.`);
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(gold).toHaveValue(String(stored + 1));
@@ -288,6 +412,56 @@ test("a save of the amounts names each changed one once, and the way back asks t
   await expect(page.getByText("Went back to the earlier version.")).toBeVisible();
   await expect(gold).toHaveValue(String(stored));
   await expectNoSidewaysScroll(page);
+});
+
+test("XP awards go out and come back only as the question named them, whatever a colleague saves meanwhile", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "the amounts are one shared document");
+  test.setTimeout(120_000);
+  await asAdmin(page, info.project.name);
+  await page.goto("/en/console/catalog?tab=amounts");
+  const gold = page.getByLabel("Gold tier (XP)");
+  const silver = page.getByLabel("Silver tier (XP)");
+  await expect(gold).not.toHaveValue("");
+  const now = async () =>
+    (await heldBy<{ xp: Readonly<Record<string, number>> }>(page, "/catalog/amounts")).xp;
+  const xp = await now();
+  const { goldXp = 0, silverXp = 0 } = xp;
+  const theirs = (part: Readonly<Record<string, number>>) =>
+    colleague(page, "PUT", "/catalog/amounts", { xp: { ...xp, ...part } });
+  const question = questionOf(page);
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  putBack = () => theirs({});
+  // An Arabic keyboard writes its own digits; they count as the same number.
+  await gold.fill(
+    String(goldXp + 1).replaceAll(/\d/g, (digit) => "٠١٢٣٤٥٦٧٨٩"[Number(digit)] ?? ""),
+  );
+  await expect(gold).toHaveValue(String(goldXp + 1));
+  await save.click();
+  await expect(question).toContainText(`Gold tier ${goldXp} → ${goldXp + 1} XP.`);
+  await theirs({ silverXp: silverXp + 1 });
+  await question.getByRole("button", { name: "Save XP awards" }).click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(question).toHaveCount(0);
+  expect(await now()).toEqual({ ...xp, silverXp: silverXp + 1 });
+  await expect(silver).toHaveValue(String(silverXp + 1));
+  await expect(gold).toHaveValue(String(goldXp + 1));
+  await save.click();
+  await expect(question).toContainText("Gold tier");
+  await expect(question).not.toContainText("Silver tier");
+  await question.getByRole("button", { name: "Save XP awards" }).click();
+  await expect(save).toHaveCount(0);
+  expect(await now()).toEqual({ ...xp, silverXp: silverXp + 1, goldXp: goldXp + 1 });
+
+  // The way back takes the last change, whoever made it: only the one that the question was about.
+  await goBack(page, "XP");
+  await expect(question).toContainText(`Gold tier ${goldXp + 1} → ${goldXp} XP.`);
+  await theirs({ silverXp: silverXp + 2, goldXp: goldXp + 1 });
+  await question.getByRole("button", { name: "Go back", exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await expect(silver).toHaveValue(String(silverXp + 2));
+  expect(await now()).toEqual({ ...xp, silverXp: silverXp + 2, goldXp: goldXp + 1 });
 });
 
 test("the levels stand under their titles, and an edit waits in the page until it is saved or dropped", async ({
@@ -304,6 +478,13 @@ test("the levels stand under their titles, and an edit waits in the page until i
 
   const drawer = drawerOf(page);
   await page.getByRole("button", { name: "Add a title" }).click();
+  // The "1" of "12" is no first level: the field goes on taking what is typed.
+  await drawer.getByLabel("From level").pressSequentially("12");
+  await expect(drawer.getByLabel("From level")).toHaveValue("12");
+  // The digits of an Arabic keyboard are digits, and they stand where the caret is.
+  await drawer.getByLabel("From level").press("ArrowLeft");
+  await drawer.getByLabel("From level").pressSequentially("٣٤");
+  await expect(drawer.getByLabel("From level")).toHaveValue("1342");
   await drawer.getByLabel("From level").fill("6");
   await drawer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(drawer.getByText("Write it in Arabic or English.")).toBeVisible();
@@ -323,6 +504,45 @@ test("the levels stand under their titles, and an edit waits in the page until i
   await expect(page.getByRole("region", { name: "Ranger" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Pathfinder" })).toContainText("Levels 6 to 10");
   await expectNoSidewaysScroll(page);
+});
+
+test("a level title is not saved over the one a colleague renamed: both stand in the page, and the next Save sends both", async ({
+  page,
+}, info) => {
+  // One document for the whole platform: only the desktop run edits it, so two runs never cross.
+  test.skip(info.project.name === "phone", "the level titles are one shared document");
+  test.setTimeout(120_000);
+  await asAdmin(page, info.project.name);
+  await page.goto("/en/console/catalog?tab=levels");
+  const now = async () =>
+    (
+      await heldBy<{ titles: readonly Readonly<{ levelFrom: number; name: Both }>[] }>(
+        page,
+        "/catalog/level-titles",
+      )
+    ).titles;
+  const titles = await now();
+  const names = async () => (await now()).map(({ name }) => name.en);
+  const shipped = titles.map(({ name }) => name.en);
+  const [first = "", second = "", third = "", ...others] = shipped;
+  putBack = () => colleague(page, "PUT", "/catalog/level-titles", { titles });
+  await page.getByRole("button", { name: `Edit ${third}` }).click();
+  const drawer = drawerOf(page);
+  await colleague(page, "PUT", "/catalog/level-titles", {
+    titles: titles.map((title, at) =>
+      at === 1 ? { ...title, name: { ...title.name, en: `${second} of theirs` } } : title,
+    ),
+  });
+  await drawer.getByLabel("Name in English").fill(`${third} of mine`);
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+  expect(await names()).toEqual([first, `${second} of theirs`, third, ...others]);
+  await expect(page.getByRole("region", { name: `${second} of theirs` })).toBeVisible();
+  await expect(page.getByRole("region", { name: `${third} of mine` })).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(await names()).toEqual([first, `${second} of theirs`, `${third} of mine`, ...others]);
 });
 
 test("a level is moved after the question what that does to players; a way back that pays names the level", async ({

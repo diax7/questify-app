@@ -1943,6 +1943,13 @@ react-native-web dependency, which T-502 does not add. No EAS build or real vend
   the drill): the main database first and erasures re-applied, then the media database, then the reconcile over every
   row, then traffic. The media database's own target is back within 4 hours, losing at most a day of photos (Q-787,
   Dhia 2026-11-15); an event runs without photos meanwhile (uploads 503, links 503, `/readyz` stays green).
+- **Copies for pictures from before.** Right after a reconcile that ended well, the same server makes the smaller copies that
+  stored pictures lack (400 px, for a banner 1,080 px too), one after the other, for at most a minute a day (several hundred
+  pictures), the first time within a day of the deployment. `media.copies {made, unreadable, left}`: `left: true` means more
+  wait for the next day; `unreadable` counts stored files that are no picture, which stay as they are and are counted again
+  each day. A day with nothing to do writes no line. `media.copies_failed {code}`: a database did not answer; the next day goes
+  on. Until a picture has its copies, every page shows the picture itself. The media database grows by about 30 KB a photo or
+  picture and 150 KB a banner.
 - **Deleting one photo on request** (until T-504b adds the hold): as the owner, `UPDATE submission SET photo = NULL
   WHERE id = <id>` (or `UPDATE ticket SET photo = NULL WHERE id = <id>`); the trigger deletes the object row and queues
   the key, and the next worker run deletes it. Note it in the audit trail of the request.
@@ -1951,8 +1958,8 @@ react-native-web dependency, which T-502 does not add. No EAS build or real vend
   database does not answer; the signed photos have a gate of their own. Its limits live in each server's memory and empty with
   a restart. A picture that must go at once: clear it from the event (or suspend the event); a page may still show it for five
   minutes, and a server for 30 seconds more.
-- **The media loop** reports as `media` in `QuestifyLoopStalled`; its failure events are `media.run_failed` and
-  `storage.failed` (operation, purpose and status only).
+- **The media loop** reports as `media` in `QuestifyLoopStalled`; its failure events are `media.run_failed`,
+  `media.copies_failed` and `storage.failed` (operation, purpose and status only).
 - **Organizer images (migration 0194, ADR-829).** Before deploying, check that CranL's PostgreSQL is 15 or later
   (`SHOW server_version`; Q-767): the map and sponsor image keys use `ON DELETE SET NULL (column)`. 0194 takes
   `media_object` ACCESS EXCLUSIVE and adds a CHECK to `quest` (a full scan of `quest`): run it in a quiet minute. The
@@ -2024,9 +2031,40 @@ react-native-web dependency, which T-502 does not add. No EAS build or real vend
   (`apps/api/test/perf/sign-in-sweep-timing.int.test.ts`). The sweep runs beside the request (after the code is sent, and
   beside the verify answer), so neither waits for it.
 
-### One step from 0203 to the newest (migrations 0204 to 0260; deploy steps)
+### From 0260 to 0273 (migrations 0261 to 0273; deploy steps)
 
-Everything since the old `main`, whose newest migration is 0203, goes out in one deployment.
+- **Order: migrate, then the API, then the web app and the app's update.** Every call of the API of before works on the
+  migrated database (its own tests of the routes were run there). The pages come last: one that asks for a banner's middle size
+  (`?size=medium`) gets 404 from the API of before.
+- **When: in a quiet minute, not while an event's results are confirmed or revealed.** Nothing is closed for longer than a
+  moment:
+
+  | File | What waits meanwhile | Time |
+  | --- | --- | --- |
+  | 0261 | Everything that reads or writes quests or an operator's limit (`quest` and `staff_assignment_quest`: a reference and its index go) | 0.03 s |
+  | 0266 | Everything that asks whether an event has results: a player's list of events, Home once an event is over, what a game, a souvenir or a common goal pays, the results themselves (`event_result`: for each event with results its finished quests are counted once) | 0.7 s for 20 such events with 500,000 finishes |
+  | All others | Nothing. They change functions: a request in the instant one is replaced may fail, and is repeated | |
+
+  Each file gives up after 10 seconds when it cannot get its lock (`lock_timeout`): run the migrations again. Nothing of that
+  file was applied, and the files before it stay.
+- **What looks different at once, also with the API of before:** an operator's limit stays when a quest in it is deleted
+  (0261); the stages that start again stand still once their event is over, as they stood in its last moment (0262); an event's
+  story counts the quests whose lantern burns, as the trail does (0263, 0266); the last day offered for collecting prizes is the
+  desk's last closing also on its last evening (0268); the history names a map, session, sponsor, community goal or souvenir
+  that is deleted from now on (0269); the curve of who joined is drawn by the hour for a week (0273).
+- **With the new API:** once an event's results are confirmed, its ranking is the one kept with them (0265). The app and the
+  pages of before read every answer of it but one: a sponsor's figures and an event's report that hold a "5 or more" say that
+  they could not load, until the new web app is live and the page is loaded again. So the web app follows the API at once.
+- **After:** `media.copies` in the log of the media worker within a day (Photo storage, "Copies for pictures from before").
+  Logos keep the empty edges they were uploaded with until somebody uploads them again.
+- **Rollback: the API and the web app, nothing in the main database.** What the old API does not know (a kept ranking, the
+  middle copies) it leaves out; its daily reconcile would take the middle copies for files that belong to nothing, so once it
+  runs, delete them, on the media database as its owner: `DELETE FROM media_blob WHERE key ~ '/bannermedium/';`
+
+### From 0203 to 0260 in one step (migrations 0204 to 0260; deploy steps)
+
+On staging since 25 December 2026 (0259 at 12:02, 0260 at 16:02). It holds for any other server that still stands at 0203:
+everything since then goes out in one deployment, the files after 0260 with it (the part above).
 
 - **Order: migrate, then the API and the web app together.** The API of before runs on the migrated database, but for the
   calls named below; the new API does not run without the migrations. The web app does not come later than they do: a web app
@@ -2094,12 +2132,13 @@ Everything since the old `main`, whose newest migration is 0203, goes out in one
     is back with the new API; a planned change saved meanwhile reads as out of date until then. Guest lists that went stay gone.
     A link back to an earlier contact opens nothing meanwhile, and works again after it, within its 24 hours. An app or a page of
     before shows a letter in place of a character it has no picture for.
-  - The old API does not know the small copies of pictures and of players' photos (400 px wide, beside the large one in the media
-    database): it would delete a photo without its copy, and its daily reconcile would take the copies for files that belong to
-    nothing. So once it runs, delete them, on the media database as its owner:
-    `DELETE FROM media_blob WHERE key ~ '/(banner|picture|map|submission)small/';`
+  - The old API does not know the smaller copies of pictures and of players' photos (400 px wide, and 1,080 px for a banner, beside
+    the large one in the media database): it would delete a photo without its copy, and its daily reconcile would take the copies
+    for files that belong to nothing. So once it runs, delete them, on the media database as its owner:
+    `DELETE FROM media_blob WHERE key ~ '/((banner|picture|map|submission)small|bannermedium)/';`
+    An API that knows the small ones already (0255 and later) needs only the banners' line: `… WHERE key ~ '/bannermedium/';`
     The pictures and photos themselves stay and every page shows them, only heavier; once the new API is back, each new upload
-    has its copy again.
+    has its copies again.
 
 ### T-404c levels only (migration 0164; deploy steps)
 

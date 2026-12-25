@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Animated } from "react-native";
+import { allLand } from "#src/motion/all-land.ts";
 import { useReduceMotion } from "#src/motion/settings.ts";
 import { beat, ease, nativeDriver } from "#src/motion/timing.ts";
 
@@ -26,7 +27,7 @@ export function useLanding(plays: boolean): Landing {
         block.setValue(1);
         face.setValue(1);
       }
-      return;
+      return undefined;
     }
     const rise = (value: Animated.Value, delay: number, duration: number) =>
       Animated.timing(value, {
@@ -43,8 +44,10 @@ export function useLanding(plays: boolean): Landing {
         return [rise(block, turn, beat.reveal), rise(face, turn + beat.arrive, beat.arrive)];
       }),
     );
-    run.start();
-    return () => run.stop();
+    return allLand(
+      run,
+      landing.flatMap(({ block, face }) => [block, face]),
+    );
   }, [moves, landing]);
   return landing;
 }

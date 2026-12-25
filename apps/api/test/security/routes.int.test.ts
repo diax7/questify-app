@@ -481,6 +481,8 @@ const ROUTES: Readonly<Record<string, string>> = {
     "members inside their event limit, through export_start (the audit entry, event.export, of printing the report; 204, no body); starts are limited per staff member, 429; another organizer's event answers 404 (test/analytics/exports, test/security/cross-tenant)",
   "GET /v1/organizers/:organizerId/events/:eventId/control":
     "members inside their event limit, through control_feed, control_counts and control_done, which check the organizer and the event limit themselves (AN404), and the event's own player limit in the member's seat; usernames and avatars the team already reads, no contact detail or points; another organizer's event answers 404 (test/control/routes, test/db/control-room, test/security/cross-tenant)",
+  "GET /v1/organizers/:organizerId/events/:eventId/one-language":
+    "members inside their event limit: the event's own tables under their row rules, and the lists' own doors, which check the organizer and the event limit again (AN404); the names of up to 200 of the event's own things, no player; read only; another organizer's event answers 404 (test/readiness/one-language)",
   "GET /v1/organizers/:organizerId/events/:eventId/readiness":
     "members inside their event limit, through event_readiness, which checks the organizer and the event limit itself (AN404); flags and counts only, checked against a strict schema, no player, name or text; blocks nothing; another organizer's event answers 404 (test/db/event-readiness, test/readiness/routes)",
   "GET /v1/organizers/:organizerId/events/:eventId/inbox":

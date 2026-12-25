@@ -31,12 +31,14 @@ import { textFor, type CategoryView } from "#src/lib/quests.ts";
 import { readShelf } from "#src/lib/reward-shelf.ts";
 import { rewardNameIn } from "#src/lib/rewards.ts";
 import { useNow } from "#src/lib/use-now.ts";
-import { useAddress } from "#src/ui/address.tsx";
-import { Button, ButtonLink } from "#src/ui/Button.tsx";
+import { useOpening } from "#src/ui/address.tsx";
+import { Button } from "#src/ui/Button.tsx";
+import { RowMenu } from "#src/ui/RowMenu.tsx";
 import { Badge } from "#src/ui/Feedback.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
 import { List } from "#src/ui/ListRow.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { Stack } from "#src/ui/Section.tsx";
@@ -80,13 +82,6 @@ function Head({
       title={t("community.page.title")}
       info={infoTip(t, "community.page.intro")}
       {...(on ? {} : { state: <Badge>{t("studio.state.off")}</Badge> })}
-      actions={
-        on || !owner || add === undefined ? undefined : (
-          <ButtonLink href={`${eventPages(place)}/features`}>
-            {t("studio.menu.features")}
-          </ButtonLink>
-        )
-      }
       primary={
         add === undefined ? undefined : (
           <Button variant="primary" onClick={add}>
@@ -94,6 +89,21 @@ function Head({
             {t("studio.empty.community.action")}
           </Button>
         )
+      }
+      menu={
+        <RowMenu
+          language={language}
+          title={t("community.page.title")}
+          items={[
+            !on &&
+              owner &&
+              add !== undefined && {
+                label: t("studio.menu.features"),
+                icon: "sliders",
+                href: `${eventPages(place)}/features`,
+              },
+          ]}
+        />
       }
     />
   );
@@ -124,7 +134,7 @@ function Goals({
     <StateView
       art="flag-up"
       title={t("studio.empty.community")}
-      action={add && <Button onClick={add}>{t("studio.empty.community.action")}</Button>}
+      action={<FirstAction onClick={add}>{t("studio.empty.community.action")}</FirstAction>}
     />
   ) : (
     <List label={t("community.page.title")}>
@@ -151,7 +161,7 @@ function useDrawers(place: Place, { read, goals }: ReturnType<typeof useGoals>, 
   const { language } = place;
   const t = useTranslator(language);
   const { say } = useToast();
-  const address = useAddress<GoalAddress>(GOAL_ADDRESS);
+  const address = useOpening<GoalAddress>(GOAL_ADDRESS);
   const named = useOpened(goals, namedGoal(address.read));
   const start = over ? null : goalToOpen(address.read, named);
   const answered = useAnswered(start !== null, address.close);

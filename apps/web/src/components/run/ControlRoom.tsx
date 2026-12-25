@@ -73,12 +73,12 @@ function QuickActions({
   return (
     <Toolbar>
       {boostsOn ? (
-        <Button onClick={() => address.edit("double")}>
+        <Button changes onClick={() => address.edit("double")}>
           <Icon name="bolt" />
           {t("boosts.page.title")}
         </Button>
       ) : null}
-      <Button onClick={() => address.edit("give")}>
+      <Button changes onClick={() => address.edit("give")}>
         <Icon name="award" />
         {t("studio.menu.give")}
       </Button>

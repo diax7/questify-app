@@ -36,9 +36,27 @@ type Original = Readonly<{
   definition: string;
 }>;
 
-const ORIGINALS: readonly Original[] = JSON.parse(
-  readFileSync(join(import.meta.dirname, "hot-path-plpgsql.fixture.json"), "utf8"),
-) as Original[];
+/** The column migration 0272 put after the entry's others: whether the event shows its ranking. */
+const withShown = (original: Original): Original => {
+  if (original.name !== "ranking_entry_of") {
+    return original;
+  }
+  const [columns, wider] = ["ranked boolean)", "ranked boolean, shown boolean)"];
+  const shown =
+    "feature_enabled((SELECT v FROM event v WHERE v.id = e.event_id), 'ranking') FROM quest_completion c";
+  return {
+    ...original,
+    returns: original.returns.replace(columns, wider),
+    definition: original.definition
+      .replace(columns, wider)
+      .replace(/\s+FROM quest_completion c/, `, ${shown}`),
+  };
+};
+const ORIGINALS: readonly Original[] = (
+  JSON.parse(
+    readFileSync(join(import.meta.dirname, "hot-path-plpgsql.fixture.json"), "utf8"),
+  ) as Original[]
+).map(withShown);
 /**
  * Every LANGUAGE sql function that is SECURITY DEFINER or has a SET clause at migration 0149 (so it is planned on every
  * call): a new one is written in plpgsql (docs/rules.md, ADR-670); one converted later leaves this list.
@@ -63,6 +81,7 @@ const comparedBody = (original: Original): string =>
  * body. The ones that take a table's row have a text body (migration 0209, ADR-861).
  */
 const STANDARD_BODY: Readonly<Record<string, boolean>> = {
+  event_clock: false,
   event_day: false,
   event_day_start: false,
   event_multi_day: false,
@@ -368,7 +387,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("hot path in plpgsql (T-804a, A
     expect(withoutLanguage).toEqual(ORIGINALS.map(({ definition: _definition, ...rest }) => rest));
   });
 
-  it("keeps the six inlined functions in SQL with no setting, so the planner inlines them", async () => {
+  it("keeps the inlined functions in SQL with no setting, so the planner inlines them", async () => {
     const { rows: kept } = await db.owner.query<Record<string, unknown>>(
       `SELECT p.proname AS name, p.prosqlbody IS NOT NULL AS atomic, l.lanname AS language,
               p.prosecdef AS definer, p.proconfig AS config
@@ -387,7 +406,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("hot path in plpgsql (T-804a, A
     );
     const { rows: plan } = await db.owner.query<{ "QUERY PLAN": string }>(
       `EXPLAIN (VERBOSE, COSTS OFF)
-       SELECT event_day(now(), e), event_multi_day(e), event_day_start(e, current_date), questify_month(now()),
+       SELECT event_day(event_clock(e), e), event_multi_day(e), event_day_start(e, current_date), questify_month(now()),
               streak_day_closed(s, current_date)
        FROM event e CROSS JOIN event_streak s`,
     );

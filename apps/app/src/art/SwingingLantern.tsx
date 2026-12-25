@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import { Directed } from "#src/i18n/Directed.tsx";
-import { useReduceMotion } from "#src/motion/settings.ts";
+import { useInFront, useReduceMotion } from "#src/motion/settings.ts";
 import { beat, ease, nativeDriver } from "#src/motion/timing.ts";
 
 /** One swing to and fro as shares of its time, and how far the lantern hangs to the side at each. */
@@ -11,7 +11,8 @@ const SWAY = PARTS.map((part) => `${(7 * Math.sin(2 * Math.PI * part)).toFixed(2
 
 /** The turn of something that hangs. It starts from rest, and the phone plays it by itself. */
 function useSway(active: boolean) {
-  const moves = useReduceMotion() === false && active;
+  const inFront = useInFront();
+  const moves = useReduceMotion() === false && active && inFront;
   const [value] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!moves) {

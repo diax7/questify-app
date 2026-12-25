@@ -49,7 +49,7 @@ export async function speak(page: Page, language: "English" | "العربية"):
   if (over) await open.click();
   await stand
     .getByRole("group", { name: /^(Preview language|لغة المعاينة)$/ })
-    .getByRole("button", { name: language, exact: true })
+    .getByRole("button", { name: language })
     .click();
   if (over) await closePhone(page);
 }

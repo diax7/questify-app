@@ -1,4 +1,5 @@
 import { isQuestType, type MessageKey } from "@questify/shared";
+import { isLit } from "#src/event/lantern.ts";
 import { LOCK_TEXT } from "#src/event/outcome-text.ts";
 import type { Category, Quest, QuestsView } from "#src/event/quests-api.ts";
 import { unlockLine } from "#src/event/unlock.ts";
@@ -58,11 +59,15 @@ export function inStage(
 
 /**
  * Whether a quest counts for its stage on the server: a flash quest and a live poll never do, because nobody can catch up
- * on them, nor one whose goal was missed.
+ * on them, nor one whose goal was missed or which the event's team skipped.
  */
 export const countsForStage = (
-  quest: Pick<Quest, "flash" | "livePoll" | "communityLock">,
-): boolean => quest.flash === null && !quest.livePoll && quest.communityLock?.state !== "missed";
+  quest: Pick<Quest, "flash" | "livePoll" | "communityLock" | "skipped">,
+): boolean =>
+  quest.flash === null &&
+  !quest.livePoll &&
+  !quest.skipped &&
+  quest.communityLock?.state !== "missed";
 
 /**
  * Whether a stage is finished by the server's rule (`category_done`), which pays its bonus and opens the stage after it:
@@ -70,7 +75,7 @@ export const countsForStage = (
  */
 export function isStageDone({ quests }: Pick<Category, "quests">): boolean {
   const counted = quests.filter(countsForStage);
-  return counted.length > 0 && counted.every((quest) => quest.done > 0);
+  return counted.length > 0 && counted.every(isLit);
 }
 
 /**
@@ -79,7 +84,3 @@ export function isStageDone({ quests }: Pick<Category, "quests">): boolean {
  */
 export const isSpent = ({ game, done }: Pick<Quest, "game" | "done">): boolean =>
   game !== null && !game.passed && done > 0;
-
-/** Whether nothing is left to do in the whole event, as Home counts it. */
-export const isAllDone = ({ categories }: Pick<QuestsView, "categories">): boolean =>
-  categories.every(({ quests }) => quests.every(({ state }) => state === "done"));

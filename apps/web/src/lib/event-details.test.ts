@@ -4,14 +4,17 @@ import {
   asksPlace,
   detailsOf,
   joinsWith,
+  movedAlong,
   openTo,
   openedTo,
   pinInWork,
   pinTypedAt,
   pinnedBy,
   problemsOf,
+  sentOf,
+  type Details,
 } from "#src/lib/event-details.ts";
-import type { EventView } from "#src/lib/events.ts";
+import { draftOf, editBodyOf, type EventView } from "#src/lib/events.ts";
 
 const DRAFT = {
   id: "e1",
@@ -74,6 +77,50 @@ describe("what a save may hold", () => {
   });
 });
 
+describe("the form over an event that has moved on meanwhile", () => {
+  const now = {
+    ...DRAFT,
+    name: { ar: "ليلة الفوانيس", en: "Lantern Night" },
+    venue: { ar: "البجيري", en: null },
+    venuePin: { lat: 24.74, lng: 46.58 },
+    interests: ["art", "music"],
+    endsAt: "2030-11-01T20:00:00.000Z",
+  } as EventView;
+  const over = (patch: Partial<Details>) =>
+    movedAlong({ ...detailsOf(DRAFT), ...patch }, DRAFT, now);
+
+  it("keeps what was typed, and sends nothing of a colleague's change back", () => {
+    const form = over({ nameAr: "ليلة أخرى" });
+    expect(form).toEqual({ ...detailsOf(now), nameAr: "ليلة أخرى" });
+    expect(editBodyOf(form, draftOf(now))).toEqual({
+      name: { ar: "ليلة أخرى", en: "Lantern Night" },
+    });
+    expect(over({})).toEqual(detailsOf(now));
+  });
+
+  it("keeps a new start with its end, and for how long the event runs then", () => {
+    const times = { startsAt: "2030-11-02T16:00", endsAt: "2030-11-02T22:00" };
+    expect(over(times)).toMatchObject({ ...times, lengthMs: 6 * 3_600_000 });
+    expect(over({ endsAt: "2030-11-01T18:00", lengthMs: 2 * 3_600_000 }).lengthMs).toBe(
+      2 * 3_600_000,
+    );
+  });
+
+  it("never makes one pin of two", () => {
+    expect(over({ venueLat: "24.75" })).toMatchObject({ venueLat: "24.75", venueLng: "46.57" });
+    const linked = pinnedBy("24.7136, 46.6753", detailsOf(DRAFT));
+    const form = over(linked);
+    expect(form).toMatchObject({ ...linked, beforeLink: { venueLat: "24.74", venueLng: "46.58" } });
+    expect({ ...form, ...pinnedBy("", form) }).toEqual(detailsOf(now));
+  });
+
+  it("takes a choice of several that was put back for no change", () => {
+    const before = { ...DRAFT, interests: ["art", "sport"] } as EventView;
+    const form = { ...detailsOf(before), interests: ["sport", "art"] };
+    expect(movedAlong(form, before, now).interests).toEqual(["art", "music"]);
+  });
+});
+
 describe("where the event is", () => {
   const nowhere = {
     ...DRAFT,
@@ -98,14 +145,43 @@ describe("where the event is", () => {
   });
 });
 
+/** The form once that was typed into a field of its pin. */
+const typedInto = (details: Details, at: Parameters<typeof pinTypedAt>[0], text: string) => ({
+  ...details,
+  ...pinTypedAt(at, text, details),
+});
+
 describe("the pin from a map link", () => {
   const link = "https://www.google.com/maps?q=24.7136,46.6753";
   const short = "https://maps.app.goo.gl/x7Kf2abC9";
 
+  const saved = detailsOf(DRAFT);
+
   it("fills both numbers, and leaves them as they are while the link holds none", () => {
-    expect(pinnedBy(link)).toEqual({ venueLink: link, venueLat: "24.7136", venueLng: "46.6753" });
-    expect(pinnedBy(short)).toEqual({ venueLink: short });
-    expect(pinnedBy("")).toEqual({ venueLink: "" });
+    expect(typedInto(saved, "venueLink", link)).toMatchObject({
+      venueLink: link,
+      venueLat: "24.7136",
+      venueLng: "46.6753",
+    });
+    expect(typedInto(saved, "venueLink", short)).toEqual({ ...saved, venueLink: short });
+    expect(typedInto(saved, "venueLink", "")).toEqual(saved);
+  });
+
+  it("is as it was before once the link is taken out, letter by letter too", () => {
+    let details = typedInto(saved, "venueLink", "24.7136, 46.6753");
+    for (const left of ["24.7136, 46.6", "24.7136, 4", "24.7136, ", "24.7", ""]) {
+      details = typedInto(details, "venueLink", left);
+    }
+    expect(details).toEqual(saved);
+    expect(typedInto(typedInto(saved, "venueLink", link), "venueLink", "")).toEqual(saved);
+  });
+
+  it("keeps a number that was put right by hand after the link", () => {
+    const right = typedInto(typedInto(saved, "venueLink", link), "venueLat", "24.72");
+    expect(typedInto(right, "venueLink", "")).toMatchObject({
+      venueLat: "24.72",
+      venueLng: "46.6753",
+    });
   });
 
   it("is asked for again when the link holds no place", () => {
@@ -121,15 +197,16 @@ describe("the pin from a map link", () => {
 
 describe("the pin as it is typed", () => {
   it("takes a link, and numbers in the digits of either keyboard", () => {
-    expect(pinTypedAt("venueLink", "24.7136, 46.6753")).toEqual({
+    const saved = detailsOf(DRAFT);
+    expect(pinTypedAt("venueLink", "24.7136, 46.6753", saved)).toMatchObject({
       venueLink: "24.7136, 46.6753",
       venueLat: "24.7136",
       venueLng: "46.6753",
     });
-    expect(pinTypedAt("venueLat", "٢٤٫٧١٣٦")).toEqual({ venueLat: "24.7136" });
-    expect(pinTypedAt("venueLng", "-3.5")).toEqual({ venueLng: "-3.5" });
-    expect(pinTypedAt("venueRadius", "1,500")).toEqual({ venueRadius: "1500" });
-    expect(pinTypedAt("venueRadius", "١٬٥٠٠")).toEqual({ venueRadius: "1500" });
+    expect(pinTypedAt("venueLat", "٢٤٫٧١٣٦", saved)).toMatchObject({ venueLat: "24.7136" });
+    expect(pinTypedAt("venueLng", "-3.5", saved)).toMatchObject({ venueLng: "-3.5" });
+    expect(pinTypedAt("venueRadius", "1,500", saved)).toEqual({ venueRadius: "1500" });
+    expect(pinTypedAt("venueRadius", "١٬٥٠٠", saved)).toEqual({ venueRadius: "1500" });
   });
 
   it("stays in sight while it is not saved or has to be put right", () => {
@@ -172,8 +249,15 @@ describe("what has to be put right", () => {
     });
   });
 
-  it("does not ask for a pin", () => {
-    expect(wrong({ venueLat: "", venueLng: "" })).toEqual({});
+  it("does not ask for a pin, nor how far around none is the venue", () => {
+    const none = { venueLat: "", venueLng: "" };
+    expect(wrong(none)).toEqual({});
+    expect(wrong({ ...none, venueRadius: "" })).toEqual({});
+    expect(wrong({ venueRadius: "" })).toEqual({ venueRadius: "studio.details.radius" });
+    const sent = (radius: string) =>
+      sentOf({ ...detailsOf(DRAFT), ...none, venueRadius: radius }, DRAFT);
+    expect(editBodyOf(sent(""), draftOf(DRAFT))).toEqual({ venuePin: null });
+    expect(sent("800").venueRadius).toBe("800");
   });
 
   it("lets a running event end later and never earlier", () => {

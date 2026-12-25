@@ -12,5 +12,6 @@ export default async function ConsoleOrganizerPage({ params }: Props) {
   if (!isEventId(organizerId)) {
     notFound();
   }
-  return <OrganizerPage language={page.language} organizerId={organizerId} />;
+  const ownId = page.kind === "admin" ? page.me.id : "";
+  return <OrganizerPage language={page.language} organizerId={organizerId} ownId={ownId} />;
 }

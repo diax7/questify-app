@@ -4,10 +4,7 @@ export const PRIZE_SHOP_MESSAGES = {
   "market.details": { en: "View reward", ar: "اعرض الجائزة" },
   "market.remaining": { en: "{count} more to go", ar: "ينقصك {count}" },
   "market.held": { en: "{count} of {limit} claimed", ar: "حصلت على {count} من {limit}" },
-  "market.pin": { en: "Pin {name} as your goal", ar: "اجعل {name} هدفك" },
-  "market.unpin": { en: "Unpin {name}", ar: "ألغِ تثبيت {name}" },
   "market.history": { en: "Past rewards ({count})", ar: "جوائز سابقة ({count})" },
-  "market.hideHistory": { en: "Hide past rewards", ar: "إخفاء الجوائز السابقة" },
   "market.limit": { en: "Limit reached", ar: "بلغت الحد المسموح" },
   "market.desk": { en: "At the desk", ar: "عند مكتب الجوائز" },
   "market.lock": { en: "Community goal", ar: "هدف جماعي" },
@@ -20,6 +17,4 @@ export const PRIZE_SHOP_MESSAGES = {
   "market.balance": { en: "{amount} {currency}", ar: "{currency}: {amount}" },
   "board.position": { en: "Your rank", ar: "مركزك" },
   "board.count": { en: "{count} ranked", ar: "عدد المتنافسين: {count}" },
-  "board.top": { en: "Top 10", ar: "أفضل 10" },
-  "board.rankOnly": { en: "Places only", ar: "المراكز فقط" },
 } as const;

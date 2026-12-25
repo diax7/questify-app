@@ -22,8 +22,8 @@ const uniqueEmail = (who: string, project: string): string =>
 
 /** The password of an account that an invite makes. */
 async function fillNewPassword(page: Page, password: string): Promise<void> {
-  await page.getByLabel("New password", { exact: true }).fill(password);
-  await page.getByLabel("Type the new password again", { exact: true }).fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Type the password again", { exact: true }).fill(password);
 }
 
 const openTeam = async (page: Page): Promise<void> =>
@@ -32,6 +32,10 @@ const openTeam = async (page: Page): Promise<void> =>
 /** The line of one person or invite on the Team page. */
 const onTeam = (page: Page, email: string): Locator =>
   page.getByRole("list", { name: "Members" }).getByRole("listitem").filter({ hasText: email });
+
+/** A sentence with an address in it, which marks nobody sees may set apart from the words around it. */
+const sentence = (...parts: readonly string[]): RegExp =>
+  new RegExp(parts.map((part) => part.replaceAll(".", "\\.")).join("[\u2068\u2069]?"));
 
 /** What can be done with one line of the team, from its menu. */
 const doWith = async (page: Page, email: string, action: string): Promise<void> =>
@@ -244,18 +248,20 @@ test("an owner invites an editor, who joins with a new password and the emailed 
 
     await doWith(page, editorEmail, "Remove");
     const removing = page.getByRole("alertdialog");
-    await expect(removing).toContainText(`${editorEmail} loses access to this organizer now.`);
+    await expect(removing).toContainText(
+      sentence(editorEmail, " loses access to this organizer now."),
+    );
     await removing.getByRole("button", { name: "Cancel" }).click();
     await expect(onTeam(page, editorEmail)).toBeVisible();
 
     // The organizer can go to an editor from their own line, or to an address that is not on the team.
     await doWith(page, editorEmail, "Make owner");
     const making = page.getByRole("alertdialog");
-    await expect(making).toContainText(`An owner invite goes to ${editorEmail}.`);
+    await expect(making).toContainText(sentence("An owner invite goes to ", editorEmail, "."));
     await making.getByRole("button", { name: "Cancel" }).click();
     const heir = uniqueEmail("heir", info.project.name);
     const handing = await handOver(page, ownerEmail, heir);
-    await expect(handing).toContainText(`An owner invite goes to ${heir}.`);
+    await expect(handing).toContainText(sentence("An owner invite goes to ", heir, "."));
     await handing.getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();

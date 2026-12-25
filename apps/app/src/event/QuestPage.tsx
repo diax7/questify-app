@@ -113,7 +113,9 @@ function Tip({ text }: Readonly<{ text: string }>) {
         />
       </Pressable>
       <Fold open={open}>
-        <AppText style={s.answer}>{text}</AppText>
+        <AppText own style={s.answer}>
+          {text}
+        </AppText>
       </Fold>
     </View>
   );
@@ -168,7 +170,7 @@ function About({ quest, timeZone }: Pick<EntryProps, "quest" | "timeZone">) {
         )}
         <Whereabouts quest={quest} />
       </View>
-      {description === "" ? null : <AppText>{description}</AppText>}
+      {description === "" ? null : <AppText own>{description}</AppText>}
       {tip === "" ? null : <Tip text={tip} />}
       {why === null ? null : <Note {...why} />}
     </View>

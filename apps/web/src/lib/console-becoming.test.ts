@@ -283,8 +283,10 @@ describe("an event template", () => {
     expect(saves({ body: "{" })).toEqual([]);
   });
 
-  it("names a new one", () => {
+  it("names a new one, and that nobody is offered it as long as it is switched off", () => {
     const made = { ...newTemplateDraft(festival), name: { ar: "", en: "Fair" } };
-    expect(said(templateBecoming(null, made, "en"))).toEqual(["Fair | New events only"]);
+    expect(said(templateBecoming(null, made, "en"))).toEqual(["Fair | Switched off"]);
+    const on = { ...made, enabled: true };
+    expect(said(templateBecoming(null, on, "en"))).toEqual(["Fair | New events only"]);
   });
 });

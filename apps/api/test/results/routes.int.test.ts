@@ -298,6 +298,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rank prizes and results over H
             score: 300,
             openFlags: 0,
             prize: { kind: "item", name: { en: "Gold" } },
+            reachedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
           },
           {
             rank: 2,

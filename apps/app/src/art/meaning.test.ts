@@ -75,6 +75,12 @@ describe("what each picture means", () => {
     expect(rewardArt({ ...named("Mystery"), kind: "item", section: "featured" })).toBe(
       "reward-gift",
     );
+    for (const strange of ["toString", "constructor"]) {
+      expect(rewardArt({ ...named("Mystery"), kind: strange })).toBe("reward-gift");
+      expect(rewardArt({ ...named("Mystery"), kind: "item", section: strange })).toBe(
+        "reward-gift",
+      );
+    }
   });
 
   it("shows a badge only for a key it has a picture of", () => {

@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
-import { AVATARS } from "@questify/shared";
+import { HELP_GROUPS } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { WEB_ART } from "#src/lib/art-names.ts";
+import { CURRENCY_ART, QUEST_ART } from "#src/lib/art-meaning.ts";
+import { WEB_ART, type WebArtName } from "#src/lib/art-names.ts";
 import { SITE_ICONS } from "#src/lib/site-icons.ts";
 import {
   APP_SCREENS,
@@ -10,6 +11,7 @@ import {
   SHARED_COVERS,
   SHARED_SITE,
   SITE_PICTURES,
+  smallArt,
 } from "#src/lib/site-pictures.ts";
 
 const WEB = join(import.meta.dirname, "..", "..");
@@ -26,6 +28,13 @@ const FORMATS: Readonly<Record<string, (file: Buffer) => boolean>> = {
     file.subarray(8, 12).toString("latin1") === "WEBP",
 };
 
+/** What an event's page draws beside its words: each has a small copy, a new one too. */
+const BESIDE_WORDS: readonly WebArtName[] = [
+  ...Object.values(QUEST_ART),
+  ...Object.values(CURRENCY_ART),
+  ...HELP_GROUPS.map((group) => `help-${group}` as const),
+];
+
 /** Every picture the pages ask for from `public/`, as the address the page uses. */
 const PICTURES: readonly string[] = [
   ...Object.values(WEB_ART),
@@ -33,24 +42,10 @@ const PICTURES: readonly string[] = [
     Object.values<string>(list),
   ),
   ...Object.values(APP_SCREENS).flatMap((screens) => Object.values(screens)),
-  ...AVATARS.map((name) => `/avatars/${name}.webp`),
+  ...BESIDE_WORDS.map(smallArt),
   SITE_ICONS.bookmark,
   SITE_ICONS.homeScreen,
-  ...["gate", "oasis", "book", "chest", "coin", "compass", "lantern", "map", "fox", "enamel"].map(
-    (item) => `/expedition/v3-${item}.webp`,
-  ),
 ];
-
-/**
- * The files that still name a picture by its address, with how often. A picture comes from `WEB_ART`, where its name is
- * its meaning (`docs/design/LANTERN_TRAIL.md`); these are from before the Lantern Trail. The numbers only go down, and no
- * file joins.
- */
-const OLD_ADDRESSES: Readonly<Record<string, number>> = {
-  "app/[lang]/sign-in/page.tsx": 1,
-  "components/ConsoleSeasons.tsx": 1,
-  "components/PasswordStep.tsx": 1,
-};
 
 function sourceFiles(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -75,9 +70,7 @@ function addressCounts(): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const path of sourceFiles(source)) {
     const file = relative(source, path);
-    const found = readFileSync(path, "utf8").match(
-      /["'`(]\/(?:art|avatars|brand|expedition|site)\//g,
-    );
+    const found = readFileSync(path, "utf8").match(/["'`(]\/(?:art|brand|site)\//g);
     if (found !== null && !LISTS.has(file)) counts[file] = found.length;
   }
   return counts;
@@ -92,16 +85,18 @@ describe("the pictures the pages show", () => {
     expect(file.length).toBeGreaterThan(1000);
   });
 
+  it("keeps a small copy of each picture that stands beside words", () => {
+    expect(BESIDE_WORDS.filter((name) => smallArt(name) === WEB_ART[name])).toEqual([]);
+  });
+
   it("ships the tab icon at the address browsers ask for first", () => {
     expect(statSync(join(WEB, "public", SITE_ICONS.tab)).size).toBeGreaterThan(1000);
   });
 
   it("takes a picture from `WEB_ART`, never by its address", () => {
-    const more = Object.entries(addressCounts()).filter(
-      ([file, found]) => found > (OLD_ADDRESSES[file] ?? 0),
-    );
+    const named = Object.keys(addressCounts());
     expect(
-      more,
+      named,
       "Use `WEB_ART` (`node scripts/trail-art.mjs --web <name>` gives the web another picture).",
     ).toEqual([]);
   });

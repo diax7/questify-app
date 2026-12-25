@@ -56,6 +56,11 @@
   gap: var(--space-sm);
 }
 
+/* A button that is not for this person or this moment leaves nothing behind. */
+.actions:empty {
+  display: none;
+}
+
 /* Where the state is the whole page its buttons have the shape of the event's Join, in the smaller size. */
 .page > .actions > :is(a, button) {
   min-block-size: 3rem;

@@ -22,6 +22,21 @@ const PLAYER_FILE = [
   { key: "Access-Control-Allow-Origin", value: "*" },
 ];
 
+/**
+ * The player build's scripts as `scripts/build-play.mjs` packed them, for every browser that takes Brotli: 752 KB instead
+ * of the 993 that the server's own gzip makes of the same script. Any other browser gets that one, as before.
+ */
+export const PACKED_SCRIPTS = {
+  source: "/play/_expo/static/js/web/:file([^/]+\\.js)",
+  has: [{ type: "header", key: "accept-encoding", value: ".*\\bbr\\b.*" }],
+  destination: "/play/_expo/static/js/web/:file.br",
+  headers: [
+    { key: "Content-Encoding", value: "br" },
+    { key: "Content-Type", value: "application/javascript; charset=UTF-8" },
+    { key: "Vary", value: "Accept-Encoding" },
+  ],
+} as const;
+
 export const STATIC_FILE_RULES: readonly StaticRule[] = [
   { source: "/zxing/:file*", headers: [{ key: "Cache-Control", value: VERSIONED }] },
   // The player web build (T-803 P3): Metro names its scripts, pictures and fonts by content hash, so they never change
@@ -30,7 +45,7 @@ export const STATIC_FILE_RULES: readonly StaticRule[] = [
   { source: "/play/assets/:file*", headers: PLAYER_FILE },
   {
     // Only a file name with an extension of the shipped art: the bare folder is not matched.
-    source: "/:folder(art|avatars|brand|expedition|site)/:file.:ext(webp|png|jpg)",
+    source: "/:folder(art|brand|site)/:file.:ext(webp|png|jpg)",
     headers: [{ key: "Cache-Control", value: ART }],
   },
   {

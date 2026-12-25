@@ -1,4 +1,5 @@
 import {
+  DAILY_LANGUAGES,
   asWritten,
   dailyChallengeBodySchema,
   dailyQuestionBodySchema,
@@ -41,6 +42,13 @@ export const questionDraftOf = (question: AdminDailyQuestion): QuestionDraft => 
   options: question.options.map(asWritten),
   answer: String(question.answer),
 });
+
+/** The languages a question is read in: one that is the same in both was written in one of them, and is read once. */
+export function languagesOf({ prompt, options }: AdminDailyQuestion): readonly DailyLanguage[] {
+  return [prompt, ...options].some(({ ar, en }) => ar !== en)
+    ? DAILY_LANGUAGES
+    : [asWritten(prompt).ar === "" ? "en" : "ar"];
+}
 
 export type QuestionField = "prompt" | "options" | "answer";
 const QUESTION_FIELDS: ReadonlySet<string> = new Set(["prompt", "options", "answer"]);

@@ -1,6 +1,7 @@
 import {
   asWritten,
   formatNumber,
+  itemAdminAnswerSchema,
   itemCreateSchema,
   itemDocSchema,
   itemsAdminListSchema,
@@ -27,6 +28,7 @@ import {
   type Pair,
 } from "#src/lib/console-catalog.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { laidOver, sameValue, type Typed } from "#src/lib/laid-over.ts";
 
 /** The XP table with its level rewards, and Questify's items (T-709d, FR-1403, ADR-440, ADR-441). */
 export const XP_TABLE_API = `${CATALOG_API}/xp-table`;
@@ -40,6 +42,11 @@ export function readXpTable(body: unknown): XpTableAdmin | undefined {
 export function readItems(body: unknown): ItemAdmin[] | undefined {
   const parsed = itemsAdminListSchema.safeParse(body);
   return parsed.success ? parsed.data.items : undefined;
+}
+/** The item that a change answers with, as a list of one. */
+export function readSavedItem(body: unknown): ItemAdmin[] | undefined {
+  const parsed = itemAdminAnswerSchema.safeParse(body);
+  return parsed.success ? [parsed.data.item] : undefined;
 }
 export function readPreview(body: unknown): XpTablePreview | undefined {
   const parsed = xpTablePreviewSchema.safeParse(body);
@@ -104,9 +111,58 @@ export function begunRows(rows: readonly XpRowDraft[]): readonly XpRowDraft[] {
   return empty ? begunRows(rows.slice(0, -1)) : rows;
 }
 
+/** What the table holds. Whether somebody has reached a level by now is no part of it. */
+export const tableHolds = ({ levels }: XpTableAdmin) =>
+  levels.map(({ level, xpFrom, itemId }) => ({ level, xpFrom, itemId }));
+
+/**
+ * The levels as typed, over a table that somebody else has saved meanwhile (`useDraft`), each by its number. A level that
+ * was added stays on top, and one that was taken away stays away, unless the other table ends elsewhere.
+ */
+export function rowsOver(
+  { from, to }: Typed<XpRowDraft[]>,
+  saved: readonly XpRowDraft[],
+): XpRowDraft[] {
+  const rows = saved.map((row, at) => {
+    const typed = to[at];
+    const was = from[at] ?? { ...row, xpFrom: "", itemId: null };
+    return typed === undefined ? row : laidOver({ from: was, to: typed }, row);
+  });
+  const above = to.slice(saved.length);
+  if (above.some((row, at) => !sameValue(row, from[saved.length + at]))) {
+    return [...rows, ...above];
+  }
+  return to.length < from.length && saved.length <= from.length ? rows.slice(0, to.length) : rows;
+}
+
 /** A title that was added and left empty. */
 export const isEmptyTitle = ({ levelFrom, name }: LevelTitleDraft): boolean =>
   `${levelFrom}${name.ar}${name.en}`.trim() === "";
+
+/**
+ * The titles as typed, over titles that somebody else has saved meanwhile, each known by the level it began at. The saved
+ * ones keep their places, one that was taken away stays empty in its own; then comes what was added, and a title that was
+ * changed here and is gone there.
+ */
+export function titlesOver(
+  { from, to }: Typed<LevelTitleDraft[]>,
+  saved: readonly LevelTitleDraft[],
+): LevelTitleDraft[] {
+  const over = saved.map((title) => {
+    const at = from.findIndex(({ levelFrom }) => levelFrom === title.levelFrom);
+    const [was, typed] = [from[at], to[at]];
+    if (was === undefined || typed === undefined) {
+      return title;
+    }
+    return isEmptyTitle(typed) ? typed : laidOver({ from: was, to: typed }, title);
+  });
+  const rest = to.filter((title, at) => {
+    const was = from[at];
+    const gone = saved.every(({ levelFrom }) => levelFrom !== was?.levelFrom);
+    return was === undefined || (gone && !isEmptyTitle(title) && !sameValue(was, title));
+  });
+  return [...over, ...rest];
+}
 
 /** The titles as far as somebody has begun them, each with its place in the draft. The `open` one counts while empty too. */
 const begunTitles = (titles: readonly LevelTitleDraft[], open?: number) =>
@@ -249,6 +305,13 @@ export const itemDraftOf = (item: ItemAdmin): ItemDraft => ({
   name: asWritten(item.name),
   visualKey: item.visualKey,
 });
+
+/** What an item holds, of a row or of a new one that is sent. */
+export const itemHolds = ({
+  kind,
+  name,
+  visualKey,
+}: Pick<ItemAdmin, "kind" | "name" | "visualKey">) => ({ kind, name: asWritten(name), visualKey });
 
 export const checkItem = (draft: ItemDraft) =>
   checked(itemDocSchema, {

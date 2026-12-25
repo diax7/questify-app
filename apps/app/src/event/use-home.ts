@@ -13,6 +13,8 @@ import {
 import { dropHome, keepHome, keptHome } from "#src/event/kept-homes.ts";
 import { forget } from "#src/event/launch.ts";
 import { useLive } from "#src/event/LiveContext.tsx";
+import { asksBalance, recallBalance } from "#src/event/purse.ts";
+import { pursedBy } from "#src/event/purse-read.ts";
 import { nextShopBoundary } from "#src/event/shop-window.ts";
 
 /** How often Home reads itself again while a request waits for the organizer; the answer comes by push as well. */
@@ -34,6 +36,7 @@ async function leave(eventId: string, wasRehearsal: boolean): Promise<void> {
 /** Reads Home once. The event's own states come back; an answer that ends the visit leads away and gives nothing. */
 function useRead(eventId: string, wasRehearsal: RefObject<boolean>) {
   return useCallback(async (): Promise<HomeState | null> => {
+    const noteBalance = asksBalance();
     const read = await fetchHome(
       api.session,
       eventId,
@@ -42,7 +45,11 @@ function useRead(eventId: string, wasRehearsal: RefObject<boolean>) {
     if (read.kind === "signed_out") router.replace("/home");
     else if (read.kind === "gone") await leave(eventId, wasRehearsal.current);
     else {
-      if (read.kind === "home") wasRehearsal.current = read.home.event.rehearsal;
+      if (read.kind === "home") {
+        wasRehearsal.current = read.home.event.rehearsal;
+        // Told here and not by the page: the bar of every tab shows it, also when Home was left before its answer came.
+        pursedBy(read.home, eventId, noteBalance);
+      }
       // It may come back (T-701): the event stays on the player's list, only the app no longer opens on it.
       if (read.kind === "unavailable") await dropHome(keyValueStore, eventId);
       return read;
@@ -113,6 +120,7 @@ export function useHome(eventId: string) {
     void keptHome(keyValueStore, eventId).then((home) => {
       if (!here || home === undefined) return;
       wasRehearsal.current ||= home.event.rehearsal;
+      pursedBy(home, eventId, recallBalance);
       setState((now) =>
         now === undefined || now.kind === "network" ? { kind: "home", home } : now,
       );

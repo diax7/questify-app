@@ -108,6 +108,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rank prizes and results (datab
     return entry?.id ?? "";
   };
 
+  /** When the account was paid last. */
+  const lastPaid = async (enrollment: string) =>
+    (
+      await owner<{ at: Date }>(
+        "SELECT max(created_at) AS at FROM ledger_entry WHERE enrollment_id = $1",
+        [enrollment],
+      )
+    )[0]?.at;
+
   const newPlayer = async (event: string, points = 0) => {
     counter += 1;
     const [player] = await owner<{ id: string }>(
@@ -179,6 +188,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rank prizes and results (datab
       score: string;
       open_flags: number;
       flag_kinds: string[];
+      reached_at: Date;
     }>(team(staff), "SELECT * FROM results_places($1)", [event]);
   const expectedOf = async (event: string) => (await places(event)).map((p) => p.enrollment_id);
   const confirm = async (
@@ -208,6 +218,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rank prizes and results (datab
     )[0]?.outcome;
   const stateOf = async (event: string) =>
     (await run<{ state: string }>(team(ownerA), "SELECT * FROM results_state($1)", [event]))[0];
+  /** The last day to collect that the reveal is opened with. */
+  const offeredFor = async (event: string) =>
+    ((await stateOf(event)) as Row)["default_claim_until"] as Date | null;
   const remove = (event: string, entry: string, staff = ownerA) =>
     run(team(staff), "SELECT * FROM remove_award($1, $2, 'cheat', $3, $4)", [
       event,
@@ -309,6 +322,23 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rank prizes and results (datab
         [2, early.enrollment],
         [3, late.enrollment],
       ]);
+    });
+
+    it("says when each place reached its points, and keeps that moment with the results (FR-606)", async () => {
+      const event = await newEvent();
+      const first = await newPlayer(event, 30);
+      const second = await newPlayer(event, 50);
+      await earn(event, first.enrollment, 20);
+      const reached = async () => (await places(event)).map((p) => [p.enrollment_id, p.reached_at]);
+      const tie = [
+        [second.enrollment, await lastPaid(second.enrollment)],
+        [first.enrollment, await lastPaid(first.enrollment)],
+      ];
+      expect(await reached()).toEqual(tie);
+      expect(await confirm(event)).toBe("confirmed");
+      // Points that move afterwards belong to the account, not to the place.
+      await earn(event, second.enrollment, 5);
+      expect(await reached()).toEqual(tie);
     });
 
     it("keeps at least 10 places, or as many as the highest prize rank", async () => {
@@ -744,22 +774,33 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rank prizes and results (datab
       expect((await stateOf(event)) as Row).toMatchObject({ default_claim_until: closes });
     });
 
-    it("keeps the default deadline 1 to 60 days away, and offers none when the desk closes before that", async () => {
+    it("keeps the default deadline 1 to 60 days away while the desk has no closing of its own that is nearer", async () => {
       const event = await newEvent();
-      const offered = async () =>
-        ((await stateOf(event)) as Row)["default_claim_until"] as Date | null;
       await owner("UPDATE event SET shop_days_after = 0 WHERE id = $1", [event]);
-      expect(near(await offered(), 24 * HOUR)).toBe(true);
+      expect(near(await offeredFor(event), 24 * HOUR)).toBe(true);
       await owner(
         "UPDATE event SET desk_hours = tstzmultirange(tstzrange('2030-01-01 08:00Z', '2030-01-01 12:00Z')) WHERE id = $1",
         [event],
       );
-      expect(near(await offered(), 60 * 24 * HOUR)).toBe(true);
-      await owner(
-        "UPDATE event SET desk_hours = tstzmultirange(tstzrange(now() - interval '2 hours', now() + interval '2 hours')) WHERE id = $1",
-        [event],
-      );
-      expect(await offered()).toBeNull();
+      expect(near(await offeredFor(event), 60 * 24 * HOUR)).toBe(true);
+    });
+
+    it("offers the desk's last closing on its last evening too, as long as it is an hour away, and the reveal takes it", async () => {
+      const { event } = await confirmed();
+      for (const [closing, offers] of [
+        ["-1 hour", false],
+        ["30 minutes", false],
+        ["61 minutes", true],
+        ["2 hours", true],
+      ] as const) {
+        const [desk] = await owner<{ closes: Date }>(
+          `UPDATE event SET desk_hours = tstzmultirange(tstzrange(now() - interval '3 hours', now() + $2::interval))
+           WHERE id = $1 RETURNING upper(desk_hours) AS closes`,
+          [event, closing],
+        );
+        expect([closing, await offeredFor(event)]).toEqual([closing, offers ? desk?.closes : null]);
+      }
+      expect(await reveal(event, await offeredFor(event))).toBe("revealed");
     });
 
     it("gives each prize rank's winner a reserved item with no price, once", async () => {

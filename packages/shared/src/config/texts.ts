@@ -17,7 +17,8 @@ import type { ConfigIssue, Validation } from "./validate";
  * The labels an event may rename (FR-1843, T-614): the event bar's names, which the screens and the shop also use as their
  * titles. The currency word is the event's own word (`terms.currency`, the Event words form), not a second copy here. Legal,
  * consent and store-required texts are not on this list and are refused whatever the caller sends: a text is on it only by
- * being named here, in the same change that lets an event rename it.
+ * being named here, in the same change that lets an event rename it. Each is a name players read on a screen: the player's
+ * own page has no title inside an event, so there is none for it (ADR-879).
  */
 export const EVENT_TEXT_KEYS = [
   "nav.home",
@@ -26,7 +27,6 @@ export const EVENT_TEXT_KEYS = [
   "nav.scan",
   "nav.rewards",
   "nav.ranking",
-  "nav.profile",
 ] as const satisfies readonly MessageKey[];
 
 export type EventTextKey = (typeof EVENT_TEXT_KEYS)[number];

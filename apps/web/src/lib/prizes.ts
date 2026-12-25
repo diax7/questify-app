@@ -31,6 +31,8 @@ export type Place = Readonly<{
    */
   player: Readonly<{ username: string | null; avatar: string; frame?: string | null }>;
   score: number;
+  /** When they had these points: of two with the same, the first one stands before. An API from before 0267 leaves it out. */
+  reachedAt?: string | null;
   openFlags: number;
   flagKinds: readonly string[];
   prize: Readonly<{ id: string; kind: Prize["kind"]; name: Bilingual }> | null;

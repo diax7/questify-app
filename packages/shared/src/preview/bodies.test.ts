@@ -291,7 +291,7 @@ describe("the event's configuration on the phone", () => {
     }
     expect(part("home")).toMatchObject({ rankingOn: false, goal: null, shopWindow: null });
     expect(screensOf({})).toEqual(PREVIEW_SCREENS);
-    expect(screensOf(off)).toEqual(["home", "quests", "info", "page", "sponsor"]);
+    expect(screensOf(off)).toEqual(["home", "quests", "info", "page", "sponsor", "profile"]);
   });
 
   it("has the server's reason for a read that is closed, and none for one that is not there", () => {
@@ -338,6 +338,18 @@ describe("Home on the phone", () => {
       upNext: null,
       goal: null,
     });
+  });
+
+  it("counts from the moment it shows: an event of next month ends in days, not in weeks", () => {
+    const { startsAt, endsAt } = TEAM.event;
+    const timeAt = (standing: PreviewStanding) => {
+      const live = previewBodies(TEAM, standing, NOW)?.[`/v1/events/${EVENT}/live`];
+      return (live as Readonly<{ serverNow: string }>).serverNow;
+    };
+    expect(timeAt("before")).toBe(NOW.toISOString());
+    expect(timeAt("first")).toBe(startsAt);
+    expect(Date.parse(timeAt("halfway"))).toBe((Date.parse(startsAt) + Date.parse(endsAt)) / 2);
+    expect(timeAt("after")).toBe(endsAt);
   });
 
   it("gives the list of quests the same times as Home", () => {

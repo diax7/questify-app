@@ -25,7 +25,6 @@ import {
 } from "#src/lib/announcements.ts";
 import type { Problems } from "#src/lib/form-problems.ts";
 import { isRecord } from "#src/lib/is-record.ts";
-import { focusFirst } from "#src/ui/focus-first.ts";
 
 type Wrong = Problems<AnnouncementField>;
 
@@ -76,7 +75,12 @@ export function MessageDrawer({
   const t = useTranslator(language);
   const number = (count: number) => formatNumber(count, language);
   const [draft, setDraft] = useState<AnnouncementBody>(blankAnnouncement);
-  const { checked, problem, refuse } = useProblems(language, draft, problemsOf(draft), refusedText);
+  const { checked, problem, show, refuse } = useProblems(
+    language,
+    draft,
+    problemsOf(draft),
+    refusedText,
+  );
   const { busy, taken, decide } = useDecision(language, api, done, session.id, refuse);
   const send = async (sheet: HTMLFormElement) => {
     checked.send();
@@ -88,7 +92,7 @@ export function MessageDrawer({
         (answer) => t("sessions.page.messageSent", { count: number(recipientsIn(answer)) }),
       ));
     if (!sent) {
-      focusFirst(sheet);
+      show(sheet);
     }
   };
   return (

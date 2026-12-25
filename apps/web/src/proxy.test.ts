@@ -106,6 +106,25 @@ describe("the language the proxy remembers", () => {
   });
 });
 
+/** Where the proxy leads a page without changing its address. */
+const rewritten = (path: string, cookie?: string): string | null =>
+  proxy(page(path, cookie)).headers.get("x-middleware-rewrite");
+
+describe("the first page of a browser without a session", () => {
+  const SESSION = "__Host-qs_session=synthetic";
+
+  it("is the guest's own, at the same address", () => {
+    expect(rewritten("/ar")).toBe("https://questify.example.test/ar/welcome");
+    expect(rewritten("/en", "__Host-qs_lang=en")).toBe("https://questify.example.test/en/welcome");
+  });
+
+  it("is the usual one with a session, and no other page moves", () => {
+    expect(rewritten("/ar", SESSION)).toBeNull();
+    expect(rewritten("/ar/sign-in")).toBeNull();
+    expect(rewritten("/ar/e/LANTERN")).toBeNull();
+  });
+});
+
 describe("which paths the proxy runs for", () => {
   const { matcher } = config;
   const runsFor = (path: string): boolean => {

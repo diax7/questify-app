@@ -86,7 +86,7 @@ const readWorld = (over: Queries = {}): Queries => ({
   ranking_today: rowsOf({ day: DAY, multi_day: false, live: true, my_score: null }),
   player_name_display: rowsOf({ display: "username" }),
   ranking_top: rowsOf(ANN_TOP),
-  ranking_position: rowsOf({ place: "2", total: "2" }),
+  ranking_position: rowsOf({ place: "2", total: "2", next_score: "20" }),
   ranking_rows: rowsOf(named(ANN)),
   ranking_names: noRows,
   mark_ranking_repair: noRows,
@@ -137,6 +137,7 @@ const copyOf = (...top: [string, bigint, bigint][]) => ({
   top: top.map(([enrollmentId, version, score]) => ({ enrollmentId, version, score })),
   total: top.length,
   place: 2,
+  nextScore: 20n,
 });
 
 const entry = (over: Partial<EntryRow> = {}): EntryRow => ({
@@ -145,6 +146,7 @@ const entry = (over: Partial<EntryRow> = {}): EntryRow => ({
   score: "10",
   score_version: "7",
   ranked: true,
+  shown: true,
   ...over,
 });
 
@@ -184,6 +186,7 @@ describe("the ranking read from PostgreSQL alone", () => {
         level: 3,
         equipment: EMPTY_EQUIPMENT,
         score: 10,
+        nextScore: 20,
       },
       total: 2,
       today: false,
@@ -191,6 +194,14 @@ describe("the ranking read from PostgreSQL alone", () => {
     });
     expect(run.logs).toEqual([]);
     expect(run.asked("mark_ranking_repair")).toBe(0);
+  });
+
+  it("says no next points to the first of the board", async () => {
+    const world = readWorld({
+      ranking_position: rowsOf({ place: "1", total: "2", next_score: null }),
+    });
+    const seen = view(await harness(world, undefined).ranking.read(EVENT, PLAYER));
+    expect(seen.me).toMatchObject({ rank: 1, nextScore: null });
   });
 
   it("hides the player a blocked reader no longer sees, keeping the place and the score", async () => {
@@ -299,6 +310,59 @@ describe("the ranking read from the Redis copy", () => {
         isMe: true,
       },
     ]);
+  });
+});
+
+/** A place of forty kept with the results; `null` for a name the reader is not shown. */
+const kept = (place: number, id: string, score: string, name: string | null = `p${place}`) => ({
+  ...ANN_TOP,
+  ...(name === null ? BLOCKED_TOP : { username: name }),
+  enrollment_id: id,
+  place,
+  score,
+  total: 40,
+});
+
+describe("the ranking once the results are kept", () => {
+  const over = rowsOf({ day: DAY, multi_day: false, live: false, my_score: null });
+  it("answers with the kept places and asks neither the copy nor the board", async () => {
+    const store = storeOf();
+    const world = readWorld({
+      ranking_today: over,
+      ranking_kept: rowsOf(
+        kept(1, ANN, "90"),
+        kept(2, BEA, "80", null),
+        kept(14, CAL, "30"),
+        kept(15, ME, "25", "me"),
+      ),
+    });
+    const run = harness(world, store);
+    const seen = view(await run.ranking.read(EVENT, PLAYER));
+    expect(seen.rows.map((row) => [row.rank, row.username, row.hidden, row.score])).toEqual([
+      [1, "p1", false, 90],
+      [2, null, true, 80],
+    ]);
+    // The points of the results, not those of today, and the ones of the player directly before.
+    expect(seen.me).toMatchObject({ rank: 15, username: "me", score: 25, nextScore: 30 });
+    expect(seen).toMatchObject({ total: 40, today: false });
+    expect(store.read).not.toHaveBeenCalled();
+    expect(run.asked("ranking_top")).toBe(0);
+  });
+
+  it("gives no place to a reader who has none in them", async () => {
+    const world = readWorld({ ranking_today: over, ranking_kept: rowsOf(kept(1, ANN, "90")) });
+    const seen = view(await harness(world, undefined).ranking.read(EVENT, PLAYER));
+    expect(seen.me).toBeNull();
+    expect(seen.total).toBe(40);
+  });
+
+  it("goes on with the board while none are kept, and does not ask for them in a live event", async () => {
+    const open = harness(readWorld({ ranking_today: over, ranking_kept: noRows }), undefined);
+    expect(view(await open.ranking.read(EVENT, PLAYER)).me).toMatchObject({ rank: 2 });
+    expect(open.asked("ranking_top")).toBe(1);
+    const live = harness(readWorld(), undefined);
+    await live.ranking.read(EVENT, PLAYER);
+    expect(live.asked("ranking_kept")).toBe(0);
   });
 });
 
@@ -430,6 +494,7 @@ describe("the ranking after a completion", () => {
     score: "10",
     score_version: "7",
     ranked: true,
+    shown: true,
   };
 
   it("answers no place and logs nothing for a completion that left no entry", async () => {
@@ -456,7 +521,7 @@ describe("the ranking after a completion", () => {
 
   it("keeps the overall place when only the event day's entry cannot be read", async () => {
     const store = storeOf({
-      upsertRead: () => Promise.resolve({ top: [], total: 3, place: 3 }),
+      upsertRead: () => Promise.resolve({ top: [], total: 3, place: 3, nextScore: 20n }),
     });
     const world = {
       "ranking_entry_of(": rowsOf(ranked),
@@ -465,6 +530,21 @@ describe("the ranking after a completion", () => {
     const run = harness(world, store);
     expect(await run.ranking.afterCompletion(PLAYER, "9")).toBe(3);
     expect(run.logs).toEqual([["warn", { event: "ranking.day_write_failed", reason: "Error" }]]);
+  });
+
+  it("goes on writing the copy while the event does not show its ranking, and tells no place", async () => {
+    const store = storeOf({
+      upsertRead: () => Promise.resolve({ top: [], total: 3, place: 3, nextScore: 20n }),
+    });
+    const run = harness({}, store);
+    const hidden = entriesOf({ entry: entry({ shown: false }) });
+    expect(await run.ranking.afterAnswer(hidden)).toBeNull();
+    expect(store.upsertRead).toHaveBeenCalledOnce();
+    // Nobody is told the place, so a copy that is not there is not built for it either: the next look builds it.
+    const lost = storeOf({ upsertRead: () => Promise.resolve(undefined) });
+    expect(await harness({}, lost).ranking.afterAnswer(hidden)).toBeNull();
+    expect(lost.rebuild).not.toHaveBeenCalled();
+    expect(run.logs).toEqual([]);
   });
 
   it("answers no place for an entry with no points yet, touching nothing", async () => {
@@ -482,7 +562,7 @@ describe("the ranking after a completion", () => {
 
   it("takes a player who is not ranked out of the copy instead of placing them", async () => {
     const store = storeOf({
-      upsertRead: () => Promise.resolve({ top: [], total: 3, place: 3 }),
+      upsertRead: () => Promise.resolve({ top: [], total: 3, place: 3, nextScore: 20n }),
     });
     const run = harness({}, store);
     expect(

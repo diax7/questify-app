@@ -28,8 +28,11 @@ type HeaderProps = Readonly<{
   primary?: ReactNode;
   /** It changes nothing (it prints, copies or leads on), so it stays where nothing can be changed. */
   primaryReads?: boolean;
-  /** Other actions beside it, on pages that still show several; a rebuilt page puts them into `menu`. */
-  actions?: ReactNode;
+  /**
+   * What is no action of the page and has to be in sight: the links on from Home, what chooses how the page shows its
+   * figures (a sponsor, the paper's language), what waits to be sent. A second action goes into `menu`.
+   */
+  beside?: ReactNode;
   /** A search over all the page holds, its own tabs included; on a phone it has a line to itself, under the title. */
   search?: ReactNode;
   /** A `RowMenu` with everything else that can be done with the page. */
@@ -51,7 +54,7 @@ export function PageHeader({
   back,
   picture,
   search,
-  actions,
+  beside,
   primary,
   primaryReads = false,
   menu,
@@ -71,7 +74,7 @@ export function PageHeader({
       <HeaderText {...text} />
       {given(search) ? <div className={styles.headerSearch}>{search}</div> : null}
       <HeaderTools
-        actions={actions}
+        beside={beside}
         primary={primary}
         primaryReads={primaryReads}
         menu={menu}
@@ -83,19 +86,19 @@ export function PageHeader({
 }
 
 function HeaderTools({
-  actions,
+  beside,
   primary,
   primaryReads,
   menu,
   compact,
 }: Readonly<{ compact: boolean; primaryReads: boolean }> &
-  Pick<HeaderProps, "actions" | "primary" | "menu">) {
-  if (![actions, primary, menu].some(given)) {
+  Pick<HeaderProps, "beside" | "primary" | "menu">) {
+  if (![beside, primary, menu].some(given)) {
     return null;
   }
   return (
-    <div className={given(actions) ? styles.toolbar : `${styles.toolbar} ${styles.headerTools}`}>
-      {actions}
+    <div className={given(beside) ? styles.toolbar : `${styles.toolbar} ${styles.headerTools}`}>
+      {beside}
       {given(primary) ? (
         <MainAction compact={compact} reads={primaryReads}>
           {primary}
@@ -116,7 +119,7 @@ function HeaderText({
   meta,
 }: Omit<
   HeaderProps,
-  "back" | "picture" | "actions" | "primary" | "primaryReads" | "menu" | "compact"
+  "back" | "picture" | "beside" | "primary" | "primaryReads" | "menu" | "compact"
 >) {
   return (
     <div className={styles.headerText}>

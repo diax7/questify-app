@@ -194,7 +194,11 @@ function About({
         {textIn(reward.name, language)}
       </AppText>
       {hurdle === null ? null : <Tag tone={gone ? "bad" : "calm"} label={hurdle} />}
-      {text === "" ? null : <AppText muted>{text}</AppText>}
+      {text === "" ? null : (
+        <AppText own muted>
+          {text}
+        </AppText>
+      )}
       <PresentedBy sponsor={sponsors.of("reward", reward.id)} />
       {flag}
     </>

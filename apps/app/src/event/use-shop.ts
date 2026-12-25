@@ -15,7 +15,7 @@ import {
   withReturned,
 } from "#src/event/market.ts";
 import { usePickupClock, type Turns } from "#src/event/PickupPassClock.ts";
-import { noteBalance } from "#src/event/purse.ts";
+import { asksBalance, settleBalance } from "#src/event/purse.ts";
 import {
   cancelRedemption,
   fetchShop,
@@ -61,6 +61,7 @@ export function useShop(eventId: string) {
   const read = useCallback(async (): Promise<boolean> => {
     // Only the latest read counts: one that began before a purchase would bring the points back.
     const ticket = ++latest.current;
+    const noteBalance = asksBalance();
     const next = await fetchShop(api.session, eventId);
     const came = !noAnswer(next);
     if (ticket !== latest.current) return came;
@@ -69,6 +70,7 @@ export function useShop(eventId: string) {
       return came;
     }
     setAnswer((now) => keepShop(now, next));
+    if (next.kind === "shop") noteBalance(eventId, spendableIn(next.view));
     setLost((times) => (came ? 0 : times + 1));
     return came;
     // `paidCount` is a reason to read again, not a part of the question.
@@ -87,22 +89,12 @@ export function useShop(eventId: string) {
     return read();
   };
   const view = answer?.kind === "shop" ? answer.view : undefined;
-  useNoteBalance(eventId, view);
   const waiting = view?.redemptions.filter((item) => item.status === "reserved") ?? [];
   const now = usePickupClock(waiting, again, view && turnsOf(view));
   return { answer, view, now, again, confirm };
 }
 
 type Shop = ReturnType<typeof useShop>;
-
-/** The purse in every header says what the shop says. */
-function useNoteBalance(eventId: string, view: ShopView | undefined): void {
-  const known = view !== undefined;
-  const spendable = view === undefined ? null : spendableIn(view);
-  useEffect(() => {
-    if (known) noteBalance(eventId, spendable);
-  }, [eventId, known, spendable]);
-}
 
 export type ShopPending = "reserve" | "cancel" | "pin" | "collect" | null;
 
@@ -139,9 +131,11 @@ function useRequest(shop: ShopView | undefined) {
     const words = result.problem ?? MESSAGES[decided ? "error.generic" : "signIn.offline"];
     setWhy(decided && !sentBefore ? { words } : { words, shows });
   };
+  /** The words of a plain no go with the sheet they stood in; what nobody can say yet stays until the list shows it. */
+  const forget = useCallback(() => setWhy((last) => (last?.shows ? last : null)), []);
   // For good, so that nothing that changes in the shop later brings them back.
   if (shop !== undefined && why?.shows?.(shop) === true) setWhy(null);
-  return { run, sending, pending, problem: why?.words ?? null, setWhy, failed };
+  return { run, sending, pending, problem: why?.words ?? null, setWhy, failed, forget };
 }
 
 /**
@@ -260,7 +254,7 @@ export function useShopActions(
   const [step, setStep] = useState<Step>();
   /** A reservation has just gone back, and its prize is not there to say so. */
   const [returned, setReturned] = useState(false);
-  const { run, sending, pending, problem, setWhy, failed } = useRequest(shop);
+  const { run, sending, pending, problem, setWhy, failed, forget } = useRequest(shop);
   const saveFor = useGoalWish(eventId, confirm);
 
   /** The prize is the player's now, and nobody saves for what they have (ADR-893). If this fails, it is not said. */
@@ -308,6 +302,7 @@ export function useShopActions(
         if (result.kind === "network" && wish !== asked) lost.set(id, wish);
         undone(result, shows, wish === asked);
       } else if (wish !== asked) {
+        settleBalance(eventId, result.balance);
         void confirm((held) => withPurchase(held, reward, result));
         setReturned(false);
         setStep({ stage: "ticket", id: result.redemption.id, out: "made" });
@@ -322,6 +317,7 @@ export function useShopActions(
       run("cancel", async () => {
         const result = await cancelRedemption(api.session, id);
         if (result.kind !== "done") return undone(result, wentBack(mine));
+        settleBalance(eventId, result.balance);
         void confirm((held) => withReturned(held, result));
         const reward = closed ? undefined : view.rewards.find((one) => one.id === rewardId);
         setStep(reward && { stage: "offer", reward, back: true });
@@ -354,8 +350,10 @@ export function useShopActions(
     });
 
   const close = useCallback(() => {
-    if (!sending.current) setStep(undefined);
-  }, [sending]);
+    if (sending.current) return;
+    setStep(undefined);
+    forget();
+  }, [sending, forget]);
   return { step, open, close, pending, problem, returned, reserve, cancel, collect, pin };
 }
 

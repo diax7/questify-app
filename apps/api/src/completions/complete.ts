@@ -389,8 +389,8 @@ type BonusColumns =
   | { bonus_category_id: string; bonus_points: string }
   | { bonus_category_id: null; bonus_points: null };
 type RankColumns =
-  | { rank_enrollment_id: string; rank_score: string; rank_ranked: boolean }
-  | { rank_enrollment_id: null; rank_score: null; rank_ranked: null };
+  | { rank_enrollment_id: string; rank_score: string; rank_ranked: boolean; rank_shown: boolean }
+  | { rank_enrollment_id: null; rank_score: null; rank_ranked: null; rank_shown: null };
 type DayColumns =
   | { day_enrollment_id: string; day_day: string; day_score: string; day_ranked: boolean }
   | { day_enrollment_id: null; day_day: null; day_score: null; day_ranked: null };
@@ -496,6 +496,7 @@ function entriesOf(row: AnswerRow): CompletionEntries {
             score: row.rank_score,
             score_version: row.rank_score_version,
             ranked: row.rank_ranked,
+            shown: row.rank_shown,
           },
     day:
       row.day_enrollment_id === null

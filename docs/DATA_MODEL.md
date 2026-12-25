@@ -400,7 +400,9 @@ enrollment's `score_delta` over ledger entries created inside the current event 
 the next day's start, FR-1714); the version is the last such entry's id. `ranked_day(event, day)` (internal) applies
 `ranked_enrollments` and today's points above 0. Definers: `ranking_today` (the day now, `multi_day`, `live`, the
 reader's own points today; the system or an active player), `ranking_day_entries` (system), `ranking_day_entry_of`
-(the caller's own completion, multi-day events only), `ranking_day_top`, `ranking_day_position`. The Redis copy of a
+(the caller's own completion, multi-day events only), `ranking_day_top`, `ranking_day_position` (as `ranking_position`
+for the whole event: the reader's place, how many are ranked and, since 0264, `next_score`, the points of the player
+directly before; null for the first and without a place; the copy says the same). The Redis copy of a
 day sits under the key `{event}/{YYYY-MM-DD}`, so a new day starts empty; old days expire with the 30-day lifetime.
 **Joining (T-111, migration 0018):** `card_version` (the join card the player accepted, FR-121; NULL before 0018) and
 `joined_via` (code, qr, link, public_list). Nobody inserts an enrollment directly but the platform admin: players
@@ -476,7 +478,9 @@ takes the bonus. No grant.
 **Refresh and hidden categories (T-304c, migration 0046, ADR-204):** `category.refresh (none|daily|weekly)`,
 `hidden`, `reveal_version` (column grants). `category_period_start(category, event)` is `-infinity` for none, today's
 event-day start for daily, the start of the 7-day block counted from the event's first day for weekly
-(`category_resets_at` the next one). `period_count` counts a member's completions of a quest from that start: the
+(`category_resets_at` the next one, null when the event is over by then). "Today" is `event_clock(event)`: now, and once
+the event is over its last moment, so a stage stays as it stood then (0262, ADR-901); a draft goes by now whatever dates
+it has. `period_count` counts a member's completions of a quest from that start: the
 repeat cap, `quest_done` (so the gates and the bonus) and the player's `done` read it; the occurrence stays lifetime
 (`quest_completion.occurrence >= 1`, no upper bound). `category_bonus` gains `period_start` (PK now (enrollment_id,
 category_id, period_start); a bonus ledger entry names its `bonus_period`, unique per player, category and period): paid once per period, never while a row of this or
@@ -582,7 +586,7 @@ credit and earns no XP; removing a quest leaves it.
 `app.player_id`, never an argument; it locks the player's enrollment, answers a repeated key with the first completion,
 then checks the enrollment is active, the event live at this moment, the quest visible and open, the proof fitting the
 quest's type (QR version, typed code), and the cap, and writes the completion and the entry.
-`complete_quest_answer` (definer, migration 0149, one column added in 0151, T-804c, ADR-680) is what the API calls: `complete_quest`, then every
+`complete_quest_answer` (definer, migration 0149, one column added in 0151 and one in 0272: whether the event shows its ranking; T-804c, ADR-680) is what the API calls: `complete_quest`, then every
 part of the answer from its own function (`own_level`, `own_level_items`, `own_bonus`, `own_quest_item`,
 `completion_boost`, `own_first_bonus`, `own_streak_bonus`) and both ranking entries (`ranking_entry_of`,
 `ranking_day_entry_of`) in one row; a failed ranking read returns `ranking_failed` and the error's SQLSTATE in `ranking_sqlstate` and never undoes the
@@ -743,11 +747,14 @@ ADR-151):
   `player_item`, XP or achievements (FR-751). The event stays Ended until T-411's archive step (above). `reserve_reward` is restated
   in 0074: 0054's rehearsal flag was NULL once the event had ended, so in the days after the end a digital reward was
   delivered with no code and no unit counted, and items skipped the desk's hours; the flag is now never NULL.
-- `event_recap(event)` (0074, T-410, ADR-339): the caller's recap, one row while their membership counts as played for
+- `event_recap(event, switched_off)` (0074, 0263, 0266, T-410, ADR-339): the caller's recap, one row while their membership counts as played for
   the passport (not pending, declined, banned or removed; not a rehearsal account; `left` included; `joined_via` NULL
-  before 0018), none otherwise: the event's name, local start date and city, the rank by `own_events`' rule, the
-  distinct quests of the membership's `quest` entries no removal reverses, and the event's souvenirs in earned order.
-  Definer, pinned, granted to the API role only; no table.
+  before 0018), none otherwise: the event's name, local start date and city, the rank by `own_events`' rule, how many
+  lanterns burn, the event's souvenirs in earned order, and from the reveal on `together`, what everybody finished
+  (`event_result.quests_done`). Definer, pinned, granted to the API role only; no table.
+- `lit_quests(member, event, switched_off)` (0263, ADR-881): how many quests of a member's list were paid at least once,
+  by the rule of `member_event_quests` (visible, `flash_shown`, `sees_category`, `quest_done`, no kind that is switched
+  off), also for a member who has left. The API counts the same from the list for Home (`home/home.ts`, `lit`). No grant.
 
 ### Marketing consent, interests and city (T-407, migration 0070)
 
@@ -906,6 +913,10 @@ ADR-151):
   `result_depth` rows). Append-only for every role (`history_append_only`, ENABLE ALWAYS); kept on erasure tombstones.
   `backfill_final_ranks()` (internal, idempotent per event) filled events confirmed before 0065: `result_place` first,
   then the other ranked members after them, under `LOCK TABLE event_result IN SHARE ROW EXCLUSIVE MODE`.
+  `ranking_kept(event, size)` (0265; the API role, an active player of the event) is the ranking from then on: the first
+  `size` places, the reader's own and the one directly before, each with its points as they stood at `confirmed_at` (the
+  winners' from `result_place`, the others' without what the ledger wrote later) and how many places there are; no row
+  before the results. Neither the Redis copy nor `ranking_top` is asked while it answers.
 - `achievement(id, metric unique events|quests|cities|top10|goals, bronze < silver < gold (1–100000), name_ar/en,
   visual_key ^ach-(first-steps|collector|swift|summit|social|power-up)$, position)`: seeded five (ADR-279: events 1/5/15,
   quests 10/50/200, cities 2/4/8, top10 1/3/10, goals 1/5/15); data T-709 edits, a change never removes an earned row.
@@ -1117,12 +1128,21 @@ Balances vanished with no conversion (ADR-763). `audit_log` keeps its `catalog.g
   results are confirmed (`RF409 results_final`), new prizes and range or status changes once the event is live
   (`prizes_locked`), edits of a removed prize, and an item without the desk's place (`DL409`).
 - `event` gains `rank_prizes boolean` (default true; locked once live) and `rules_ar`/`rules_en` (plain text, 1–10 000).
-- `event_result(event_id pk, organizer_id, confirmed_at, confirmed_by, revealed_at, revealed_by, claim_until)` and
+- `event_result(event_id pk, organizer_id, confirmed_at, confirmed_by, revealed_at, revealed_by, claim_until,
+  quests_done)` and
   `result_place(event_id, rank, enrollment_id, score, score_version, open_flags, rank_prize_id, redemption_id)`: no
   API grant at all; written by `confirm_results` (owner, ended events, against the ids the owner saw, under the event's
   FOR UPDATE lock) and `reveal_results` (since 0250 `claim_until` stays NULL where no place has a prize); read through
   `results_state`, `results_places` (team) and `event_results` (members, after the reveal). A row in `event_result` is
   the freeze: `remove_award` takes the event FOR KEY SHARE before the enrollment and refuses then (`results_final`).
+  `results_places` names with each place when its points were reached (`reached_at`, 0267): the moment of the ledger entry
+  in `score_version`, which also orders equal points.
+- `default_claim_until(event)` (0034, 0268, internal): the last day offered for collecting a prize. The desk's last
+  closing while it is an hour away at least, none after that; without desk hours the shop's closing, a day away at
+  least; never more than 60 days.
+- `event_result.quests_done` (0266, NOT NULL): how many quests everybody finished together, each player's first time of a
+  quest counted once (`quest_completion.occurrence = 1`, as `control_done`); written with the row by the trigger
+  `event_result_count`, whoever inserts it, and never changed: nothing is paid once an event is over.
 - `redemption` gains `rank_prize_id` (exactly one of `reward_id` and `rank_prize_id`; price 0 for a rank prize, never
   `delivered`; unique per prize and enrollment). Its key is `rank prize <its own id>`: a space, which the API's
   Idempotency-Key format refuses, so no player request can name it; replays compare `reward_id` with IS DISTINCT FROM.
@@ -1149,6 +1169,9 @@ Balances vanished with no conversion (ADR-763). `audit_log` keeps its `catalog.g
 - `quest_item_miss(id, organizer_id, event_id, enrollment_id, quest_item_id, source…, reason out_of_stock|claim_closed,
   created_at)`: the same source shape and unique keys; no API grant; written by `give_item` only, read through
   `own_quest_item`, `own_bonus`, `own_category_bonus`, `own_round_bonus` (player) and `quest_items`, `quest_item_misses` (team).
+- `quest_items(event)` lists the active items, each with how many were taken and still wait (`redeemed`, `unclaimed`,
+  0270, counted from `redemption`); `quest_items_taken(event)` (0270) counts both over every item the event ever had, the
+  removed ones too.
 - `own_round_bonus(round)` (0252): the category bonus a game's last try brought when it fell short, for the round's own player
   only. Such a round closes its quest without a completion, so `own_bonus` cannot name it; the bonus and the round carry the
   same moment (`created_at = finished_at`, one transaction). No row for a round that passed or was not the last one.
@@ -1225,10 +1248,12 @@ and at most 4 MiB, a 32-byte hash. RLS forced, no grant; `questify_media_app` (C
 500) and `blob_keys_page(after, older_than, n)`. Nothing else lives here: who owns a key and when it goes is the main
 database's (`media_object`, `media_delete`). **PII:** `body` holds player photos; deleted by the worker after the main
 row goes, and by the daily reconcile when no main row names it.
-**Small copies:** a banner, picture or map, and a photo a player answers a quest with (`submission`), wider than 400 px has a JPEG of that width beside it, under its own key with `small` after the
-kind (`o/<organizer>/e/<event>/bannersmall/<id>.jpg`; `apps/api/src/storage/small.ts`). It is a row of `media_blob` and of nothing else: the
-main database never names it. It is written before its picture, copied and deleted with it, and the daily reconcile knows it by its picture's
-key. Without one (an upload from before, a picture that is small itself) every door gives the picture.
+**Smaller copies:** a banner, picture or map, and a photo a player answers a quest with (`submission`), wider than 400 px has a JPEG of that width beside it, under its own key with `small` after the
+kind (`o/<organizer>/e/<event>/bannersmall/<id>.jpg`; `apps/api/src/storage/small.ts`), and a banner wider than 1,080 px one of that width with
+`medium` (`…/bannermedium/<id>.jpg`). Each is a row of `media_blob` and of nothing else: the main database never names it. It is written
+before its picture, copied and deleted with it, and the daily reconcile knows it by its picture's key. Without one (an upload from before, a
+picture that is no wider) every door gives the picture. After the daily reconcile the same server makes the copies that pictures from
+before lack, for at most a minute a day (`apps/api/src/storage/copies.ts`); a picture deleted meanwhile takes them along at once.
 **Organizer images (migration 0194, ADR-829):** `purpose` also takes `logo`, `icon` (PNG, `format png`), `banner`,
 `picture`, `map` (JPEG); the key ends `.png` or `.jpg` by `format`; `uploaded_by_player` is set exactly for `submission`
 and `ticket`, `uploaded_by_staff → staff_user` (ON DELETE SET NULL) for organizer kinds, unique (staff, request_key);
@@ -1583,7 +1608,9 @@ role, the database owner included (triggers set to fire always); `before` and `a
 describes. The API may insert only in its own name and cannot set `id` or `at`; an organizer reads its own entries
 (including a Questify admin's support work in its events), an admin reads all. No client address and no email: the
 request id links an entry to the server log. `before`/`after` hold only the top-level keys that changed and never a
-secret or contact detail (refused in code, which rolls back the change too).
+secret or contact detail (refused in code, which rolls back the change too). What is deleted leaves its name in `before`,
+for the event's history (FR-1029): a quest, a category and what is removed from the shop, and since 0269 a map, a session,
+a sponsor, a community goal and a souvenir (`nameAr`, `nameEn`).
 T-312 (migration 0061): kinds `question, problem, prize, report_player` (the event team's, with the event) and
 `app_problem, suggestion` (Questify's, never an event); `queue` `event | questify`; `reported_enrollment_id` (→ the
 reported member of the same event, SET NULL when a rehearsal wipe deletes it); the device facts of an app problem
@@ -1608,7 +1635,7 @@ rows or push text.
 | content_report (T-705b) | Who reported what, the reason, an optional note, what the item said then (a username for a player report); deleted 180 days after handling; at erasure, reports about the account are deleted and its own reports no longer name it | Stays in Saudi Arabia; the console audits ids and counts only; the reported name travels in a body, never a URL; the team's ticket carries a fixed text |
 | marketing_consent, marketing_state (built, T-407, migration 0070) | Per-channel promotional opt-ins: an append-only dated log (channel, yes or no, method, wording version, time) and the state it writes; see below | Yes (erased with the account) |
 | legal_version, player_acceptance, help_article | Versioned legal documents and who accepted which (see "Legal versions"); help articles | Acceptance linked to player |
-| staff_assignment | An operator of one event (T-204): the player, abilities (FR-908, all seven by default), `can_play` (FR-906), the invite it came from; `staff_assignment_quest` holds the quest limit (none: every quest). Written only by owner definers; removal deletes the row (audited) | Links a player |
+| staff_assignment | An operator of one event (T-204): the player, abilities (FR-908, all seven by default), `can_play` (FR-906), the invite it came from; `staff_assignment_quest` holds the quest limit (no row: every quest; a row stays when its quest is deleted and then allows nothing, until the owner chooses anew, 0261). Written only by owner definers; removal deletes the row (audited) | Links a player |
 | item, level_item, player_item, player_equipment | Built T-402 (0063): catalog, distinct level rewards, ownership and equipped slots; see above | Ownership/equipment linked to player; erased with account |
 | achievement, achievement_earned, achievement_item, achievement_revocation, questify_streak_day | Achievements, what they give, and the daily streak; see above. An Event Passport stamp is not a table: it is read from the enrollment | Linked to player |
 | daily_word, word_guess_list (built, T-406, migration 0069) | Daily word per language and period, valid guesses per language (ADR-097, ADR-310); see above | No |
@@ -1904,12 +1931,12 @@ Forced row-level security: an owner or editor of the organizer inside the editor
 player's or an operator's context has no staff user and sees nothing); the API's role has column grants only (no DELETE),
 PUBLIC none. Not copied when an event is duplicated.
 
-## Analytics (T-607, migrations 0102, 0222 and 0248; ADR-392)
+## Analytics (T-607, migrations 0102, 0222, 0248 and 0273; ADR-392)
 
 - No table, no column, no index. Three read-only definer doors, each behind `award_event_of` (AN404), PUBLIC revoked, granted to the API's
   role: `analytics_participation(event)`, `analytics_quests(event)`, `analytics_economy(event)`, each answering one `jsonb` of counts.
 - Reads: `enrollment` of the event (joined = status not `pending` or `declined`; `joined_via` for the source; `joined_at` for the running
-  count in the event's zone), `quest_completion` by `enrollment_id` (the unique index) for active players, `event_streak_day` for returning
+  count in the event's zone, by hour up to seven days (0273), by day up to 90, else by week), `quest_completion` by `enrollment_id` (the unique index) for active players, `event_streak_day` for returning
   players, the first-completion index `quest_completion_event_first_idx` (0096) for each quest, `enrollment.score` for earned points, and
   `reward` with `redemption` (`redemption_reward`, `redemption_reserved_event`) for the economy. The points record is never scanned; two
   small reads of `ledger_entry` remain: the event's removals through `ledger_note_event_idx` (a bulk award's notes are skipped; a completion
@@ -1967,7 +1994,7 @@ PUBLIC none. Not copied when an event is duplicated.
   `status = handed_over`, `ended_by = handover`, the operator and the `handover` row). A sale's redemption key is `desk:<sale id>`;
   `reserve_reward` refuses any client key starting with `desk:` (RK422).
 - Doors (definer, PUBLIC revoked, the API's role only): `desk_sale_rewards`, `desk_offer_sale`, `desk_sale_state`, `withdraw_desk_sale`
-  (operator, via the hand-over assignment and the verified My QR pair), `accept_desk_sale`, `decline_desk_sale`, `my_desk_sales`
+  (operator, via the hand-over assignment and the verified My QR pair), `accept_desk_sale`, `decline_desk_sale`, `my_desk_handovers` (0271: what the caller was handed in the last day), `my_desk_sales`
   (player; 0167 adds the event's `currency` word, 0252 the `reward_id`). A replayed key past its 2 minutes answers `expired` (0167). `my_held_prizes` (0167): the caller's reserved
   redemptions in an event, soonest deadline first, no price, no code, no LIMIT. Restated: `reserve_reward`, `my_desk_watch`, `operator_desk` (gains `reservation_on`, `shop_on`), `event_shop` (gains
   `reservation_on`), `wipe_rehearsal` (deletes the accounts' sales before their redemptions), `erase_rows` (an erased operator's live

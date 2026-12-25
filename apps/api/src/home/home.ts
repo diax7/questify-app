@@ -208,8 +208,14 @@ export function playStatus(statusNow: EventStatusNow, rehearsal: boolean): Event
   return rehearsal && (statusNow === "draft" || statusNow === "scheduled") ? "live" : statusNow;
 }
 
-/** Finished means done to its repeat cap: the same rule for progress and for Up next, so they never disagree. */
+/** Finished means done to its repeat cap: nothing is left to do in it, so it is never up next. */
 export const finished = (quest: MemberQuest): boolean => quest.done >= quest.repeatCap;
+
+/**
+ * A quest's lantern burns from its first payment on (ADR-881), also while it can be done again: the count of Home, the
+ * trail and the story (`lit_quests`, migration 0263).
+ */
+export const lit = (quest: Pick<MemberQuest, "done">): boolean => quest.done > 0;
 
 export type QuestState = "done" | "not_live" | "paused" | "locked" | "not_yet" | "closed" | "open";
 
@@ -688,7 +694,7 @@ export async function readHome(
         score: Number(row.score),
         balance,
         pendingPoints: await readPendingPoints(client, eventId),
-        questsDone: quests.filter(finished).length,
+        questsDone: quests.filter(lit).length,
         questsTotal: quests.length,
       },
       upNext: upNextOf(nextOf(quests, row, await heldAnswers(client, eventId, quests))),

@@ -15,10 +15,9 @@ import { questArt } from "#src/lib/art-meaning.ts";
 import type { WebArtName } from "#src/lib/art-names.ts";
 import { collectedInAll, collectedOf } from "#src/lib/collected.ts";
 import type { PrizeSettings, Results } from "#src/lib/prizes.ts";
-import type { QuestItem } from "#src/lib/quest-items.ts";
 import type { Bilingual } from "#src/lib/quests.ts";
 import { courseOf, type Course } from "#src/lib/report-curve.ts";
-import { broughtBy, type Brought } from "#src/lib/report-sponsors.ts";
+import { broughtBy, finishedOf, type Brought, type Finished } from "#src/lib/report-sponsors.ts";
 import { prizesOut } from "#src/lib/result-steps.ts";
 import { takenOf, type Shelf } from "#src/lib/reward-shelf.ts";
 import type { RewardView } from "#src/lib/rewards.ts";
@@ -36,6 +35,8 @@ export type Sources = Readonly<{
   activity: ActivityAnalytics;
   participation: Participation;
   quests: QuestsAnalytics;
+  /** How many quests were finished in all, each player's first time, as Overview's wrap-up says it (ADR-905). */
+  done: number;
   economy: Economy;
   list: QuestList;
   shelf: Shelf;
@@ -43,7 +44,8 @@ export type Sources = Readonly<{
   souvenirs: SouvenirList;
   prizes: PrizeSettings;
   results: Results;
-  items: readonly QuestItem[];
+  /** Things given for quests that are in somebody's hands. */
+  items: number;
 }>;
 
 /** What the counts of the rewards are made of: beside the number of all prizes none of them may give a small one away. */
@@ -66,21 +68,23 @@ export type PrizeGiven = Readonly<{
 
 /** The quests most people finished. */
 export function mostDone(
-  quests: QuestsAnalytics,
+  finished: Finished,
   { categories }: QuestList,
   room: number = REPORT_LIMITS.quests,
 ): readonly QuestPraise[] {
   const types = new Map(
     categories.flatMap((category) => category.quests.map(({ id, type }) => [id, type] as const)),
   );
-  const done = popularity(quests).all.filter((quest) => quest.done > 0);
-  const counts = toldOf(done.map((quest) => quest.done));
-  return done.slice(0, room).map(({ id, title }, index) => ({
-    id,
-    name: title,
-    count: counts[index] ?? "fewer",
-    art: questArt(types.get(id) ?? ""),
-  }));
+  const counts = finishedOf(finished);
+  return popularity(finished.quests)
+    .all.filter((quest) => quest.done > 0)
+    .slice(0, room)
+    .map(({ id, title }) => ({
+      id,
+      name: title,
+      count: counts.get(id)?.told ?? "fewer",
+      art: questArt(types.get(id) ?? ""),
+    }));
 }
 
 /** The rewards most people took home. */
@@ -112,7 +116,7 @@ export type Thanks = Readonly<{
 
 /** Everybody who is thanked, in the order of the event's own list, the first ones with what they brought. */
 export function thanksTo(
-  sources: Collected & Pick<Sources, "sponsors" | "quests" | "souvenirs">,
+  sources: Collected & Pick<Sources, "sponsors" | "quests" | "done" | "souvenirs">,
 ): Thanks {
   const { sponsors } = sources;
   const brought = broughtBy(sources);
@@ -199,7 +203,7 @@ export type Paper = Readonly<{
 const ROWS_ALONE = 8;
 
 export function paperOf(sources: Sources): Paper {
-  const { report, activity, quests, list, prizes, results } = sources;
+  const { report, activity, done, list, prizes, results } = sources;
   const evening = eveningOf(activity, report);
   const course = courseOf(evening);
   const room = course === null ? ROWS_ALONE : undefined;
@@ -207,9 +211,9 @@ export function paperOf(sources: Sources): Paper {
     runs: stillRuns(report),
     course,
     people: peopleOf(report),
-    done: toldAlone(evening.buckets.reduce((sum, { value }) => sum + value, 0)),
+    done: toldAlone(done),
     collected: toldAlone(collectedInAll(sources)),
-    mostDone: mostDone(quests, list, room),
+    mostDone: mostDone(sources, list, room),
     prizes: given(sources, room),
     rankPrizes: prizes.rankPrizes ? prizes.prizes.map(({ name }) => name) : [],
     collectBy: lastToCollect(results, report),
@@ -267,16 +271,16 @@ function prizeLines(sources: Collected): readonly PrizeLine[] {
  * and the quests have the rest.
  */
 export function tablesOf(
-  sources: Collected & Pick<Sources, "quests" | "report">,
+  sources: Collected & Pick<Sources, "quests" | "done" | "report">,
   room = TABLE_LINES,
 ): Readonly<{ quests: Fitted<QuestLine>; prizes: Fitted<PrizeLine> }> {
   const { surveys } = sources.report;
   const taken = surveys.reduce((lines, { questions }) => lines + 1 + questions.length, 0);
   const prizes = prizeLines(sources);
   const rows = popularity(sources.quests).all;
-  const counts = toldOf(rows.map(({ done }) => done));
-  const all = rows.map(({ id, title, category, percent }, index): QuestLine => {
-    const done = counts[index] ?? "fewer";
+  const counts = finishedOf(sources);
+  const all = rows.map(({ id, title, category, percent }): QuestLine => {
+    const done = counts.get(id)?.told ?? "fewer";
     return { id, name: title, category, done, percent: drawnOf(done) === null ? null : percent };
   });
   const free = room - taken;

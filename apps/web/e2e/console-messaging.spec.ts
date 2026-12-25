@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { CHANGED_MEANWHILE, colleague, heldBy } from "#e2e/colleague.ts";
 import { openPageMenu } from "#e2e/nav.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
@@ -23,6 +24,14 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
+
+/** Puts back what a test and its colleague changed, whatever state it ended in. */
+let putBack: (() => Promise<void>) | undefined;
+test.afterEach(async () => {
+  const restore = putBack;
+  putBack = undefined;
+  await restore?.();
+});
 
 test("in English the one saved text of a push is checked, saved and put back", async ({
   page,
@@ -165,4 +174,108 @@ test("in Arabic a push to a group reads right to left and keeps each text in its
   await drawer.getByRole("button", { name: "إرسال الإشعار" }).click();
   await expect(drawer.getByText("اكتب النص بلغة الحقل.")).toBeVisible();
   await expectNoSidewaysScroll(page);
+});
+
+type Both = { ar: string; en: string };
+
+test("the saved text of a push keeps what a colleague wrote in the field beside mine", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await asAdmin(page, info.project.name);
+  await page.goto("/en/console/messages");
+  type Text = { key: string; title: Both | null; body: Both };
+  const now = async () => {
+    const { templates } = await heldBy<{ templates: Text[] }>(page, "/message-templates");
+    const { title, body } = templates.find(({ key }) => key === "promo_push") as Text;
+    return { title, body };
+  };
+  const was = await now();
+  const theirs = (text: object) =>
+    colleague(page, "PUT", "/message-templates/promo_push", { ...was, ...text });
+  putBack = () => theirs({});
+  await (
+    await openPageMenu(page)
+  )
+    .getByRole("menuitem", { name: "Text of a group message" })
+    .click();
+  const drawer = page.getByRole("dialog", { name: "Text of a group message" });
+  const english = drawer.getByLabel("Text in English");
+  await english.fill("Mine is about the weekend.");
+  await theirs({ title: { ar: "عنوانهم", en: "Their title" } });
+  const save = drawer.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(drawer.getByLabel("Title in English")).toHaveValue("Their title");
+  await expect(english).toHaveValue("Mine is about the weekend.");
+  expect(await now()).toMatchObject({ title: { en: "Their title" }, body: was.body });
+  await save.click();
+  await expect(drawer).toBeHidden();
+  expect(await now()).toMatchObject({
+    title: { en: "Their title" },
+    body: { ar: was.body.ar, en: "Mine is about the weekend." },
+  });
+
+  await theirs({ body: { ...was.body, en: "Their last words." } });
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  expect((await now()).body.en).toBe("Their last words.");
+});
+
+test("both ways to reach Questify keep what a colleague filled in beside mine", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await asAdmin(page, info.project.name);
+  await page.goto("/en/console/messages");
+  await page.getByRole("button", { name: "Contact", exact: true }).click();
+  type Contact = { whatsapp: string | null; phone: string | null; email: string | null };
+  type Addresses = { alertEmail: string | null; appealEmail: string | null };
+  const contactNow = async () => {
+    const { contact } = await heldBy<{ contact: Contact }>(page, "/support-contact");
+    return { whatsapp: contact.whatsapp, phone: contact.phone, email: contact.email };
+  };
+  const addressesNow = async () => {
+    const { alertEmail, appealEmail } = await heldBy<Addresses>(page, "/moderation-addresses");
+    return { alertEmail, appealEmail };
+  };
+  const [contact, addresses] = [await contactNow(), await addressesNow()];
+  putBack = async () => {
+    await colleague(page, "PUT", "/support-contact", contact);
+    await colleague(page, "PUT", "/moderation-addresses", addresses);
+  };
+
+  await page.getByRole("button", { name: "Edit: Player support" }).click();
+  const support = page.getByRole("dialog", { name: "Player support" });
+  await support.getByLabel("Email").fill("mine@questify.test");
+  await colleague(page, "PUT", "/support-contact", { ...contact, phone: "+966500000009" });
+  await support.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(support.getByLabel("Phone number")).toHaveValue("+966500000009");
+  await support.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(support).toBeHidden();
+  expect(await contactNow()).toEqual({
+    ...contact,
+    phone: "+966500000009",
+    email: "mine@questify.test",
+  });
+
+  await page.getByRole("button", { name: "Edit: Moderation addresses" }).click();
+  const moderation = page.getByRole("dialog", { name: "Moderation addresses" });
+  await moderation.getByLabel("Urgent reports go to").fill("alerts-mine@questify.test");
+  await colleague(page, "PUT", "/moderation-addresses", {
+    ...addresses,
+    appealEmail: "appeals-theirs@questify.test",
+  });
+  await moderation.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(moderation.getByLabel("Ban appeals go to")).toHaveValue(
+    "appeals-theirs@questify.test",
+  );
+  await moderation.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(moderation).toBeHidden();
+  expect(await addressesNow()).toEqual({
+    alertEmail: "alerts-mine@questify.test",
+    appealEmail: "appeals-theirs@questify.test",
+  });
 });

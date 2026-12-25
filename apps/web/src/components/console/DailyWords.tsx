@@ -72,7 +72,7 @@ function Word({
     <Button
       size="sm"
       aria-label={t("liveOps.rowAction", {
-        action: t("console.daily.setWord"),
+        action: t("studio.row.add"),
         name: t("console.daily.unusedWord", {
           language: t(LANGUAGE_NAME_KEY[lang]),
           date: periodText(period.startsOn, period.endsOn, language),

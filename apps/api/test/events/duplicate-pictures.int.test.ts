@@ -202,9 +202,14 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
         ?.key ?? "";
     const bytesOf = async (image: string | null | undefined) =>
       (await media.row(await keyOf(image)))?.body;
-    /** The stored small copy of a banner. */
-    const smallOf = async (image: string | null | undefined) =>
-      (await media.row((await keyOf(image)).replace("/banner/", "/bannersmall/")))?.body;
+    /** The stored copies of a banner, the small one and the medium one. */
+    const copiesOf = async (image: string | null | undefined) => {
+      const key = await keyOf(image);
+      const keys = ["bannersmall", "bannermedium"].map((kind) =>
+        key.replace("/banner/", `/${kind}/`),
+      );
+      return Promise.all(keys.map(async (copy) => (await media.row(copy))?.body));
+    };
 
     it("shows the logo, the banner and the prize pictures of the source as images of its own", async () => {
       const source = await branded();
@@ -251,14 +256,15 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
       expect(await mediaOf(made.id)).toHaveLength(4);
     });
 
-    it("takes the small copy of a wide picture along", async () => {
+    it("takes both copies of a wide banner along", async () => {
       const event = await newDraft();
-      const wide = sharp({ create: { width: 900, height: 300, channels: 3, background: "#2a6" } });
+      const wide = sharp({ create: { width: 1400, height: 300, channels: 3, background: "#2a6" } });
       const banner = await upload(event, "banner", await wide.jpeg().toBuffer());
       await brand(event, { accent: "sky", banner });
       const made = await duplicate(event);
-      expect(await smallOf(banner)).toBeDefined();
-      expect(await smallOf(made.branding.banner)).toEqual(await smallOf(banner));
+      const copies = await copiesOf(banner);
+      expect(copies.map((copy) => copy?.length ?? 0).every((bytes) => bytes > 0)).toBe(true);
+      expect(await copiesOf(made.branding.banner)).toEqual(copies);
     });
 
     it("leaves its maker all thirty uploads", async () => {

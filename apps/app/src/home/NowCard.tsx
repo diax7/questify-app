@@ -2,7 +2,8 @@ import { formatNumber } from "@questify/shared";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { CurrencyIcon } from "#src/components/Amount.tsx";
+import { Art } from "#src/art/Art.tsx";
+import { CURRENCY_ART } from "#src/art/meaning.ts";
 import { Card } from "#src/components/Card.tsx";
 import { Button } from "#src/components/Controls.tsx";
 import { Tag } from "#src/components/Tag.tsx";
@@ -30,7 +31,7 @@ export function FactTag({ label, tone, about }: Fact) {
 }
 
 /** The player's points in it, lying on its picture. */
-function Points({ amount, spendable }: HomePoints) {
+function Points({ amount, spendable, icon }: HomePoints) {
   const { t, language } = useI18n();
   const number = formatNumber(amount, language);
   return (
@@ -38,7 +39,7 @@ function Points({ amount, spendable }: HomePoints) {
       accessible
       accessibilityLabel={`${t(spendable ? "eventHome.balance" : "town.earned")} ${number}`}
     >
-      <Tag raised label={number} lead={<CurrencyIcon size={20} />} />
+      <Tag raised label={number} lead={<Art name={CURRENCY_ART[icon]} size={20} />} />
     </View>
   );
 }

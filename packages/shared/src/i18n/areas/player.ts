@@ -28,7 +28,7 @@ export const PLAYER_WORDS = {
   "me.todayAt": { ar: "اليوم، {time}", en: "Today, {time}" },
   "me.tomorrowAt": { ar: "غدًا، {time}", en: "Tomorrow, {time}" },
   // You: the level and what comes next, the book of stamps, and the way out of an event (FR-1703).
-  "me.toGo": { ar: "بقي {xp} XP", en: "{xp} XP to go" },
+  "me.toGo": { ar: "بقي {xp}\u00a0XP", en: "{xp}\u00a0XP to go" },
   "me.of": { ar: "{done} من {total}", en: "{done} of {total}" },
   // Of the events, cities or quests a Questify quest counts: each of them is feminine in Arabic.
   "me.oneLeft": { ar: "بقيت واحدة", en: "1 left" },

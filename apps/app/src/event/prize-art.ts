@@ -8,8 +8,8 @@ export const prizeArt = (name: Bilingual, kind = "item"): ArtName =>
   rewardArt({ name: { ar: name.ar ?? "", en: name.en ?? "" }, kind });
 
 /**
- * The picture of a prize of the ranking: the medal of its first place while every place that wins it has a medal, else the
- * thing itself. So two prizes of one list differ in their pictures as they do in their names.
+ * The picture of a prize of the ranking: the medal of the one place that wins it. A prize for several places, or for one
+ * without a medal, is the thing itself, as on the event's page.
  */
 export const placeArt = ({
   rankFrom,
@@ -17,4 +17,4 @@ export const placeArt = ({
   name,
   kind,
 }: Pick<PublicPrize, "rankFrom" | "rankTo" | "name" | "kind">): ArtName =>
-  (rankArt(rankTo) === null ? null : rankArt(rankFrom)) ?? prizeArt(name, kind);
+  (rankFrom === rankTo ? rankArt(rankFrom) : null) ?? prizeArt(name, kind);

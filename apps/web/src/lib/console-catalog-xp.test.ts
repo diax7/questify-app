@@ -10,15 +10,20 @@ import {
   isItemDirty,
   isXpTableDirty,
   itemDraftOf,
+  itemHolds,
   itemsInOrder,
   newItemDraft,
   readItems,
   readPreview,
+  readSavedItem,
   readXpTable,
   rewardChoices,
+  rowsOver,
   sentTitles,
+  tableHolds,
   titleGroups,
   titleOf,
+  titlesOver,
   withKind,
   withLevelAdded,
   wrongTitles,
@@ -250,5 +255,115 @@ describe("the items editor (T-709d)", () => {
     expect(checkNewItem(title).ok).toBe(true);
     expect(checkNewItem({ ...title, visualKey: "frame-01" }).ok).toBe(false);
     expect(withKind(base, "character").visualKey).toBe("chest");
+  });
+});
+
+describe("the levels as typed, over a table that somebody else has saved meanwhile", () => {
+  const from = xpDraftOf(TABLE);
+  const top = { level: 4, xpFrom: 900, itemId: "level-4", reached: false };
+  const with4 = xpDraftOf({ ...TABLE, levels: [...TABLE.levels, top] });
+  const moved = from.map((row) => (row.level === 2 ? { ...row, xpFrom: "250" } : row));
+  const typedIn3 = from.map((row) => (row.level === 3 ? { ...row, xpFrom: "600" } : row));
+  const shown = (to: typeof from, saved: typeof from) =>
+    rowsOver({ from, to }, saved).map(
+      ({ level, xpFrom, itemId }) => `${level} ${xpFrom} ${itemId}`,
+    );
+
+  it("is what was typed as long as nobody else has saved anything", () => {
+    const longer = withLevelAdded(typedIn3);
+    for (const to of [from, typedIn3, from.slice(0, 2), longer]) {
+      expect(rowsOver({ from, to }, from)).toEqual(to);
+    }
+  });
+
+  it("keeps the typed level and takes the other ones as they are by now", () => {
+    expect(shown(typedIn3, moved)).toEqual(["1 0 null", "2 250 level-2", "3 600 level-3"]);
+    expect(shown(typedIn3, with4).at(-1)).toBe("4 900 level-4");
+  });
+
+  it("puts a level that was added over the one another has added in its place", () => {
+    const added = [...from, { level: 4, xpFrom: "800", itemId: null, reached: false }];
+    expect(shown(added, with4)).toEqual([
+      "1 0 null",
+      "2 200 level-2",
+      "3 500 level-3",
+      "4 800 level-4",
+    ]);
+    expect(shown(added, moved).slice(1)).toEqual(["2 250 level-2", "3 500 level-3", "4 800 null"]);
+  });
+
+  it("leaves out a level that was taken away, but none that another has put on top since", () => {
+    expect(shown(from.slice(0, 2), moved)).toEqual(["1 0 null", "2 250 level-2"]);
+    expect(shown(from.slice(0, 2), with4)).toHaveLength(4);
+  });
+
+  it("lets go of a level that is gone there, unless something was typed in it", () => {
+    expect(shown(moved, from.slice(0, 2))).toEqual(["1 0 null", "2 250 level-2"]);
+    expect(shown(typedIn3, from.slice(0, 2)).at(-1)).toBe("3 600 level-3");
+  });
+
+  it("tells another table from one whose levels have only been reached since", () => {
+    const reached = { ...TABLE, levels: TABLE.levels.map((row) => ({ ...row, reached: true })) };
+    expect(tableHolds(reached)).toEqual(tableHolds(TABLE));
+  });
+});
+
+describe("the titles as typed, over titles that somebody else has saved meanwhile", () => {
+  const from = [titled("1", "Explorer"), titled("3", "Pathfinder"), titled("6", "Legend")];
+  const renamed = from.with(1, titled("3", "Scout"));
+  const shown = (to: typeof from, saved: typeof from) =>
+    titlesOver({ from, to }, saved).map(({ levelFrom, name }) => `${levelFrom} ${name.en}`);
+
+  it("is what was typed as long as nobody else has saved anything, also with empty places", () => {
+    const added = [...from, titled("", "")];
+    for (const to of [from, renamed, from.with(1, titled("", "")), added]) {
+      expect(titlesOver({ from, to }, from)).toEqual(to);
+    }
+  });
+
+  it("knows a title by the level it began at, also when another stands before it now", () => {
+    const saved = [titled("1", "Explorer"), titled("2", "Walker"), titled("3", "Pathfinder")];
+    expect(shown(renamed, saved)).toEqual(["1 Explorer", "2 Walker", "3 Scout"]);
+  });
+
+  it("keeps the typed name with the level another has given it, field by field", () => {
+    const later = from.with(1, titled("4", "Pathfinder"));
+    expect(shown(later, from.with(1, titled("3", "Finder")))[1]).toBe("4 Finder");
+  });
+
+  it("keeps an added title after the saved ones, and one that is gone there but was changed here", () => {
+    const more = [...from, titled("9", "Myth")];
+    expect(shown(more, [...from, titled("8", "Hero")])).toEqual([
+      "1 Explorer",
+      "3 Pathfinder",
+      "6 Legend",
+      "8 Hero",
+      "9 Myth",
+    ]);
+    expect(shown(renamed, [titled("1", "Explorer")])).toEqual(["1 Explorer", "3 Scout"]);
+    expect(shown(from.with(0, titled("1", "Roamer")), [titled("1", "Explorer")])).toEqual([
+      "1 Roamer",
+    ]);
+  });
+
+  it("leaves a title that was taken away empty in its place", () => {
+    const without = from.with(1, titled("", ""));
+    expect(shown(without, from.with(0, titled("1", "Roamer")))).toEqual([
+      "1 Roamer",
+      " ",
+      "6 Legend",
+    ]);
+    expect(shown(without, [titled("1", "Explorer")])).toEqual(["1 Explorer"]);
+  });
+});
+
+describe("an item as it is sent and as it is there", () => {
+  it("holds the same in both, and what a change answers with is read as a list of one", () => {
+    const frame = named("dawn", "Dawn", null);
+    const { id, kind, name, visualKey } = frame;
+    const asSent = checkNewItem({ id, kind, name: { ...name, ar: " عنصر " }, visualKey });
+    expect(asSent.ok && itemHolds(asSent.doc)).toEqual(itemHolds(frame));
+    expect(readSavedItem({ item: frame })).toEqual([frame]);
+    expect(readSavedItem({ items: [frame] })).toBeUndefined();
   });
 });

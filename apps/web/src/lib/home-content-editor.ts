@@ -143,6 +143,12 @@ export function moveWithin<T>(items: readonly T[], index: number, step: -1 | 1):
   );
 }
 
+/** The entries' own numbers: the ones they have, and one that is not in use for each that has come at the end. */
+export function numbered(known: readonly number[], count: number): readonly number[] {
+  const free = Math.max(0, ...known) + 1;
+  return Array.from({ length: count }, (_none, at) => known[at] ?? free + at - known.length);
+}
+
 /** The blocks and sections that wait for the organizer's words, and whether they have any. */
 const WRITTEN: Readonly<Partial<Record<string, (content: HomeContent) => boolean>>> = {
   banner: ({ banner }) => banner.length > 0,

@@ -1,15 +1,14 @@
 import {
   DEFAULT_TERMS,
   EXPEDITION,
-  MESSAGES,
-  NO_OVERRIDES,
-  createTranslator,
+  interpolate,
   termFor,
   wordParams,
   type EventTerms,
   type Language,
   type MessageKey,
 } from "@questify/shared";
+import { textOf } from "#src/lib/texts.ts";
 
 /**
  * The saved language choice: a preference only, readable by scripts, sent on same-site navigation. The `__Host-` prefix
@@ -118,11 +117,9 @@ export type Translate = (
   params?: Readonly<Record<string, string | number>>,
 ) => string;
 
-const translate = createTranslator(MESSAGES, NO_OVERRIDES);
-
 function buildTranslator(language: Language, words: Readonly<Record<string, string>>): Translate {
   return (key, params) => {
-    const text = translate(key, language, { ...words, ...params });
+    const text = interpolate(textOf(key, language), { ...words, ...params }, language);
     // Replace the brand only in fixed headings. Names supplied by organizers must survive verbatim.
     return key === "staff.dashboard" || key === "console.title"
       ? text.replace("Questify", () => EXPEDITION.name)

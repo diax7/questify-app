@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { AllTexts } from "#src/components/AllTexts.tsx";
 import { StaffHome } from "#src/components/organizer/StaffHome.tsx";
 import { Landing } from "#src/components/public/Landing.tsx";
 import { isLanguage } from "#src/lib/language.ts";
@@ -20,7 +21,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   });
 }
 
-/** Questify's first page: a signed-in person's home, and for anyone else the way into an event. */
+/**
+ * Questify's first page for a browser with a session: the home of whoever is signed in, and the way into an event for
+ * anyone else. A browser without one gets `welcome/page.tsx` at this address.
+ */
 export default async function FirstPage({ params }: Props) {
   const { lang } = await params;
   if (!isLanguage(lang)) {
@@ -28,15 +32,21 @@ export default async function FirstPage({ params }: Props) {
   }
   const staff = await currentStaff();
   if (staff.kind === "signed_in") {
-    return <StaffHome language={lang} me={staff.me} />;
+    return (
+      <AllTexts>
+        <StaffHome language={lang} me={staff.me} />
+      </AllTexts>
+    );
   }
   if (staff.kind === "signed_out" && staff.ended) {
     redirect(signInPath(lang, { ended: true }));
   }
   return (
-    <AppShell area="public" language={lang} path="" organizers>
-      {/* Only somebody with a session is asked about: a guest sees the page whatever the API does. */}
-      {staff.kind === "signed_out" ? <Landing language={lang} /> : <FailedPage language={lang} />}
-    </AppShell>
+    <AllTexts>
+      <AppShell area="public" language={lang} path="" organizers>
+        {/* Only somebody with a session is asked about: a guest sees the page whatever the API does. */}
+        {staff.kind === "signed_out" ? <Landing language={lang} /> : <FailedPage language={lang} />}
+      </AppShell>
+    </AllTexts>
   );
 }

@@ -249,7 +249,7 @@ export function itemBecoming(
 
 /**
  * What saving an achievement does. A lower number, or an item on a medal, also reaches the players who are there already,
- * at their next sync, and nothing takes it back.
+ * when they next open the app, and nothing takes it back.
  */
 export function achievementBecoming(
   row: AchievementAdmin,
@@ -311,7 +311,7 @@ function unlockBecoming(
 
 // ---------------------------------------------------------------- the event templates
 
-/** What saving a template does: it reaches the events that are made from it afterwards. */
+/** What saving a template does: it reaches the events that are made from it afterwards, a new one only once it is offered. */
 export function templateBecoming(
   row: TemplateAdmin | null,
   draft: TemplateDraft,
@@ -320,12 +320,12 @@ export function templateBecoming(
   const t = translatorFor(language);
   const reach = t("hq.catalog.reach.newEvents");
   const steps = nameSteps(row?.name ?? null, draft.name, language);
-  if (row === null) {
-    return only([{ steps, reach }]);
-  }
-  const was = templateDraftOf(row);
   const offered = (on: boolean) =>
     t(on ? "console.catalog.templates.enabled" : "console.catalog.templates.off");
+  if (row === null) {
+    return only([{ steps, reach: draft.enabled ? reach : offered(false) }]);
+  }
+  const was = templateDraftOf(row);
   const other = (what: Becoming["what"], changed: boolean): Maybe =>
     changed && {
       ...(what === undefined ? {} : { what }),

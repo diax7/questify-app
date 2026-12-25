@@ -1,6 +1,6 @@
 "use client";
 
-import { toWesternDigits, type Language } from "@questify/shared";
+import type { Language } from "@questify/shared";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { translatorFor } from "#src/lib/language.ts";
 import { requestJson } from "#src/lib/post-json.ts";
@@ -47,7 +47,7 @@ function CodeForm({
           dir="ltr"
           required
           value={code}
-          onChange={(event) => setCode(toWesternDigits(event.target.value).replace(/[^0-9]/g, ""))}
+          onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, ""))}
         />
       </Field>
       <Toolbar>

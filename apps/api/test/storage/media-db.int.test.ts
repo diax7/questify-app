@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { withRequestContext } from "#src/db/context";
 import { reconcileMedia } from "#src/storage/reconcile";
@@ -6,6 +7,7 @@ import { startMediaWorker } from "#src/storage/worker";
 import { startMediaFixture, type MediaFixture } from "#test/storage/media-test-store";
 import {
   TEST_DATABASE_URL,
+  addMember,
   createTestDatabase,
   seedTwoTenants,
   type TestDatabase,
@@ -21,6 +23,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the main and media databases t
   let pool: Pool;
   let media: MediaFixture;
   let tenants: Awaited<ReturnType<typeof seedTwoTenants>>;
+  let staff: string;
   let counter = 0;
 
   beforeAll(async () => {
@@ -28,6 +31,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the main and media databases t
     pool = new Pool({ connectionString: db.appUrl, max: 3 });
     media = await startMediaFixture();
     tenants = await seedTwoTenants(db.owner);
+    staff = await addMember(db.owner, tenants.orgA);
   });
   afterAll(async () => {
     await pool.end();
@@ -54,6 +58,20 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the main and media databases t
     for (const row of rows) await media.store.put(row.key, Buffer.from(row.id));
     return rows.map((row) => row.key);
   };
+  /** A banner of `event` (event A by default) with its two copies: its row and its keys, the bytes in the media database. */
+  const banner = async (event = tenants.eventA): Promise<{ id: string; keys: string[] }> => {
+    const id = crypto.randomUUID();
+    const keys = ["banner", "bannermedium", "bannersmall"].map(
+      (kind) => `o/${tenants.orgA}/e/${event}/${kind}/${id}.jpg`,
+    );
+    await db.owner.query(
+      `INSERT INTO media_object (id, organizer_id, event_id, purpose, format, key, uploaded_by_staff, request_key)
+       VALUES ($1, $2, $3, 'banner', 'jpeg', $4, $5, $1::uuid::text)`,
+      [id, tenants.orgA, event, keys[0], staff],
+    );
+    for (const key of keys) await media.store.put(key, Buffer.from(key));
+    return { id, keys };
+  };
   const orphan = async (): Promise<string> => {
     const key = `o/${tenants.orgB}/e/${tenants.eventB}/submission/${crypto.randomUUID()}.jpg`;
     await media.store.put(key, Buffer.from(key));
@@ -64,12 +82,12 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the main and media databases t
       "UPDATE media_blob SET created_at = now() - interval '2 hours' WHERE NOT (key = ANY ($1))",
       [except],
     );
-  const runWorker = async () => {
+  const runWorker = async (lines: Record<string, unknown>[] = []) => {
     const worker = startMediaWorker({
       pool,
       store: media.store,
       intervalMs: 3_600_000,
-      log: () => undefined,
+      log: (_level, fields) => lines.push(fields),
     });
     const totals = await worker.runOnce();
     await worker.stop();
@@ -85,9 +103,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the main and media databases t
     const event = rows[0]?.id ?? "";
     const kept = await named(1);
     await named(3, event);
-    expect(await media.keys()).toHaveLength(4);
+    // A banner's copies stand in no row of the main database: they go with the banner.
+    await banner(event);
+    expect(await media.keys()).toHaveLength(7);
     await db.owner.query("DELETE FROM event WHERE id = $1", [event]);
-    expect((await runWorker()).deleted).toBe(3);
+    expect((await runWorker()).deleted).toBe(4);
     expect(await media.keys()).toEqual(kept);
   });
 
@@ -112,37 +132,48 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the main and media databases t
     expect(await media.keys()).toEqual([]);
   });
 
-  it("keeps a picture's small copy while the picture is named, and deletes both when it is not", async () => {
-    const staff = await db.owner.query<{ id: string }>(
-      "INSERT INTO staff_user (email, password_hash) VALUES ('small@media.test', 'x') RETURNING id",
-    );
-    const pictures = [crypto.randomUUID(), crypto.randomUUID()].map((id) => ({
-      id,
-      key: `o/${tenants.orgA}/e/${tenants.eventA}/picture/${id}.jpg`,
-      small: `o/${tenants.orgA}/e/${tenants.eventA}/picturesmall/${id}.jpg`,
-    }));
-    for (const { id, key, small } of pictures) {
-      await db.owner.query(
-        `INSERT INTO media_object (id, organizer_id, event_id, purpose, format, key, uploaded_by_staff, request_key)
-         VALUES ($1, $2, $3, 'picture', 'jpeg', $4, $5, $1::uuid::text)`,
-        [id, tenants.orgA, tenants.eventA, key, staff.rows[0]?.id],
-      );
-      await media.store.put(small, Buffer.from("small"));
-      await media.store.put(key, Buffer.from("large"));
+  it("keeps a picture's copies while the picture is named, and deletes them all when it is not", async () => {
+    const [gone, kept] = [await banner(), await banner()];
+    for (const kind of ["bannermedium", "picturesmall"]) {
+      const lost = `o/${tenants.orgB}/e/${tenants.eventB}/${kind}/${crypto.randomUUID()}.jpg`;
+      await media.store.put(lost, Buffer.from("lost"));
     }
-    const lost = `o/${tenants.orgB}/e/${tenants.eventB}/picturesmall/${crypto.randomUUID()}.jpg`;
-    await media.store.put(lost, Buffer.from("lost"));
     await ageAll();
     expect(await reconcileMedia({ pool, store: media.store })).toEqual({
       outcome: "done",
-      scanned: 5,
-      unknown: 1,
-      deleted: 1,
+      scanned: 8,
+      unknown: 2,
+      deleted: 2,
     });
-    const [gone, kept] = pictures;
-    await db.owner.query("DELETE FROM media_object WHERE id = $1", [gone?.id]);
+    await db.owner.query("DELETE FROM media_object WHERE id = $1", [gone.id]);
     expect((await runWorker()).deleted).toBe(1);
-    expect(await media.keys()).toEqual([kept?.key, kept?.small].toSorted());
+    expect(await media.keys()).toEqual(kept.keys);
+  });
+
+  it("gives a banner from before its copies on the daily run, counts what is no picture, and they go with it", async () => {
+    const [old, whole] = [await banner(), await banner()];
+    const photos = await named(2);
+    const key = String(old.keys[0]);
+    await media.media.owner.query("DELETE FROM media_blob WHERE key = ANY ($1)", [old.keys]);
+    const wide = sharp({ create: { width: 1400, height: 300, channels: 3, background: "#2a6" } });
+    await media.store.put(key, await wide.jpeg().toBuffer());
+    await ageAll();
+    await db.owner.query("UPDATE media_reconcile_run SET started_at = now() - interval '1 day'");
+    const lines: Record<string, unknown>[] = [];
+    await runWorker(lines);
+    expect(lines).toEqual([
+      { event: "media.reconcile", scanned: 6, unknown: 0, deleted: 0 },
+      // The two photos' bytes are no picture here: they stay, without a copy.
+      { event: "media.copies", made: 1, unreadable: 2, left: false },
+    ]);
+    const widths = old.keys.map(
+      async (copy) => (await sharp((await media.row(copy))?.body).metadata()).width,
+    );
+    expect(await Promise.all(widths)).toEqual([1400, 1080, 400]);
+    expect(await media.keys()).toEqual([...old.keys, ...whole.keys, ...photos].toSorted());
+    await db.owner.query("DELETE FROM media_object WHERE id = $1", [old.id]);
+    expect((await runWorker()).deleted).toBe(1);
+    expect(await media.keys()).toEqual([...whole.keys, ...photos].toSorted());
   });
 
   it("deletes old byte rows nothing names, keeps named and young ones, and stops at its cap", async () => {

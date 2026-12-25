@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { NightBar } from "#src/components/NightBar.tsx";
 import { PageBody, useBottomEdge, type BodyProps } from "#src/components/PageBody.tsx";
 import { PageHeader, type Back } from "#src/components/PageHeader.tsx";
-import { Sign, TextureLayer } from "#src/components/Realm.tsx";
+import { TextureLayer } from "#src/components/Realm.tsx";
 import { SignalFrame, SignalStrip } from "#src/components/SignalStrip.tsx";
 import { OnTone, type Tone } from "#src/components/Tone.tsx";
 import { PlatformNotices } from "#src/home/PlatformNotices.tsx";
@@ -21,8 +21,6 @@ type HeadingProps = Readonly<{
   large?: boolean | undefined;
   /** A smaller title, so the tools beside it have room. */
   fine?: boolean | undefined;
-  /** The old way, with the title on a second line. It goes when the last screen has moved to `back` and `action`. */
-  header?: ReactNode;
 }>;
 
 type ScreenProps = HeadingProps &
@@ -92,10 +90,10 @@ function useFrame({ immersive, night, ends }: Record<"immersive" | "night" | "en
   return { style: [s.sides, book && s.book, ends && s.ends], sides: book ? BOOK : SIDE };
 }
 
-/** What stays at the top of a page. A page without a header says "No connection" itself, or not at all. */
+/** What stays at the top of a page. A page without a title and a way back says "No connection" itself, or not at all. */
 function Top({ strip, ...heading }: HeadingProps & Pick<ScreenProps, "strip">) {
-  const { title, back, header } = heading;
-  const bare = [title, back, header].every((part) => part === undefined);
+  const { title, back } = heading;
+  const bare = title === undefined && back === undefined;
   return (
     <View>
       <View style={s.top}>
@@ -109,22 +107,15 @@ function Top({ strip, ...heading }: HeadingProps & Pick<ScreenProps, "strip">) {
   );
 }
 
-function Heading({ title, back, action, large, fine, header }: HeadingProps) {
-  if (header === undefined)
-    return (
-      <PageHeader
-        title={title}
-        back={back}
-        action={action}
-        large={large ?? back === undefined}
-        fine={fine === true}
-      />
-    );
+function Heading({ title, back, action, large, fine }: HeadingProps) {
   return (
-    <>
-      {header}
-      {title === undefined ? null : <Sign title={title} />}
-    </>
+    <PageHeader
+      title={title}
+      back={back}
+      action={action}
+      large={large ?? back === undefined}
+      fine={fine === true}
+    />
   );
 }
 

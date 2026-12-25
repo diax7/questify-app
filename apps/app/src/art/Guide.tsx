@@ -6,7 +6,7 @@ import type { ArtName } from "#src/art/registry.ts";
 import { SwingingLantern } from "#src/art/SwingingLantern.tsx";
 import { Breathe } from "#src/motion/Breathe.tsx";
 import { scatter } from "#src/motion/plan.ts";
-import { useReduceMotion } from "#src/motion/settings.ts";
+import { useInFront, useReduceMotion } from "#src/motion/settings.ts";
 
 /** What the fennec is doing. Each pose belongs to one situation (`docs/design/LANTERN_TRAIL.md`). */
 export type Pose = ArtName extends infer Name
@@ -23,7 +23,8 @@ const WAVE: Gesture = { first: 520, beats: [190, 170, 190, 170, 190], rest: 6500
 
 /** True while the gesture is in its other picture. It comes back at uneven moments; never without motion. */
 function useGesture(active: boolean, { first, beats, rest, spread }: Gesture): boolean {
-  const moves = useReduceMotion() === false && active;
+  const inFront = useInFront();
+  const moves = useReduceMotion() === false && active && inFront;
   const [on, setOn] = useState(false);
   useEffect(() => {
     if (!moves) {

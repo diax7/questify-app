@@ -31,7 +31,6 @@ import { nameMissing } from "#src/lib/sponsor-form.ts";
 import { sponsorName, type TagChoices } from "#src/lib/sponsors.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { Field, Input } from "#src/ui/Field.tsx";
-import { focusFirst } from "#src/ui/focus-first.ts";
 import { Facts } from "#src/ui/ListRow.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 
@@ -174,7 +173,7 @@ export function SponsorDrawer({
   const send = async (sheet: HTMLFormElement) => {
     form.checked.send();
     if (!form.right || !(await save(steps))) {
-      focusFirst(sheet);
+      form.show(sheet);
     }
   };
   const action =

@@ -1,4 +1,6 @@
 import {
+  asWritten,
+  filledIn,
   souvenirListSchema,
   type SouvenirBody,
   type SouvenirList,
@@ -58,10 +60,11 @@ export function souvenirTyped(rule: SouvenirRule | null): SouvenirTyped {
     return FRESH;
   }
   const { item, audience, categoryId, rankFrom, rankTo } = rule;
+  const name = asWritten(item.name);
   return {
     kind: item.kind,
-    nameAr: item.name.ar,
-    nameEn: item.name.en,
+    nameAr: name.ar,
+    nameEn: name.en,
     frame: (item.kind === "frame" ? item.visualKey : null) ?? FRESH.frame,
     audience,
     stage: categoryId ?? FRESH.stage,
@@ -70,9 +73,12 @@ export function souvenirTyped(rule: SouvenirRule | null): SouvenirTyped {
   };
 }
 
-/** Whether the name stands empty in one of the languages: that is said when the form is sent. */
-export const nameMissing = ({ nameAr, nameEn }: SouvenirTyped): boolean =>
-  nameAr.trim() === "" || nameEn.trim() === "";
+/** The name as everybody sees it: the language that is not written shows the other's (ADR-898). */
+export const souvenirName = ({ nameAr, nameEn }: SouvenirTyped): SouvenirBody["name"] =>
+  filledIn({ ar: nameAr.trim(), en: nameEn.trim() });
+
+/** Whether the name is written in neither language: that is said when the form is sent. */
+export const nameMissing = (typed: SouvenirTyped): boolean => souvenirName(typed).ar === "";
 
 /** Every field that cannot be saved as it is typed. */
 export function souvenirProblems(typed: SouvenirTyped): readonly SouvenirField[] {
@@ -89,11 +95,11 @@ export const souvenirVisual = ({ kind, frame }: SouvenirTyped): string | null =>
 
 /** What saves the souvenir: only what belongs to its kind and to who gets it. */
 export function souvenirBody(typed: SouvenirTyped): SouvenirBody {
-  const { kind, nameAr, nameEn, audience, stage, from, to } = typed;
+  const { kind, audience, stage, from, to } = typed;
   const ranked = audience === "rank";
   return {
     kind,
-    name: { ar: nameAr.trim(), en: nameEn.trim() },
+    name: souvenirName(typed),
     visualKey: souvenirVisual(typed),
     audience,
     categoryId: audience === "category" ? stage : null,

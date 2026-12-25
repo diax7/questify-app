@@ -1,7 +1,7 @@
 "use client";
 
 import { formatNumber, type Language, type MessageKey } from "@questify/shared";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useChecked } from "#src/components/organizer/use-checked.ts";
 import { useEventZone } from "#src/components/organizer/use-event-zone.ts";
 import { useTranslator } from "#src/components/TermsScope.tsx";
@@ -18,6 +18,8 @@ import {
   type RewardTyped,
 } from "#src/lib/reward-form.ts";
 import type { RewardView } from "#src/lib/rewards.ts";
+import { focusFirst } from "#src/ui/focus-first.ts";
+import { useToast } from "#src/ui/Toast.tsx";
 import { describeProblem } from "#src/lib/sign-in-errors.ts";
 
 /** A new reward that is saved already while its codes were not: its id, and the form as it was then. */
@@ -93,14 +95,30 @@ function useProblems(
 ) {
   const words = useWords(language);
   const refusals = useRefusals(language, typed);
+  const { failed } = useToast();
   const checked = useChecked<RewardFormField>();
   const unitsOut = Math.max(about.unitsOut, refusals.unitsOut);
   const wrong: readonly RewardFormField[] = [
     ...typedProblems(typed, { ...about, unitsOut }),
     ...refusals.fields,
   ];
+  const latest = useRef<() => string | undefined>(() => undefined);
+  useEffect(() => {
+    latest.current = () => {
+      const [first] = wrong;
+      return first === undefined ? undefined : words(first, typed, unitsOut, refusals.says);
+    };
+  });
   return {
     checked,
+    /** As in `organizer/use-problems.ts`: what the form does not show just now is said in the page's one message. */
+    show: (form: ParentNode): void =>
+      focusFirst(form, () => {
+        const says = latest.current();
+        if (says !== undefined) {
+          failed(says);
+        }
+      }),
     unitsOut,
     right: wrong.length === 0,
     problem: (field: RewardFormField): string | undefined =>

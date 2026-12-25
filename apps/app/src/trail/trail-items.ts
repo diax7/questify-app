@@ -1,5 +1,5 @@
 import type { MemberSponsor } from "@questify/shared";
-import type { Quest } from "#src/event/quests-api.ts";
+import type { Category } from "#src/event/quests-api.ts";
 import type { SponsorLookup } from "#src/event/sponsors.ts";
 import { isNamed, stageOf, type StageView } from "#src/trail/stage-state.ts";
 import { stopOf, type Speech, type StopView } from "#src/trail/stop-state.ts";
@@ -55,7 +55,12 @@ export function trailOf(trail: Trail): readonly TrailItem[] {
   );
   const more = (id: string): number => {
     const stop = stops.get(id);
-    if (stop !== undefined) return roomOfStop(stop, sponsors.of("quest", id), id === nextId);
+    if (stop !== undefined)
+      return roomOfStop(
+        stop,
+        sponsors.of("quest", id),
+        id === nextId ? { width, words } : undefined,
+      );
     const sign = signs.get(id);
     return sign === undefined
       ? roomOfEnd(open)
@@ -81,8 +86,12 @@ export function trailOf(trail: Trail): readonly TrailItem[] {
 }
 
 /** Whether something on the trail counts time, so it has to be told anew each minute. */
-export const countsTime = (quests: readonly Pick<Quest, "flash" | "state">[]): boolean =>
-  quests.some((quest) => quest.flash !== null || quest.state === "not_yet");
+export const countsTime = (stages: readonly Pick<Category, "resetsAt" | "quests">[]): boolean =>
+  stages.some(
+    ({ resetsAt, quests }) =>
+      resetsAt !== null ||
+      quests.some((quest) => quest.flash !== null || quest.state === "not_yet"),
+  );
 
 /** The road is behind the player. Not in a draft: the event's own team walks it before the start (a rehearsal, T-211). */
 export const isOver = (statusNow: string): boolean =>

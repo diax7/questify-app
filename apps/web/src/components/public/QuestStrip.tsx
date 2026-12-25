@@ -7,8 +7,8 @@ import {
 } from "@questify/shared";
 import styles from "#src/components/public/invitation.module.css";
 import { QUEST_ART } from "#src/lib/art-meaning.ts";
-import { WEB_ART } from "#src/lib/art-names.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { smallArt } from "#src/lib/site-pictures.ts";
 import { ArtImage } from "#src/ui/ArtImage.tsx";
 
 /** One row of pictures beside the number of quests. */
@@ -21,7 +21,7 @@ function Stops({ kinds, language }: Readonly<{ kinds: readonly string[]; languag
   if (known.length === 0) {
     return (
       <span className={styles.stops}>
-        <ArtImage src={WEB_ART["tab-quests"]} width={40} height={40} />
+        <ArtImage src={smallArt("tab-quests")} width={40} height={40} />
       </span>
     );
   }
@@ -33,7 +33,7 @@ function Stops({ kinds, language }: Readonly<{ kinds: readonly string[]; languag
       aria-label={new Intl.ListFormat(language).format(names)}
     >
       {known.map((kind) => (
-        <ArtImage key={kind} src={WEB_ART[QUEST_ART[kind]]} width={40} height={40} />
+        <ArtImage key={kind} src={smallArt(QUEST_ART[kind])} width={40} height={40} />
       ))}
     </span>
   );

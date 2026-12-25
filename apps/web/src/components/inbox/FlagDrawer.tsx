@@ -246,10 +246,15 @@ function CaseFoot({
   const removed = flag.removals.length > 0;
   return (
     <>
-      <Button disabled={busy} aria-expanded={removing} onClick={remove}>
+      <Button changes disabled={busy} aria-expanded={removing} onClick={remove}>
         {t("flags.removePoints")}
       </Button>
-      <Button variant="primary" disabled={busy} onClick={() => ask(removed ? "close" : "clear")}>
+      <Button
+        changes
+        variant="primary"
+        disabled={busy}
+        onClick={() => ask(removed ? "close" : "clear")}
+      >
         {t(removed ? "liveOps.closeCase" : "flags.clear")}
       </Button>
     </>

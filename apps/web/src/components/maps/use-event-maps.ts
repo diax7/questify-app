@@ -16,6 +16,7 @@ import type { Naming } from "#src/lib/pin-form.ts";
 import { readTrail } from "#src/lib/quest-trail.ts";
 import { textFor, type QuestView } from "#src/lib/quests.ts";
 import { readSessions } from "#src/lib/sessions.ts";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 
 /** Others may work on the same maps: they are read again this often. */
 const EVERY_MS = 15_000;
@@ -63,6 +64,7 @@ export function useEventMaps(place: Place) {
       }),
     [maps, quests, agenda, sponsors, layers],
   );
+  const readOnly = useReadOnly();
   return {
     api,
     needs: allOf(read, trail),
@@ -71,8 +73,8 @@ export function useEventMaps(place: Place) {
     sponsors,
     naming,
     unplaced,
-    /** An archived event is only read. */
-    changes: useEventInfo()?.facts?.statusNow !== "archived",
+    /** An archived event is only read, and so is any other while nothing in it can be changed. */
+    changes: useEventInfo()?.facts?.statusNow !== "archived" && !readOnly,
     refresh: read.refresh,
   };
 }

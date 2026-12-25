@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextStop, nextStopAfter } from "#src/event/next-stop.ts";
+import { isAllDone, nextStop, nextStopAfter } from "#src/event/next-stop.ts";
 import type { Quest, QuestsView } from "#src/event/quests-api.ts";
 import { aList, aQuest, aStage } from "#src/testing/quests.ts";
 
@@ -18,6 +18,8 @@ const naming = (upNextId: string | null, ...quests: readonly Quest[]): QuestsVie
 });
 
 const idOf = (quest: Quest | null) => quest?.id ?? null;
+/** One that can be done three times. */
+const again = (fields: Partial<Quest>) => aQuest("again", { repeatCap: 3, ...fields });
 
 describe("the next stop", () => {
   it("is the quest the server names, even where the list would find another", () => {
@@ -52,6 +54,23 @@ describe("the next stop", () => {
       aStage("souk", [aQuest("early", flash("2026-12-24T17:00:00.000Z"))]),
     );
     expect(idOf(nextStop(list))).toBe("early");
+  });
+});
+
+describe("an event with nothing left to do", () => {
+  it("has every lantern lit and no next stop, as Home says it", () => {
+    expect(isAllDone(naming(null, aQuest("q1", done), again({ ...done, done: 3 })))).toBe(true);
+    expect(isAllDone(naming("again", aQuest("q1", done), again({ done: 1 })))).toBe(false);
+    // It closed before the player did it once more, or their next answer waits for the team.
+    expect(isAllDone(naming(null, aQuest("q1", done), again({ done: 1, state: "closed" })))).toBe(
+      true,
+    );
+    expect(isAllDone(naming(null, aQuest("q1", done), again({ done: 1, waiting: 1 })))).toBe(true);
+  });
+
+  it("is not one where a lantern stays dark", () => {
+    for (const dark of [{ waiting: 1 }, { state: "closed" }, shut, { state: "not_yet" }])
+      expect(isAllDone(naming(null, aQuest("q1", done), aQuest("q2", dark)))).toBe(false);
   });
 });
 

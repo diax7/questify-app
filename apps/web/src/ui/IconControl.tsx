@@ -2,6 +2,7 @@ import type { ButtonHTMLAttributes, Ref } from "react";
 import { AppLink, type AppLinkProps } from "#src/ui/AppLink.tsx";
 import { Icon, type IconName } from "#src/ui/Icon.tsx";
 import styles from "#src/ui/icon.module.css";
+import { Changes } from "#src/ui/ReadOnly.tsx";
 
 type IconProps = Readonly<{
   icon: IconName;
@@ -16,13 +17,18 @@ export function IconButton({
   icon,
   label,
   mirror,
+  changes = false,
   type = "button",
   className,
   ...props
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> &
   IconProps &
-  Readonly<{ ref?: Ref<HTMLButtonElement> | undefined }>) {
-  return (
+  Readonly<{
+    ref?: Ref<HTMLButtonElement> | undefined;
+    /** As on a `Button`: where nothing can be changed it is not there. */
+    changes?: boolean;
+  }>) {
+  const button = (
     <button
       type={type}
       aria-label={label}
@@ -33,6 +39,7 @@ export function IconButton({
       <Icon name={icon} {...(mirror === undefined ? {} : { mirror })} />
     </button>
   );
+  return changes ? <Changes>{button}</Changes> : button;
 }
 
 /** A link that shows only an icon, named and explained like an `IconButton`. */

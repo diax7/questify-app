@@ -108,7 +108,7 @@ describe("the card behind a join code", () => {
           venue: EVENT.venue,
           statusNow: "live",
           times: { starts: EVENT.startsAt, ends: EVENT.endsAt, zone: "Asia/Riyadh" },
-          banner: "/v1/public/events/LANTERN/images/banner",
+          banner: "/v1/public/events/LANTERN/images/banner?size=medium",
           coin: CURRENCY_ART.gem,
         },
         card: CARD,

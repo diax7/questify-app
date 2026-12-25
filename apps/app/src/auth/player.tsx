@@ -23,6 +23,7 @@ import {
   type PlayerThings,
 } from "#src/auth/player-state.ts";
 import { OPERATOR_EVENTS_KEY } from "#src/operator/kept-events.ts";
+import { SHIFTS_KEY } from "#src/operator/kept-shift.ts";
 import { AGENDAS_KEY, emptyAgendas } from "#src/places/agenda-memory.ts";
 import { REGISTRATION_KEY, signInEnded, unregisterDevice } from "#src/push/push-flow.ts";
 import { YOU_KEY, emptyYou } from "#src/questify/you-memory.ts";
@@ -60,6 +61,7 @@ export const PLAYER_KEYS = [
   OPERATOR_EVENTS_KEY,
   TICKETS_KEY,
   YOU_KEY,
+  SHIFTS_KEY,
 ] as const;
 
 const PlayerContext = createContext<PlayerValue | undefined>(undefined);

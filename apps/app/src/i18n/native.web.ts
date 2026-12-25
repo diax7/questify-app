@@ -4,7 +4,7 @@ import { DIRECTION_KEY, LANGUAGE_KEY } from "#src/i18n/preference.ts";
 import { getLocales } from "expo-localization";
 import type { Language } from "@questify/shared";
 import type { DeviceLocale } from "#src/i18n/language.ts";
-import { isRtl, isLanguage } from "#src/i18n/language.ts";
+import { isRtl, isLanguage, languageFromDevice } from "#src/i18n/language.ts";
 import { browser } from "#src/platform/browser.ts";
 
 function joinLanguage() {
@@ -16,7 +16,8 @@ function joinLanguage() {
 /**
  * Layout direction in the browser (T-803). react-native-web does not honour `I18nManager`, so the direction lives on
  * `<html dir lang>`, which a page load forgets: the last chosen language is kept (a language code, no personal data) and
- * put back on `<html>` as soon as this file loads, before the first screen draws.
+ * put back on `<html>` as soon as this file loads, before the first screen draws. The first time it is the browser's own
+ * language, the one that `decideBoot` will choose too: otherwise every Arabic player's first visit would start twice.
  */
 const readStored = (): Language => {
   try {
@@ -27,9 +28,10 @@ const readStored = (): Language => {
       localStorage.setItem(DIRECTION_KEY, entry);
       return entry;
     }
-    return localStorage?.getItem(DIRECTION_KEY) === "ar" ? "ar" : "en";
+    const kept = localStorage?.getItem(DIRECTION_KEY);
+    return isLanguage(kept) ? kept : languageFromDevice(getLocales());
   } catch {
-    return "en";
+    return languageFromDevice(getLocales());
   }
 };
 

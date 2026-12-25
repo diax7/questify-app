@@ -12,8 +12,9 @@ import {
   readQuestFigures,
   readSponsors,
 } from "#src/lib/analytics-reads.ts";
+import { questsDoneOf } from "#src/lib/control-room.ts";
 import { prizeSettingsOf, resultsOf } from "#src/lib/prizes.ts";
-import { questItemsOf } from "#src/lib/quest-items.ts";
+import { questItemsCollectedOf } from "#src/lib/quest-items.ts";
 import type { Sources } from "#src/lib/report-sheet.ts";
 import { readShelf } from "#src/lib/reward-shelf.ts";
 import { readQuestList } from "#src/lib/room.ts";
@@ -67,6 +68,7 @@ export function useSources(api: string) {
       FIGURES_EVERY_MS,
     ),
     quests: useConsoleRead(`${api}/analytics/quests`, readQuestFigures, FIGURES_EVERY_MS),
+    done: useConsoleRead(`${api}/control`, questsDoneOf, FIGURES_EVERY_MS),
     economy: useConsoleRead(`${api}/analytics/economy`, readEconomy, FIGURES_EVERY_MS),
     list: useConsoleRead(`${api}/quests`, readQuestList),
     shelf: useConsoleRead(`${api}/rewards`, readShelf),
@@ -74,7 +76,7 @@ export function useSources(api: string) {
     souvenirs: useConsoleRead(`${api}${SOUVENIRS}`, readSouvenirs, FIGURES_EVERY_MS),
     prizes: useConsoleRead(`${api}/rank-prizes`, prizeSettingsOf),
     results: useConsoleRead(`${api}/results`, resultsOf, FIGURES_EVERY_MS),
-    items: useConsoleRead(`${api}/quest-items`, questItemsOf, FIGURES_EVERY_MS),
+    items: useConsoleRead(`${api}/quest-items`, questItemsCollectedOf, FIGURES_EVERY_MS),
   });
 }
 

@@ -52,7 +52,7 @@ function Glow({ parts, playing }: Readonly<{ parts: Parts; playing: Playing | un
   );
 }
 
-/** The post beside a stop, its lamp hanging in front of it. A finished stop's burns. */
+/** The post beside a stop, its lamp hanging in front of it. It burns once the quest was done, also if it can be done again. */
 function Post({
   parts,
   view,
@@ -64,12 +64,12 @@ function Post({
     <At
       box={parts.post}
       turned={parts.atStart === rtl}
-      style={view.look === "shut" ? s.asleepPost : null}
+      style={view.look === "shut" && !view.lit ? s.asleepPost : null}
     >
       <Changed
         from="post-unlit"
         to="post-lit"
-        done={view.look === "done"}
+        done={view.lit}
         playing={playing}
         span={SPANS.lamp}
         size={width}
@@ -277,7 +277,7 @@ export function Stop({
   const { type, id } = row.quest;
   return (
     <>
-      {view.look === "done" ? <Glow parts={parts} playing={playing} /> : null}
+      {view.lit ? <Glow parts={parts} playing={playing} /> : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={view.said}

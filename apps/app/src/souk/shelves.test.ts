@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readShop, type ShopReward, type ShopView } from "#src/event/shop-api.ts";
-import { acrossOf, boardsOf, prizeOf, shelvesOf, wayTo } from "#src/souk/shelves.ts";
+import { acrossOf, boardsOf, hasFlag, prizeOf, shelvesOf, wayTo } from "#src/souk/shelves.ts";
 
 const NOW = Date.parse("2030-01-01T10:00:00Z");
 const LATER = "2030-01-01T12:00:00Z";
@@ -70,6 +70,30 @@ describe("the button under a prize", () => {
     expect(wayTo(one({ price: 900 }, atDesk), true)).toBeNull();
     expect(wayTo(one({}), true)).toBe("reserve");
     expect(wayTo(one({}, atDesk), true)).toBe("desk");
+  });
+});
+
+const flag = (prize: ReturnType<typeof one>, more = {}) =>
+  hasFlag(prize, { pinned: false, ended: false, ...more });
+
+describe("the flag of a goal", () => {
+  it("stands on what is worth saving for, unless the button under it says so already", () => {
+    expect(flag(one({}))).toBe(true);
+    expect(flag(one({ opensAt: LATER }))).toBe(true);
+    expect(flag(one({ price: 900 }))).toBe(false);
+    for (const reward of [{ stockLeft: 0 }, { perPlayerLimit: 1, heldByMe: 1 }])
+      expect(flag(one(reward))).toBe(false);
+    expect(flag(one({}), { ended: true })).toBe(false);
+  });
+
+  it("does not stand on what is on the player's ticket: as a goal it would show nowhere", () => {
+    const mine = { id: "p", rewardId: "r0", kind: "item", status: "reserved", source: "shop" };
+    expect(flag(one({ heldByMe: 1 }, { redemptions: [mine] }))).toBe(false);
+  });
+
+  it("always stands on the goal itself, which nothing else takes back", () => {
+    for (const reward of [{ price: 900 }, { stockLeft: 0 }, { perPlayerLimit: 1, heldByMe: 1 }])
+      expect(flag(one(reward), { pinned: true, ended: true })).toBe(true);
   });
 });
 

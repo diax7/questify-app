@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
+import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StorageError, type ObjectStore } from "#src/storage/client";
+import { StorageError, type ObjectStore, type StoredBlob } from "#src/storage/client";
 import { RECONCILE_AGE_MS } from "#src/storage/reconcile";
 import { startMediaWorker, type MediaWorker, type MediaWorkerDeps } from "#src/storage/worker";
 import { trackRun } from "#src/telemetry/runs";
@@ -407,6 +408,95 @@ describe("the media worker's daily reconcile", () => {
       });
       expect(setup.lines, code).toEqual([["error", { event: "media.reconcile_failed", code }]]);
     }
+  });
+});
+
+/** The copies of pictures from before (copies.ts), made right after a reconcile that ended well. */
+describe("the media worker's daily copies", () => {
+  const picture = "o/a/e/b/picture/one.jpg";
+  const media = async (more: Partial<ObjectStore> = {}) => {
+    const body = await sharp({
+      create: { width: 800, height: 300, channels: 3, background: "#2a6" },
+    })
+      .jpeg()
+      .toBuffer();
+    const put: string[] = [];
+    const store: Partial<ObjectStore> = {
+      ...storeOf([picture]).store,
+      get: async () => ({ body }) as StoredBlob,
+      put: async (key) => void put.push(key),
+      ...more,
+    };
+    return { store, put };
+  };
+  const won: Answers = { reconcileClaim: () => [{ n: 1 }], keysKnown: known(new Set()) };
+  const reconciled = ["info", { event: "media.reconcile", scanned: 1, unknown: 0, deleted: 0 }];
+
+  it("gives a stored picture its copy and logs how many, never a key", async () => {
+    const { store, put } = await media();
+    const setup = harness(won, { store });
+    await start(setup).runOnce();
+    expect(put).toEqual(["o/a/e/b/picturesmall/one.jpg"]);
+    expect(setup.lines).toEqual([
+      reconciled,
+      ["info", { event: "media.copies", made: 1, unreadable: 0, left: false }],
+    ]);
+  });
+
+  it("says nothing when there was nothing to do, and does nothing after a reconcile that did not end well", async () => {
+    const all = harness(won, { store: storeOf([picture, "o/a/e/b/picturesmall/one.jpg"]).store });
+    await start(all).runOnce();
+    expect(all.lines).toEqual([
+      ["info", { event: "media.reconcile", scanned: 2, unknown: 0, deleted: 0 }],
+    ]);
+    const { store, put } = await media();
+    const failed = harness({ ...won, keysKnown: () => [] }, { store });
+    await start(failed).runOnce();
+    expect(failed.lines).toEqual([
+      ["error", { event: "media.reconcile_failed", code: "odd_answer" }],
+    ]);
+    const blocked = harness(
+      { ...won, keysKnown: known(new Set([...keysOf(30), picture])) },
+      { store: { ...store, ...storeOf([picture, ...keysOf(100)]).store } },
+    );
+    await start(blocked).runOnce();
+    expect(blocked.lines[0]?.[1]).toMatchObject({ event: "media.reconcile_blocked" });
+    expect([blocked.lines.length, put]).toEqual([1, []]);
+  });
+
+  it("logs a database that did not answer as media.copies_failed with its code, and ends the run all the same", async () => {
+    const { store } = await media({
+      put: async () => {
+        throw new StorageError("put", "timeout");
+      },
+    });
+    const setup = harness({ ...won, uploads: () => [{ n: 2 }] }, { store });
+    expect(await start(setup).runOnce()).toMatchObject({ swept: 2, failed: 0 });
+    expect(setup.lines).toEqual([
+      reconciled,
+      ["error", { event: "media.copies_failed", code: "media_timeout" }],
+    ]);
+  });
+
+  it("stops between two pictures once the worker is stopped", async () => {
+    let worker: MediaWorker | undefined;
+    const two = [picture, picture.replace("one", "two")];
+    const put: string[] = [];
+    const { store } = await media({
+      ...storeOf(two).store,
+      put: async (key) => {
+        put.push(key);
+        void worker?.stop();
+      },
+    });
+    const setup = harness(won, { store });
+    worker = start(setup);
+    await worker.runOnce();
+    expect(put).toHaveLength(1);
+    expect(setup.lines[1]).toEqual([
+      "info",
+      { event: "media.copies", made: 1, unreadable: 0, left: true },
+    ]);
   });
 });
 

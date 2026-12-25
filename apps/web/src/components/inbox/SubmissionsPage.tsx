@@ -94,6 +94,7 @@ export function SubmissionRow({
       action={
         item.status === "pending" ? (
           <Button
+            changes
             size="sm"
             id={actionId(rowKey)}
             aria-label={t("liveOps.rowAction", { action: t("liveOps.review"), name })}
@@ -146,7 +147,7 @@ function MarkRead({
     }
   };
   return ids.length === 0 && !busy ? null : (
-    <Button disabled={busy} aria-busy={busy} onClick={() => void mark()}>
+    <Button changes disabled={busy} aria-busy={busy} onClick={() => void mark()}>
       {t("submissions.markSeen")}
     </Button>
   );

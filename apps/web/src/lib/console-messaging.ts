@@ -5,6 +5,7 @@ import {
   SUPPORT_PHONE,
   TEMPLATE_RULES,
   messageTemplateAdminListSchema,
+  messageTemplateAdminSchema,
   messageTemplateDocSchema,
   supportContactAdminSchema,
   templateIssues,
@@ -31,6 +32,13 @@ export const SHOWN_TEMPLATES = ["promo_push"] as const satisfies readonly Messag
 export function readTemplates(body: unknown): MessageTemplateAdmin[] | undefined {
   const parsed = messageTemplateAdminListSchema.safeParse(body);
   return parsed.success ? parsed.data.templates : undefined;
+}
+
+/** The saved text as the API answers a save, as a list of one. */
+export function readSavedText(body: unknown): MessageTemplateAdmin[] | undefined {
+  const text = typeof body === "object" && body !== null ? Reflect.get(body, "template") : null;
+  const parsed = messageTemplateAdminSchema.safeParse(text);
+  return parsed.success ? [parsed.data] : undefined;
 }
 
 export function readContact(body: unknown): SupportContactAdmin | undefined {

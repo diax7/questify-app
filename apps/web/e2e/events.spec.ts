@@ -162,6 +162,15 @@ test("keeps what was typed while another start is looked at, and asks before the
   await page.getByRole("main").getByRole("link", { name: "Start", exact: true }).click();
   await page.getByRole("main").getByRole("link", { name: "All events", exact: true }).click();
   await question.getByRole("button", { name: "Cancel" }).click();
+
+  // And from the fields of another start, where nothing is typed: leaving the page would lose the first one's.
+  await page.getByRole("link", { name: /^Conference/ }).click();
+  await expect(english).toHaveValue("");
+  await openFromMenu(page, "Team");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
+  await closeMenu(page);
+  await page.getByRole("main").getByRole("link", { name: "Start", exact: true }).click();
   await blank.click();
   await expect(english).toHaveValue("Najd Meetup");
 

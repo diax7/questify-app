@@ -119,7 +119,8 @@ export async function ensureHomeBlocks(s, rewards, endsAtIso) {
   const body = {
     bar: layout.bar,
     info: layout.info,
-    looks: layout.looks,
+    // The dashboard of an older version stored one prize a line; the shop's shelves have two beside each other.
+    looks: { ...layout.looks, shop: "grid" },
     home: {
       order: [...order, "card:demotxt1", "card:democnt1"],
       hidden: layout.home.hidden,

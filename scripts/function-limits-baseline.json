@@ -1,14 +1,4 @@
 {
-  "apps/app/app/delete-account.tsx": {
-    "DeleteAccountScreen": {
-      "complexity": [10]
-    }
-  },
-  "apps/app/src/games/TapRushGame.tsx": {
-    "<anonymous>": {
-      "complexity": [9, 9]
-    }
-  },
   "apps/app/src/nfc/native.ts": {
     "<anonymous>": {
       "complexity": [9]

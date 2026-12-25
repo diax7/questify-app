@@ -1,6 +1,13 @@
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import { describe, expect, it } from "vitest";
-import { createImageGate, ImageError, reencode, reencodeFor, sniff } from "#src/storage/images";
+import {
+  createImageGate,
+  ImageError,
+  reencode,
+  reencodeFor,
+  sniff,
+  type ImagePurpose,
+} from "#src/storage/images";
 
 const solid = (width: number, height: number, channels: 3 | 4 = 3) =>
   sharp({
@@ -106,6 +113,16 @@ describe("reencode", () => {
   });
 });
 
+const ink = (width: number, height: number) =>
+  sharp({ create: { width, height, channels: 4, background: "#123456" } })
+    .png()
+    .toBuffer();
+
+const logoSize = async (image: Sharp) => {
+  const { width, height } = await reencodeFor("logo", await image.png().toBuffer());
+  return [width, height];
+};
+
 /** Organizer images (ADR-829 (1)): each kind's format and long side, with the same strip as a photo. */
 describe("reencodeFor", () => {
   it("keeps a logo's transparency as a PNG of at most 512 px", async () => {
@@ -117,6 +134,49 @@ describe("reencodeFor", () => {
     expect([stored.width, stored.height]).toEqual([512, 256]);
     const { data } = await sharp(stored.body).raw().toBuffer({ resolveWithObject: true });
     expect(data[3]).toBe(0);
+  });
+
+  it("cuts the empty edges off a logo, see-through or white, before it is sized", async () => {
+    const mark = await solid(400, 200).png().toBuffer();
+    const on = (background: string | { r: number; g: number; b: number; alpha: number }) =>
+      sharp({ create: { width: 1000, height: 1600, channels: 4, background } }).composite([
+        { input: mark, left: 500, top: 100 },
+      ]);
+    const clear = await on({ r: 0, g: 0, b: 0, alpha: 0 }).png().toBuffer();
+    const cut = await reencodeFor("logo", clear);
+    expect([cut.width, cut.height]).toEqual([400, 200]);
+    const white = await reencodeFor("logo", await on("#ffffff").jpeg({ quality: 95 }).toBuffer());
+    // On white it keeps a little air, 2 % of the picture, so the mark does not touch the edge of its white box; and a JPEG's
+    // edge is soft: some pixels more may stand.
+    expect(white.width).toBeGreaterThanOrEqual(440);
+    expect(white.width).toBeLessThan(450);
+    expect(white.height).toBeGreaterThanOrEqual(240);
+    expect(white.height).toBeLessThan(250);
+    // An icon keeps its air: it is drawn for its square.
+    expect((await reencodeFor("icon", clear)).height).toBe(512);
+  });
+
+  it("keeps the thinnest line of a logo: a line under it, a frame, the dot of a letter", async () => {
+    // A word, a line of one pixel under it and a dot of two pixels over it.
+    const marks = [
+      { input: await ink(134, 40), left: 200, top: 150 },
+      { input: await ink(280, 1), left: 130, top: 240 },
+      { input: await ink(2, 2), left: 260, top: 140 },
+    ];
+    const on = (background: string) =>
+      sharp({ create: { width: 600, height: 400, channels: 4, background } }).composite(marks);
+    expect(await logoSize(on("#00000000"))).toEqual([280, 101]);
+    // On white with its 2 % of air on each side.
+    expect(await logoSize(on("#ffffff"))).toEqual([296, 117]);
+  });
+
+  it("leaves a logo's own ground alone, and one that is nothing but empty", async () => {
+    const sign = await sharp({ create: { width: 90, height: 40, channels: 3, background: "#fff" } })
+      .png()
+      .toBuffer();
+    expect(await logoSize(solid(300, 200).composite([{ input: sign }]))).toEqual([300, 200]);
+    expect(await logoSize(solid(300, 200, 4))).toEqual([300, 200]);
+    expect(await logoSize(solid(1, 1, 4))).toEqual([1, 1]);
   });
 
   it("stores an icon from a JPEG as a PNG and drops its EXIF", async () => {
@@ -139,46 +199,48 @@ describe("reencodeFor", () => {
     expect((await reencodeFor("map", big)).width).toBe(2048);
   });
 
-  it("makes a small copy, 400 px wide, of a banner, a picture and a map, and of nothing else", async () => {
+  it("makes a small copy, 400 px wide, of a banner, a picture and a map, a medium one, 1,080 px wide, of a banner, and none of a logo", async () => {
     const wide = await solid(3000, 1500)
       .withExif({ IFD0: { Make: "QuestifyCam" } })
       .jpeg()
       .toBuffer();
-    for (const purpose of ["banner", "picture", "map"] as const) {
-      const { small } = await reencodeFor(purpose, wide);
-      const meta = await sharp(small).metadata();
-      expect([meta.format, meta.width, meta.height, meta.exif], purpose).toEqual([
-        "jpeg",
-        400,
-        200,
-        undefined,
-      ]);
-    }
-    expect((await reencodeFor("logo", wide)).small).toBeUndefined();
-    expect((await reencodeFor("icon", wide)).small).toBeUndefined();
+    const copiesOf = async (purpose: ImagePurpose) => {
+      const { copies } = await reencodeFor(purpose, wide);
+      const made = Object.entries(copies).map(async ([size, copy]) => {
+        const { format, width, height, exif } = await sharp(copy).metadata();
+        return [size, format, width, height, exif];
+      });
+      return Promise.all(made);
+    };
+    const small = ["small", "jpeg", 400, 200, undefined];
+    expect(await copiesOf("banner")).toEqual([small, ["medium", "jpeg", 1080, 540, undefined]]);
+    expect(await copiesOf("picture")).toEqual([small]);
+    expect(await copiesOf("map")).toEqual([small]);
+    expect([await copiesOf("logo"), await copiesOf("icon")]).toEqual([[], []]);
   });
 
-  it("makes the small copy of a player's photo only when asked, upright and without the place it was taken at", async () => {
+  it("makes a copy of a player's photo only when asked, upright and without the place it was taken at", async () => {
     const sideways = await solid(1200, 600)
       .withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "24/1 42/1 0/1" } })
       .withMetadata({ orientation: 6 })
       .jpeg()
       .toBuffer();
     expect((await sharp(sideways).metadata()).exif).toBeDefined();
-    const { width, height, small } = await reencode(sideways, { small: true });
-    const meta = await sharp(small).metadata();
+    const { width, height, copies } = await reencode(sideways, { sizes: ["small"] });
+    const meta = await sharp(copies.small).metadata();
     expect([width, height]).toEqual([600, 1200]);
     expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", 400, 800]);
     expect([meta.exif, meta.orientation]).toEqual([undefined, undefined]);
-    expect((await reencode(sideways)).small).toBeUndefined();
+    expect((await reencode(sideways)).copies).toEqual({});
   });
 
-  it("makes no small copy of a picture that is small itself", async () => {
-    const [exact, wider] = await Promise.all(
-      [400, 401].map(async (width) => solid(width, 300).jpeg().toBuffer()),
-    );
-    expect((await reencodeFor("picture", exact as Buffer)).small).toBeUndefined();
-    expect((await reencodeFor("picture", wider as Buffer)).small).toBeDefined();
+  it("makes no copy of a picture that is no wider than it", async () => {
+    const sizes = [];
+    for (const width of [400, 401, 1080, 1081]) {
+      const { copies } = await reencodeFor("banner", await solid(width, 300).jpeg().toBuffer());
+      sizes.push([width, ...Object.keys(copies)]);
+    }
+    expect(sizes).toEqual([[400], [401, "small"], [1080, "small"], [1081, "small", "medium"]]);
   });
 
   it("refuses what is not an image before any work", async () => {
