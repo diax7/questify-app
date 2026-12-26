@@ -122,14 +122,18 @@ export function StageSign({
                 aria-hidden
               />
             </View>
-            <View style={s.line}>
+            <View aria-hidden style={s.line}>
               <Standing view={view} folded={folded} />
               {view.prize === null || view.shut !== null ? null : <PrizeTag prize={view.prize} />}
             </View>
-            {view.facts.map((fact) => (
-              <Fact key={fact.said} {...fact} gives />
-            ))}
-            <PresentedBy small sponsor={sponsor} />
+            {view.facts.length === 0 ? null : (
+              <View aria-hidden style={s.gifts}>
+                {view.facts.map((fact) => (
+                  <Fact key={fact.said} {...fact} gives />
+                ))}
+              </View>
+            )}
+            <PresentedBy unsaid small sponsor={sponsor} />
           </View>
           <Flag view={view} playing={playing} />
         </Pressable>
@@ -162,5 +166,6 @@ const s = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 26 },
   meter: { flex: 1 },
   count: { fontSize: 13, lineHeight: 19 },
+  gifts: { gap: 2 },
   told: { flexShrink: 1, fontSize: 13, lineHeight: 19 },
 });

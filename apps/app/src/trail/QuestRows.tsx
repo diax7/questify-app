@@ -4,7 +4,7 @@ import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import type { Pull } from "#src/api/use-fresh.ts";
 import { Art } from "#src/art/Art.tsx";
-import { questArt } from "#src/art/meaning.ts";
+import { pictureKind, questArt } from "#src/art/meaning.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { Card, Section } from "#src/components/Card.tsx";
 import { pullControl } from "#src/components/pull-control.tsx";
@@ -42,7 +42,7 @@ function Picture({
   view,
   size,
 }: Pick<Shown, "quest" | "view"> & Readonly<{ size: number }>) {
-  const { icon, seal } = questArt(quest.type);
+  const { icon, seal } = questArt(pictureKind(quest));
   const done = view.look === "done";
   return <Art name={done ? seal : icon} size={size} dim={!done && view.look !== "open"} />;
 }
@@ -78,7 +78,9 @@ function QuestCard({ onOpen, ...shown }: Shown) {
       <AppText variant="label" numberOfLines={2} style={s.title}>
         {shown.view.title}
       </AppText>
-      <Under {...shown} />
+      <View aria-hidden style={s.under}>
+        <Under {...shown} />
+      </View>
     </Card>
   );
 }
@@ -231,4 +233,5 @@ const s = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   tile: { flexGrow: 1, flexBasis: "46%", maxWidth: "50%", padding: 12, gap: 6 },
   title: { fontSize: 16, lineHeight: 24 },
+  under: { gap: 6 },
 });

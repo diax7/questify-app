@@ -514,8 +514,9 @@
   block-size: 4.5rem;
 }
 
+/* Two of them and the gap are as high as the day's cards: no scroll bar comes and goes on a screen of 900 px. */
 .boneCard {
-  block-size: 15rem;
+  block-size: 13.75rem;
 }
 
 /* On a phone the eight places are the rows of one panel. */

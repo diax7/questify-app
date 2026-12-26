@@ -373,6 +373,28 @@ export type Opened =
   | Readonly<{ kind: "campaign"; campaign: Campaign }>
   | Readonly<{ kind: "quest"; quest: AdminQuest | null; campaign: Campaign | null }>;
 
+/** What a quest says, without how many finished it: that grows by itself. */
+const saidOf = ({ finished: _finished, ...quest }: AdminQuest) => quest;
+
+/** A quest as it stands in an answer, to see whether somebody has changed it since the last one. */
+export function questIn({ alwaysOn, campaigns }: AdminQuestify, id: string) {
+  const all = [...alwaysOn, ...campaigns.flatMap(({ quests }) => quests)];
+  const quest = all.find((one) => one.id === id);
+  return quest && saidOf(quest);
+}
+
+/** The same for a campaign with all its quests. */
+export function campaignIn({ campaigns }: AdminQuestify, id: string) {
+  const campaign = campaigns.find((one) => one.id === id);
+  return campaign && { ...campaign, quests: campaign.quests.map(saidOf) };
+}
+
+/** What a campaign's own form holds, and what decides whom a change in it reaches: where it stands and when it runs. */
+export function standingIn(view: AdminQuestify, id: string) {
+  const { name, status, startsAt, endsAt } = campaignIn(view, id) ?? {};
+  return { name, status, startsAt, endsAt };
+}
+
 type Place = Readonly<{ campaign: Campaign | null; quests: readonly AdminQuest[] }>;
 
 function openedIn({ campaign, quests }: Place, address: string, now: number): Opened | null {

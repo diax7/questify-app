@@ -100,11 +100,12 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rankings (database)", () => {
     (await top(event, reader)).map((row) => row.enrollment_id);
   const position = async (event: string, reader: string) =>
     (
-      await as<{ enrollment_id: string; place: string | null; total: string }>(
-        { playerId: reader },
-        "SELECT * FROM ranking_position($1)",
-        [event],
-      )
+      await as<{
+        enrollment_id: string;
+        place: string | null;
+        total: string;
+        next_score: string | null;
+      }>({ playerId: reader }, "SELECT * FROM ranking_position($1)", [event])
     )[0];
   const marked = async (event: string) =>
     (await owner("SELECT 1 FROM ranking_repair WHERE event_id = $1", [event])).length === 1;
@@ -148,7 +149,24 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rankings (database)", () => {
         enrollment_id: b.enrollment,
         place: "3",
         total: "3",
+        next_score: "20",
       });
+    });
+
+    it("says the points of the player directly before, and none to the first", async () => {
+      const event = await newEvent();
+      const quest = await newQuest(event, 10);
+      const [a, b, c] = [await newPlayer(event), await newPlayer(event), await newPlayer(event)];
+      await complete(a.player, await newQuest(event, 70));
+      await complete(b.player, quest);
+      await complete(c.player, quest);
+      expect(await position(event, a.player)).toMatchObject({ place: "1", next_score: null });
+      expect(await position(event, b.player)).toMatchObject({ place: "2", next_score: "70" });
+      // The same points, reached later: the one directly before has as many.
+      expect(await position(event, c.player)).toMatchObject({ place: "3", next_score: "10" });
+      await owner("UPDATE enrollment SET status = 'banned' WHERE id = $1", [b.enrollment]);
+      expect(await position(event, c.player)).toMatchObject({ place: "2", next_score: "70" });
+      expect(await position(event, b.player)).toBeUndefined();
     });
 
     it("gives no place to a player with no points, and no row to someone not in the event", async () => {
@@ -160,6 +178,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rankings (database)", () => {
         enrollment_id: idle.enrollment,
         place: null,
         total: "1",
+        next_score: null,
       });
       expect(await position(event, ids.playerB)).toBeUndefined();
       expect(await top(event, ids.playerB)).toEqual([]);
@@ -278,6 +297,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rankings (database)", () => {
           score: "6",
           score_version: expect.any(String),
           ranked: true,
+          shown: true,
         },
       ]);
       expect(

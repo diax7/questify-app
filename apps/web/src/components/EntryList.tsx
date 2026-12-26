@@ -1,11 +1,11 @@
 "use client";
 
 import type { Language, MessageKey } from "@questify/shared";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { EntryFaultScope } from "#src/components/FieldFault.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { focusFieldIn } from "#src/lib/focus-field.ts";
-import { moveWithin } from "#src/lib/home-content-editor.ts";
+import { moveWithin, numbered } from "#src/lib/home-content-editor.ts";
 import { IconButton } from "#src/ui/IconControl.tsx";
 import { Card, SubHeading } from "#src/ui/Section.tsx";
 import surface from "#src/ui/surface.module.css";
@@ -99,6 +99,35 @@ function useEntryFocus(id: string, count: number) {
 }
 
 /**
+ * The entries have no name of their own, so each gets a number that goes along when it moves. What is under way in an entry,
+ * like a picture on its way up, then ends in that entry, and nowhere once it has been taken away.
+ */
+function useOwnEntries<T>(entries: readonly T[], onChange: (next: T[]) => void) {
+  const [known, setKnown] = useState<readonly number[]>([]);
+  const numbers = numbered(known, entries.length);
+  const now = useRef({ numbers, entries });
+  useEffect(() => {
+    now.current = { numbers, entries };
+  });
+  return {
+    numbers,
+    replaceAt: (index: number) => (next: T) => {
+      const at = now.current.numbers.findIndex((number) => number === numbers[index]);
+      if (at === -1) return;
+      onChange(now.current.entries.map((entry, position) => (position === at ? next : entry)));
+    },
+    move: (index: number, step: -1 | 1) => {
+      setKnown(moveWithin(numbers, index, step));
+      onChange(moveWithin(entries, index, step));
+    },
+    remove: (index: number) => {
+      setKnown(numbers.filter((_number, position) => position !== index));
+      onChange(entries.filter((_entry, position) => position !== index));
+    },
+  };
+}
+
+/**
  * A list of entries with the same editor each, with move and remove on every entry. `footer` holds the buttons that add one;
  * it is drawn while the list is under its limit.
  */
@@ -123,20 +152,15 @@ export function EntryList<T>({
 }>) {
   const id = useId();
   const focus = useEntryFocus(id, entries.length);
+  const own = useOwnEntries(entries, onChange);
   return (
     <>
       {entries.map((entry, index) => (
-        // The entries have no id and keep their order, so the position is their identity.
-        // oxlint-disable-next-line react/no-array-index-key
-        <Card key={index} as="section" aria-labelledby={`${id}-${index}`}>
+        <Card key={own.numbers[index]} as="section" aria-labelledby={`${id}-${index}`}>
           <SubHeading id={`${id}-${index}`} tabIndex={-1}>
             {heading(entry, index + 1)}
           </SubHeading>
-          <EntryFaultScope index={index}>
-            {children(entry, (next) =>
-              onChange(entries.map((item, position) => (position === index ? next : item))),
-            )}
-          </EntryFaultScope>
+          <EntryFaultScope index={index}>{children(entry, own.replaceAt(index))}</EntryFaultScope>
           <EntryTools
             id={`${id}-${index}`}
             language={language}
@@ -145,11 +169,11 @@ export function EntryList<T>({
             last={index === entries.length - 1}
             onMove={(step) => {
               focus.moved(index + step, step);
-              onChange(moveWithin(entries, index, step));
+              own.move(index, step);
             }}
             onRemove={() => {
               focus.removed(index);
-              onChange(entries.filter((_item, position) => position !== index));
+              own.remove(index);
             }}
           />
         </Card>

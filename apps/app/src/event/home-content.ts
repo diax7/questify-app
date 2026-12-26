@@ -9,6 +9,7 @@ import {
   type TapAction,
 } from "@questify/shared";
 import { spanText } from "#src/event/countdown.ts";
+import { pictureKind } from "#src/art/meaning.ts";
 import type { QuestsView } from "#src/event/quests-api.ts";
 import type { ShopView } from "#src/event/shop-api.ts";
 
@@ -135,7 +136,7 @@ const featuredQuest = (quest: QuestEntry | undefined): FeaturedView | null =>
     : {
         kind: "quest",
         id: quest.id,
-        type: quest.type,
+        type: pictureKind(quest),
         title: quest.title,
         points: quest.points,
         note: quest.waiting > 0 ? "town.inReview" : (QUEST_NOTES[quest.state] ?? null),

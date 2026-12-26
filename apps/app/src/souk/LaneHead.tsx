@@ -12,7 +12,6 @@ import type { MyRedemption, ShopView } from "#src/event/shop-api.ts";
 import { PAGE } from "#src/event/stage.ts";
 import type { ShopActions } from "#src/event/use-shop.ts";
 import { useSponsors } from "#src/event/useSponsors.ts";
-import { openWay } from "#src/event/ways.ts";
 import { startText, whenText } from "#src/event/when.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { Enter } from "#src/motion/Enter.tsx";
@@ -31,10 +30,12 @@ type Standing = Readonly<{ view: ShopView; now: number; ended: boolean }>;
 /** A day never parts from its month at the end of a line. */
 const dayWithMonth = (date: string): string => date.replace(/(\d) (?=\p{L})/u, "$1\u00a0");
 
-/** What the shop itself has to say: that it opens later, that it is closed, that it is empty, or how long it stays. */
+/**
+ * What the shop itself has to say: that it opens later, that it is closed, that it is empty, or how long it stays. It has no
+ * button of its own: what is left to do then is to read the history, and the way there stands over it in the title row.
+ */
 function ShopSign({ view, now, ended }: Standing) {
   const { t, language } = useI18n();
-  const { eventId } = useEvent();
   const { state, closesAt, desk } = view.shop;
   if (state === "closed")
     return (
@@ -48,7 +49,6 @@ function ShopSign({ view, now, ended }: Standing) {
                 date: dayWithMonth(startText(closesAt, desk.timeZone, language)),
               })
         }
-        action={{ label: t("history.title"), onPress: () => openWay("history", eventId) }}
       />
     );
   if (view.rewards.length === 0)

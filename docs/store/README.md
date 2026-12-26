@@ -1,7 +1,8 @@
 # Store submission pack
 
-Everything the two stores ask for, ready to copy. Written for version **1.0.1** of the app, its first submission. First prepared 2026-11-13
-(T-806), brought up to date on 2026-12-24 from the app as it is built and from the stores' own pages of that month (section 10). Nothing here was
+Everything the two stores ask for, ready to copy. Written for version **1.0.2** of the app, its first submission. First prepared 2026-11-13
+(T-806), brought up to date on 2026-12-24 from the app as it is built and from the stores' own pages of that month (section 10). 1.0.2 (2026-12-25) only adds
+`expo-brightness`, which changes no answer in any form. Nothing here was
 entered into a store, and the T-806 box stays unticked until something is.
 
 **Section 1 is the owner's list.** Everything after it is for the engineer who helps.
@@ -119,6 +120,7 @@ never ask again until the next update.
 | `expo-secure-store`, `@react-native-async-storage/async-storage` | The sign-in and the random installation number, on the phone only |
 | `expo-device`, `expo-application` | The phone's model, **sent at every sign-in** so the player can see which phones are signed in, and in a problem report the player writes. On Android the app also reads once which invitation link led to the installation, and opens that invitation |
 | `expo-audio` | Plays short sounds; no recording |
+| `expo-brightness` | Makes the screen bright while the player's own code is open, and puts it back; reads nothing else |
 | `react-native-view-shot`, `expo-sharing`, `expo-clipboard` | Draws a picture to share, opens the phone's share sheet, copies a code |
 | `expo-location` | **Not in the store build** (ADR-856, section 7) |
 
@@ -154,6 +156,7 @@ package asks for and our settings remove. Only `CAMERA` and `POST_NOTIFICATIONS`
 | `SYSTEM_ALERT_WINDOW` | Taken out | No window over other apps |
 | `USE_BIOMETRIC` | Taken out | Not used |
 | `USE_FINGERPRINT` | Taken out | Not used |
+| `WRITE_SETTINGS` | Taken out | The app makes only its own page brighter, never the phone's setting |
 
 **A camera is wanted, not needed** (`uses-feature`, `required="false"`): without that line Google Play hides an app with the `CAMERA` permission from every phone and tablet that
 has no back camera with autofocus. Everything but scanning and taking a photo works there.

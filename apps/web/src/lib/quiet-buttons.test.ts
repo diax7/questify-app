@@ -5,16 +5,8 @@ import { describe, expect, it } from "vitest";
 /**
  * A light button (`variant="quiet"`) is Cancel or Discard, beside a button with a box. An action of a row or a page is the
  * row's one visible button or a line of its `RowMenu`: a light one looks like text, and a harmful one like a harmless one
- * (OD-04, `docs/design/WEB_PARTS.md`). The older ones that remain are counted here. A page that is rebuilt has none; the
- * numbers only go down, and no file joins.
+ * (OD-04, `docs/design/WEB_PARTS.md`).
  */
-const OLD_LIGHT_BUTTONS: Readonly<Record<string, number>> = {
-  "components/CodeStep.tsx": 2,
-  "components/HomeContentFields.tsx": 1,
-  "components/SurveyResults.tsx": 1,
-  "components/SurveyShare.tsx": 2,
-};
-
 const SRC = join(import.meta.dirname, "..");
 
 /** The light buttons and links of a file whose words are not Cancel or Discard. */
@@ -45,7 +37,7 @@ describe("light buttons", () => {
   });
 
   it("are only Cancel and Discard: an action has a button of its own or a line in a RowMenu", () => {
-    const more = counts().filter(([file, found]) => found > (OLD_LIGHT_BUTTONS[file] ?? 0));
+    const more = counts().filter(([, found]) => found > 0);
     expect(more, "Give the row one visible button and put the rest into its RowMenu.").toEqual([]);
   });
 });

@@ -42,3 +42,32 @@
 .reach + .line {
   margin-block-start: var(--space-xs);
 }
+
+/* A message about something that went wrong stays until it is closed, and it may ask to look here again. So it stands over
+   these lines: the more of them there are, the higher (`.toasts` in `ui/overlay.module.css`). */
+:is(html, dialog):has(.becomes > p) {
+  --toast-rise: 8.75rem;
+}
+
+:is(html, dialog):has(.becomes > :nth-child(3)) {
+  --toast-rise: 12.25rem;
+}
+
+:is(html, dialog):has(.becomes > :nth-child(5)) {
+  --toast-rise: 15.5rem;
+}
+
+/* In the save bar of the levels on a phone most lines need two rows. */
+@media (max-width: 40rem) {
+  html:has(.becomes > p) {
+    --toast-rise: 10.5rem;
+  }
+
+  html:has(.becomes > :nth-child(3)) {
+    --toast-rise: 15rem;
+  }
+
+  html:has(.becomes > :nth-child(5)) {
+    --toast-rise: 20rem;
+  }
+}

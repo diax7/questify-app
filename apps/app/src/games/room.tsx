@@ -23,4 +23,9 @@ export function BoardRoom({ children }: Readonly<{ children: (room: Room) => Rea
   );
 }
 
-const s = StyleSheet.create({ room: { flex: 1 } });
+/** A board that keeps its shape stands in the middle of the room it cannot fill: on a tall phone there is much under it. */
+export const InRoom = ({ children }: Readonly<{ children: ReactNode }>) => (
+  <View style={s.middle}>{children}</View>
+);
+
+const s = StyleSheet.create({ room: { flex: 1 }, middle: { flex: 1, justifyContent: "center" } });

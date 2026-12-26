@@ -9,10 +9,13 @@ import { Screen } from "#src/components/Screen.tsx";
 import { Segmented } from "#src/components/Segmented.tsx";
 import { Failed, StateView } from "#src/components/StateView.tsx";
 import { TimeBar } from "#src/components/TimeBar.tsx";
-import { DeskItems } from "#src/event/DeskItems.tsx";
+import { DeskItems, type ReadyFor } from "#src/event/DeskItems.tsx";
+import { countdown } from "#src/event/shop-api.ts";
+import { useClock } from "#src/event/use-clock.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { CodeCard } from "#src/my-qr/CodeCard.tsx";
 import { ResetSheet } from "#src/my-qr/ResetSheet.tsx";
+import { useBrightScreen } from "#src/my-qr/use-bright-screen.ts";
 import { useFixedCode } from "#src/my-qr/use-fixed-code.ts";
 import { useLiveCode } from "#src/my-qr/use-live-code.ts";
 import { ProfileGate } from "#src/questify/ProfileGate.tsx";
@@ -49,6 +52,32 @@ function KioskCode({ toFixed }: Readonly<{ toFixed: () => void }>) {
   );
 }
 
+/** How long the desk still has something ready for this code (ADR-151), by the second. */
+function DeskTime({ until, aheadMs }: ReadyFor) {
+  const { t } = useI18n();
+  const time = countdown(until, useClock("second") + aheadMs);
+  return (
+    <AppText variant="title" style={s.time}>
+      {t("souk.timeLeft", { time })}
+    </AppText>
+  );
+}
+
+/** What stands under the code: that it was changed, and the time the desk has for it. */
+function UnderCode({ changed, ready }: Readonly<{ changed: boolean; ready: ReadyFor | null }>) {
+  const { t } = useI18n();
+  return (
+    <>
+      {ready === null ? null : <DeskTime {...ready} />}
+      {changed ? (
+        <AppText variant="label" accessibilityRole="alert">
+          {t("myQr.resetDone")}
+        </AppText>
+      ) : null}
+    </>
+  );
+}
+
 /** The code an operator scans, and under it what the prize desk holds out (T-206). */
 function FixedCode({
   code,
@@ -61,27 +90,18 @@ function FixedCode({
 }>) {
   const { t } = useI18n();
   const { state } = usePlayer();
-  return (
-    <>
-      {code === null ? (
-        <Failed onRetry={again} size="section" />
-      ) : (
-        <CodeCard
-          code={code ?? null}
-          label={t("myQr.title")}
-          foot={
-            changed ? (
-              <AppText variant="label" accessibilityRole="alert">
-                {t("myQr.resetDone")}
-              </AppText>
-            ) : undefined
-          }
-        />
-      )}
-      {/* The desk has things for a player only: asked for a visitor it would lead away from the way to sign in. */}
-      {state.status === "signed_in" ? <DeskItems /> : null}
-    </>
-  );
+  const card = (ready: ReadyFor | null) =>
+    code === null ? (
+      <Failed onRetry={again} size="section" />
+    ) : (
+      <CodeCard
+        code={code ?? null}
+        label={t("myQr.title")}
+        foot={changed || ready !== null ? <UnderCode changed={changed} ready={ready} /> : undefined}
+      />
+    );
+  // The desk has things for a player only: asked for a visitor it would lead away from the way to sign in.
+  return state.status === "signed_in" ? <DeskItems code={card} /> : card(null);
 }
 
 function Pages({ first }: Readonly<{ first: Tab }>) {
@@ -92,8 +112,9 @@ function Pages({ first }: Readonly<{ first: Tab }>) {
   const { code, again, taken } = useFixedCode(me);
   const [asks, setAsks] = useState(false);
   const [changed, setChanged] = useState(false);
-  // In a queue, or in front of a kiosk, nobody touches the phone for a while.
+  // In a queue, or in front of a kiosk, nobody touches the phone for a while, and its code is read from the glass.
   useKeepAwake(undefined, QUIET);
+  useBrightScreen();
   const change =
     tab === "fixed" && typeof code === "string" ? (
       <RoundButton icon="refresh" label={t("myQr.reset")} onPress={() => setAsks(true)} />
@@ -130,7 +151,8 @@ function Pages({ first }: Readonly<{ first: Tab }>) {
  * My QR (FR-306, ADR-137): the player's fixed code, which an operator scans at a station. Showing it only says who the
  * player is; prizes need the player's own confirmation, under the code (T-206). A code someone else saw can be changed
  * at once. For kiosks (T-309b) shows the live code a kiosk reads instead. Opened from a quest (`event`, `quest`) it falls
- * silent the moment the team has confirmed that quest, and its seal takes the page (PE-17).
+ * silent the moment the team has confirmed that quest, and its seal takes the page (PE-17). While it is open the screen is as
+ * bright as the phone allows.
  */
 export function MyQrScreen() {
   const { t } = useI18n();
@@ -152,4 +174,5 @@ export function MyQrScreen() {
 const s = StyleSheet.create({
   // The room of the line that runs down, so the card does not grow when the first code comes.
   noTime: { height: 8 },
+  time: { fontSize: 24, lineHeight: 34, fontVariant: ["tabular-nums"] },
 });

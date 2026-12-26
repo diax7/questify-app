@@ -1,7 +1,8 @@
 import { useId, type ReactNode, type Ref } from "react";
-import { sectionLook, type SectionLook } from "#src/ui/section-look.ts";
 import styles from "#src/ui/surface.module.css";
 import { Titled } from "#src/ui/Titled.tsx";
+
+type SectionLook = "section" | "sub";
 
 function sectionClass(tone: "danger" | undefined): string {
   return tone === "danger" ? `${styles.section} ${styles.sectionDanger}` : styles.section;
@@ -9,15 +10,16 @@ function sectionClass(tone: "danger" | undefined): string {
 
 /**
  * One titled part of a page, as a landmark named by its heading. `actions` sit beside the title; `tone="danger"`
- * marks the part that deletes or ends things. `look` sets the title's size apart from its heading `level`. `as="article"`
- * is for a card repeated per record: named by its heading but not a landmark, so same-named cards stay legal.
+ * marks the part that deletes or ends things. Its title looks the same at either heading `level`, as `PagePart`'s does; the
+ * parts of a page made for reading (an event's, an invitation's) say `look="section"`. `as="article"` is for a card repeated
+ * per record: named by its heading but not a landmark, so same-named cards stay legal.
  */
 export function Section({
   as: Tag = "section",
   title,
   titleId,
   level = 2,
-  look,
+  look = "sub",
   description,
   info,
   actions,
@@ -28,7 +30,7 @@ export function Section({
   title: ReactNode;
   titleId?: string;
   level?: 2 | 3;
-  /** The title's look, `section` or `sub`; defaults from the level, so a card under a part's `h2` can keep the small one. */
+  /** `section` is the large title of a public page; every page people work on has the small one. */
   look?: SectionLook;
   description?: ReactNode;
   /** An `InfoTip` beside the title, for a part that truly needs explaining (ADR-370). */
@@ -39,21 +41,15 @@ export function Section({
 }>) {
   const ownId = useId();
   const id = titleId ?? ownId;
-  const Heading = level === 2 ? "h2" : "h3";
   return (
     <Tag className={sectionClass(tone)} aria-labelledby={id}>
       <div className={styles.sectionHeader}>
         <div className={styles.sectionText}>
           <div className={styles.titleRow}>
             <Titled info={info} title={title}>
-              <Heading
-                id={id}
-                className={
-                  sectionLook(level, look) === "section" ? styles.sectionTitle : styles.subTitle
-                }
-              >
+              <Title id={id} level={level} look={look}>
                 {title}
-              </Heading>
+              </Title>
             </Titled>
           </div>
           {description === undefined ? null : <p className={styles.muted}>{description}</p>}
@@ -62,6 +58,20 @@ export function Section({
       </div>
       {children}
     </Tag>
+  );
+}
+
+function Title({
+  id,
+  level,
+  look,
+  children,
+}: Readonly<{ id: string; level: 2 | 3; look: SectionLook; children: ReactNode }>) {
+  const Heading = level === 2 ? "h2" : "h3";
+  return (
+    <Heading id={id} className={look === "section" ? styles.sectionTitle : styles.subTitle}>
+      {children}
+    </Heading>
   );
 }
 
@@ -139,11 +149,6 @@ export function FactList({ label, children }: Readonly<{ label: string; children
       {children}
     </dl>
   );
-}
-
-/** A list of cards with a small gap. */
-export function CardList({ children }: Readonly<{ children: ReactNode }>) {
-  return <ul className={styles.list}>{children}</ul>;
 }
 
 /** Related panels that can share a row when each has enough space for its actions. */

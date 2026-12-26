@@ -38,7 +38,7 @@ function Outline({ kind }: Readonly<{ kind: Kind }>) {
     <Loading>
       <View style={s.shelf}>
         {Array.from({ length: 6 }, (_, tile) => (
-          <Bone key={tile} width={width} height={kind === "title" ? 80 : size + 62} radius={18} />
+          <Bone key={tile} width={width} height={kind === "title" ? 80 : size + 82} radius={18} />
         ))}
       </View>
     </Loading>

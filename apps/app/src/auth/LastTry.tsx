@@ -10,12 +10,16 @@ const triesLeft = (count: number): MessageKey =>
       ? "arrival.wrongCodeTwo"
       : "arrival.wrongCodeFew";
 
-/** What came of the last try with a code: how many are left after a wrong one, or what else went wrong. */
+/**
+ * What came of the last try with a code: how many are left after a wrong one, or what else went wrong. It is `over` with
+ * the first new digit.
+ */
 export function LastTry({
   count,
   problem,
-}: Readonly<{ count: number | null; problem: LocalizedText | null }>) {
+  over,
+}: Readonly<{ count: number | null; problem: LocalizedText | null; over: boolean }>) {
   const { t, language } = useI18n();
-  if (count === null) return <Said words={problem?.[language]} />;
-  return <Said line words={t(triesLeft(count), { count })} />;
+  const words = count === null ? problem?.[language] : t(triesLeft(count), { count });
+  return <Said line={count !== null} words={over ? undefined : words} />;
 }

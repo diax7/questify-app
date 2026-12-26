@@ -33,8 +33,6 @@ export const settleDrawer = (): void => {
   window.dispatchEvent(new Event(SETTLED));
 };
 
-const ALWAYS = (): boolean => true;
-
 /** Holds a way of leaving back only while the edits are still there at that moment. */
 const onlyWhile =
   <Leaving extends Event>(holds: () => boolean, hold: (event: Leaving) => void) =>
@@ -78,8 +76,9 @@ function pressedLink(event: MouseEvent): URL | undefined {
  * A `page` is left when its path changes; a `drawer` lives in the address after the path, so any other address leaves it.
  * Sister pages that edit one draft together name their paths in `across`: going from one to the other leaves nothing.
  *
- * `holds` knows at once whether anything is still unsaved, where `dirty` is only as new as the last drawing: a form that
- * was saved closes its drawer in the same breath, and the browser's step back arrives before the page is drawn again.
+ * `holds` knows at once whether anything is unsaved, where `dirty` is only as new as the last drawing: a form that was
+ * saved closes its drawer in the same breath, and the browser's step back arrives before the page is drawn again. The same
+ * goes for the first letter typed, so the ways of leaving are always listened to and decided on when somebody leaves.
  *
  * It returns `release`: call it before the page itself changes the address with the edits still in the form (a drawer
  * that closes because the person chose to discard), so that this one change passes without a question.
@@ -89,7 +88,7 @@ export function useLeaveGuard(
   ask: (leave: () => void) => void,
   what: "page" | "drawer" = "page",
   across: readonly string[] = [],
-  holds: () => boolean = ALWAYS,
+  holds?: () => boolean,
 ): () => void {
   useHeldEdits(dirty);
   const router = useRouter();
@@ -98,12 +97,14 @@ export function useLeaveGuard(
   const released = useRef(false);
   const asking = useRef(ask);
   const sisters = useRef(across);
+  const unsaved = useRef(dirty);
   const still = useRef(holds);
   /** The browser's own entry for the place the edits are in, to put it back when Back has already left it. */
   const place = useRef<Readonly<{ address: string; entry: unknown }> | null>(null);
   useEffect(() => {
     asking.current = ask;
     sisters.current = across;
+    unsaved.current = dirty;
     still.current = holds;
   });
   useEffect(() => {
@@ -111,21 +112,20 @@ export function useLeaveGuard(
   }, [pathname, search]);
   useEffect(() => {
     released.current = false;
-    if (!dirty) {
-      return;
-    }
+  }, [dirty]);
+  useEffect(() => {
     const hold = (leave: () => void): void =>
       asking.current(() => {
         released.current = true;
         leave();
       });
-    const unsaved = (): boolean => still.current();
-    const beforeUnload = onlyWhile(unsaved, (event: BeforeUnloadEvent) => event.preventDefault());
+    const typed = (): boolean => still.current?.() ?? unsaved.current;
+    const beforeUnload = onlyWhile(typed, (event: BeforeUnloadEvent) => event.preventDefault());
     const leaves = (to: URL): boolean =>
       what === "drawer"
         ? leavesDrawer(window.location, to)
         : leavesEdits(window.location.pathname, to.pathname, sisters.current);
-    const onClick = onlyWhile(unsaved, (event: MouseEvent) => {
+    const onClick = onlyWhile(typed, (event: MouseEvent) => {
       const url = pressedLink(event);
       if (url === undefined || !leaves(url)) {
         return;
@@ -134,7 +134,7 @@ export function useLeaveGuard(
       event.stopPropagation();
       hold(() => router.push(`${url.pathname}${url.search}${url.hash}`));
     });
-    const onBack = onlyWhile(unsaved, (event: Event) => {
+    const onBack = onlyWhile(typed, (event: Event) => {
       const kept = place.current;
       if (released.current || kept === null) {
         return;
@@ -161,7 +161,7 @@ export function useLeaveGuard(
       window.removeEventListener(BACK_PRESSED, onBack);
       window.removeEventListener(SETTLED, onSettled);
     };
-  }, [dirty, router, what]);
+  }, [router, what]);
   return useCallback(() => {
     released.current = true;
   }, []);

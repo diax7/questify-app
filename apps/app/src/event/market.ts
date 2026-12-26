@@ -101,13 +101,19 @@ export function currentOffer(view: ShopView, reviewed: ShopReward, now: number):
   return offer.stage === "same" && offer.action === "redeem";
 }
 
-/** Keep live codes discoverable and the most urgent pickup first. Never infer expiry from a local clock. */
-export function groupPrizes(items: readonly MyRedemption[]) {
-  const pickup = items
-    .filter((item) => item.status === "reserved")
-    .sort((a, b) => deadline(a) - deadline(b));
+/**
+ * Keep live codes discoverable and the most urgent pickup first. Never infer expiry from a local clock. One that is over but
+ * `stays` keeps the place it had among those that wait.
+ */
+export function groupPrizes(
+  items: readonly MyRedemption[],
+  stays: (item: MyRedemption) => boolean = () => false,
+) {
+  const waits = (item: MyRedemption) =>
+    item.status === "reserved" || (!isLive(item) && stays(item));
+  const pickup = items.filter(waits).sort((a, b) => deadline(a) - deadline(b));
   const codes = items.filter((item) => item.status === "delivered");
-  const history = items.filter((item) => item.status !== "delivered" && item.status !== "reserved");
+  const history = items.filter((item) => !isLive(item) && !waits(item));
   return { pickup, codes, history };
 }
 

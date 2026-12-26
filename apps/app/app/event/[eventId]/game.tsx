@@ -26,7 +26,7 @@ import { StateView } from "#src/components/StateView.tsx";
 import { lastTry } from "#src/event/award.ts";
 import { useEvent } from "#src/event/EventContext.tsx";
 import { EventPage } from "#src/event/EventScreen.tsx";
-import { attemptsLine, overLine, type RoundOver } from "#src/event/game-words.ts";
+import { attemptsLine, overWords, type RoundOver } from "#src/event/game-words.ts";
 import {
   issuedRounds,
   pendingResultOf,
@@ -154,6 +154,11 @@ function Lost({ round, end }: Readonly<{ round: OpenRound; end: RoundOver }>) {
   const { eventId } = useEvent();
   const { questId, sheet } = round;
   const { attempts } = sheet;
+  const { title, line } = overWords(t, end, language);
+  const tries =
+    end.kind === "short"
+      ? attemptsLine(t, { attempts, attemptsLeft: end.attemptsLeft }, language)
+      : undefined;
   const { back } = useWaysToTrail(eventId);
   const { busy, none, start } = useNewRound(questId, (roundId) => router.setParams({ roundId }));
   const leave = { label: t("moment.backToTrail"), onPress: back };
@@ -162,12 +167,8 @@ function Lost({ round, end }: Readonly<{ round: OpenRound; end: RoundOver }>) {
     <View style={s.lost}>
       <StateView
         pose="coffee"
-        title={overLine(t, end, language)}
-        fact={
-          end.kind === "short"
-            ? attemptsLine(t, { attempts, attemptsLeft: end.attemptsLeft }, language)
-            : undefined
-        }
+        title={title}
+        fact={[line, tries].filter((part) => part !== undefined).join("\n") || undefined}
         alert
         {...(end.kind === "done" ? { action: leave } : { action: again, second: leave })}
       />

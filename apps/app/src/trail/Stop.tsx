@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import { Guide } from "#src/art/Guide.tsx";
-import { IDEA_ART, questArt } from "#src/art/meaning.ts";
+import { IDEA_ART, pictureKind, questArt } from "#src/art/meaning.ts";
 import { CurrencyIcon } from "#src/components/Amount.tsx";
 import { AppText } from "#src/components/AppText.tsx";
 import { Tag } from "#src/components/Tag.tsx";
@@ -52,7 +52,7 @@ function Glow({ parts, playing }: Readonly<{ parts: Parts; playing: Playing | un
   );
 }
 
-/** The post beside a stop, its lamp hanging in front of it. A finished stop's burns. */
+/** The post beside a stop, its lamp hanging in front of it. It burns once the quest was done, also if it can be done again. */
 function Post({
   parts,
   view,
@@ -64,12 +64,12 @@ function Post({
     <At
       box={parts.post}
       turned={parts.atStart === rtl}
-      style={view.look === "shut" ? s.asleepPost : null}
+      style={view.look === "shut" && !view.lit ? s.asleepPost : null}
     >
       <Changed
         from="post-unlit"
         to="post-lit"
-        done={view.look === "done"}
+        done={view.lit}
         playing={playing}
         span={SPANS.lamp}
         size={width}
@@ -192,12 +192,13 @@ export function Worth({
   view,
   style,
   playing,
-}: Readonly<{ view: StopView; style?: StyleProp<ViewStyle> }> & Moment) {
+  unsaid,
+}: Readonly<{ view: StopView; style?: StyleProp<ViewStyle>; unsaid?: boolean }> & Moment) {
   const { points, mark, look } = view;
   if (points === null && mark === null) return null;
   const hot = mark?.tone === "hot";
   return (
-    <View style={[s.worth, style]}>
+    <View aria-hidden={unsaid} style={[s.worth, style]}>
       {hot ? <Fact mark={mark} /> : null}
       <Points points={points} look={look} playing={playing} />
       {hot ? null : <Fact mark={mark} />}
@@ -231,8 +232,9 @@ function Label({
       >
         {view.title}
       </AppText>
-      <Worth view={view} style={[line, atEnd && s.atEnd]} playing={playing} />
-      <PresentedBy small sponsor={sponsor} />
+      {/* The stop's own name says all of it: here it is only seen. */}
+      <Worth unsaid view={view} style={[line, atEnd && s.atEnd]} playing={playing} />
+      <PresentedBy unsaid small sponsor={sponsor} />
     </Words>
   );
 }
@@ -274,10 +276,11 @@ export function Stop({
   onOpen: (questId: string) => void;
 }>) {
   const parts = partsOf(row, width, words);
-  const { type, id } = row.quest;
+  const { id } = row.quest;
+  const type = pictureKind(row.quest);
   return (
     <>
-      {view.look === "done" ? <Glow parts={parts} playing={playing} /> : null}
+      {view.lit ? <Glow parts={parts} playing={playing} /> : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={view.said}

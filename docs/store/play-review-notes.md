@@ -1,6 +1,6 @@
 # Google Play Console: sign-in details, testing and the first release
 
-Where: Play Console > the app > Monitor and improve > Policy and programs > App content > Sign-in details. Brought up to date 2026-12-24 for version 1.0.1. The values in `{{ }}` are those of
+Where: Play Console > the app > Monitor and improve > Policy and programs > App content > Sign-in details. Brought up to date 2026-12-24 for version 1.0.2. The values in `{{ }}` are those of
 `app-store-review-notes.md` section 0: the **same** number, the **same** six digits and the same window for both stores. Google can take up to 7 days, so open the window for 30.
 
 **Changed since November:** location is gone; the instructions are split into four short sets; the notification icon and the store build settings exist now.

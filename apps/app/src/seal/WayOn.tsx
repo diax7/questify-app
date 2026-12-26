@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { EXPEDITION as c, type Language, type Theme } from "@questify/shared";
 import { Pressable, View } from "react-native";
 import { Art } from "#src/art/Art.tsx";
-import { questArt } from "#src/art/meaning.ts";
+import { pictureKind, questArt } from "#src/art/meaning.ts";
 import type { ArtName } from "#src/art/registry.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { useTone } from "#src/components/Tone.tsx";
@@ -19,13 +19,9 @@ export const WAY_HEIGHT = 64;
 export type WayLook = Readonly<{ label: string; to?: Readonly<{ art: ArtName; title: string }> }>;
 
 /** "Up next" with the picture and the name of that quest. */
-export const toQuest = (
-  label: string,
-  { type, title }: NamedQuest,
-  language: Language,
-): WayLook => ({
+export const toQuest = (label: string, quest: NamedQuest, language: Language): WayLook => ({
   label,
-  to: { art: questArt(type).icon, title: textIn(title, language) },
+  to: { art: questArt(pictureKind(quest)).icon, title: textIn(quest.title, language) },
 });
 
 /**

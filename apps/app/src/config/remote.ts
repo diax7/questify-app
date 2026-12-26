@@ -60,6 +60,10 @@ export async function loadConfig(
   return (await keepFresh(deps.store, key, answer)) ?? usable(cached);
 }
 
+/** The event's own words as this phone last had them; undefined before its first visit there. */
+export const keptTerms = async (store: KeyValueStore, event: string) =>
+  usable(await readCached(store, configKeyOf(event)))?.terms;
+
 /** The GET for the platform's or the event's copy, with the cached tag unless the caller asked for a full read. */
 function configRequest(
   options: Readonly<{ revalidate?: boolean; event?: string }>,

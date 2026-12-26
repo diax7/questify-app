@@ -1,4 +1,4 @@
-import { eventImagePath, passportLogoPath } from "@questify/shared";
+import { eventImagePath, passportLogoPath, type ImageSize } from "@questify/shared";
 import type { AuthedResult } from "#src/api/session.ts";
 
 /** How long before its end a signed URL is read again: an image that starts loading keeps a working link. */
@@ -11,8 +11,21 @@ const MOST_KEPT = 200;
  */
 export const PASSPORT_LOGO = "passport-logo";
 
-const pathOf = (eventId: string, imageId: string): string =>
-  imageId === PASSPORT_LOGO ? passportLogoPath(eventId) : eventImagePath(eventId, imageId);
+/** The small copy of a picture is made for a place up to this wide (`IMAGE_SIZES`). */
+const SMALL_UP_TO = 200;
+
+/** The size to ask for in a place this wide; undefined for the picture itself. An event's banner has a `medium` one too. */
+export const sizeFor = (width: number): ImageSize | undefined =>
+  width > SMALL_UP_TO ? undefined : "small";
+
+/** The address of the picture itself, by that of one of its copies. */
+export const wholePicture = (path: string): string => path.split("?")[0] ?? path;
+
+const pathOf = (eventId: string, imageId: string, size?: ImageSize): string =>
+  imageId === PASSPORT_LOGO ? passportLogoPath(eventId) : eventImagePath(eventId, imageId, size);
+
+const keyOf = (eventId: string, imageId: string, size?: ImageSize): string =>
+  `${eventId}/${imageId}/${size ?? "whole"}`;
 
 export type SignedImage = Readonly<{ url: string; expiresAt: number }>;
 
@@ -36,11 +49,19 @@ const answerOf = (result: AuthedResult): SignedImage | null => {
 };
 
 /**
- * The signed URLs of organizer images (ADR-829), one read per image while its URL lasts: the app asks the event's image
+ * The signed URLs of organizer images (ADR-829), one read per image and size while its URL lasts: the app asks the event's image
  * door for JSON (never following a redirect with its token) and draws the bucket's URL itself. A refusal, no bucket or
  * no network gives null, and the caller draws Questify's own art.
  */
 export function createImageUrls(request: Request, now: () => number = Date.now) {
+  const get = (path: string) => request({ method: "GET", path });
+  /** A server from before a size answers 404 to it: then the whole picture is asked for. */
+  const ask = async (path: string): Promise<SignedImage | null> => {
+    const result = await get(path);
+    const whole = wholePicture(path);
+    const unknown = whole !== path && result.kind === "error" && result.status === 404;
+    return answerOf(unknown ? await get(whole) : result);
+  };
   const kept = new Map<string, SignedImage>();
   const pending = new Map<string, Promise<SignedImage | null>>();
   const drawn = new Set<string>();
@@ -50,22 +71,22 @@ export function createImageUrls(request: Request, now: () => number = Date.now) 
   };
   return {
     /** A URL still good now, without asking: what a screen draws at once on a second visit. */
-    known: (eventId: string, imageId: string): SignedImage | undefined =>
-      fresh(`${eventId}/${imageId}`),
+    known: (eventId: string, imageId: string, size?: ImageSize): SignedImage | undefined =>
+      fresh(keyOf(eventId, imageId, size)),
     /** The picture at this URL is on the screen: the phone holds it now, and draws it at once the next time. */
     drew: (url: string): void => {
       if (drawn.size >= MOST_KEPT) drawn.clear();
       drawn.add(url);
     },
     wasDrawn: (url: string): boolean => drawn.has(url),
-    read: (eventId: string, imageId: string): Promise<SignedImage | null> => {
-      const key = `${eventId}/${imageId}`;
+    read: (eventId: string, imageId: string, size?: ImageSize): Promise<SignedImage | null> => {
+      const key = keyOf(eventId, imageId, size);
       const found = fresh(key);
       if (found !== undefined) return Promise.resolve(found);
       const waiting = pending.get(key);
       if (waiting !== undefined) return waiting;
-      const asked = request({ method: "GET", path: pathOf(eventId, imageId) })
-        .then(answerOf, () => null)
+      const asked = ask(pathOf(eventId, imageId, size))
+        .catch(() => null)
         .then((answer) => {
           pending.delete(key);
           if (answer !== null) {

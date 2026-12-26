@@ -105,7 +105,7 @@ function Nothing({ place, over }: Readonly<{ place: Place; over: boolean }>) {
       title={t("studio.empty.codes")}
       action={
         over ? undefined : (
-          <ButtonLink href={`${eventPages(place)}/quests?new=1`}>
+          <ButtonLink changes href={`${eventPages(place)}/quests?new=1`}>
             {t("studio.empty.codes.action")}
           </ButtonLink>
         )

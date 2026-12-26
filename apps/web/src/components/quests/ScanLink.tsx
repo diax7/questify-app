@@ -33,14 +33,15 @@ function useSays(language: Language, quest: QuestView): string {
 
 /**
  * Where a quest's code is, and the way there: its sign on the page of codes, or its line there when it has none to print
- * and is scanned at a station, at a kiosk or by an operator.
+ * and is scanned at a station, at a kiosk or by an operator. Whoever does not get to see the codes reads it as words.
  */
 export function ScanLink({
   language,
   quest,
   href,
-}: Readonly<{ language: Language; quest: QuestView; href: string }>) {
+}: Readonly<{ language: Language; quest: QuestView; href: string | undefined }>) {
   const says = useSays(language, quest);
+  if (href === undefined) return says;
   return (
     <TextLink className={styles.scan} href={href}>
       <Icon name="scan" />

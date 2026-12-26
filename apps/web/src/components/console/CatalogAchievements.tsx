@@ -19,8 +19,11 @@ import {
 } from "#src/components/console/PlayerView.tsx";
 import views from "#src/components/console/player-view.module.css";
 import { useAgreed, type Question } from "#src/components/console/use-agreed.ts";
-import { useRowBack } from "#src/components/console/use-row-back.ts";
+import { useDraft } from "#src/components/console/use-draft.ts";
+import { useRowBack, type Rows } from "#src/components/console/use-row-back.ts";
 import { useSaving } from "#src/components/console/use-saving.ts";
+import { useUnchanged, type Source } from "#src/components/console/use-unchanged.ts";
+import { Fixed } from "#src/components/event/Fixed.tsx";
 import { NumberField } from "#src/components/NumberField.tsx";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
 import { MEDAL_ART } from "#src/lib/art-meaning.ts";
@@ -30,10 +33,12 @@ import {
   ACHIEVEMENTS_API,
   TIERS,
   achievementDraftOf,
+  amountLabel,
   checkAchievement,
   isAchievementDirty,
   loweredTiersOf,
   readAchievements,
+  readSavedAchievement,
   rowPath,
   unlockChoices,
   type AchievementDraft,
@@ -41,6 +46,7 @@ import {
 import { ITEMS_API, readItems } from "#src/lib/console-catalog-xp.ts";
 import { textIn } from "#src/lib/console-daily.ts";
 import { translatorFor, type Translate } from "#src/lib/language.ts";
+import type { PostResult } from "#src/lib/post-json.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
 import { ArtImage } from "#src/ui/ArtImage.tsx";
@@ -48,14 +54,25 @@ import { Button } from "#src/ui/Button.tsx";
 import { Muted, Notice, ScreenReaderOnly } from "#src/ui/Feedback.tsx";
 import { Field, FieldGroup, Select } from "#src/ui/Field.tsx";
 import { focusFirst } from "#src/ui/focus-first.ts";
+import { infoTip } from "#src/ui/info.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
 import { useToast } from "#src/ui/Toast.tsx";
 
 type Speaks = Readonly<{ language: Language }>;
 type Items = readonly ItemAdmin[];
+type Achievements = readonly AchievementAdmin[];
 type Tier = (typeof TIERS)[number];
 
+const ROWS: Rows<AchievementAdmin> = {
+  path: ACHIEVEMENTS_API,
+  read: readAchievements,
+  holds: (id) => (rows) => rows.filter((row) => row.id === id).map(achievementDraftOf),
+};
+
 const tierName = (t: Translate, tier: Tier): string => t(`console.catalog.achievements.${tier}`);
+
+/** The XP award of each medal, whose name is the one a sentence can use: "Gold tier". */
+const PAID = { bronze: "bronzeXp", silver: "silverXp", gold: "goldXp" } as const;
 
 /**
  * What a lower number pays, in one question (ADR-437): each lowered tier with its XP, whether its item comes with it, and
@@ -72,7 +89,7 @@ const payingOf =
     const [first = "", ...others] = TIERS.flatMap((tier) => {
       const pays = lowered[tier];
       const xp = formatNumber(pays?.xp ?? 0, language);
-      const line = t("console.catalog.lower.line", { tier: tierName(t, tier), xp });
+      const line = t("console.catalog.lower.line", { tier: t(amountLabel("xp", PAID[tier])), xp });
       return pays === undefined
         ? []
         : [pays.itemId === null ? line : `${line} ${t("console.catalog.lower.item")}`];
@@ -156,17 +173,22 @@ function AchievementRow({
   );
 }
 
+/** What a save tells its page: what the server answered, and whether it paid players, which nothing takes back. */
+type Done = (last: PostResult | null, paid: boolean) => void;
+
 /** What is typed about an achievement, what is wrong with it, and its save; one that pays players asks first. */
 function useAchievementForm(
   language: Language,
   row: AchievementAdmin,
-  done: (asked: boolean) => void,
+  source: Source<Achievements>,
+  done: Done,
 ) {
-  const [draft, setDraft] = useState(() => achievementDraftOf(row));
+  const { draft, put } = useDraft(row, achievementDraftOf);
   const [tried, setTried] = useState(false);
   const agreed = useAgreed(language);
-  const asked = useRef(false);
-  const { busy, taken, save } = useSaving(language, () => done(asked.current), agreed.own);
+  const unchanged = useUnchanged(language);
+  const paid = useRef(false);
+  const { busy, taken, save } = useSaving(language, (last) => done(last, paid.current), agreed.own);
   const checked = checkAchievement(row, draft);
   const send = (form: HTMLFormElement) => {
     setTried(true);
@@ -176,9 +198,13 @@ function useAchievementForm(
     }
     const { doc } = checked;
     void agreed.start(payingOf(language, textIn(row.name, language)), (yes) => {
-      asked.current = yes;
+      paid.current = yes;
       const payload = yes ? { ...doc, confirmed: true } : doc;
-      return save([{ method: "PUT", path: rowPath(ACHIEVEMENTS_API, row.id), payload }]);
+      return save(async () =>
+        (await unchanged(source, ROWS.holds(row.id))) === null
+          ? null
+          : [{ method: "PUT", path: rowPath(ACHIEVEMENTS_API, row.id), payload }],
+      );
     });
   };
   return {
@@ -187,7 +213,7 @@ function useAchievementForm(
     busy,
     dialog: agreed.dialog,
     unsaved: !taken && isAchievementDirty(row, draft),
-    change: (part: Partial<AchievementDraft>) => setDraft({ ...draft, ...part }),
+    change: (part: Partial<AchievementDraft>) => put({ ...draft, ...part }),
     send,
   };
 }
@@ -227,14 +253,27 @@ function Goals({
   );
 }
 
-/** The item it gives, of those that nothing else gives, and the medal that brings it. */
+/** The item it gives, of those that nothing else gives, and the medal that brings it. Once a player has it, it stays. */
 function Unlocks({
   language,
-  id,
+  row,
   items,
   form: { draft, busy, change },
-}: Speaks & Readonly<{ id: string; items: Items; form: Form }>) {
+}: Speaks & Readonly<{ row: AchievementAdmin; items: Items; form: Form }>) {
   const t = translatorFor(language);
+  const gives = achievementDraftOf(row);
+  const held = items.find(({ id }) => id === gives.itemId);
+  const stands = draft.itemId === gives.itemId && draft.itemTier === gives.itemTier;
+  if (stands && held?.locked.art === "owned") {
+    return (
+      <Fixed
+        label={t("console.catalog.achievements.unlocks")}
+        info={infoTip(t, "console.catalog.items.lock.owned")}
+      >
+        {tierName(t, gives.itemTier)} · {textIn(held.name, language)}
+      </Fixed>
+    );
+  }
   return (
     <FieldGroup layout="columns">
       <Field label={t("console.catalog.achievements.unlocks")}>
@@ -244,7 +283,7 @@ function Unlocks({
           onChange={(chose) => change({ itemId: chose.target.value })}
         >
           <option value="">{t("console.catalog.achievements.noItem")}</option>
-          {unlockChoices(items, id).map((item) => (
+          {unlockChoices(items, row.id).map((item) => (
             <option key={item.id} value={item.id}>
               {textIn(item.name, language)} · {t(`console.catalog.items.kind.${item.kind}`)}
             </option>
@@ -304,19 +343,21 @@ function AchievementCard({
 function AchievementDrawer({
   language,
   row,
+  source,
   items,
   close,
   done,
 }: Speaks &
   Readonly<{
     row: AchievementAdmin;
+    source: Source<Achievements>;
     /** Null while they could not be read: then what it unlocks stays as it is and is not shown. */
     items: Items | null;
     close: () => void;
-    done: (asked: boolean) => void;
+    done: Done;
   }>) {
   const t = translatorFor(language);
-  const form = useAchievementForm(language, row, done);
+  const form = useAchievementForm(language, row, source, done);
   const { draft, wrong, busy, unsaved, change, send, dialog } = form;
   return (
     <>
@@ -354,7 +395,7 @@ function AchievementDrawer({
         />
         <Goals language={language} metric={row.metric} form={form} />
         {items === null ? null : (
-          <Unlocks language={language} id={row.id} items={items} form={form} />
+          <Unlocks language={language} row={row} items={items} form={form} />
         )}
       </FormDrawer>
       {dialog}
@@ -370,7 +411,11 @@ function AchievementDrawer({
 export function CatalogAchievements({ language }: Speaks) {
   const t = translatorFor(language);
   const read = useConsoleRead(ACHIEVEMENTS_API, readAchievements);
-  const { state: given, reload: readItemsAgain } = useConsoleRead(ITEMS_API, readItems);
+  const {
+    state: given,
+    reload: readItemsAgain,
+    refresh: refreshItems,
+  } = useConsoleRead(ITEMS_API, readItems);
   const { editing, close } = useDrawerAddress();
   const { saved } = useToast();
   const items = given.kind === "ready" ? given.value : null;
@@ -378,9 +423,12 @@ export function CatalogAchievements({ language }: Speaks) {
   const reload = async () => {
     await Promise.all([read.reload(), readItemsAgain()]);
   };
-  const { back, dialog } = useRowBack(language, ACHIEVEMENTS_API, reload);
-  const goBack = (row: AchievementAdmin) =>
-    back(row.id, payingOf(language, textIn(row.name, language)));
+  const refresh = async () => {
+    await Promise.all([read.refresh(), refreshItems()]);
+  };
+  const { back, dialog } = useRowBack(language, ROWS, refresh);
+  const goBack = ({ id, name }: AchievementAdmin, known: Achievements) =>
+    back(id, known, payingOf(language, textIn(name, language)));
   return (
     <>
       {given.kind === "failed" ? (
@@ -403,7 +451,7 @@ export function CatalogAchievements({ language }: Speaks) {
                     language={language}
                     row={row}
                     items={items ?? []}
-                    back={() => goBack(row)}
+                    back={() => goBack(row, rows)}
                   />
                 ))}
               </List>
@@ -412,10 +460,12 @@ export function CatalogAchievements({ language }: Speaks) {
                   key={open.id}
                   language={language}
                   row={open}
+                  source={{ ...ROWS, known: rows, renew: refresh }}
                   items={items}
                   close={close}
-                  done={(asked) => {
-                    saved(asked ? undefined : () => goBack(open));
+                  done={(last, paid) => {
+                    const now = readSavedAchievement(last?.body);
+                    saved(paid || now === undefined ? undefined : () => goBack(open, now));
                     close();
                     void reload();
                   }}

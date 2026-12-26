@@ -273,6 +273,16 @@ test("shows a step's switches as left after Back and asks before dropping unsave
   await expect(stepBar(page)).toHaveAttribute("aria-valuenow", "2");
   await page.getByRole("button", { name: "رجوع" }).click();
   await expect(nameEn).toHaveValue("Najd Meetup");
+
+  // Skipping all of it would drop them too: its question says so, and the hurried Enter keeps them.
+  await nameEn.fill("Not saved yet");
+  await chooseInSetup(page, "تخطي الإعداد الموجّه");
+  const skipping = page.getByRole("alertdialog", { name: "تخطي الإعداد الموجّه؟" });
+  await expect(skipping).toContainText("لم تحفظ تغييراتك في هذه الخطوة");
+  await expect(skipping.getByRole("button", { name: "إلغاء" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(skipping).toHaveCount(0);
+  await expect(nameEn).toHaveValue("Not saved yet");
 });
 
 /** The review's list of a step that stands alone opens another step alone and saves nothing (FR-1756). */

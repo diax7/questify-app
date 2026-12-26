@@ -1,4 +1,5 @@
 import {
+  goalShutSchema,
   isNameDisplay,
   questPlaceAndTimeSchema,
   questValue,
@@ -13,6 +14,7 @@ import { equipmentOf } from "#src/questify/profile-api.ts";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import { readFinale, type Finale } from "#src/event/finale.ts";
 import { noteRank } from "#src/event/place.ts";
+import type { Quest } from "#src/event/quests-api.ts";
 import { readShopWindow, shopClosed } from "#src/event/shop-window.ts";
 import { lockNoteOf, type CommunityLock } from "#src/event/unlock.ts";
 import { eventStreakOf } from "#src/streaks/event-streak.ts";
@@ -32,6 +34,15 @@ export type Goal = Readonly<{
   /** A pinned reward a community goal still locks (T-306c): the card names the goal instead of what is left. */
   communityLock: CommunityLock | null;
 }>;
+
+/** The goal on Home. The shop itself says why a prize cannot be had now; here the server says it (`goalShutOf`). */
+export type HomeGoal = Goal &
+  Readonly<{
+    /** What keeps the player from reserving it now, whatever their points say; null for nothing, and from an older API. */
+    shut: string | null;
+    /** When it opens in the shop; null when it has no such time. */
+    opensAt: string | null;
+  }>;
 
 /** The player's revealed rank prize while it waits at the desk (FR-1718, T-214). */
 export type Win = Readonly<{
@@ -79,12 +90,14 @@ export type Home = Readonly<{
           points: number;
           type: string;
           quizMaxPoints?: number;
+          /** What an answer to it can be; an older API leaves it out. */
+          submission?: Quest["submission"];
         }>)
     | null;
   /** The shop as this player sees it (T-410, ADR-338); null while the shop switch is off, and from an older API. */
   shopWindow: ShopWindow | null;
   /** Null once the shop has closed: the balance can no longer be redeemed, so no goal is shown (ADR-337). */
-  goal: Goal | null;
+  goal: HomeGoal | null;
   win: Win | null;
   /** Set once the winners are revealed (T-307b): the full-screen finale celebration plays once. */
   finale: Finale | null;
@@ -178,19 +191,21 @@ const hasGoalShape = (
   typeof goal["soldOut"] === "boolean";
 
 /** The goal, or null: an older API sends none, and a goal this app cannot read is left out rather than break Home. */
-function readGoal(value: unknown): Goal | null {
+function readGoal(value: unknown): HomeGoal | null {
   if (!isRecord(value) || !hasGoalShape(value)) return null;
   const { rewardId, name, price, left, pinned, soldOut } = value;
   const image = typeof value["image"] === "string" ? value["image"] : null;
   const communityLock = lockNoteOf(value["communityLock"]);
-  return { rewardId, name, image, price, left, pinned, soldOut, communityLock };
+  const said = goalShutSchema.safeParse(value).data;
+  const now = { shut: said?.shut ?? null, opensAt: said?.opensAt ?? null };
+  return { rewardId, name, image, price, left, pinned, soldOut, communityLock, ...now };
 }
 
 /**
  * The goal, or null. Whatever an older API sends, a closed shop shows no goal: it would say "you have enough" about
  * points that can no longer be spent (ADR-337).
  */
-function goalFor(value: unknown, shopWindow: ShopWindow | null): Goal | null {
+function goalFor(value: unknown, shopWindow: ShopWindow | null): HomeGoal | null {
   return shopClosed(shopWindow) ? null : readGoal(value);
 }
 

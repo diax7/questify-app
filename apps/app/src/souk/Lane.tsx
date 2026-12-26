@@ -29,7 +29,7 @@ export function useWall(width: number) {
     () => ({
       onScroll: ({ nativeEvent }: Readonly<{ nativeEvent: NativeScrollEvent }>) =>
         setNear(Math.floor(Math.max(0, nativeEvent.contentOffset.y) / piece)),
-      scrollEventThrottle: 32,
+      scrollEventThrottle: 16,
       onContentSizeChange: (_width: number, high: number) => setHeight(high),
     }),
     [piece],

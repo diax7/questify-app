@@ -1,6 +1,12 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { APP_MESSAGES, MESSAGES, matrixRow, type MatrixRow } from "@questify/shared";
+import {
+  APP_MESSAGES,
+  MATRIX_MAX_LIMIT,
+  MESSAGES,
+  matrixRow,
+  type MatrixRow,
+} from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
   PAGES_ONLY,
@@ -12,15 +18,16 @@ import {
   editedIn,
   inUse,
   isChanged,
-  isDirty,
   isSameBody,
   keyPath,
   notOnPhone,
+  nowPath,
   reachOf,
   readMatrix,
   readNow,
   readSavedRow,
   revertBody,
+  storedIn,
   undoBody,
   wrongIn,
 } from "#src/lib/console-translations.ts";
@@ -47,6 +54,13 @@ describe("the addresses", () => {
   it("escapes a key", () => {
     expect(keyPath("nav.home")).toBe("/v1/admin/translations/nav.home");
     expect(keyPath("a/b")).toBe("/v1/admin/translations/a%2Fb");
+  });
+
+  it("asks for one text by its key, which one answer always holds: few keys hold another", () => {
+    expect(nowPath("nav.home")).toBe("/v1/admin/translations?q=nav.home&show=all&limit=100");
+    const keys = Object.keys(MESSAGES).map((key) => key.toLowerCase());
+    const found = keys.map((key) => keys.filter((other) => other.includes(key)).length);
+    expect(Math.max(...found)).toBeLessThan(MATRIX_MAX_LIMIT);
   });
 });
 
@@ -75,9 +89,9 @@ describe("editing a row", () => {
   it("is dirty only when a language differs from what players see, ignoring edges and digits", () => {
     const row = plain();
     const draft = draftOf(row);
-    expect(isDirty(row, draft)).toBe(false);
-    expect(isDirty(row, { ...draft, en: `  ${draft.en}  ` })).toBe(false);
-    expect(isDirty(row, { ...draft, en: "Start" })).toBe(true);
+    expect(editedIn(row, draft)).toEqual([]);
+    expect(editedIn(row, { ...draft, en: `  ${draft.en}  ` })).toEqual([]);
+    expect(editedIn(row, { ...draft, en: "Start" })).toEqual(["en"]);
   });
 
   it("sends only the changed language", () => {
@@ -125,7 +139,7 @@ describe("using the original", () => {
     const used = plain({ ar: null, en: "Start" });
     expect(bodyOf(used, { ...draftOf(used), en: null })).toEqual({ en: "" });
     const stale = counted({ ar: null, en: "You have gems" });
-    expect(isDirty(stale, draftOf(stale))).toBe(false);
+    expect(editedIn(stale, draftOf(stale))).toEqual([]);
     expect(bodyOf(stale, { ...draftOf(stale), en: null })).toEqual({ en: "" });
     expect(bodyOf(stale, { ...draftOf(stale), en: "" })).toEqual({ en: "" });
     expect(wrongIn(stale, { ...draftOf(stale), en: null })).toEqual([]);
@@ -133,8 +147,8 @@ describe("using the original", () => {
 
   it("changes nothing where nothing is stored", () => {
     const row = plain();
-    expect(isDirty(row, { ar: null, en: null })).toBe(false);
-    expect(isDirty(row, { ...draftOf(row), en: "" })).toBe(false);
+    expect(editedIn(row, { ar: null, en: null })).toEqual([]);
+    expect(editedIn(row, { ...draftOf(row), en: "" })).toEqual([]);
   });
 
   it("keeps a text nobody reads while only the other language changes", () => {
@@ -149,7 +163,7 @@ describe("when people read a change", () => {
   it("is on phones at once, and in the guided setup once its page is opened", () => {
     const row = plain();
     expect(reachOf(row, { ...draftOf(row), en: "Start" })).toBe("phones");
-    const setup = matrixRow(MESSAGES, "wizard.quests.title");
+    const setup = matrixRow(MESSAGES, "wizard.quests.name");
     expect(reachOf(setup, { ...draftOf(setup), en: "Which {questMany}?" })).toBe("page");
     const used = plain({ ar: null, en: "Start" });
     expect(reachOf(used, { ...draftOf(used), en: null })).toBe("phones");
@@ -159,6 +173,27 @@ describe("when people read a change", () => {
     const stale = counted({ ar: null, en: "You have gems" });
     expect(reachOf(stale, { ...draftOf(stale), en: null })).toBe("nobody");
     expect(reachOf(stale, { en: null, ar: "{points} {currency}" })).toBe("phones");
+  });
+});
+
+describe("what is looked at again right before a change goes", () => {
+  const read = counted({ ar: null, en: "{currency}: {points}" });
+  const holds = storedIn(read.key, { en: "Score: {points}" });
+
+  it("is what is stored of the text in the language that is sent", () => {
+    expect(holds([plain(), read])).toEqual([["{currency}: {points}"]]);
+    expect(holds([counted({ ar: null, en: null })])).toEqual([[null]]);
+    expect(storedIn(read.key, { ar: "", en: "" })([read])).toEqual([
+      ["{currency}: {points}", null],
+    ]);
+  });
+
+  it("is not the other language: a colleague may write that one meanwhile", () => {
+    expect(holds([{ ...read, stored: { ...read.stored, ar: "{points}" } }])).toEqual(holds([read]));
+  });
+
+  it("is nothing for a text that is gone", () => {
+    expect(holds([plain()])).toEqual([]);
   });
 });
 
@@ -207,7 +242,7 @@ describe("a text whose change would do nothing", () => {
   });
 
   it("is not one of the guided setup's: it reads what an admin changed, and no other page does", () => {
-    expect(["wizard.join.title", "setup.title"].map(notOnPhone)).toEqual([false, false]);
+    expect(["wizard.join.name", "setup.title"].map(notOnPhone)).toEqual([false, false]);
     const source = join(import.meta.dirname, "..");
     const readers = readdirSync(source, { recursive: true, encoding: "utf8" })
       .filter((file) => /\.tsx?$/.test(file) && !/\.test\./.test(file))

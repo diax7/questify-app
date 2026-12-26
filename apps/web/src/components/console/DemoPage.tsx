@@ -58,7 +58,7 @@ function DemoFacts({ language, demo }: Speaks & Readonly<{ demo: Demo }>) {
   const signedIn = reviewer?.lastSignInAt ?? null;
   return (
     <>
-      <Section title={t("console.reviewDemo.event")} look="sub">
+      <Section title={t("console.reviewDemo.event")}>
         <FactList label={t("console.reviewDemo.event")}>
           <dt>{t("console.player.ledger.event")}</dt>
           <dd>
@@ -76,7 +76,7 @@ function DemoFacts({ language, demo }: Speaks & Readonly<{ demo: Demo }>) {
           <dd>{formatNumber(demo.fictionalPlayers, language)}</dd>
         </FactList>
       </Section>
-      <Section title={t("console.reviewDemo.reviewer")} look="sub">
+      <Section title={t("console.reviewDemo.reviewer")}>
         <FactList label={t("console.reviewDemo.reviewer")}>
           <dt>{t("console.reviewDemo.phone")}</dt>
           <dd>

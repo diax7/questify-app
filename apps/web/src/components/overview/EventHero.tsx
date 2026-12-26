@@ -1,17 +1,17 @@
 "use client";
 
 import { useId, type CSSProperties } from "react";
+import { EventChip } from "#src/components/event/EventChip.tsx";
 import { EventCover } from "#src/components/event/EventCover.tsx";
 import { pagesOf } from "#src/components/overview/card-parts.tsx";
 import type { CardProps } from "#src/components/overview/EventCard.tsx";
 import { HERO_PANELS } from "#src/components/overview/HeroPanels.tsx";
 import styles from "#src/components/overview/overview.module.css";
 import { ON_COVER } from "#src/lib/covers.ts";
-import { nameFor, STATUS_TONE } from "#src/lib/events.ts";
+import { nameFor } from "#src/lib/events.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { whenFacts } from "#src/lib/spans.ts";
 import { AppLink } from "#src/ui/AppLink.tsx";
-import { Badge } from "#src/ui/Feedback.tsx";
 import { Facts } from "#src/ui/ListRow.tsx";
 
 /** The colours of the words on a cover, as their contrast is tested (`design/covers.test.ts`). */
@@ -43,9 +43,7 @@ export function EventHero({ language, card, now, several }: CardProps) {
         <div className={styles.onCover} style={WORDS_ON_COVER}>
           <p className={styles.when}>
             {t(`studio.home.${card.when}`)}
-            <Badge tone={STATUS_TONE[event.statusNow]}>
-              {t(`events.status.${event.statusNow}`)}
-            </Badge>
+            <EventChip language={language} event={event} />
           </p>
           <h2 id={titleId}>
             <AppLink className={styles.open} href={pagesOf(language, card.of)}>

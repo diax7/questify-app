@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  DAILY_LANGUAGES,
-  formatNumber,
-  type AdminDailyQuestion,
-  type Language,
-} from "@questify/shared";
+import { formatNumber, type AdminDailyQuestion, type Language } from "@questify/shared";
 import { useEffect, useRef, useState } from "react";
 import { Answer } from "#src/components/console/Answer.tsx";
 import styles from "#src/components/console/daily.module.css";
@@ -31,6 +26,7 @@ import {
   BLANK_QUESTION,
   MAX_OPTIONS,
   MIN_OPTIONS,
+  languagesOf,
   questionBodyOf,
   questionDraftOf,
   questionGaps,
@@ -284,7 +280,7 @@ function QuestionRead({
       }
       close={close}
     >
-      {DAILY_LANGUAGES.map((lang) => (
+      {languagesOf(question).map((lang) => (
         <DrawerPart key={lang} title={t(LANGUAGE_NAME_KEY[lang])}>
           <div lang={lang} dir={DIRECTION[lang]}>
             <Prose dir="auto">{question.prompt[lang]}</Prose>

@@ -3,13 +3,16 @@ import { EXPEDITION as c } from "@questify/shared";
 import { createElement as h, type ReactNode } from "react";
 import { Dimensions } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Camera } from "#src/components/use-camera.ts";
 
 const HOLDS = vi.hoisted(() => ({
   practice: false,
   camera: { granted: true, canAskAgain: true, status: "granted" },
 }));
 vi.mock("expo-router", () => ({ router: {}, useIsFocused: () => true }));
-vi.mock("expo-status-bar", () => ({ StatusBar: () => null }));
+vi.mock("expo-status-bar", () => ({
+  StatusBar: ({ style }: Readonly<{ style: string }>) => h("i", { "data-signs": style }),
+}));
 vi.mock("react-native-safe-area-context", async () => ({
   SafeAreaView: (await import("react-native")).View,
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
@@ -28,7 +31,7 @@ vi.mock("#src/platform/haptics.ts", () => ({ impactAsync: vi.fn(), notificationA
 
 const { AppText } = await import("#src/components/AppText.tsx");
 const { Card, Section } = await import("#src/components/Card.tsx");
-const { CameraBox } = await import("#src/components/Camera.tsx");
+const { CameraBox, CameraCard } = await import("#src/components/Camera.tsx");
 const { CameraPage } = await import("#src/components/CameraPage.tsx");
 const { Moment } = await import("#src/components/Moment.tsx");
 const { AboveDock } = await import("#src/components/PageBody.tsx");
@@ -78,6 +81,8 @@ const rgb = (hex: string) =>
 const atNight = (children: ReactNode) => draw(h(Moment, { children }));
 const sheet = (more: Partial<Parameters<typeof Sheet>[0]> = {}) =>
   draw(h(Sheet, { visible: true, title: "Rules", onClose: nothing, children: "BODY", ...more }));
+/** The colour a sheet asks for the clock and the battery. */
+const signs = (html: string) => /data-signs="(\w+)"/u.exec(html)?.[1];
 const camera = (language: "ar" | "en" = "en") =>
   draw(h(CameraPage, { title: "Scan", back: true, onRead: nothing, children: "tools" }), {
     language,
@@ -89,6 +94,19 @@ const signUnder = (look: "busy" | "wrong") => {
   const notice = { text: "Words", look };
   const html = draw(h(CameraPage, { title: "Scan", back: true, onRead: nothing, notice }));
   return boxWith(html, "min-height:48px");
+};
+/** What a browser that said no is answered with after the person tried again. */
+const stillRefused = (language: "ar" | "en") => {
+  const refused: Camera = {
+    state: "refused",
+    act: nothing,
+    asking: false,
+    noes: 1,
+    light: undefined,
+    turnLight: nothing,
+    didNotStart: nothing,
+  };
+  return draw(h(CameraCard, { size: "page", camera: refused }), { language });
 };
 const cameraBox = (on = true) => draw(h(CameraBox, { on, height: 260, onRead: nothing }));
 
@@ -209,6 +227,19 @@ describe("a sheet", () => {
   });
 });
 
+describe("the phone's own signs over a sheet", () => {
+  it("fit a sheet of the whole height, and stay the page's over a lower one", () => {
+    expect(signs(sheet({ page: true }))).toBe("dark");
+    expect(signs(sheet({ bare: true, tone: "night" }))).toBe("light");
+    expect(signs(sheet())).toBeUndefined();
+  });
+
+  it("stay the page's in the middle of a large screen", () => {
+    window(1024, 900);
+    expect(signs(sheet({ page: true }))).toBeUndefined();
+  });
+});
+
 describe("a page that is a camera", () => {
   it("has Back and its title over the picture, and its tools under the thumb", () => {
     inOrder(camera(), ["<video", 'aria-label="Back"', "Scan", "tools"]);
@@ -255,12 +286,19 @@ describe("a page that is a camera", () => {
     expect(colourOf(signUnder("wrong"), "Words")).toBe(rgb(c.cream));
   });
 
-  it("offers one way on when the camera is refused", () => {
+  it("tries again in a browser, and says where the camera is allowed only when it still says no", () => {
     HOLDS.camera = { granted: false, canAskAgain: true, status: "denied" };
     const html = camera();
     expect(html).not.toContain("<video");
-    inOrder(html, ["Scan", "The camera scans codes", "Continue"]);
-    expect(camera("ar")).toContain("متابعة");
+    inOrder(html, ["Scan", "The camera scans codes", "Try again"]);
+    expect(html).not.toContain("Allow the camera");
+    expect(camera("ar")).toContain("إعادة المحاولة");
+  });
+
+  it("answers a second no in a line that is read out", () => {
+    const [, line = ""] = /role="alert"[^>]*>([^<]+)</u.exec(stillRefused("en")) ?? [];
+    expect(line).toBe("Allow the camera in your browser&#x27;s settings.");
+    inOrder(stillRefused("ar"), ["اسمح بالكاميرا من إعدادات المتصفح.", "إعادة المحاولة"]);
   });
 
   it("leads to the phone's settings when only they can change it", () => {

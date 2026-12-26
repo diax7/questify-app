@@ -20,8 +20,9 @@ export const recapRankSchema = z.discriminatedUnion("state", [
 export type RecapRank = z.infer<typeof recapRankSchema>;
 
 /**
- * `GET /v1/events/{id}/recap` (T-410, FR-752): only what the player already sees. No username, character, score,
- * balance, player count, join code, link or id other than the event's own. The app shows up to 3 souvenirs and "+N".
+ * `GET /v1/events/{id}/recap` (T-410, FR-752): only what the player already sees, and what everybody did together. No
+ * username, character, score, balance, player count, join code, link or id other than the event's own. The app shows up
+ * to 3 souvenirs and "+N".
  */
 export const eventRecapSchema = z.object({
   event: z.object({ id: z.uuid(), name: bilingual, date: localDate, city: bilingual.nullable() }),
@@ -30,5 +31,10 @@ export const eventRecapSchema = z.object({
   questsDone: z.number().int().nonnegative(),
   /** The souvenirs this event gave the player, in earned order; empty leaves that part out. */
   souvenirs: z.array(recapSouvenirSchema),
+  /**
+   * How many quests everybody finished together, each player's first time counted once, for the winners' scene; left out
+   * until the winners are known, and by an API from before 0266.
+   */
+  together: z.number().int().nonnegative().optional(),
 });
 export type EventRecap = z.infer<typeof eventRecapSchema>;

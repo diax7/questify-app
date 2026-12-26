@@ -12,13 +12,18 @@ import {
   type RefObject,
 } from "react";
 import { rowId } from "#src/components/console/TextRows.tsx";
-import { useChange } from "#src/components/organizer/use-change.ts";
+import { useCalls } from "#src/components/console/use-saving.ts";
+import { useUnchanged } from "#src/components/console/use-unchanged.ts";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
 import { listingOf, readAhead, textsWith, type Place } from "#src/lib/console-texts.ts";
 import {
   isSameBody,
   keyPath,
+  nowPath,
+  readMatrix,
   readSavedRow,
+  revertBody,
+  storedIn,
   undoBody,
   type RowBody,
 } from "#src/lib/console-translations.ts";
@@ -28,6 +33,7 @@ import { byName, partsOf, type Part } from "#src/lib/text-screens.ts";
 import type { useChangedTexts } from "#src/lib/use-changed-texts.ts";
 import { hasUnsaved } from "#src/lib/use-leave-guard.ts";
 import type { ListFilter } from "#src/ui/ListToolbar.tsx";
+import { useToast } from "#src/ui/Toast.tsx";
 
 type Rows = readonly MatrixRow[];
 
@@ -65,17 +71,20 @@ export function useListing(
   return { texts, listing, parts, words, name: [place, show, looked].join(" ") };
 }
 
+/** The open text, the list it was opened in, and the one it stands over now. */
+type Open = Readonly<{ key: string; list: string; over: string }>;
+
 /**
  * The one open text, and the question before anything typed in it would go. When the list is narrowed to something else
- * (`name`), an open row with nothing typed in it closes; one that holds something stays, and is `first` from then on.
+ * (`name`), an open row with nothing typed in it closes then; one that holds something stays, and is `first` as long as
+ * the list is another one.
  */
 export function useOpenText(language: Language, name: string) {
-  const [open, setOpen] = useState<Readonly<{ key: string; list: string }> | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
   const [typed, setTyped] = useState(false);
   const { ask, dialog } = useConfirmation(language);
-  const first = open !== null && open.list !== name;
-  if (first && !typed) {
-    setOpen(null);
+  if (open !== null && open.over !== name) {
+    setOpen(typed || open.list === name ? { ...open, over: name } : null);
   }
   const guarded = useCallback(
     (step: () => void) => {
@@ -97,11 +106,12 @@ export function useOpenText(language: Language, name: string) {
     },
     [ask, language],
   );
-  const show = useCallback((key: string) => setOpen({ key, list: name }), [name]);
+  const show = useCallback((key: string) => setOpen({ key, list: name, over: name }), [name]);
   const close = useCallback(
     (key?: string) => setOpen((now) => (key === undefined || now?.key === key ? null : now)),
     [],
   );
+  const first = open !== null && open.list !== name;
   return { open: open?.key ?? null, first, show, close, setTyped, guarded, dialog };
 }
 
@@ -140,9 +150,9 @@ export function useFromTheTop(name: string): RefObject<HTMLDivElement | null> {
   return top;
 }
 
-/** Puts the focus on what a row does, or on the row itself when there is nothing to press in it. */
+/** Puts the focus into an open row, on what a row does, or on the row itself when there is nothing to press in it. */
 function focusOn(row: HTMLElement | null): void {
-  const target = row?.querySelector<HTMLElement>("button") ?? row;
+  const target = row?.querySelector<HTMLElement>("textarea, button") ?? row;
   if (row !== null && target === row) {
     row.tabIndex = -1;
   }
@@ -176,31 +186,48 @@ export function useFocusOnRow(parts: readonly Part[]): (key: string) => void {
 }
 
 /**
- * One change to a text: "Saved", with the way back where there is one, and the row as the server holds it from then on.
+ * The changes to a text: "Saved", with the way back where there is one, and the row as the server holds it from then on.
+ * Only a save out of the open row (`save`) closes it. The way back may be pressed while the same text is open again.
  */
 export function useTextChange(
   language: Language,
   { reload, keep }: Pick<ReturnType<typeof useChangedTexts>, "reload" | "keep">,
-  done: (key: string) => void,
+  { leave, focus }: Readonly<Record<"leave" | "focus", (key: string) => void>>,
 ) {
-  const { busy, change } = useChange(language, "");
-  const put = async (row: MatrixRow, payload: RowBody): Promise<void> => {
-    let now = row;
-    const before = undoBody(row, payload);
-    const asked = { method: "PUT", path: keyPath(row.key), payload } as const;
-    const undo = isSameBody(before, payload) ? undefined : () => void put(now, before);
-    const result = await change(asked, undefined, undo);
-    if (result === null) {
-      return;
-    }
-    const saved = readSavedRow(result.body);
-    if (saved === undefined) {
-      await reload();
-    } else {
-      now = saved;
-      keep(saved);
-    }
-    done(row.key);
+  const { busy, run } = useCalls(language);
+  const unchanged = useUnchanged(language);
+  const { saved } = useToast();
+  const sourceOf = (row: MatrixRow) => ({
+    path: nowPath(row.key),
+    read: (body: unknown): Rows | undefined => readMatrix(body)?.rows,
+    known: [row],
+    renew: (rows: Rows) => rows.filter(({ key }) => key === row.key).forEach(keep),
+  });
+  const put = (row: MatrixRow, payload: RowBody, after: (key: string) => void) =>
+    run(
+      async () =>
+        (await unchanged(sourceOf(row), storedIn(row.key, payload))) === null
+          ? null
+          : [{ method: "PUT", path: keyPath(row.key), payload }],
+      async ({ all, last }) => {
+        if (!all) {
+          return;
+        }
+        const now = readSavedRow(last?.body);
+        const before = undoBody(row, payload);
+        if (now === undefined) {
+          saved();
+          await reload();
+        } else {
+          saved(isSameBody(before, payload) ? undefined : () => void put(now, before, focus));
+          keep(now);
+        }
+        after(row.key);
+      },
+    );
+  return {
+    busy,
+    save: (row: MatrixRow, body: RowBody) => void put(row, body, leave),
+    takeBack: (row: MatrixRow) => void put(row, revertBody(row), focus),
   };
-  return { busy, put };
 }

@@ -43,7 +43,7 @@ function usePeople({ language, organizerId, myRole }: Reader) {
   const answered = useAnswered(open, close);
   const dead = (adding || editing !== null) && !open;
   useDropDeadLink(team.read.state.kind === "ready" && dead, close);
-  const done = (says: string) => (open ? answered({ says }) : say(says));
+  const done = (says: string) => (open ? answered({ says, settled: true }) : say(says));
   const acts = useTeamActs({ language, api, owner, edit, done });
   return {
     owner,

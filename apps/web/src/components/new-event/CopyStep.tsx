@@ -1,12 +1,12 @@
 "use client";
 
 import type { Language } from "@questify/shared";
+import { EventChip } from "#src/components/event/EventChip.tsx";
 import { EventCover } from "#src/components/event/EventCover.tsx";
-import { nameFor, STATUS_TONE, type EventView } from "#src/lib/events.ts";
+import { nameFor, type EventView } from "#src/lib/events.ts";
 import { findsText } from "#src/lib/find-text.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { daysText } from "#src/lib/spans.ts";
-import { Badge } from "#src/ui/Feedback.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
 import { ListToolbar, NoMatch, useListFilter } from "#src/ui/ListToolbar.tsx";
 
@@ -43,11 +43,7 @@ export function CopyStep({
               }
               title={nameFor(event, language)}
               href={`/${language}/organizers/${organizerId}/events/new?step=basics&copy=${event.id}`}
-              state={
-                <Badge tone={STATUS_TONE[event.statusNow]}>
-                  {t(`events.status.${event.statusNow}`)}
-                </Badge>
-              }
+              state={<EventChip language={language} event={event} />}
               facts={[daysText(event, language)]}
             />
           ))}

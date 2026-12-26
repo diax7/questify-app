@@ -8,6 +8,7 @@ import { AppText } from "#src/components/AppText.tsx";
 import { Button } from "#src/components/Controls.tsx";
 import { Row, Rows } from "#src/components/Row.tsx";
 import { Failed, StateView } from "#src/components/StateView.tsx";
+import { useRoomBeside } from "#src/components/TextRoom.tsx";
 import type { ActivityEntry } from "#src/event/activity-api.ts";
 import { amountLabel, amountText, knownIcon } from "#src/event/amount.ts";
 import { useEvent, useTerms } from "#src/event/EventContext.tsx";
@@ -20,6 +21,7 @@ import { openWay } from "#src/event/ways.ts";
 import { daysText } from "#src/event/when.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { ListSkeleton } from "#src/motion/Skeleton.tsx";
+import { sealKind } from "#src/seal/kind.ts";
 import {
   daysOf,
   historyArt,
@@ -78,7 +80,7 @@ function useNote(entry: ActivityEntry, about: string | null): string {
   return parts.filter((part) => part !== null).join(" · ");
 }
 
-/** One line of the record: its picture says what kind it is, its name what it was. */
+/** One line of the record: its picture says what kind it is, its name what it was. It stands nowhere else, so it is whole. */
 function Entry({
   entry,
   typeOf,
@@ -91,12 +93,16 @@ function Entry({
   const { t, language } = useI18n();
   const { currency } = useTerms();
   const { title, about } = historyWords(entry, t, language);
+  const beside = useRoomBeside();
+  const moved = booked(entry, shop);
   return (
     <Row
+      whole
       art={historyArt(entry, typeOf, CURRENCY_ART[knownIcon(currency.icon)])}
       title={title}
       note={useNote(entry, about)}
-      end={booked(entry, shop)}
+      facts={beside ? undefined : moved}
+      end={beside ? moved : undefined}
     />
   );
 }
@@ -108,7 +114,7 @@ function Record({ entries }: Readonly<{ entries: readonly ActivityEntry[] }>) {
   const zone = useZone();
   const shop = useBalance(eventId) !== null;
   const quests = useQuestList(eventId)?.categories.flatMap((category) => category.quests);
-  const typeOf = (questId: string) => quests?.find(({ id }) => id === questId)?.type;
+  const typeOf = (questId: string) => sealKind(quests?.find(({ id }) => id === questId));
   const lines = (some: readonly ActivityEntry[]) => (
     <Rows>
       {some.map((entry) => (

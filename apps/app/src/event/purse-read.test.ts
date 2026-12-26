@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AuthedResult } from "#src/api/session.ts";
 import { balanceOf, emptyPurses, noteBalance } from "#src/event/purse.ts";
+import { firstPurse, firstPurseAgain, renewPurse } from "#src/event/purse-read.ts";
 import { emptyQuestLists, noteQuests } from "#src/event/quest-list.ts";
 import { fetchQuests, type Category, type Quest } from "#src/event/quests-api.ts";
 import { answered, refused } from "#src/testing/answers.ts";
@@ -25,6 +26,7 @@ function aServer() {
   };
   return {
     asks,
+    session,
     /** Any screen reads the list, which says this now. */
     says: async (view: ReturnType<typeof list>) => {
       now = view;
@@ -122,5 +124,58 @@ describe("the purse after a payment only the quest list tells of", () => {
     await says(list(APPROVED, { resetsAt: "2026-12-26T21:00:00.000Z" }));
     await answers(0, home(160));
     expect(balanceOf(EVENT)).toBe(160);
+  });
+});
+
+describe("the purse of a visit that begins where no Home is read", () => {
+  beforeEach(() => {
+    emptyPurses();
+    emptyQuestLists();
+  });
+
+  it("is asked for again with the first list there is, once the read before it was lost", async () => {
+    const { asks, session, says, answers } = aServer();
+    firstPurse(session as never, EVENT);
+    await answers(0, { kind: "network" } as AuthedResult);
+    await says(list());
+    await answers(1, home(140));
+    expect([balanceOf(EVENT), asks.length]).toEqual([140, 2]);
+  });
+
+  it("is not asked for twice while its answer is on its way", async () => {
+    const { asks, session, says, answers } = aServer();
+    firstPurse(session as never, EVENT);
+    await says(list());
+    await says(list());
+    expect(asks).toHaveLength(1);
+    await answers(0, home(140));
+    expect(balanceOf(EVENT)).toBe(140);
+  });
+
+  it("has a payment in it that was faster than the first read, and is not asked for after one that was not", async () => {
+    const { asks, session, answers } = aServer();
+    firstPurse(session as never, EVENT);
+    firstPurseAgain(session as never, EVENT);
+    await answers(0, home(120));
+    expect(balanceOf(EVENT)).toBeNull();
+    await answers(1, home(180));
+    expect(balanceOf(EVENT)).toBe(180);
+    firstPurseAgain(session as never, EVENT);
+    expect(asks).toHaveLength(2);
+  });
+});
+
+describe("the purse after a payment at the prize desk", () => {
+  it("is asked for, once more with the next list when that was lost, and never where there is none", async () => {
+    const { asks, session, says, answers } = aServer();
+    renewPurse(session as never, EVENT);
+    await answers(0, refused(503, "busy"));
+    expect(balanceOf(EVENT)).toBe(120);
+    await says(list());
+    await answers(1, home(80));
+    expect(balanceOf(EVENT)).toBe(80);
+    emptyPurses();
+    renewPurse(session as never, EVENT);
+    expect(asks).toHaveLength(2);
   });
 });

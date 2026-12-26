@@ -240,7 +240,7 @@
    same place. */
 .done {
   display: inline-grid;
-  grid-template-columns: auto calc(var(--digits) * 1ch) auto 4.5ch minmax(0, 4rem);
+  grid-template-columns: auto calc(var(--digits) * 1ch) 4.5ch minmax(0, 4rem);
   align-items: center;
   column-gap: var(--space-xs);
   max-inline-size: 100%;

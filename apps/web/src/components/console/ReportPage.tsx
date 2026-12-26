@@ -145,7 +145,7 @@ function Said({
 }: Speaks & Readonly<{ title: string; snapshot: ReportSnapshot | null; children?: ReactNode }>) {
   const text = inLanguage(snapshot?.text, language);
   return (
-    <Section title={title} look="sub">
+    <Section title={title}>
       {snapshot === null ? (
         <Muted>{translatorFor(language)("console.report.gone")}</Muted>
       ) : (
@@ -356,7 +356,6 @@ function Reports({ language, reports }: Speaks & Readonly<{ reports: readonly Re
   const title = translatorFor(language)("console.report.list");
   return reports.length === 0 ? null : (
     <Section
-      look="sub"
       title={
         <>
           {title} <span className={styles.count}>{formatNumber(reports.length, language)}</span>

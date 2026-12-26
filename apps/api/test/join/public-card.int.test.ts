@@ -786,7 +786,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the public card and its pictur
       expect(await throttled()).toEqual(before);
     });
 
-    it("gives a banner's and a prize's small copy for ?size=small, and the picture of one from before", async () => {
+    it("gives a banner's and a prize's copy for ?size=, and the picture of one from before", async () => {
       const event = await newEvent({ access: "unlisted" });
       const banner = await newImage(event.id, "banner");
       const old = await newImage(event.id, "picture");
@@ -798,6 +798,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the public card and its pictur
       expect(await pictureOf(event.code, "banner")).toBe(banner.key);
       expect(await pictureOf(event.code, `${prize}?size=small`)).toBe(old.key);
       expect(await pictureOf(event.code, "banner?size=600")).toBe(404);
+      expect(await pictureOf(event.code, "banner?size=medium")).toBe(banner.key);
+      const medium = banner.key.replace("/banner/", "/bannermedium/");
+      await media.store.put(medium, Buffer.from(medium));
+      expect(await pictureOf(event.code, "banner?size=medium")).toBe(medium);
+      expect(await pictureOf(event.code, `${prize}?size=medium`)).toBe(old.key);
       const hidden = await newEvent({ access: "private" });
       const kept = await newReward(hidden.id, "Mug", {
         image: (await newImage(hidden.id, "picture")).id,

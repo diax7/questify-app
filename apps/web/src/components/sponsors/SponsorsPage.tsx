@@ -21,11 +21,12 @@ import {
 } from "#src/components/sponsors/use-event-sponsors.ts";
 import { useTierMoves } from "#src/components/sponsors/use-tier-moves.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
-import { LISTED_NAMES, sponsorName, taggedLabels, type TagChoices } from "#src/lib/sponsors.ts";
-import { useAddress } from "#src/ui/address.tsx";
+import { LISTED_NAMES, sponsorName, taggedLabels } from "#src/lib/sponsors.ts";
+import { useOpening } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
@@ -66,11 +67,17 @@ function Head({ place, add }: Readonly<{ place: Place; add: (() => void) | undef
 }
 
 /** What goes with a sponsor, by its names: whoever deletes one reads what loses its "Presented by". */
-function useLosses(place: Place, choices: TagChoices) {
+function useLosses(place: Place, { choices, unnamed }: Pick<EventSponsors, "choices" | "unnamed">) {
   const { language } = place;
   const t = useTranslator(language);
   return (sponsor: TeamSponsor): string => {
-    const names = taggedLabels(sponsor, choices);
+    const nameless = unnamed(sponsor);
+    const names = [
+      ...(nameless === 0
+        ? []
+        : [`${t("sponsors.tags.souvenirs")} (${formatNumber(nameless, language)})`]),
+      ...taggedLabels(sponsor, choices),
+    ];
     const items = joinList(names.slice(0, LISTED_NAMES), language);
     const rest = names.length - LISTED_NAMES;
     if (names.length === 0) {
@@ -87,7 +94,7 @@ function useLosses(place: Place, choices: TagChoices) {
 
 /** Which sponsor the address opens, or a new one and the tier whose band was pressed. Nothing of an archived event. */
 function useOpenSponsor({ needs, sponsors, changes }: EventSponsors) {
-  const address = useAddress(["edit", "new"]);
+  const address = useOpening(["edit", "new"]);
   const asked = address.read("new");
   const named = address.read("edit");
   const opened = useOpened(changes ? sponsors : [], named);
@@ -110,7 +117,7 @@ function useOpenSponsor({ needs, sponsors, changes }: EventSponsors) {
 /** What follows the answer of an open sponsor, and what can be done with each. */
 function useSponsorActions(
   place: Place,
-  { api, choices, changes, refresh }: EventSponsors,
+  { api, choices, unnamed, changes, refresh }: EventSponsors,
   { open, close }: ReturnType<typeof useOpenSponsor>,
 ) {
   const { language } = place;
@@ -127,7 +134,7 @@ function useSponsorActions(
     }
   };
   const { remove, dialog } = useRemoval(language, api, done);
-  const losses = useLosses(place, choices);
+  const losses = useLosses(place, { choices, unnamed });
   const menuOf = (sponsor: TeamSponsor): MenuItems => [
     changes && {
       label: t("studio.row.delete"),
@@ -157,7 +164,7 @@ function NoSponsors({
     <StateView
       art="guide-point"
       title={t("studio.empty.sponsors")}
-      action={add && <Button onClick={add}>{t("studio.empty.sponsors.action")}</Button>}
+      action={<FirstAction onClick={add}>{t("studio.empty.sponsors.action")}</FirstAction>}
     />
   );
 }

@@ -21,7 +21,7 @@ export type PlayerRanking =
   | (RankingView & Readonly<{ scores: true }>)
   | Readonly<{
       rows: readonly PlaceRow[];
-      me: Omit<NonNullable<RankingView["me"]>, "score"> | null;
+      me: Omit<NonNullable<RankingView["me"]>, "score" | "nextScore"> | null;
       total: number;
       today: boolean;
       names: NameDisplay;

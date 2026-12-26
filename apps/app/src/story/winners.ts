@@ -1,4 +1,4 @@
-import { formatNumber, type Celebration, type Language, type MessageKey } from "@questify/shared";
+import { formatNumber, type Celebration, type Language } from "@questify/shared";
 import { rankArt } from "#src/art/meaning.ts";
 import type { ArtName } from "#src/art/registry.ts";
 import type { Translate } from "#src/i18n/words.ts";
@@ -8,19 +8,30 @@ import type { Middle } from "#src/story/scene.ts";
 export const throwsPaper = (style: Celebration, place: number | null): boolean =>
   style === "festive" || (style === "classic" && place !== null && place <= 3);
 
-/** The key of "14 lanterns lit" for so many: Arabic names one and two without a digit, and counts the rest in three ways. */
-function litKey(count: number, language: Language): MessageKey {
-  if (count === 1) return "town.litCount.one";
-  if (language === "en") return "town.litCount.many";
-  if (count === 2) return "town.litCount.two";
+/** The form of "14 lanterns" for two and more: Arabic names two without a digit, and counts the rest in three ways. */
+function formOf(count: number, language: Language): "two" | "few" | "many" | "hundredMany" {
+  if (count === 2) return "two";
+  if (language === "en") return "many";
   const lastTwo = count % 100;
-  if (lastTwo < 3) return "town.litCount.hundredMany";
-  return lastTwo <= 10 ? "town.litCount.few" : "town.litCount.many";
+  if (lastTwo < 3) return "hundredMany";
+  return lastTwo <= 10 ? "few" : "many";
 }
 
 /** "14 lanterns lit", «أشعلت 14 فانوسًا»: how many quests the player did, as the lanterns of the trail. */
 export const litSaid = (count: number, language: Language, t: Translate): string =>
-  t(litKey(count, language), { count: formatNumber(count, language) });
+  t(count === 1 ? "town.litCount.one" : `town.litCount.${formOf(count, language)}`, {
+    count: formatNumber(count, language),
+  });
+
+/** The lanterns of everybody in the event (FR-407); null while nobody knows them, and for less than two. */
+export const togetherSaid = (
+  count: number | null,
+  language: Language,
+  t: Translate,
+): string | null =>
+  count === null || count < 2
+    ? null
+    : t(`town.together.${formOf(count, language)}`, { count: formatNumber(count, language) });
 
 /** What an evening came to: what hangs in the sky, and the one heading that says it. */
 export type Came<What extends Middle = Middle> = Readonly<{

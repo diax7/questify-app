@@ -1,4 +1,4 @@
-import type { GameImages } from "@questify/shared";
+import type { GameImages, ImageSize } from "@questify/shared";
 import { createContext, useContext, type ReactNode } from "react";
 import type { ImageResizeMode, ImageStyle, StyleProp } from "react-native";
 import { OrganizerImage } from "#src/event/OrganizerImage.tsx";
@@ -29,12 +29,15 @@ export const useGameArt = (): Art => useContext(GameArtContext);
 export function GamePicture({
   imageId,
   label,
+  size,
   style,
   resizeMode = "contain",
   fallback,
 }: Readonly<{
   imageId: string | undefined;
   label: string;
+  /** `small` for one of many on a board; without it the picture itself. */
+  size?: ImageSize;
   style: StyleProp<ImageStyle>;
   resizeMode?: ImageResizeMode;
   fallback: ReactNode;
@@ -46,6 +49,7 @@ export function GamePicture({
       eventId={eventId}
       imageId={imageId}
       label={label}
+      size={size}
       style={style}
       resizeMode={resizeMode}
       fallback={fallback}

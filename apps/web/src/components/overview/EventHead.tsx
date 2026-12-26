@@ -73,13 +73,44 @@ export function StepButton({
   );
 }
 
+/**
+ * To end a running event before its time, for a menu: only its owner can, and it asks first. The same line and the same
+ * question on the event's own page and in the control room.
+ */
+export function useEndEvent(
+  info: EventInfo,
+): Readonly<{ line: MenuItems[number]; dialog: ReactNode }> {
+  const { language, owner, facts } = info;
+  const t = useTranslator(language);
+  const { change } = useChange(language, eventApi(info));
+  const { ask, dialog } = useConfirmation(language);
+  const readOnly = useReadOnly();
+  if (readOnly || !owner || facts?.statusNow !== "live") return { line: false, dialog };
+  const line = {
+    label: t("events.end"),
+    icon: "clock",
+    danger: true,
+    select: () =>
+      ask({
+        title: t("events.endTitle"),
+        body: t("events.endBody", { name: nameFor(facts, language) }),
+        confirmLabel: t("events.end"),
+        tone: "danger",
+        run: () =>
+          change({ method: "POST", path: "/end", payload: { confirm: true } }, t("events.ended")),
+      }),
+  } as const;
+  return { line, dialog };
+}
+
 /** What else can be done with the event, each only where the API takes it from this person; what is harmful asks first. */
 export function useEventMenu({ info, facts }: Own) {
-  const { language, organizerId, eventId, owner, canCreate } = info;
+  const { language, organizerId, eventId, canCreate } = info;
   const t = useTranslator(language);
   const router = useRouter();
   const { change } = useChange(language, eventApi(info));
   const { ask, dialog } = useConfirmation(language);
+  const end = useEndEvent(info);
   const readOnly = useReadOnly();
   const name = nameFor(facts, language);
   const list = `/${language}/organizers/${organizerId}/events`;
@@ -106,28 +137,18 @@ export function useEventMenu({ info, facts }: Own) {
         },
       }),
   } as const;
-  const end = {
-    label: t("events.end"),
-    icon: "clock",
-    danger: true,
-    select: () =>
-      ask({
-        title: t("events.endTitle"),
-        body: t("events.endBody", { name }),
-        confirmLabel: t("events.end"),
-        tone: "danger",
-        run: () =>
-          change({ method: "POST", path: "/end", payload: { confirm: true } }, t("events.ended")),
-      }),
-  } as const;
   const items: MenuItems = readOnly
     ? []
-    : [
-        canCreate && copy,
-        facts.statusNow === "draft" && remove,
-        owner && facts.statusNow === "live" && end,
-      ];
-  return { items, dialog };
+    : [canCreate && copy, facts.statusNow === "draft" && remove, end.line];
+  return {
+    items,
+    dialog: (
+      <>
+        {dialog}
+        {end.dialog}
+      </>
+    ),
+  };
 }
 
 /** When the event runs. The small head of a running event says on a phone only what still matters: until when. */

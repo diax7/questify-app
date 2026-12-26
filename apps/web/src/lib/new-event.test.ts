@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BLANK_DRAFT, type EventView } from "#src/lib/events.ts";
 import {
+  copyable,
   copyOf,
   coverOf,
   createCallOf,
@@ -153,6 +154,13 @@ describe("what the address says the event starts from", () => {
     expect(copyOf("e1", [source])).toEqual(COPY);
     expect(copyOf("e2", [source])).toBeUndefined();
     expect(copyOf(null, [source])).toBeUndefined();
+  });
+
+  it("is never an event that Questify has suspended: the server refuses a copy of it", () => {
+    const suspension = { reason: "Late papers", since: "2026-12-01T08:00:00.000Z" };
+    const shut = { ...source, id: "e2", suspension };
+    expect(copyable({ events: [shut, source] })).toEqual([source]);
+    expect(copyable({ events: "none" })).toBeUndefined();
   });
 });
 

@@ -1,6 +1,6 @@
 # Listing: name, texts, keywords and pictures
 
-Brought up to date 2026-12-24 for version 1.0.1. Apple: App Store Connect > the app > the version's page, once for English and once for Arabic. Google: Play Console > Grow users >
+Brought up to date 2026-12-24 for version 1.0.2. Apple: App Store Connect > the app > the version's page, once for English and once for Arabic. Google: Play Console > Grow users >
 Store presence > Main store listing, the same two languages. The limits are the stores' own of that day; `store-forms.test.ts` measures every text.
 
 **Changed since November:** nothing about location; the words of the new Arabic glossary; keywords of at least three letters and counted in bytes (an Arabic letter counts double);
@@ -102,16 +102,18 @@ Photos need the photo database of the live server, which `docs/SERVER.md` tests.
 | # | Caption, English | Caption, Arabic | The screen to capture |
 |---|---|---|---|
 | 1 | Every event is an adventure | كل فعالية مغامرة | The event's "Home" with the next quest, some points and a place in the ranking |
-| 2 | Follow the trail, light the lanterns | اتبع الطريق وأضئ الفوانيس | "Quests", about half of them done |
-| 3 | Scan, answer, play, earn points | امسح وأجب والعب واكسب النقاط | The points just after a scan |
+| 2 | Follow the trail, light the lanterns | اتبع الدرب وأضئ الفوانيس | "Quests", about half of them done |
+| 3 | Scan, answer, play, earn points | امسح وأجب والعب واكسب النقاط | The seal and the points of a quest just done |
 | 4 | Quick games between the stands | ألعاب سريعة بين الأجنحة | A mini-game in the middle of a round |
-| 5 | Climb the live ranking | تقدّم في الترتيب المباشر | The ranking, the player among the first five |
+| 5 | Climb the live ranking | تقدّم في الترتيب المباشر | The ranking with the winners' steps and the player's own row in light |
 | 6 | Trade points for real prizes | استبدل نقاطك بجوائز حقيقية | "Rewards" with several prizes and their prices in points |
 | 7 | Your character grows with every event | شخصيتك تكبر مع كل فعالية | "My locker" or "Profile" at level 3 with items |
 | 8 | Take the evening home with you | احتفظ بذكرى أمسيتك | "Your story" after the event |
 
-**State on 2026-12-24: a draft.** The 34 pictures exist, but the captures under captions 4 to 8 do not show yet what the caption says, and the last English picture holds an Arabic screen. Both stores refuse
-pictures that show something else than they promise (Apple 2.3.3). Take all captures again when the app is final, from the demo event or another event with an invented organizer, invented players and invented prizes.
+**State on 2026-12-25: made from the app as it is now**, all 66 pictures, from the example event with invented players and prizes. Every screen shows what its caption says; both stores refuse pictures that show something else
+(Apple 2.3.3). When one of these eight screens changes before the first store build, take that one again.
+
+**The margins of the phone:** take the captures with an iPhone's own margins (59 points above, 34 below; in Chromium `Emulation.setSafeAreaInsetsOverride`), so that nothing stands under the round corners.
 
 **Before the captures:** no number, email or code of a real person; no "Pick a code (review only)"; no error; Western digits in the Arabic ones too; a clean status bar or none; the same data in both
 languages.
@@ -120,11 +122,11 @@ languages.
 
 | Store | What | Size | How many | State |
 |---|---|---|---|---|
-| Apple | iPhone with Dynamic Island. **The required set** | 1206 x 2622 or 1179 x 2556 | 1 to 10 for each language; we use 8 | **Missing.** The captures have this size already; the script has to make a set in it |
-| Apple | The largest iPhone | 1320 x 2868 | the same | Draft made |
+| Apple | iPhone with Dynamic Island. **The required set** | 1206 x 2622 or 1179 x 2556 | 1 to 10 for each language; we use 8 | Made (`app-store-6.3`) |
+| Apple | The largest iPhone | 1320 x 2868 | the same | Made (`app-store`) |
 | Apple | iPad | none | | The app is for iPhone; an iPad runs it as it is |
-| Google | Phone | 1080 x 2340 (each side 320 to 3840, the long one at most 2.3 times the short one) | 2 to 8; we use 8 | Draft made |
-| Google | Phone, for the shelves of recommended apps | 1080 x 1920 | at least 4 | **Missing.** The script has to make a set in it |
+| Google | Phone | 1080 x 2340 (each side 320 to 3840, the long one at most 2.3 times the short one) | 2 to 8; we use 8 | Made (`google-play`) |
+| Google | Phone, for the shelves of recommended apps | 1080 x 1920 | at least 4; we use 8 | Made (`google-play-shelves`) |
 | Google | Banner ("feature graphic") | 1024 x 500 | 1 for each language | Made |
 | Google | Icon | 512 x 512, at most 1 MB | 1 | `play-icon.png`, made by `scripts/app-icons.mjs` |
 
@@ -136,7 +138,7 @@ PNG or JPEG without transparency; Google takes at most 8 MB a picture. Captions 
 |---|---|---|---|
 | Picture 1 | 140 characters | `The home of an event: a drawn oasis town, the next quest, and your points` | `الصفحة الرئيسية للفعالية: بلدة واحة مرسومة، والمهمة التالية، ونقاطك` |
 | Picture 2 | 140 characters | `The quests as a trail of lanterns; the finished ones are lit` | `المهام على شكل درب من الفوانيس، والمكتملة منها مضاءة` |
-| Picture 3 | 140 characters | `The points won after a scan, with your level and rank` | `النقاط التي كسبتها بعد المسح، مع مستواك ومركزك` |
+| Picture 3 | 140 characters | `The gold seal and the points of a quest just done` | `الختم الذهبي ونقاط مهمة اكتملت للتو` |
 | Picture 4 | 140 characters | `A quick memory game with cards` | `لعبة ذاكرة سريعة بالبطاقات` |
 | Picture 5 | 140 characters | `The live ranking with the first players and your own place` | `الترتيب المباشر: أوائل اللاعبين ومركزك بينهم` |
 | Picture 6 | 140 characters | `The rewards shop with prizes and their prices in points` | `متجر الجوائز: الجوائز وأسعارها بالنقاط` |
@@ -151,7 +153,7 @@ PNG or JPEG without transparency; Google takes at most 8 MB a picture. Captions 
 | Support URL (Apple) | `{{WEB_ORIGIN}}/en/contact`, Arabic `/ar/contact`. The page must show a real address, email or phone number first |
 | Marketing URL (Apple, optional) | `{{WEB_ORIGIN}}/en` |
 | Privacy policy | `{{WEB_ORIGIN}}/en/legal/privacy_policy`, Arabic `/ar/legal/privacy_policy` |
-| Version number (Apple) | `1.0.1` |
+| Version number (Apple) | `1.0.2` |
 | "What's New" (Apple) | Does not exist for a first version |
 | Release notes (Google) | `play-review-notes.md` section 6 |
 | Category, copyright, trader | `app-store-privacy-labels.md` section 4; `play-content-rating.md` section 5 |

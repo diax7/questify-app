@@ -40,15 +40,14 @@ describe("the dashboard's texts with an event's own words", () => {
     expect(t("quests.addCategory")).toBe("إضافة مرحلة");
     expect(t("quests.title")).toBe("المغامرات");
     expect(t("events.flashQuests.title")).toBe("مغامرات بوقت محدود");
-    expect(t("codes.secret")).toBe("الرمز السري لمرحلة");
-    expect(t("questItems.title")).toBe("هدايا مغامرات");
+    expect(t("questItems.title")).toBe("هدايا المغامرات");
     expect(t("operators.title")).toBe("المضيفون");
     expect(t("quests.verification.myQr")).toBe("مسح رمز طالب في المحطة");
   });
 
   it("fills a text that names the word twice", () => {
-    expect(translatorFor("en", MISSIONS)("questItems.removeBody")).toBe(
-      "Items already reserved stay reserved. Unlink it from every mission and stage first.",
+    expect(translatorFor("en", MISSIONS)("quests.invalid.flashLaunched")).toBe(
+      "This flash mission was launched, so it stays a flash mission.",
     );
   });
 

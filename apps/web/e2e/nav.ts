@@ -25,6 +25,14 @@ export async function openMenu(page: Page): Promise<void> {
   }).toPass(TRIES);
 }
 
+/** Closes the sheet a page opens with (the live phone, over Design): the menu waits under it. */
+export async function closeSheet(page: Page): Promise<void> {
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+}
+
 /** Closes the phone's sheet again with Escape. On a desktop this does nothing. */
 export async function closeMenu(page: Page): Promise<void> {
   const menu = menuButton(page);

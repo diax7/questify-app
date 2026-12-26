@@ -29,6 +29,7 @@ function EventMark({ size, name }: Readonly<{ size: number; name: string }>) {
       eventId={eventId}
       imageId={images.logo}
       label={name}
+      size="small"
       style={{ width: size, height: size, borderRadius: size / 4 }}
       resizeMode="contain"
       fallback={<Art name="mark" size={size} />}
@@ -79,7 +80,7 @@ function EventSwitch({ named }: Readonly<{ named: boolean }>) {
                 key={event.id}
                 art="mark"
                 title={eventName(event, language)}
-                end={
+                facts={
                   event.status === "active" ? undefined : (
                     <Tag tone="hot" label={t(`players.status.${event.status}`)} />
                   )

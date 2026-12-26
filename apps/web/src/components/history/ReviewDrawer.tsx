@@ -105,6 +105,7 @@ export function ReviewDrawer({
               </Muted>
             </span>
             <Button
+              changes
               variant="primary"
               disabled={review.busy || chosen.length === 0}
               aria-busy={review.busy}

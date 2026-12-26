@@ -5,7 +5,7 @@ import { HoldsScope } from "#src/components/HeldNotice.tsx";
 import { useAnswered } from "#src/components/inbox/use-answered.ts";
 import { useDropDeadLink, useOpened } from "#src/components/inbox/use-opened.ts";
 import { Awaited } from "#src/components/organizer/Awaited.tsx";
-import { eventApi, eventPages } from "#src/components/organizer/EventScope.tsx";
+import { eventApi, eventPages, useSeesCodes } from "#src/components/organizer/EventScope.tsx";
 import { explainItem } from "#src/components/organizer/explain-item.ts";
 import { useEventRead } from "#src/components/organizer/use-event-read.ts";
 import type { Place } from "#src/components/quests/ItemSelect.tsx";
@@ -27,13 +27,15 @@ import {
   openOn,
   type QuestAddress,
 } from "#src/lib/quest-open.ts";
-import { foundOn, trailKeys, trailShows } from "#src/lib/quest-trail.ts";
+import { foundOn, trailKeys, trailShows, type TrailQuest } from "#src/lib/quest-trail.ts";
 import { textFor, type CategoryView, type QuestView } from "#src/lib/quests.ts";
-import { useAddress } from "#src/ui/address.tsx";
+import { useOpening } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { NoMatch } from "#src/ui/ListToolbar.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
 import { Stack } from "#src/ui/Section.tsx";
 import { StateView } from "#src/ui/StateView.tsx";
@@ -53,7 +55,7 @@ const NO_STAGES: readonly CategoryView[] = [];
 
 /** The quest and the stage the address names, and the drawer it opens; an address that names nothing here is dropped. */
 function useOpenDrawer({ list, rows, stage: time, read: { refresh } }: TrailRead) {
-  const address = useAddress<QuestAddress>(QUEST_ADDRESS);
+  const address = useOpening<QuestAddress>(QUEST_ADDRESS);
   const { say } = useToast();
   const { read, close } = address;
   const stages = list?.categories ?? NO_STAGES;
@@ -77,6 +79,7 @@ function useOpenDrawer({ list, rows, stage: time, read: { refresh } }: TrailRead
 function Head({ place, add }: Readonly<{ place: Place; add: (() => void) | undefined }>) {
   const { language } = place;
   const t = useTranslator(language);
+  const sees = useSeesCodes();
   return (
     <PageHeader
       title={t("quests.title")}
@@ -93,7 +96,11 @@ function Head({ place, add }: Readonly<{ place: Place; add: (() => void) | undef
           language={language}
           title={t("quests.title")}
           items={[
-            { label: t("codes.title"), icon: "printer", href: `${eventPages(place)}/codes` },
+            sees && {
+              label: t("codes.title"),
+              icon: "printer",
+              href: `${eventPages(place)}/codes`,
+            },
             add === undefined ? null : explainItem(place, "quests", t),
           ]}
         />
@@ -107,6 +114,41 @@ type Drawers = ReturnType<typeof useOpenDrawer>;
 type TrailPart = Readonly<{ place: Place; trail: TrailRead; drawers: Drawers; menus: QuestMenus }>;
 
 /**
+ * What the trail leads to. Once the event is over nothing on it opens; where it can only be read nothing is added and
+ * nothing moves.
+ */
+function useWays(address: Drawers["address"], over: boolean) {
+  const changes = !useReadOnly() && !over;
+  return {
+    changes,
+    questHref: ({ quest }: TrailQuest) => (over ? undefined : address.href({ edit: quest.id })),
+    stageHref: ({ id }: CategoryView) => (over ? undefined : address.href({ stage: id })),
+    add: changes ? ({ id }: CategoryView) => address.open({ new: "1", in: id }) : undefined,
+    addStage: changes ? () => address.open({ stage: NEW_STAGE }) : undefined,
+  };
+}
+
+/** The order of the trail, and what moves in it. */
+function useTrailMoves(
+  place: Place,
+  { rows, stage, read }: TrailRead,
+  stages: readonly CategoryView[],
+) {
+  const { language } = place;
+  return useMoves({
+    language,
+    api: eventApi(place),
+    keys: trailKeys(stages),
+    refresh: read.refresh,
+    live: stage === "live",
+    nameOf: (id) => {
+      const one = rows.find(({ quest }) => quest.id === id);
+      return one === undefined ? "" : textFor(one.quest.title, language);
+    },
+  });
+}
+
+/**
  * The trail with what narrows it. While something does, or something is on its way, its order stands still. Over a `bare`
  * one stands that there is no quest yet, and the way to the first: its stage says neither again.
  */
@@ -118,24 +160,13 @@ function Quests({
   bare,
 }: TrailPart & Readonly<{ bare: boolean }>) {
   const { language } = place;
-  const { rows, stage: time, read } = trail;
-  const over = time === "over";
+  const { rows, stage: time } = trail;
+  const ways = useWays(address, time === "over");
+  const sees = useSeesCodes();
   const list = useTrailFilter(bare);
-  const addStage = over ? undefined : () => address.open({ stage: NEW_STAGE });
   const found = foundOn(list.query, rows, stages);
   const shown = found.filter((one) => trailShows(list.show, one));
-  const nameOf = (id: string) => {
-    const one = rows.find(({ quest }) => quest.id === id);
-    return one === undefined ? "" : textFor(one.quest.title, language);
-  };
-  const moves = useMoves({
-    language,
-    api: eventApi(place),
-    keys: trailKeys(stages),
-    refresh: read.refresh,
-    live: time === "live",
-    nameOf,
-  });
+  const moves = useTrailMoves(place, trail, stages);
   return (
     <>
       <TrailTools
@@ -144,7 +175,7 @@ function Quests({
         total={rows.length}
         found={found}
         stages={stages}
-        addStage={addStage}
+        addStage={ways.addStage}
       />
       {shown.length === 0 && list.active ? (
         <NoMatch language={language} list={list} />
@@ -155,15 +186,15 @@ function Quests({
           shown={shown}
           narrowed={list.active}
           moves={moves}
-          moving={!over && !list.active && !moves.busy}
+          moving={ways.changes && !list.active && !moves.busy}
           parts={{
             bare,
             current: address.read("edit"),
-            questHref: ({ quest }) => (over ? undefined : address.href({ edit: quest.id })),
-            codeHref: ({ quest }) => signHref(eventPages(place), quest.id),
-            stageHref: ({ id }) => (over ? undefined : address.href({ stage: id })),
-            add: over || bare ? undefined : ({ id }) => address.open({ new: "1", in: id }),
-            addStage,
+            questHref: ways.questHref,
+            codeHref: ({ quest }) => (sees ? signHref(eventPages(place), quest.id) : undefined),
+            stageHref: ways.stageHref,
+            add: bare ? undefined : ways.add,
+            addStage: ways.addStage,
             nextStep: menus.nextStep,
             questMenu: menus.questMenu,
             stageMenu: menus.stageMenu,
@@ -189,7 +220,7 @@ function Body({ add, ...part }: TrailPart & Readonly<{ add: (() => void) | undef
         <StateView
           art="guide-lantern"
           title={t("studio.empty.quests")}
-          action={add && <Button onClick={add}>{t("studio.empty.quests.action")}</Button>}
+          action={<FirstAction onClick={add}>{t("studio.empty.quests.action")}</FirstAction>}
         />
       ) : null}
       {bare && add === undefined ? null : <Quests {...part} bare={bare} />}

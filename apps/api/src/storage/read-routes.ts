@@ -58,7 +58,7 @@ async function keyOf(
 
 /**
  * Answers a 302 to a five-minute link of the key's object on the media route (ADR-840), served as the stored PNG or
- * JPEG; with `?size=small` the link is its small copy's. Every refusal, a size that is not on the list, and a server with
+ * JPEG; with `?size=` the link is the copy's of that size. Every refusal, a size that is not on the list, and a server with
  * no media store are one 404, so a caller learns nothing about another event's images.
  */
 async function redirect(

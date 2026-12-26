@@ -137,6 +137,9 @@ const word = (key: MessageKey, language: Language = "en") => MESSAGES[key][langu
 /** The width of the phone, or of the page in a browser. */
 const page = (width: number) =>
   Dimensions.set({ window: { width, height: 844, scale: 1, fontScale: 1 } } as never);
+/** What the name on a ticket says when the focus is on it. */
+const head = (html: string) =>
+  /<h2(?=[^>]*tabindex="-1")[^>]*aria-label="([^"]*)"/iu.exec(html)?.[1];
 /** Whether something of this size is drawn. */
 const hasSize = (html: string, width: number, height: number): boolean =>
   stylesIn(html).some(
@@ -473,11 +476,11 @@ describe("what a ticket offers", () => {
     expect(words).toMatch(/13:04/u);
   });
 
-  it("says until when the desk has it ready, not until when it waits", () => {
+  it("says until when it waits, not the few minutes the desk has it ready: those are the code's", () => {
     const words = wordsOf(pass({ reservedUntil: inMinutes(17 * 60), collectUntil: inMinutes(4) }));
     expect(words).toContain(word("shop.collecting"));
-    expect(words).toMatch(/13:04/u);
-    expect(words).not.toMatch(/06:00/u);
+    expect(words).toMatch(/06:00/u);
+    expect(words).not.toMatch(/13:04/u);
     // The five minutes have passed, and it waits as before.
     const waits = pass({ reservedUntil: inMinutes(17 * 60), collectUntil: inMinutes(-1) });
     expect(wordsOf(waits)).toMatch(/06:00/u);
@@ -489,6 +492,20 @@ describe("what a ticket offers", () => {
     const begins = { desk: { state: "closed", confirm: "desk_offer" } };
     expect(canPress(pass({}, begins), SHOW.en)).toBe(true);
     expect(canPress(pass({ collectUntil: inMinutes(4) }, closed), SHOW.en)).toBe(true);
+  });
+
+  it("is named with the news when it was just made, and by its name alone when it is opened", () => {
+    expect(head(pass())).toBe(PRIZE.name.en);
+    const made = (language: Language) =>
+      head(
+        sheet(
+          shopWith({ ticket: {} }),
+          { stage: "ticket", id: TICKET.id, out: "made" },
+          { language },
+        ),
+      );
+    expect(made("en")).toBe(`${word("market.reserved")}. ${PRIZE.name.en}`);
+    expect(made("ar")).toBe(`${word("market.reserved", "ar")}. ${PRIZE.name.ar}`);
   });
 
   it("is nothing when the shop no longer knows it", () => {

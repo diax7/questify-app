@@ -5,9 +5,10 @@ import { Animated, Image, Pressable, StyleSheet, View } from "react-native";
 import { ART, type ArtName } from "#src/art/registry.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { useReduceMotion } from "#src/motion/settings.ts";
+import { beat, nativeDriver } from "#src/motion/timing.ts";
 import { GameStatus, useTimeLeft } from "#src/games/GameStatus.tsx";
 import { GamePicture, useGameArt } from "#src/games/art.tsx";
-import type { Room } from "#src/games/room.tsx";
+import { InRoom, type Room } from "#src/games/room.tsx";
 import { useRound, type Finished } from "#src/games/round.ts";
 import { Directed } from "#src/i18n/Directed.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
@@ -61,7 +62,8 @@ function Tile({
       offset.setValue(to);
       return;
     }
-    Animated.timing(offset, { toValue: to, duration: 120, useNativeDriver: true }).start();
+    const timing = { duration: beat.press, useNativeDriver: nativeDriver };
+    Animated.timing(offset, { ...timing, toValue: to }).start();
   }, [now.column, now.row, cell, reduce, offset]);
   const home = { row: Math.trunc((tile - 1) / size), column: (tile - 1) % size };
   const own = useGameArt().images.picture;
@@ -155,21 +157,23 @@ export function SlideGame({
         secondsLeft={left}
         reached={t("play.game.moves", { moves: formatNumber(round.state.moves, language) })}
       />
-      <Directed direction="ltr" style={s.board}>
-        <View style={[s.field, { width: side, height: side }]}>
-          {tiles.map((tile) => (
-            <Tile
-              key={tile}
-              tile={tile}
-              board={round.state.board}
-              size={params.size}
-              cell={cell}
-              picture={round.state.picture}
-              onSlide={slide}
-            />
-          ))}
-        </View>
-      </Directed>
+      <InRoom>
+        <Directed direction="ltr" style={s.board}>
+          <View style={[s.field, { width: side, height: side }]}>
+            {tiles.map((tile) => (
+              <Tile
+                key={tile}
+                tile={tile}
+                board={round.state.board}
+                size={params.size}
+                cell={cell}
+                picture={round.state.picture}
+                onSlide={slide}
+              />
+            ))}
+          </View>
+        </Directed>
+      </InRoom>
     </>
   );
 }

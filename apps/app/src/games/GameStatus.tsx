@@ -53,7 +53,10 @@ export function GameStatus({
           label={t("play.game.timeLeft", { seconds: formatNumber(secondsLeft, language) })}
         />
       </View>
-      <Tag label={reached} />
+      {/* A tag alone starts its line at the top: in a part of its own it stands in the middle, like the clock. */}
+      <View>
+        <Tag label={reached} />
+      </View>
     </View>
   );
 }

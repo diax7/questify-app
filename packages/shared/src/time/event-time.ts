@@ -177,9 +177,34 @@ const LOCALES: Readonly<Record<Language, string>> = {
   en: "en-GB",
 };
 
+const DAY_COMMA = /\b((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*), (?=\d)(?!\d+ [A-Z][a-z]+ \d{4})/gu;
+
+/**
+ * An English date without a year as our server writes it: "Thu 24 Dec". Safari puts a comma behind the day's name, and with
+ * both, a page the server has written is written a second time there. With a year all of them write "Thu, 24 Dec 2026".
+ */
+export const withoutDayComma = (text: string): string => text.replaceAll(DAY_COMMA, "$1 ");
+
+type DateFormat = Readonly<{ format: (instant: Date) => string }>;
+const dateFormats = new Map<string, DateFormat>();
+
+/**
+ * How a date is written in a language, kept once it was made: making it takes a thousand times as long as using it, and a
+ * list asks for the same one on every line. One without a zone goes by the device's, which may change, so it is not kept.
+ */
+export function dateFormat(language: Language, options: Intl.DateTimeFormatOptions): DateFormat {
+  const key = `${language} ${JSON.stringify(options)}`;
+  const kept = dateFormats.get(key);
+  if (kept !== undefined) return kept;
+  const own = new Intl.DateTimeFormat(LOCALES[language], options);
+  const made = { format: (instant: Date) => withoutDayComma(own.format(instant)) };
+  if (options.timeZone !== undefined) dateFormats.set(key, made);
+  return made;
+}
+
 /** An event time for people: weekday, date and 24-hour time in the event's zone, with the zone named (FR-1728). */
 export function formatEventTime(instant: Date, timeZone: string, language: Language): string {
-  const text = new Intl.DateTimeFormat(LOCALES[language], {
+  const text = dateFormat(language, {
     timeZone,
     weekday: "short",
     day: "numeric",
@@ -197,7 +222,7 @@ export function formatEventTime(instant: Date, timeZone: string, language: Langu
  * month and year, Gregorian, Western digits. No zone shift applies, so the day never moves.
  */
 export function formatLocalDate(date: string, language: Language): string {
-  return new Intl.DateTimeFormat(LOCALES[language], {
+  return dateFormat(language, {
     timeZone: "UTC",
     day: "numeric",
     month: "short",
@@ -209,7 +234,7 @@ export function formatLocalDate(date: string, language: Language): string {
  * A calendar month (`2026-10`, a Questify month) for people: the month's name and the year, Gregorian, Western digits.
  */
 export function formatLocalMonth(month: string, language: Language): string {
-  return new Intl.DateTimeFormat(LOCALES[language], {
+  return dateFormat(language, {
     timeZone: "UTC",
     month: "long",
     year: "numeric",
@@ -218,13 +243,13 @@ export function formatLocalMonth(month: string, language: Language): string {
 
 /** The parts of a time window: its start, its end (without the day when it is the same one) and the zone they are in. */
 function windowParts(opens: Date, closes: Date, timeZone: string, language: Language) {
-  const day = new Intl.DateTimeFormat(LOCALES[language], {
+  const day = dateFormat(language, {
     timeZone,
     weekday: "short",
     day: "numeric",
     month: "short",
   });
-  const clock = new Intl.DateTimeFormat(LOCALES[language], {
+  const clock = dateFormat(language, {
     timeZone,
     hour: "2-digit",
     minute: "2-digit",

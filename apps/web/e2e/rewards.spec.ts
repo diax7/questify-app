@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
-import { openFromMenu, openMore } from "#e2e/nav.ts";
+import { openFromMenu, openMore, openPageMenu } from "#e2e/nav.ts";
 
 /**
  * The rewards shop (T-201, T-206): the first item asks for the prize desk's place, one table sets the stock, the desk
@@ -76,7 +76,10 @@ test("the organizer builds the rewards shop", async ({ page }, info) => {
   await expect(drawer).toBeHidden();
 
   // The shop's settings; the owner chooses before the start whether spending lowers the ranking (T-219).
-  const openSettings = () => main.getByRole("button", { name: "إعدادات المتجر" }).click();
+  const openSettings = async () => {
+    const menu = await openPageMenu(page);
+    await menu.getByRole("menuitem", { name: "إعدادات المتجر" }).click();
+  };
   const pickup = drawer.getByRole("combobox", { name: "مهلة الاستلام" });
   const spendRank = drawer.getByRole("checkbox", { name: "الاستبدال من المتجر يخفض نقاط الترتيب" });
   await openSettings();

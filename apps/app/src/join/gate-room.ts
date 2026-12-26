@@ -1,9 +1,10 @@
 import { FRAME, type SceneRoom } from "#src/components/arrival-room.ts";
+import { turningPoint } from "#src/motion/turning-point.ts";
 
 /** Width over height of the two pictures of the gate, closed and open. */
 export const GATE_ASPECT = 640 / 430;
 /** Where the way in is on both pictures: what grows around it seems to come nearer. */
-export const DOORWAY = "50.5% 64%";
+export const DOORWAY = turningPoint("50.5%", "64%");
 
 export type GateRoom = Readonly<{
   scene: Readonly<{ width: number; height: number }>;

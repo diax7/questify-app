@@ -109,7 +109,7 @@ export function Limits({
       info={infoTip(t, "audience.intro")}
       aside={
         add === undefined ? null : (
-          <Button size="sm" onClick={add}>
+          <Button changes size="sm" onClick={add}>
             <Icon name="eye" />
             {t("office.keepForGroup")}
           </Button>

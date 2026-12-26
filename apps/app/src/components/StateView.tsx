@@ -31,6 +31,8 @@ type Props = Readonly<{
   title: string;
   /** A fact the person needs, such as when something opens. Never an explanation (ADR-370). */
   fact?: string | undefined;
+  /** What the button came to, `times` over: read out at once, and anew after every press. */
+  answer?: Readonly<{ text: string; times: number }> | undefined;
   action?: StateAction | undefined;
   second?: StateAction | undefined;
   /** `page` fills a screen; `section` sits inside one. */
@@ -69,6 +71,17 @@ function Actions({ action, second }: Pick<Props, "action" | "second">) {
   );
 }
 
+function Answer({ answer }: Pick<Props, "answer">) {
+  if (answer === undefined || answer.times === 0) return null;
+  return (
+    <Enter key={answer.times}>
+      <AppText muted accessibilityRole="alert" style={s.centre}>
+        {answer.text}
+      </AppText>
+    </Enter>
+  );
+}
+
 /**
  * Every state that is not the content: nothing here yet, closed, waiting, gone, failed. A picture, a short title and
  * at most two actions, the same on every screen (ADR-844).
@@ -79,6 +92,7 @@ export function StateView({
   icon,
   title,
   fact,
+  answer,
   action,
   second,
   size = "page",
@@ -107,6 +121,7 @@ export function StateView({
             {fact}
           </AppText>
         )}
+        <Answer answer={answer} />
       </View>
       <Actions action={action} second={second} />
     </Enter>

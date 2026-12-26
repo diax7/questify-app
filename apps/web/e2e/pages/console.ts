@@ -76,9 +76,12 @@ export const CONSOLE_PAGES: readonly LayoutPage[] = [
   consoleTab("switches", "notices", "maintenance", titled("hq.settings.everywhere")),
   // No word is shown or loaded before a search.
   consolePage("word-lists", "console.wordLists.title"),
-  consolePage("name-allow", "console.nameAllow.title", titled("console.wordLists.total")),
+  // Its first word, from the list every server starts with.
+  consolePage("name-allow", "console.nameAllow.title", { en: "anush", ar: "anush" }),
   // The run reports nobody, other checks may: rows or the picture that says there are none.
   consolePage("reports", "console.reports.title"),
+  // Made and closed by its own check: whichever of the two it shows, the title is the wait.
+  consolePage("review-demo", "console.reviewDemo.title"),
   // A row for the run's event, whose one case is open (startAndFill).
   consolePage("flags", "hq.queue.flags", EVENT_NAME),
   {

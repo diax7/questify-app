@@ -2,7 +2,7 @@
 
 import type { Language } from "@questify/shared";
 import type { ReactNode } from "react";
-import { useReadAgain } from "#src/lib/use-read-again.ts";
+import { useReadAgain } from "#src/lib/use-refresh.ts";
 import { Failed } from "#src/ui/Failed.tsx";
 
 /**

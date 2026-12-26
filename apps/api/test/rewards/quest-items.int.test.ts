@@ -148,6 +148,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("quest items over HTTP", () => 
         unitsOut: 0,
         stockLeft: 20,
         missed: 0,
+        redeemed: 0,
+        unclaimed: 0,
         quests: [],
         categories: [],
       });
@@ -172,6 +174,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("quest items over HTTP", () => 
       expect((await dashboard(editorCookie, "GET", `/events/${event}/quest-items`)).json()).toEqual(
         {
           items: [],
+          total: { redeemed: 0, unclaimed: 0 },
         },
       );
       expect(
@@ -468,6 +471,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("quest items over HTTP", () => 
         query: name?.username,
       });
       expect(found.json().items).toMatchObject([{ kind: "item", source: "quest", rank: null }]);
+      const waits = { redeemed: 1, unclaimed: 1 };
+      expect(
+        (await dashboard(editorCookie, "GET", `/events/${event}/quest-items`)).json(),
+      ).toMatchObject({ items: [{ id: item, ...waits }], total: waits });
       const misses = await dashboard(
         editorCookie,
         "GET",

@@ -25,6 +25,7 @@ export const PREVIEW_SCREENS = [
   "agenda",
   "page",
   "sponsor",
+  "profile",
 ] as const;
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number];
 

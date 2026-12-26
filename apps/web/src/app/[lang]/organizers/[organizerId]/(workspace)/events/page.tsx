@@ -12,6 +12,7 @@ export default async function EventsPage({ params }: Props) {
       language={page.language}
       organizerId={organizerId}
       canCreate={page.membership.eventScope === null}
+      suspension={page.membership.suspension}
     />
   ) : null;
 }

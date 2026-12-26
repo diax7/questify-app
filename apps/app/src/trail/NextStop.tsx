@@ -2,6 +2,7 @@ import { EXPEDITION as c, type MemberSponsor } from "@questify/shared";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import { Guide } from "#src/art/Guide.tsx";
+import { pictureKind } from "#src/art/meaning.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { Card } from "#src/components/Card.tsx";
 import { Button } from "#src/components/Controls.tsx";
@@ -104,7 +105,8 @@ export function NextStop({
   const place = usePlace();
   const parts = partsOf(row, width, words);
   const arrival = arrivalOf(playing);
-  const { type, id } = row.quest;
+  const { id } = row.quest;
+  const type = pictureKind(row.quest);
   const start = t("town.start");
   return (
     <>

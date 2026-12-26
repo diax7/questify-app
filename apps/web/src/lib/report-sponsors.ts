@@ -36,8 +36,22 @@ function sumOf(ids: readonly string[], counted: Counted): Told | null {
 
 const partsOf = (rows: readonly Linked[]): readonly string[] => rows.flatMap(({ parts }) => parts);
 
-type Figures = HandedOver &
-  Readonly<{ quests: QuestsAnalytics; economy: Economy; souvenirs: SouvenirList }>;
+/** The quests, and how many were finished in all: each player's first time, as Overview and the winners say it. */
+export type Finished = Readonly<{ quests: QuestsAnalytics; done: number }>;
+
+/**
+ * How many players finished each quest, as the paper tells it beside the number of all of them, which holds hidden and
+ * deleted quests too.
+ */
+export const finishedOf = ({ quests, done }: Finished): Counted =>
+  countedOf(
+    quests.categories.flatMap((category) =>
+      category.quests.map((quest) => ({ id: quest.id, count: quest.done })),
+    ),
+    done,
+  );
+
+type Figures = HandedOver & Finished & Readonly<{ economy: Economy; souvenirs: SouvenirList }>;
 
 /** What each sponsor brought, by the links the organizer made; null for one that is linked to nothing. */
 export function broughtBy(figures: Figures) {
@@ -57,7 +71,7 @@ export function broughtBy(figures: Figures) {
     souvenir: single(souvenirs.rules.map(({ id, item }) => ({ id, name: item.name }))),
   };
   const counts = {
-    quests: countedOf(all.map(({ id, done }) => ({ id, count: done }))),
+    quests: finishedOf(figures),
     rewards: collectedOf(figures),
     souvenirs: countedOf(souvenirs.rules.map(({ id, granted }) => ({ id, count: granted }))),
   };

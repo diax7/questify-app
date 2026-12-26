@@ -1,10 +1,10 @@
 const { existsSync } = require("node:fs");
-const { dirname, join } = require("node:path");
+const { dirname, join, resolve } = require("node:path");
 const { getDefaultConfig } = require("expo/metro-config");
 
 const config = getDefaultConfig(__dirname);
 
-/** A file the app takes in place of the one that was asked for, on every platform; `takes` starts at the file that asks. */
+/** A file the app takes in place of the one that was asked for, on every platform; `takes` starts at the file that asks, unless it is a whole path. */
 const IN_PLACE = [
   // Zod brings its own error texts in 63 languages (a third of a megabyte). The app never shows them: every text of ours
   // comes from `@questify/shared`. So the list of languages is only its default, English.
@@ -21,11 +21,29 @@ const IN_PLACE = [
     askedFrom: /[\\/]shared[\\/]src[\\/]i18n[\\/]messages\.ts$/,
     takes: "pages.none.ts",
   },
+  // In a browser the router gives one of its own steps back a tenth of a second, and builds the whole app anew when the
+  // browser is slower than that. Ours waits for the step (`src/platform/browser-steps.ts`).
+  {
+    name: "./createMemoryHistory",
+    askedFrom: /[\\/]expo-router[\\/]build[\\/]fork[\\/]useLinking\.js$/,
+    takes: join(__dirname, "src", "platform", "browser-steps.ts"),
+  },
 ];
 
-function inPlaceOf(moduleName, asker) {
+/**
+ * Staff work is done on a phone (T-803): in the browser each page of operator mode leads back to Home, so what those pages
+ * do is not in the script a player waits for. The router asks for a page by its whole path, from its own list of them.
+ */
+const STAFF_PAGE = /[\\/]app[\\/]operator(?:-invite|[\\/]\[eventId\])[\\/]/;
+const ROUTER_LIST = /[\\/]app\?ctx=\w+$/;
+const ON_PHONES = join(__dirname, "src", "operator", "OnPhones.tsx");
+
+function inPlaceOf(moduleName, asker, platform) {
+  if (platform === "web" && STAFF_PAGE.test(moduleName) && ROUTER_LIST.test(asker)) {
+    return ON_PHONES;
+  }
   const rule = IN_PLACE.find(({ name, askedFrom }) => name === moduleName && askedFrom.test(asker));
-  return rule === undefined ? undefined : join(dirname(asker), rule.takes);
+  return rule === undefined ? undefined : resolve(dirname(asker), rule.takes);
 }
 
 /**
@@ -45,7 +63,7 @@ function webSiblingOf(moduleName, platform) {
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const filePath =
-    inPlaceOf(moduleName, context.originModulePath) ?? webSiblingOf(moduleName, platform);
+    inPlaceOf(moduleName, context.originModulePath, platform) ?? webSiblingOf(moduleName, platform);
   return filePath === undefined
     ? context.resolveRequest(context, moduleName, platform)
     : { type: "sourceFile", filePath };

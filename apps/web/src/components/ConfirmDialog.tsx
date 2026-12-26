@@ -69,6 +69,7 @@ export function ConfirmDialog({
           <Button
             variant={tone === "danger" ? "danger" : "primary"}
             disabled={busy}
+            aria-busy={busy}
             onClick={() => confirm(note.trim())}
           >
             {confirmLabel}

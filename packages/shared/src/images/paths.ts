@@ -2,9 +2,10 @@ import type { ImagePurpose } from "#src/images/images";
 
 /**
  * The sizes a picture may be asked for in beside its full one, a fixed list and never a number: `small` is a copy at most
- * 400 pixels wide, for a place of up to 200. Every door gives the full picture where no small copy was made.
+ * 400 pixels wide, for a place of up to 200, and `medium` one at most 1,080 pixels wide, for a banner across a phone; only a
+ * banner has a medium one. Every door gives the full picture where no copy of the size was made.
  */
-export const IMAGE_SIZES = ["small"] as const;
+export const IMAGE_SIZES = ["small", "medium"] as const;
 export type ImageSize = (typeof IMAGE_SIZES)[number];
 
 /** A picture's path in the size asked for; without one, the full picture's own path. */

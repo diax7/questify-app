@@ -10,6 +10,7 @@ import {
   type MessageKey,
 } from "@questify/shared";
 import { AMENITY_ART, IDEA_ART } from "#src/art/meaning.ts";
+import { pictureKind } from "#src/art/meaning.ts";
 import type { ArtName } from "#src/art/registry.ts";
 import type { LineIcon } from "#src/components/Row.tsx";
 import { isHere, pinName, type VenuePlace } from "#src/event/maps.ts";
@@ -22,6 +23,7 @@ import { lookOf, stopOf, type Look, type Speech, type StopView } from "#src/trai
 /** A quest as the map shows it: the same words, points and state as on the trail. */
 export type SpotQuest = Readonly<{
   id: string;
+  /** What its pictures go by. */
   type: string;
   view: StopView;
   facts: Pick<Quest, "placeName" | "minutes"> | null;
@@ -91,7 +93,7 @@ function toldByMap(quest: NonNullable<MemberMapPin["quest"]>, told: Told): SpotQ
   const title = textIn(quest.title, told.language);
   const gives = look === "open" && quest.points > 0;
   const points = gives ? `\u2066+${formatNumber(quest.points, told.language)}\u2069` : null;
-  const view = { look, title, points, mark: null, said: title };
+  const view = { look, lit: look === "done", title, points, mark: null, said: title };
   const ended = quest.state === "closed";
   return { id: quest.id, type: "", view, facts: null, free: look === "open", ended };
 }
@@ -107,7 +109,7 @@ function questOf(pin: MemberMapPin, told: Told): SpotQuest | null {
 
 const ownQuest = (quest: Quest, { speech }: NonNullable<Told["trail"]>): SpotQuest => ({
   id: quest.id,
-  type: quest.type,
+  type: pictureKind(quest),
   view: stopOf(quest, speech),
   facts: quest,
   free: isFree(quest),

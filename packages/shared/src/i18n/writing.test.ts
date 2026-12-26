@@ -157,7 +157,6 @@ const RULES: readonly Rule[] = [
     never: [en("leaderboards?", "boards?", "standings")],
     except: {
       "maps.page.board": "the picture a map is drawn on",
-      "maps.page.boardHint": "the picture a map is drawn on",
       "maps.issue.place": "the picture a map is drawn on",
     },
   },
@@ -185,7 +184,6 @@ const RULES: readonly Rule[] = [
     except: {
       "rules.free": "taking part in a contest costs no money",
       "wizard.quests.nfcHint": "tags bought with money",
-      "console.addons": "what an organizer pays for",
     },
   },
   {
@@ -243,7 +241,7 @@ const RULES: readonly Rule[] = [
   {
     say: "الدرب, trail",
     never: [ar("مسار", "مسارات")],
-    except: { "maps.page.intro": "routes on a map", "analytics.funnel": "the steps people got to" },
+    except: { "maps.page.intro": "routes on a map" },
   },
   { say: "القصة, story", never: [/ملخ[ّ]?ص/, en("recaps?")] },
   {
@@ -342,11 +340,12 @@ const RULES: readonly Rule[] = [
       "quests.deleteBody",
       "quests.deleteCategoryBody",
       "quests.needsApp",
-      "quests.needsAppHint",
       "builder.firstBonus.",
-      "mapsView.status.",
       "kiosk.",
       "device.shut.",
+      "town.locked",
+      "town.paused",
+      "town.ended",
       "control.quests.",
       "control.pause.",
       "control.resume.",
@@ -356,7 +355,7 @@ const RULES: readonly Rule[] = [
     ],
   },
   { say: "الحد الأقصى", never: [/الحد الأعلى/] },
-  { say: "color, meters", never: [/colour|metres?\b/i] },
+  { say: "color, meters, canceled", never: [/colour|metres?\b|cancell(?:ed|ing)\b/i] },
   {
     say: "a short form: isn't, can't, won't",
     never: [

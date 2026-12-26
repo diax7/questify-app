@@ -1,14 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
-import {
-  FlatList,
-  Platform,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-  type ViewStyle,
-} from "react-native";
+import { FlatList, StyleSheet, View, useWindowDimensions } from "react-native";
 import type { Pull } from "#src/api/use-fresh.ts";
 import type { ArtName } from "#src/art/registry.ts";
+import { ENDS_AT_ITS_SIDES } from "#src/components/ends-at-its-sides.ts";
 import { pullControl } from "#src/components/pull-control.tsx";
 import type { StateAction } from "#src/components/StateView.tsx";
 import type { Category, Quest } from "#src/event/quests-api.ts";
@@ -168,13 +162,6 @@ const startOfList = (row: number, begun: boolean) =>
   begun
     ? { initialScrollIndex: 0, initialNumToRender: 1 }
     : { initialScrollIndex: row, initialNumToRender: 8 };
-
-/**
- * What reaches over the side of the road, such as the light of a lamp, ends there. A browser would let the whole road be
- * pushed that far to see it, and does so by itself to bring something into view.
- */
-const ENDS_AT_ITS_SIDES =
-  Platform.OS === "web" ? ({ overflowX: "clip" } as unknown as ViewStyle) : undefined;
 
 const keyOf = (item: TrailItem): string => item.id;
 const placeInList = (items: ArrayLike<TrailItem> | null | undefined, index: number) => {

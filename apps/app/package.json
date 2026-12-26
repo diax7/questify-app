@@ -19,6 +19,7 @@
     "expo": "57.0.34",
     "expo-application": "~57.0.3",
     "expo-audio": "57.0.5",
+    "expo-brightness": "~57.0.2",
     "expo-camera": "~57.0.6",
     "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.25",

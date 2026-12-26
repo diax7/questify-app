@@ -88,37 +88,41 @@ describe("what a phone remembers of a trail", () => {
   });
 });
 
-/** A stage of these quests that starts again then, or never. */
-const stage = (resetsAt: string | null, ...quests: readonly (readonly [string, string])[]) => ({
+/** A stage of these quests, each done so many times, that starts again then, or never. */
+const stage = (resetsAt: string | null, ...quests: readonly (readonly [string, number])[]) => ({
   resetsAt,
-  quests: quests.map(([id, state]) => ({ id, state })),
+  quests: quests.map(([id, done]) => ({ id, done })),
 });
 
 describe("the lanterns that catch light", () => {
-  const road = [
-    stage(null, ["a", "done"], ["b", "open"]),
-    stage(null, ["c", "done"], ["d", "done"]),
-  ];
+  const road = [stage(null, ["a", 1], ["b", 0]), stage(null, ["c", 1], ["d", 2])];
 
-  it("are the quests finished since this phone last showed the trail, in its order", () => {
-    expect(newlyLit(road, ["a"])).toEqual(["c", "d"]);
-    expect(newlyLit(road, ["d", "c", "a"])).toEqual([]);
-    expect(newlyLit(road, litOf(road))).toEqual([]);
+  it("are the quests done since this phone last showed the trail, in its order", () => {
+    expect(newlyLit(road, "b", ["a"])).toEqual(["c", "d"]);
+    expect(newlyLit(road, "b", ["d", "c", "a"])).toEqual([]);
+    expect(newlyLit(road, "b", litOf(road, "b"))).toEqual([]);
   });
 
   it("are none on the first visit, but for the first lantern of all, earned before the trail was seen", () => {
-    expect(newlyLit(road, undefined)).toEqual([]);
-    expect(newlyLit([stage(null, ["a", "open"], ["b", "done"])], undefined)).toEqual(["b"]);
-    expect(newlyLit(road, [])).toEqual(["a", "c", "d"]);
+    expect(newlyLit(road, "b", undefined)).toEqual([]);
+    expect(newlyLit([stage(null, ["a", 0], ["b", 1])], "a", undefined)).toEqual(["b"]);
+    expect(newlyLit(road, "b", [])).toEqual(["a", "c", "d"]);
+  });
+
+  it("are not the one the fennec still stands at with its own light: that one does as the fennec walks on", () => {
+    const again = [stage(null, ["a", 1], ["b", 0])];
+    expect(newlyLit(again, "a", [])).toEqual([]);
+    expect(litOf(again, "a")).toEqual([]);
+    expect(newlyLit([stage(null, ["a", 3], ["b", 0])], "b", litOf(again, "a"))).toEqual(["a"]);
   });
 
   it("can be the same one again tomorrow, in a stage that starts again each day", () => {
     const [tonight, tomorrow] = ["2026-12-24T21:00:00Z", "2026-12-25T21:00:00Z"];
-    const today = litOf([stage(tonight, ["a", "done"], ["b", "open"])]);
-    expect(newlyLit([stage(tonight, ["a", "done"], ["b", "done"])], today)).toEqual(["b"]);
+    const today = litOf([stage(tonight, ["a", 1], ["b", 0])], "b");
+    expect(newlyLit([stage(tonight, ["a", 1], ["b", 1])], null, today)).toEqual(["b"]);
     // Also when the player has not looked at the trail in between, where it was open again.
-    expect(newlyLit([stage(tomorrow, ["a", "done"], ["b", "open"])], today)).toEqual(["a"]);
-    expect(sameLit(litOf([stage(tomorrow, ["a", "open"])]), today)).toBe(false);
+    expect(newlyLit([stage(tomorrow, ["a", 1], ["b", 0])], "b", today)).toEqual(["a"]);
+    expect(sameLit(litOf([stage(tomorrow, ["a", 0])], "a"), today)).toBe(false);
   });
 
   it("are compared without regard to their order", () => {

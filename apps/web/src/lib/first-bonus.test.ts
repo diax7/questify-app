@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { firstBonusLabel, kindKey, removeBonusHint } from "#src/lib/awards.ts";
+import { bonusLeft } from "#src/lib/first-bonus.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import {
   blankQuest,
@@ -54,6 +55,14 @@ describe("the builder's first-N bonus (T-313)", () => {
     const none = questDraftOf({ ...QUEST, firstBonus: null }, "Asia/Riyadh");
     expect(none.firstBonusOn).toBe(false);
     expect(createQuestBody(none)).not.toHaveProperty("firstBonus");
+  });
+});
+
+describe("what is left of it, in the list of quests", () => {
+  it("does not count to one", () => {
+    expect(bonusLeft({ slots: 50, left: 12 }, t, "en")).toBe("First 50: 12 left");
+    expect(bonusLeft({ slots: 1, left: 1 }, t, "en")).toBe("The first: 1 left");
+    expect(bonusLeft({ slots: 1, left: 0 }, translatorFor("ar"), "ar")).toBe("الأول فقط: بقي 0");
   });
 });
 

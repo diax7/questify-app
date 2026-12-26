@@ -1,6 +1,11 @@
 "use client";
 
-import { EVENT_TEXT_KEYS, EVENT_TEXT_MAX, type EventTextKey } from "@questify/shared";
+import {
+  EVENT_TEXT_KEYS,
+  EVENT_TEXT_MAX,
+  type EventTextKey,
+  type PreviewPlace,
+} from "@questify/shared";
 import { useEffect } from "react";
 import { useBarPlaces } from "#src/components/design/BarOrder.tsx";
 import { useDesign } from "#src/components/design/DesignDraft.tsx";
@@ -19,6 +24,11 @@ export function useNames(): Readonly<Record<"bar" | "pages", readonly EventTextK
   const bar = useBarPlaces().map((place) => BAR_NAMES[place]);
   return { bar, pages: EVENT_TEXT_KEYS.filter((name) => !bar.includes(name)) };
 }
+
+/** The page a name belongs to where that is not in the bar; the others stand there under every screen. */
+const PAGE_OF: Readonly<Partial<Record<EventTextKey, PreviewPlace>>> = {
+  "nav.ranking": { screen: "ranking" },
+};
 
 /** One of these names in both languages. Left empty it is Questify's own, which stands in the empty fields. */
 function Name({ name }: Readonly<{ name: EventTextKey }>) {
@@ -44,9 +54,10 @@ function Name({ name }: Readonly<{ name: EventTextKey }>) {
           })}
       limit={EVENT_TEXT_MAX}
       change={(lang, text) =>
-        change(({ texts }) => ({ texts: withText(texts, lang, name, text) }), {
-          screen: name === "nav.ranking" ? "ranking" : "home",
-        })
+        change(
+          ({ texts }) => ({ texts: withText(texts, lang, name, text) }),
+          PAGE_OF[name] ?? { screen: "home" },
+        )
       }
     />
   );

@@ -213,7 +213,7 @@ export function useRowMoves(
  * A number that goes up by one every `ms` while its scene is on the screen. `memory`, above the scene, holds where its
  * next turn begins: one further, so every photo and every sponsor gets its time.
  */
-export function useSteps(memory: RefObject<number>, ms: number): number {
+export function useTurns(memory: RefObject<number>, ms: number): number {
   const [step, setStep] = useState(() => memory.current);
   useEffect(() => {
     const timer = setInterval(() => setStep((before) => before + 1), ms);

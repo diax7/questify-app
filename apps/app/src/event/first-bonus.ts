@@ -81,13 +81,45 @@ export function withLiveLeft(
     : { ...bonus, left: found.left, slots: found.slots };
 }
 
+/**
+ * Whether a quest still held its bonus out to this player, by what the phone last knew: only then is it worth a word that
+ * somebody else has it.
+ */
+export function stillOffers(
+  quest: Readonly<{ id: string; firstBonus: QuestFirstBonus | null }> | undefined,
+  live: readonly LiveFirstBonus[],
+): boolean {
+  const bonus = quest === undefined ? null : withLiveLeft(quest.firstBonus, quest.id, live);
+  return bonus !== null && bonus.mine === null && bonus.left > 0;
+}
+
+/** The quests whose last bonus went between two reads of `/live`. */
+export const wentBetween = (
+  before: readonly LiveFirstBonus[],
+  now: readonly LiveFirstBonus[],
+): readonly string[] =>
+  now
+    .filter(
+      ({ questId, left }) => left === 0 && before.some((b) => b.questId === questId && b.left > 0),
+    )
+    .map(({ questId }) => questId);
+
+/** "First 50", and for a bonus that only one player gets "The first"; `many` is the text for more than one. */
+export const firstWords = (
+  slots: number,
+  many: "quest.firstBonus.ribbon" | "history.firstBonus" | "moment.first",
+  t: Translate,
+  language: Language,
+): string =>
+  slots === 1 ? t("moment.theFirst") : t(many, { slots: formatNumber(slots, language) });
+
 /** The gold ribbon's two lines: "First 50" and "+25 · 12 left", "All taken" or "You got bonus #3". */
 export function ribbonLines(
   bonus: QuestFirstBonus,
   t: Translate,
   language: Language,
 ): Readonly<{ title: string; detail: string }> {
-  const title = t("quest.firstBonus.ribbon", { slots: formatNumber(bonus.slots, language) });
+  const title = firstWords(bonus.slots, "quest.firstBonus.ribbon", t, language);
   if (bonus.mine !== null) {
     return {
       title,

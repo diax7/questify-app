@@ -5,7 +5,7 @@ import {
   methodLabelOf,
   mostDone,
   questsDone,
-  roomEventOf,
+  questsDoneOf,
 } from "#src/lib/control-room.ts";
 
 const item = {
@@ -101,38 +101,17 @@ describe("questsDone", () => {
     expect(questsDone({ done: { q1: 4, q2: 3 } })).toBe(7);
     expect(questsDone({ done: {} })).toBe(0);
   });
-});
 
-describe("roomEventOf", () => {
-  const event = { timezone: "Asia/Dubai", statusNow: "live", flashQuests: true, boosts: true };
-
-  it("reads the event's clock, whether it is over and its two switches", () => {
-    expect(roomEventOf(event)).toEqual({
-      timeZone: "Asia/Dubai",
-      closed: false,
-      flashOn: true,
-      boostsOn: true,
-    });
-    expect(roomEventOf({ ...event, flashQuests: false, boosts: false })).toMatchObject({
-      flashOn: false,
-      boostsOn: false,
-    });
-  });
-
-  it("calls an ended or archived event closed, and a draft, scheduled or live one open", () => {
-    expect(roomEventOf({ ...event, statusNow: "ended" }).closed).toBe(true);
-    expect(roomEventOf({ ...event, statusNow: "archived" }).closed).toBe(true);
-    for (const statusNow of ["draft", "scheduled", "live"]) {
-      expect(roomEventOf({ ...event, statusNow }).closed, statusNow).toBe(false);
-    }
-  });
-
-  it("starts open on the Riyadh clock with every switch on, before the event has loaded", () => {
-    expect(roomEventOf(null)).toEqual({
-      timeZone: "Asia/Riyadh",
-      closed: false,
-      flashOn: true,
-      boostsOn: true,
-    });
+  it("is the same number for the report, which reads nothing else of the answer", () => {
+    const body = {
+      counts: { players: 5, online: 1, lowStock: 0, inbox: 0, flags: 0 },
+      feed: [],
+      done: { q1: 4, q2: 3 },
+    };
+    const view = controlViewOf(body);
+    expect(view === undefined ? null : questsDone(view)).toBe(7);
+    expect(questsDoneOf(body)).toBe(7);
+    expect(questsDoneOf({ ...body, done: "none" })).toBeUndefined();
+    expect(questsDoneOf(null)).toBeUndefined();
   });
 });

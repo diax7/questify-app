@@ -14,6 +14,9 @@ const DONE: Partial<Quest> = { state: "done", done: 1, earned: 10 };
 const quests = (stage: string, ...fields: Partial<Quest>[]) =>
   fields.map((field, index) => aQuest(`${stage}${index}`, field));
 
+const counts = (more: Partial<Category>, ...fields: Partial<Quest>[]) =>
+  countsTime([aStage("a", quests("a", ...fields), more)]);
+
 const trail = (stages: readonly Category[], more: Partial<Trail> = {}): Trail => ({
   stages: stages.map((category) => ({ category, folded: false })),
   nextId: null,
@@ -91,9 +94,10 @@ describe("the rows of a trail", () => {
   });
 
   it("are told anew each minute only while something counts time", () => {
-    expect(countsTime(quests("a", {}, DONE))).toBe(false);
-    expect(countsTime(quests("a", { state: "not_yet" }))).toBe(true);
-    expect(countsTime(quests("a", { flash: { closesAt: "2026-12-24T13:00:00Z" } }))).toBe(true);
+    expect(counts({}, {}, DONE)).toBe(false);
+    expect(counts({}, { state: "not_yet" })).toBe(true);
+    expect(counts({}, { flash: { closesAt: "2026-12-24T13:00:00Z" } })).toBe(true);
+    expect(counts({ resetsAt: "2026-12-24T21:00:00Z" }, DONE)).toBe(true);
   });
 });
 

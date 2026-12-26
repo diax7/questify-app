@@ -10,10 +10,9 @@ import {
   nextWindow,
   editRewardBody,
   firstColumn,
-  lowCodeRewards,
   parseCodes,
   rewardDraftOf,
-  rewardProblem,
+  rewardProblems,
   daysRule,
   deskEndsBeforeClose,
   shopProblem,
@@ -81,11 +80,11 @@ describe("reward drafts", () => {
   });
 });
 
-describe("rewardProblem", () => {
+describe("rewardProblems", () => {
   const fine = { ...blankReward(), nameEn: "Hoodie" };
 
   it("accepts a complete draft", () => {
-    expect(rewardProblem(fine)).toBeUndefined();
+    expect(rewardProblems(fine)).toEqual([]);
   });
 
   it.each([
@@ -102,12 +101,12 @@ describe("rewardProblem", () => {
       "closesAt",
     ],
   ] as const)("names the field for %s", (_name, change, field) => {
-    expect(rewardProblem({ ...fine, ...change })).toBe(field);
+    expect(rewardProblems({ ...fine, ...change })).toEqual([field]);
   });
 
   it("refuses a stock below what is reserved, and allows it at that count", () => {
-    expect(rewardProblem({ ...fine, stock: 1 }, 2)).toBe("stock");
-    expect(rewardProblem({ ...fine, stock: 2 }, 2)).toBeUndefined();
+    expect(rewardProblems({ ...fine, stock: 1 }, 2)).toEqual(["stock"]);
+    expect(rewardProblems({ ...fine, stock: 2 }, 2)).toEqual([]);
   });
 });
 
@@ -178,7 +177,7 @@ describe("shopRequest", () => {
     expect(shopRequest(edited, SETTINGS)).toEqual({
       pickupMinutes: 90,
       daysAfter: 2,
-      rules: { ar: "", en: "One each" },
+      rules: { en: "One each" },
       spendLowersRank: true,
     });
     expect(shopRequest({ ...SETTINGS, reservation: false }, SETTINGS)).toEqual({
@@ -186,19 +185,16 @@ describe("shopRequest", () => {
     });
   });
 
-  // The API reads a language left out of the rules as empty, so one language alone would delete the other.
+  // The API keeps a language that is left out, so what a co-editor wrote in the other one meanwhile stays.
   it.each([
-    ["en", "Two each", { ar: "واحدة لكل شخص", en: "Two each" }],
-    ["ar", "اثنتان لكل شخص", { ar: "اثنتان لكل شخص", en: "One each" }],
-    ["ar", "", { ar: "", en: "One each" }],
-  ] as const)(
-    "sends both languages of the rules when only %s is written: %j",
-    (lang, text, rules) => {
-      const written = { ...SETTINGS, rules: { ar: "واحدة لكل شخص", en: "One each" } };
-      const edited = { ...written, rules: { ...written.rules, [lang]: text } };
-      expect(shopRequest(edited, written)).toEqual({ rules });
-    },
-  );
+    ["en", "Two each"],
+    ["ar", "اثنتان لكل شخص"],
+    ["ar", ""],
+  ] as const)("sends the rules in %s alone when only they are written: %j", (lang, text) => {
+    const written = { ...SETTINGS, rules: { ar: "واحدة لكل شخص", en: "One each" } };
+    const edited = { ...written, rules: { ...written.rules, [lang]: text } };
+    expect(shopRequest(edited, written)).toEqual({ rules: { [lang]: text } });
+  });
 
   it("sends nothing when nothing is different, also when empty rules were opened as text", () => {
     expect(shopRequest({ ...SETTINGS }, SETTINGS)).toEqual({});
@@ -281,7 +277,7 @@ describe("digital rewards (T-203)", () => {
     const draft = { ...blankReward(), kind: "digital" as const, nameEn: "Card", stock: -1 };
     expect(createRewardBody(draft)).not.toHaveProperty("stock");
     expect(createRewardBody(draft)).toMatchObject({ kind: "digital" });
-    expect(rewardProblem(draft)).toBeUndefined();
+    expect(rewardProblems(draft)).toEqual([]);
     expect(createRewardBody({ ...draft, kind: "item" })).toHaveProperty("stock", -1);
   });
 
@@ -304,11 +300,6 @@ describe("digital rewards (T-203)", () => {
 
   it("takes a CSV's first column, unquoting a quoted cell", () => {
     expect(firstColumn('CODE1,10 SAR\r\n"A,""B""",x\nPLAIN\n')).toBe('CODE1\nA,"B"\nPLAIN\n');
-  });
-
-  it("lists only the rewards whose codes run low", () => {
-    const low = { ...VIEW, id: "r2", kind: "digital" as const, lowCodes: true };
-    expect(lowCodeRewards([VIEW, low])).toEqual([low]);
   });
 });
 

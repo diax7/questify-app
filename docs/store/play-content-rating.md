@@ -1,6 +1,6 @@
 # Google Play Console: content rating, audience, ads and the other declarations
 
-Where: Play Console > the app > Monitor and improve > Policy and programs > App content, tab "Needs attention". Brought up to date 2026-12-24 for version 1.0.1. Google wants this order:
+Where: Play Console > the app > Monitor and improve > Policy and programs > App content, tab "Needs attention". Brought up to date 2026-12-24 for version 1.0.2. Google wants this order:
 **privacy policy, ads, sign-in details**, and only then the target audience.
 
 **Changed since November:** location is out of every answer (ADR-856); four mini-games; the answer about ads is the owner's, to be given again; two new dates (precise

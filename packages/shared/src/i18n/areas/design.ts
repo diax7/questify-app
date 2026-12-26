@@ -71,6 +71,7 @@ export const DESIGN_WORDS = {
 
   // The live phone beside every editor.
   "design.phone.title": { ar: "التطبيق", en: "The app" },
+  "design.phone.use": { ar: "استخدم التطبيق", en: "Use the app" },
   "design.phone.preview": { ar: "معاينة", en: "Preview" },
   "design.phone.show": { ar: "عرض", en: "Show" },
   "design.phone.before": { ar: "قبل البدء", en: "Before it starts" },

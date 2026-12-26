@@ -25,7 +25,7 @@ import { Landing } from "#src/story/Landing.tsx";
 import { besideOf } from "#src/story/scene.ts";
 import { Rising, SkyLights } from "#src/story/SkyLights.tsx";
 import { winnersNight, type WinnersNight } from "#src/story/winners-night.ts";
-import { throwsPaper, winnersView, type WinnersView } from "#src/story/winners.ts";
+import { throwsPaper, togetherSaid, winnersView, type WinnersView } from "#src/story/winners.ts";
 
 /** The page begins so far under the phone's own edge, and the button stands so far over the lower one. */
 const BEGINS = 4;
@@ -40,6 +40,8 @@ type WinnersProps = Readonly<{
   place: number | null;
   /** How many lanterns the player lit; null while that is still on its way. */
   lit: number | null;
+  /** How many quests everybody in the event did; null while that is not known. */
+  together: number | null;
   /** The event. */
   name: string;
   /** Where all of them can be seen; without it there is only the way back. */
@@ -56,21 +58,33 @@ function useNews(due: boolean, lands: boolean): void {
   }, [due, lands]);
 }
 
-/** The letters of the heading, and how high it is together with the event's name. */
-function useLetters({ width }: Size, heading: string, name: string) {
+/**
+ * The letters of the heading, and how high it is together with the lines under it: the event's name, and what everybody
+ * did. That one may come later, so its place is always kept.
+ */
+function useLetters({ width }: Size, heading: string, under: readonly (string | null)[]) {
   const scale = Math.min(MOST, useWordScale());
   const letters = headingIn(width, heading, scale);
-  const lines = Array.from(name).length * NAME.letter * scale > width - 48 ? 2 : 1;
+  const linesOf = (text: string) =>
+    Array.from(text).length * NAME.letter * scale > width - 48 ? 2 : 1;
+  const lines = under.reduce((sum, text) => sum + linesOf(text ?? ""), 0);
   return { letters, words: (letters.lineHeight + lines * NAME.line) * scale };
 }
 
-/** The one heading, and the event's name under it. */
+/** The one heading, and under it the event's name and what everybody in it did. */
 function Words({
   view: { heading, said },
   name,
+  everybody,
   letters,
   when,
-}: Readonly<{ view: WinnersView; name: string; letters: TextStyle; when: boolean }>) {
+}: Readonly<{
+  view: WinnersView;
+  name: string;
+  everybody: string | null;
+  letters: TextStyle;
+  when: boolean;
+}>) {
   const head = useRef<View>(null);
   useEffect(() => {
     const timer = setTimeout(() => lookAt(head.current), beat.wait);
@@ -81,7 +95,7 @@ function Words({
       ref={head}
       accessible
       accessibilityRole="header"
-      accessibilityLabel={`${said}. ${name}`}
+      accessibilityLabel={[said, name, everybody].filter((text) => text !== null).join(". ")}
       tabIndex={-1}
     >
       <Enter when={when}>
@@ -99,6 +113,13 @@ function Words({
           {name}
         </AppText>
       </Enter>
+      {everybody === null ? null : (
+        <Enter when={when} index={5}>
+          <AppText variant="label" numberOfLines={2} style={s.name}>
+            {everybody}
+          </AppText>
+        </Enter>
+      )}
     </View>
   );
 }
@@ -135,13 +156,17 @@ function Sky({
 }
 
 /** Where everything is, and how far the scene has come. It begins once it knows what it has to say. */
-function useScene(size: Size, { place, lit, name }: Omit<WinnersProps, "onRanking" | "onClose">) {
+function useScene(
+  size: Size,
+  { place, lit, together, name }: Omit<WinnersProps, "onRanking" | "onClose">,
+) {
   const { t, language, rtl } = useI18n();
   const { top } = useSafeAreaInsets();
   const known = lit ?? 0;
   const told = useMemo(() => winnersView(place, known, language, t), [place, known, language, t]);
   const { middle, number, heading } = told;
-  const { letters, words } = useLetters(size, heading, name);
+  const everybody = togetherSaid(together, language, t);
+  const { letters, words } = useLetters(size, heading, [name, everybody]);
   const beside = besideOf(number);
   const night = useMemo(
     () => winnersNight({ size, top, middle, lit: known, words, beside, rtl }),
@@ -154,14 +179,14 @@ function useScene(size: Size, { place, lit, name }: Omit<WinnersProps, "onRankin
   const [landed, setLanded] = useState(false);
   const lands = middle === "medal" || middle === "number";
   useNews(due, lands);
-  return { told, night, letters, up, due, there: lands ? landed : due, setLanded };
+  return { told, everybody, night, letters, up, due, there: lands ? landed : due, setLanded };
 }
 
 function Playing({ size, onClose, onRanking, ...who }: WinnersProps & Readonly<{ size: Size }>) {
   const { t } = useI18n();
   const { celebration } = useEvent().layout.looks;
   const { top, bottom } = useSafeAreaInsets();
-  const { told, night, letters, up, due, there, setLanded } = useScene(size, who);
+  const { told, everybody, night, letters, up, due, there, setLanded } = useScene(size, who);
   const { words, middle, stage } = night;
   const guide = Math.min(GUIDE.most, size.height * GUIDE.share);
   const goes = who.place === null && onRanking !== null;
@@ -189,7 +214,15 @@ function Playing({ size, onClose, onRanking, ...who }: WinnersProps & Readonly<{
       >
         <View style={s.page}>
           <View style={{ height: Math.max(0, words.from - top - BEGINS) }} />
-          {up ? <Words view={told} name={who.name} letters={letters} when={there} /> : null}
+          {up ? (
+            <Words
+              view={told}
+              name={who.name}
+              everybody={everybody}
+              letters={letters}
+              when={there}
+            />
+          ) : null}
         </View>
       </Moment>
       <Confetti

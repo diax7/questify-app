@@ -14,6 +14,13 @@ export type Place = Readonly<{ language: Language; organizerId: string; eventId:
 
 const NONE: readonly QuestItem[] = [];
 
+/** What the first line says: that there is no gift is only known once the gifts were read. */
+const FIRST_LINE = {
+  loading: "common.loading",
+  failed: "state.failed",
+  ready: "questItems.pickerNone",
+} as const satisfies Record<string, MessageKey>;
+
 /**
  * The gift that comes with a quest or with finishing a stage (T-304d, FR-522): none, or one of the event's own, each with
  * how many are left. An event without any has the way to the page where they are made.
@@ -46,7 +53,7 @@ export function ItemSelect({
       disabled={disabled || items.length === 0}
       onChange={({ target }) => change(target.value)}
     >
-      <option value="">{t("questItems.pickerNone")}</option>
+      <option value="">{t(FIRST_LINE[state.kind])}</option>
       {items.map(({ id, name, stockLeft, stockTotal }) => (
         <option key={id} value={id}>
           {`${textFor(name, language)} (${t("questItems.left", {

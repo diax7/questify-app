@@ -1,24 +1,29 @@
 "use client";
 
-import type { Language } from "@questify/shared";
+import type { Language, NoticesView } from "@questify/shared";
 import { useState } from "react";
 import { MessageFields } from "#src/components/console/MessageFields.tsx";
 import { Part } from "#src/components/console/Parts.tsx";
+import { useDraft } from "#src/components/console/use-draft.ts";
 import { useSaving } from "#src/components/console/use-saving.ts";
+import { useUnchanged, type Source } from "#src/components/console/use-unchanged.ts";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import {
   BANNER_PATH,
+  NOTICES_API,
   bannerBodyOf,
   bannerDraftOf,
   bannerFaults,
   bannerState,
+  readNotices,
   type Banner,
   type BannerTime,
 } from "#src/lib/console-notices.ts";
 import { saudiStamp } from "#src/lib/console-questify.ts";
 import { takeMessage } from "#src/lib/console-switches.ts";
 import { translatorFor } from "#src/lib/language.ts";
+import { sameValue } from "#src/lib/laid-over.ts";
 import { useNow } from "#src/lib/use-now.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
@@ -32,18 +37,21 @@ import { useToast } from "#src/ui/Toast.tsx";
 
 type Speaks = Readonly<{ language: Language }>;
 
+const bannerOf = ({ banner }: NoticesView) => banner;
+
 /** The banner's words, and from when to when it stands on Questify Home, in Saudi time. */
 function BannerDrawer({
   language,
-  banner,
+  source,
   close,
   done,
-}: Speaks & Readonly<{ banner: Banner | null; close: () => void; done: () => void }>) {
+}: Speaks & Readonly<{ source: Source<NoticesView>; close: () => void; done: () => void }>) {
   const t = translatorFor(language);
-  const [first] = useState(() => bannerDraftOf(banner));
-  const [draft, setDraft] = useState(first);
+  const { banner } = source.known;
+  const { draft, put } = useDraft(banner, bannerDraftOf);
   const [tried, setTried] = useState(false);
   const { busy, taken, save } = useSaving(language, done);
+  const unchanged = useUnchanged(language);
   const faults = tried ? bannerFaults(draft) : {};
   const time = (name: BannerTime) => {
     const fault = faults[name];
@@ -56,7 +64,7 @@ function BannerDrawer({
           language={language}
           value={draft[name]}
           readOnly={busy}
-          onChange={(chose) => setDraft({ ...draft, [name]: chose.target.value })}
+          onChange={(chose) => put({ ...draft, [name]: chose.target.value })}
         />
       </Field>
     );
@@ -67,7 +75,7 @@ function BannerDrawer({
       title={t(banner === null ? "hq.settings.banner.new" : "console.notices.banner")}
       action={t("studio.save.save")}
       busy={busy}
-      unsaved={!taken && JSON.stringify(draft) !== JSON.stringify(first)}
+      unsaved={!taken && !sameValue(draft, bannerDraftOf(banner))}
       close={close}
       send={(form) => {
         setTried(true);
@@ -77,7 +85,11 @@ function BannerDrawer({
         if (payload === undefined) {
           focusFirst(form);
         } else {
-          void save([{ method: "PUT", path: BANNER_PATH, payload }]);
+          void save(async () =>
+            (await unchanged(source, bannerOf)) === null
+              ? null
+              : [{ method: "PUT", path: BANNER_PATH, payload }],
+          );
         }
       }}
     >
@@ -87,7 +99,7 @@ function BannerDrawer({
         needed
         tried={tried}
         busy={busy}
-        change={(message) => setDraft({ ...draft, message })}
+        change={(message) => put({ ...draft, message })}
       />
       <FieldGroup layout="columns">
         {time("startsAt")}
@@ -139,14 +151,21 @@ function BannerRow({
 /** The banner on Questify Home (FR-1772). Taking it away can be undone, so nothing is asked first. */
 export function BannerPart({
   language,
-  banner,
+  notices,
   reload,
-}: Speaks & Readonly<{ banner: Banner | null; reload: () => Promise<void> }>) {
+}: Speaks & Readonly<{ notices: NoticesView; reload: () => Promise<void> }>) {
   const t = translatorFor(language);
+  const { banner } = notices;
+  const source = { path: NOTICES_API, read: readNotices, renew: reload } as const;
   const drawer = useDrawerAddress();
   const { saved } = useToast();
   const { change } = useChange(language, "");
-  const run = async (payload: Banner | null, undo?: () => void) => {
+  const unchanged = useUnchanged(language);
+  /** Takes the banner away, or puts it back, while it still stands as `known`. */
+  const run = async (known: Banner | null, payload: Banner | null, undo?: () => void) => {
+    if ((await unchanged({ ...source, known: { ...notices, banner: known } }, bannerOf)) === null) {
+      return;
+    }
     const method = payload === null ? "DELETE" : "PUT";
     await change(
       { method, path: BANNER_PATH, ...(payload === null ? {} : { payload }) },
@@ -170,14 +189,14 @@ export function BannerPart({
             language={language}
             banner={banner}
             href={drawer.editHref("banner")}
-            remove={() => void run(null, () => void run(banner))}
+            remove={() => void run(banner, null, () => void run(null, banner))}
           />
         </List>
       )}
       {drawer.adding || (drawer.editing === "banner" && banner !== null) ? (
         <BannerDrawer
           language={language}
-          banner={banner}
+          source={{ ...source, known: notices }}
           close={drawer.close}
           done={() => {
             drawer.close();

@@ -8,10 +8,11 @@ import {
   type AnnouncementField,
   type Language,
 } from "@questify/shared";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AnnouncementFields } from "#src/components/AnnouncementParts.tsx";
 import { useDecision } from "#src/components/inbox/use-decision.ts";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
+import { NameBox } from "#src/components/organizer/NameBox.tsx";
 import { useChecked } from "#src/components/organizer/use-checked.ts";
 import { useEventRead } from "#src/components/organizer/use-event-read.ts";
 import { useEventZone } from "#src/components/organizer/use-event-zone.ts";
@@ -161,6 +162,7 @@ export function AnnounceDrawer({
   const nobody = audience.members === 0;
   const form = useDraft(language, nobody);
   const { draft, when, zone, checked, ready } = form;
+  const title = useRef<HTMLElement>(null);
   const question = useQuestion(language, audience, zone);
   const { ask, dialog } = useConfirmation(language);
   const { busy, taken, decide } = useDecision(language, api, done, "", (body) =>
@@ -186,20 +188,23 @@ export function AnnounceDrawer({
       language={language}
       title={t("announcements.page.new")}
       needs={reads}
+      first={title}
       action={t(when.later ? "announcements.page.schedule" : "announcements.page.send")}
       busy={busy}
       unsaved={form.dirty && !taken}
       close={close}
       send={send}
     >
-      <AnnouncementFields
-        language={language}
-        draft={draft}
-        disabled={busy}
-        change={form.setDraft}
-        problem={form.problem}
-        leave={checked.leave}
-      />
+      <NameBox first={title}>
+        <AnnouncementFields
+          language={language}
+          draft={draft}
+          disabled={busy}
+          change={form.setDraft}
+          problem={form.problem}
+          leave={checked.leave}
+        />
+      </NameBox>
       <WhenFields
         language={language}
         zone={zone}

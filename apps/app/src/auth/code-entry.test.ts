@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   clockText,
   codeDigits,
-  goesByItself,
+  isWholeCode,
   looksLikeEmail,
   typedOver,
 } from "#src/auth/code-entry.ts";
@@ -20,10 +20,9 @@ describe("a typed code", () => {
     expect(codeDigits(typed)).toBe(digits);
   });
 
-  it("goes out by itself when it is complete, and never again after a try", () => {
-    expect(goesByItself("12345", false)).toBe(false);
-    expect(goesByItself("123456", false)).toBe(true);
-    expect(goesByItself("123456", true)).toBe(false);
+  it("is whole with its last digit", () => {
+    expect(isWholeCode("12345")).toBe(false);
+    expect(isWholeCode("123456")).toBe(true);
   });
 });
 

@@ -10,7 +10,7 @@ import type { Caller } from "#src/auth/sign-in";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 import type { Actor } from "#src/events/events";
-import { audit, bilingual, changes, guarded, NO_TEXT } from "#src/quests/builder";
+import { audit, bilingual, changes, eachLanguage, guarded, NO_TEXT } from "#src/quests/builder";
 import { lockBuilderEvent, type BuilderEvent } from "#src/quests/store";
 import {
   mergeDesk,
@@ -306,7 +306,8 @@ function oldUpdateShop(
     const after: ShopSettings = {
       pickupMinutes: input.pickupMinutes ?? before.pickupMinutes,
       daysAfter: input.daysAfter ?? before.daysAfter,
-      rules: bilingual(input.rules, before.rules),
+      // Not as before since then: a language that is left out of the rules stays, as each may be somebody else's.
+      rules: eachLanguage(input.rules, before.rules),
       spendLowersRank: input.spendLowersRank ?? before.spendLowersRank,
       desk,
       handoverConfirm: input.handoverConfirm ?? before.handoverConfirm,
@@ -556,7 +557,7 @@ function shopInputOf(r: Rng): ShopInput {
   return inputOf(r, {
     pickupMinutes: [15, 30, 60],
     daysAfter: [0, 2, 7, 14],
-    rules: [{}, { en: "Rules" }, { ar: " ", en: "" }],
+    rules: [{}, { en: "Rules" }, { ar: "قواعد أخرى" }, { ar: " ", en: "" }],
     spendLowersRank: [true, false],
     desk: [
       {},

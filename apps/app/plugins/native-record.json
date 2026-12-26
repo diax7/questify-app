@@ -1,6 +1,6 @@
 {
-  "version": "1.0.1",
-  "settings": "83cef90e78b09666",
+  "version": "1.0.2",
+  "settings": "59d4b2510025a448",
   "packages": {
     "@expo/dom-webview": "57.0.1",
     "@expo/log-box": "57.0.5",
@@ -11,6 +11,7 @@
     "expo-application": "57.0.3",
     "expo-asset": "57.0.22",
     "expo-audio": "57.0.5",
+    "expo-brightness": "57.0.2",
     "expo-camera": "57.0.6",
     "expo-clipboard": "57.0.2",
     "expo-constants": "57.0.25",

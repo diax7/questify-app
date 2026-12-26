@@ -257,7 +257,7 @@ function Question({
       {left === null || quiz.timerSeconds === null ? null : (
         <Countdown left={left} endsAt={endOf(question, served)} of={quiz.timerSeconds * 1000} />
       )}
-      <AppText variant="title" style={s.question}>
+      <AppText own variant="title" style={s.question}>
         {textIn(question.text, language)}
       </AppText>
       <ChoiceList
@@ -288,7 +288,7 @@ function Reveal({
   return (
     <>
       <Steps quiz={quiz} position={position} />
-      <AppText variant="title" style={s.question}>
+      <AppText own variant="title" style={s.question}>
         {textIn(answered.text, language)}
       </AppText>
       <ChoiceList

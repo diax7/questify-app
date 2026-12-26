@@ -3,7 +3,6 @@
 import { formatNumber, toLocalInput, zoneLabel, type Language } from "@questify/shared";
 import { useState } from "react";
 import { useDecision } from "#src/components/inbox/use-decision.ts";
-import { allOf } from "#src/components/organizer/Awaited.tsx";
 import { DrawerPart } from "#src/components/organizer/DrawerPart.tsx";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
 import { useEventRead } from "#src/components/organizer/use-event-read.ts";
@@ -14,8 +13,7 @@ import { useTranslator } from "#src/components/TermsScope.tsx";
 import { dayTime } from "#src/lib/clock.ts";
 import { finaleInTime, finaleReadingOf, type FinaleReading } from "#src/lib/finale.ts";
 import type { Results } from "#src/lib/prizes.ts";
-import { deadlineFits, momentTyped, offeredDeadline, prizesOut } from "#src/lib/result-steps.ts";
-import { readShelf } from "#src/lib/reward-shelf.ts";
+import { deadlineFits, momentTyped, prizesOut } from "#src/lib/result-steps.ts";
 import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
 import { ButtonLink } from "#src/ui/Button.tsx";
 import { DateTimeInput } from "#src/ui/DateTimeInput.tsx";
@@ -96,17 +94,13 @@ function WhatHappens({
   );
 }
 
-/** The day the prizes are collected by, before anything is typed: it needs the desk's own hours. */
-function useOffered(api: string, { defaultClaimUntil: offered }: Results) {
-  const shelf = useEventRead(`${api}/rewards`, readShelf, api);
-  const hours = shelf.state.kind === "ready" ? shelf.state.value.shop.desk.hours : null;
-  return { shelf, offered: offeredDeadline({ offered, hours }, Date.now()) };
-}
-
-/** The last moment to collect a prize, on the event's clock: the one offered until another is typed. */
-function useDeadline(offered: Date | null, asked: boolean) {
+/**
+ * The last moment to collect a prize, on the event's clock: the one the server offers until another is typed. It offers
+ * none once the desk has closed for good: the winners are told this day and it cannot be changed (ADR-890).
+ */
+function useDeadline({ defaultClaimUntil: offered }: Results, asked: boolean) {
   const zone = useEventZone();
-  const first = offered === null ? "" : toLocalInput(offered, zone);
+  const first = offered === null ? "" : toLocalInput(new Date(offered), zone);
   const form = useTyped<{ until: string | null }, "until">(
     () => ({ until: null }),
     ({ until }) => {
@@ -181,8 +175,7 @@ export function RevealDrawer({
   const t = useTranslator(language);
   const finale = useEventRead(`${api}/finale`, finaleReadingOf, api);
   const prizes = prizesOut(results.places).all;
-  const { shelf, offered } = useOffered(api, results);
-  const form = useDeadline(offered, prizes > 0);
+  const form = useDeadline(results, prizes > 0);
   const { at, right, dirty, refuse, send } = form;
   const [shut, setShut] = useState(false);
   const { busy, taken, decide } = useDecision(language, api, done, "", (body) => {
@@ -205,7 +198,7 @@ export function RevealDrawer({
     <FormDrawer
       language={language}
       title={t("results.reveal")}
-      needs={prizes === 0 ? finale : allOf(finale, shelf)}
+      needs={finale}
       action={t("results.reveal")}
       busy={busy}
       unsaved={dirty && !taken}

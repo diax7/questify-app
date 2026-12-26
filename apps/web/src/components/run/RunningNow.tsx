@@ -66,6 +66,7 @@ function RunningRow({
       action={
         end === undefined ? undefined : (
           <Button
+            changes
             size="sm"
             variant="danger"
             disabled={end.busy}

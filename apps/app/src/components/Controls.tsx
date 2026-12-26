@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { sounds } from "#src/platform/sound.ts";
 import { EXPEDITION as c, type LocalizedText, type Theme } from "@questify/shared";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import {
   Image,
   Pressable,
@@ -30,7 +30,6 @@ type ButtonProps = Readonly<{
   disabled?: boolean;
   /** For one of a set of choices: whether it is the one chosen. */
   selected?: boolean;
-  finish?: "amber" | "leaf" | "blue";
   busy?: boolean;
   /** Higher than the usual button, with larger words: for a thumb in a hurry, as at the prize desk. */
   tall?: 56 | 64 | 72;
@@ -38,6 +37,8 @@ type ButtonProps = Readonly<{
   icon?: LineIcon | undefined;
   /** With `text`: in quiet ink, for what a person rarely wants, such as cancelling. */
   muted?: boolean;
+  /** With `text`: in full ink, where it stands on a picture and green would not be read. */
+  strong?: boolean | undefined;
   /** Draws what stands after the words, in their style, such as a price with its coin, which says its currency itself. */
   after?: ((words: StyleProp<TextStyle>) => ReactNode) | undefined;
   /** What a screen reader says when the visible label is not enough, such as one "Get" among many. */
@@ -56,6 +57,7 @@ export function Button({
   tall,
   icon,
   muted = false,
+  strong,
   after,
 }: ButtonProps) {
   const styles = useThemedStyles(makeStyles);
@@ -92,6 +94,7 @@ export function Button({
         large={tall !== undefined}
         icon={icon}
         muted={muted}
+        strong={strong}
         after={after}
       />
     </Pressable>
@@ -115,7 +118,9 @@ function wordsOf(
     night,
     dim,
     muted,
-  }: Readonly<Record<"night" | "dim" | "muted", boolean> & { kind: Kind }>,
+    strong,
+  }: Readonly<Record<"night" | "dim" | "muted", boolean> & Pick<ButtonProps, "strong">> &
+    Readonly<{ kind: Kind }>,
 ) {
   if (kind === "text" && night)
     return [styles.onNight, muted && styles.quietOnNight, dim && styles.faint];
@@ -125,7 +130,7 @@ function wordsOf(
     danger: styles.caution,
     text: styles.textOnly,
   }[kind];
-  return [words, muted && styles.quietInk, dim && styles.muted];
+  return [words, strong && styles.quietText, muted && styles.quietInk, dim && styles.muted];
 }
 
 function ButtonFace({
@@ -136,16 +141,17 @@ function ButtonFace({
   large,
   icon,
   muted,
+  strong,
   after,
 }: Required<Pick<ButtonProps, "kind" | "label" | "disabled" | "busy" | "muted">> &
-  Pick<ButtonProps, "icon" | "after"> &
+  Pick<ButtonProps, "icon" | "strong" | "after"> &
   Readonly<{ large: boolean }>) {
   const styles = useThemedStyles(makeStyles);
   const night = useTone() === "night";
   const dim = disabled && !busy;
   const words = [
     styles.buttonText,
-    ...wordsOf(styles, { kind, night, dim, muted }),
+    ...wordsOf(styles, { kind, night, dim, muted, strong }),
     large && styles.largeText,
   ];
   return (
@@ -171,7 +177,8 @@ function ButtonFace({
   );
 }
 
-type FieldProps = TextInputProps & Readonly<{ label: string; info?: string }>;
+type FieldProps = TextInputProps &
+  Readonly<{ label: string; info?: string; ref?: Ref<TextInput> | undefined }>;
 
 /**
  * A labelled text field; the label is the field's accessible name. Values like phones and codes stay left to right.
@@ -244,6 +251,7 @@ const makeStyles = (theme: Theme) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
     minHeight: c.target,
+    minWidth: c.target,
     paddingHorizontal: 15,
     paddingVertical: 11,
     borderRadius: theme.radius.md,

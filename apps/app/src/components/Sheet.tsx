@@ -1,5 +1,6 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { EXPEDITION as c } from "@questify/shared";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -29,7 +30,7 @@ type Inside = Readonly<{
   /** Said when the sheet opens, and drawn at its top unless it is `compact`. */
   title: string;
   onClose: () => void;
-  /** Other words for closing, on a quiet button at the bottom: "Not now", "Keep it". The round one is there as well. */
+  /** Other words for closing, as quiet words at the bottom: "Not now", "Keep it". The round one is there as well. */
   closeLabel?: string | undefined;
   /** The content shows the title itself. */
   compact?: boolean;
@@ -151,6 +152,11 @@ const moved = ({ value, travel }: Rise, floating: boolean, above: number) => ({
   ],
 });
 
+/** A sheet of the whole height lies behind the phone's own signs: they are for it then, and no longer for the page under it. */
+function Signs({ reaches, night }: Readonly<{ reaches: boolean; night: boolean }>) {
+  return reaches ? <StatusBar style={night ? "light" : "dark"} /> : null;
+}
+
 type Way = Readonly<{ leave: () => void }>;
 
 function Frame({ rise, leave, ...inside }: Inside & Way & Readonly<{ rise: Rise }>) {
@@ -160,6 +166,7 @@ function Frame({ rise, leave, ...inside }: Inside & Way & Readonly<{ rise: Rise 
   const move = moved(rise, floating, crest === undefined ? 0 : CREST - CREST_INSIDE);
   return (
     <View pointerEvents="box-none" style={[s.room, room]}>
+      <Signs reaches={room === null} night={night} />
       {crest === undefined ? null : (
         <Animated.View pointerEvents="none" style={[s.crest, move]}>
           <Art name={crest} size={CREST} />
@@ -227,7 +234,7 @@ function footOf({ footer, closeLabel, busy }: Inside, leave: () => void): ReactN
   return (
     <>
       {footer}
-      <Button kind="quiet" label={closeLabel} disabled={busy === true} onPress={leave} />
+      <Button kind="text" label={closeLabel} disabled={busy === true} onPress={leave} />
     </>
   );
 }

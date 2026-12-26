@@ -24,6 +24,7 @@ import { Icon } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
 import { ListToolbar, NoMatch, SEARCH_FROM, useListFilter } from "#src/ui/ListToolbar.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
@@ -175,11 +176,7 @@ function NoDevices({
     <StateView
       art="op-dial"
       title={t(earlier ? "liveOps.nonePaired" : "studio.empty.devices")}
-      action={
-        pair === undefined ? undefined : (
-          <Button onClick={pair}>{t("studio.empty.devices.action")}</Button>
-        )
-      }
+      action={<FirstAction onClick={pair}>{t("devices.pair")}</FirstAction>}
     />
   );
 }

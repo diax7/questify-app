@@ -36,11 +36,14 @@ test("builds a meet quest with its daily cap, refusing one above the cap for the
   await expect(form.getByRole("group", { name: "طريقة التحقق" })).toHaveCount(0);
   const dailyCap = form.getByRole("textbox", { name: "أقصى عدد في اليوم" });
   await expect(dailyCap).toHaveValue("5");
-  await expect(form.getByRole("textbox", { name: "أقصى عدد في الفعالية" })).toHaveValue("10");
+  const eventCap = form.getByRole("textbox", { name: "أقصى عدد في الفعالية" });
+  await expect(eventCap).toHaveValue("10");
 
   await dailyCap.fill("12");
   await pressAdd(form);
   await expect(form.getByText("لا يقل عن الحد اليومي.")).toBeVisible();
+  // The box that is refused takes the focus; what is typed before that would land in it.
+  await expect(eventCap).toBeFocused();
 
   await dailyCap.fill("3");
   await addQuest(form);

@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { openPageMenu } from "#e2e/nav.ts";
 import { send } from "#e2e/new-event.ts";
 import { CONTROL_PORT } from "#e2e/paths.ts";
 
@@ -73,7 +74,8 @@ function settingsOf(page: Page, language: Language) {
     days: drawer.getByRole("textbox", { name: t.days }),
     pickup: drawer.getByRole("combobox", { name: t.pickup }),
     open: async () => {
-      await page.getByRole("main").getByRole("button", { name: t.settings }).click();
+      const menu = await openPageMenu(page);
+      await menu.getByRole("menuitem", { name: t.settings }).click();
       await expect(drawer).toBeVisible();
     },
     /** Presses Save; the answer is the request's body. */
@@ -190,12 +192,22 @@ for (const language of ["ar", "en"] as const) {
     expect(await settings.save()).toMatchObject({ daysAfter: 7 });
     await settings.saved();
 
-    // A stale page: someone else lengthened it to 9 while this form was open and asks for 8.
+    // A stale page: someone else lengthened it to 9 while this form was open and asks for 8. What the page would read by
+    // itself meanwhile waits until the form is sent, or it knows the 9 already and refuses the 8 before it is sent.
     await settings.open();
     await expect(settings.days).toHaveValue("7");
+    const held: { goOn?: () => void } = {};
+    const sent = new Promise<void>((resolve) => {
+      held.goOn = resolve;
+    });
+    await page.route(`**${shop.replace(/shop$/, "rewards")}`, async (route) => {
+      await sent;
+      await route.continue();
+    });
     await putShop(page, shop, { daysAfter: 9 });
     await settings.days.fill("8");
     await settings.save();
+    held.goOn?.();
     await expect(page.getByRole("alert").filter({ hasText: t.lockedShorter })).toBeVisible();
     await expect(settings.drawer.getByText(t.shorterInvalid)).toBeVisible();
     await expectNoSideways(page);

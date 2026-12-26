@@ -43,7 +43,7 @@ describe("the screens a text can stand on", () => {
   });
 
   it("are told by the longest beginning: a quiz is not the list of quests", () => {
-    expect(screenOf("app", "play.loadFailed")).toBe("nav.quests");
+    expect(screenOf("app", "play.pollsOff")).toBe("nav.quests");
     expect(screenOf("app", "play.quiz.next")).toBe("quests.type.quiz");
     expect(screenOf("app", "me.signIn")).toBe("signIn.start");
     expect(screenOf("app", "me.signInSection")).toBe("account.title");

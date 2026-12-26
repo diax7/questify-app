@@ -271,6 +271,11 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+/* A number is written from the left, also on an Arabic page: there it stands at the other side, beside its "XP". */
+:global([dir="rtl"]) .amount input {
+  text-align: start;
+}
+
 /* On a phone what is wrong breaks under its number: the names keep their room. */
 @container (max-width: 30rem) {
   .amount > .wrong {

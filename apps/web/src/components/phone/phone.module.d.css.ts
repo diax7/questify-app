@@ -1,6 +1,7 @@
 /** The class names in phone.module.css, so a misspelt class fails the type check. Keep in step with the file. */
 declare const styles: {
   readonly app: string;
+  readonly enter: string;
   readonly failed: string;
   readonly glass: string;
   readonly languages: string;

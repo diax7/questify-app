@@ -58,6 +58,7 @@ const WHOLE = {
   before: { balance: 120, rank: 9 },
   quiz: null,
   first: { slots: 50, points: 25, place: 3 },
+  firstGone: false,
   streak: { points: 10, days: 3 },
   item: EVERYTHING.item,
   level: EVERYTHING.levelUp,
@@ -67,6 +68,10 @@ const WHOLE = {
   stage: { name: { ar: "السوق", en: "The souk" }, points: 50, item: null },
   last: false,
 };
+
+/** Whether somebody else has the bonus that this quest did, or did not, still hold out. */
+const gone = (body: Record<string, unknown>, offered: boolean) =>
+  awardOf(quest, paid(body), { ...NOTHING_KNOWN, offered }).firstGone;
 
 describe("awardOf", () => {
   it("keeps every win of a payment on its own, whichever kind of quest paid it", () => {
@@ -101,7 +106,16 @@ describe("awardOf", () => {
 
   it("leaves out a first-N bonus that was missed", () => {
     const missed = paid({ firstBonus: { points: 25, place: null, slots: 50 } });
-    expect(awardOf(quest, missed, NOTHING_KNOWN).first).toBeNull();
+    expect(awardOf(quest, missed, NOTHING_KNOWN)).toMatchObject({ first: null, firstGone: false });
+  });
+
+  it("knows that it was still there a moment before, and only then", () => {
+    const missed = { firstBonus: { points: 25, place: null, slots: 1 } };
+    expect(gone(missed, true)).toBe(true);
+    expect(gone(missed, false)).toBe(false);
+    expect(gone({ firstBonus: { points: 25, place: 1, slots: 1 } }, true)).toBe(false);
+    // Nothing was said about a bonus: an answer that waits for the team, or an older server.
+    expect(gone({}, true)).toBe(false);
   });
 
   it("calls an answer that pays nothing the second time already recorded, never won", () => {

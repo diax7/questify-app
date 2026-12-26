@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { eventApi, eventPages } from "#src/components/organizer/EventScope.tsx";
+import { eventApi, eventPages, useSeesCodes } from "#src/components/organizer/EventScope.tsx";
 import type { Place } from "#src/components/quests/ItemSelect.tsx";
 import { useAskedChange } from "#src/components/quests/use-asked-change.ts";
 import { useQuestRemoval } from "#src/components/quests/use-quest-removal.tsx";
@@ -15,11 +15,11 @@ import type { TrailQuest } from "#src/lib/quest-trail.ts";
 import { textFor, type CategoryView } from "#src/lib/quests.ts";
 import { takesAway, type RoomStage } from "#src/lib/room.ts";
 import { signsOf } from "#src/lib/scan-places.ts";
-import type { useAddress } from "#src/ui/address.tsx";
+import type { useOpening } from "#src/ui/address.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import type { MenuItem, MenuItems } from "#src/ui/Menu.tsx";
 
-type Address = ReturnType<typeof useAddress<QuestAddress>>;
+type Address = ReturnType<typeof useOpening<QuestAddress>>;
 
 type Input = Readonly<{
   place: Place;
@@ -40,7 +40,7 @@ const opens = (
 ): MenuItem =>
   inside
     ? { ...item, href: address.href(values) }
-    : { ...item, select: () => address.open(values) };
+    : { ...item, reads: true, select: () => address.open(values) };
 
 /**
  * What came of a quest: the votes of a vote, the answers of a survey, the tags of a scan. A tag stays on its wall when the
@@ -70,6 +70,7 @@ function useQuestItems(input: Input) {
   const removal = useQuestRemoval(language, api, live, done);
   const room = useRoomActions(language, api, {});
   const about = useAboutItems(input);
+  const sees = useSeesCodes();
   const pinned = rows.find((one) => one.pinned)?.quest.id ?? null;
 
   const seen = ({ quest: { id, visible } }: TrailQuest): MenuItem => {
@@ -107,11 +108,12 @@ function useQuestItems(input: Input) {
     return [
       ...first,
       pins && pin(one),
-      signsOf(quest) > 0 && {
-        label: t("editors.trail.qr"),
-        icon: "scan",
-        href: signHref(eventPages(place), quest.id),
-      },
+      sees &&
+        signsOf(quest) > 0 && {
+          label: t("editors.trail.qr"),
+          icon: "scan",
+          href: signHref(eventPages(place), quest.id),
+        },
       ...about(one, inside),
       ...last,
       {
@@ -130,6 +132,7 @@ function useQuestItems(input: Input) {
     const label = t(actionLabel(first));
     return (
       <Button
+        changes
         size="sm"
         variant={takesAway(first) ? "danger" : "secondary"}
         disabled={room.busy}
@@ -167,6 +170,7 @@ function useStageItems({ place, address, stages, time, done }: Input) {
   const asked = useAskedChange(language, api, live);
   const removal = useStageRemoval({ language, api, live, stages, done });
   const hint = useStageHint(language, api, live);
+  const sees = useSeesCodes();
   const ids = stages.map(({ id }) => id);
 
   const move = (at: number, by: -1 | 1) => () => {
@@ -185,7 +189,7 @@ function useStageItems({ place, address, stages, time, done }: Input) {
   /** A hidden stage is found by its secret code, or by a hint. */
   const ofHidden = (stage: CategoryView): MenuItems => [
     { label: t("quests.hint.send"), icon: "megaphone", select: () => hint.hint(stage) },
-    {
+    sees && {
       label: t("editors.trail.secret"),
       icon: "scan",
       href: signHref(eventPages(place), stage.id),

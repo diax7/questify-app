@@ -257,6 +257,8 @@ const HOME = {
     pinned: false,
     soldOut: false,
     communityLock: null,
+    shut: null,
+    opensAt: null,
   },
   win: null,
   finale: null,
@@ -267,6 +269,9 @@ const HOME = {
   photos: false,
   photoWall: false,
 };
+
+/** The goal with more of it said. */
+const shutBy = (more: object) => readHome({ ...HOME, goal: { ...HOME.goal, ...more } })?.goal;
 
 const ok = (body: unknown) => ({ kind: "ok" as const, status: 200, body, headers: new Headers() });
 const error = (status: number, code: string) => ({
@@ -383,6 +388,16 @@ describe("homeAnswer", () => {
     expect(readHome({ ...HOME, shopWindow: null })?.shopWindow).toBeNull();
     expect(readHome({ ...HOME, shopWindow: { ...window, state: "gone" } })?.shopWindow).toBeNull();
     expect(readHome({ ...HOME, shopWindow: { ...window, closesAt: 5 } })?.shopWindow).toBeNull();
+  });
+
+  it("reads what keeps the goal shut, also a reason of a later server, and nothing from an older one", () => {
+    const opensAt = "2026-12-26T18:00:00Z";
+    expect(shutBy({ shut: "not_yet", opensAt })).toMatchObject({ shut: "not_yet", opensAt });
+    expect(shutBy({ shut: "closed_for_prayer" })).toMatchObject({ shut: "closed_for_prayer" });
+    expect(shutBy({ shut: undefined, opensAt: undefined })).toMatchObject({
+      shut: null,
+      opensAt: null,
+    });
   });
 
   it("shows no goal once the shop has closed, whatever an older API sends", () => {

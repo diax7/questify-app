@@ -13,6 +13,7 @@ import { heightOf } from "#src/event/stage.ts";
 import type { Light } from "#src/event/town-light.ts";
 import { Directed } from "#src/i18n/Directed.tsx";
 import { beat } from "#src/motion/timing.ts";
+import { turningPoint } from "#src/motion/turning-point.ts";
 import { FIRST_LANTERN, LARGEST, type StoryStage } from "#src/onboarding/story-stage.ts";
 import { useGlide } from "#src/onboarding/use-glide.ts";
 
@@ -160,7 +161,7 @@ export function StoryTown({
         <Animated.View
           style={{
             alignItems: "center",
-            transformOrigin: `${gate.x}px ${gate.y}px`,
+            transformOrigin: turningPoint(gate.x, gate.y),
             transform: [
               { scale: near.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + STEP] }) },
               { scaleX: side },

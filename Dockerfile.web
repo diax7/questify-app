@@ -18,7 +18,6 @@ COPY packages/shared packages/shared
 COPY apps/web apps/web
 COPY apps/app apps/app
 COPY scripts/build-play.mjs scripts/
-COPY docs/legal docs/legal
 ENV NEXT_TELEMETRY_DISABLED=1
 # The player web build goes into apps/web/public/play, which the runtime image copies below with the rest of public/.
 RUN pnpm --filter @questify/web build:play

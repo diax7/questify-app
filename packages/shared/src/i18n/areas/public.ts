@@ -67,6 +67,9 @@ export const PUBLIC_WORDS = {
   "visit.emailCode": { ar: "أرسل رمز الدخول بالبريد", en: "Email sign-in code" },
   "visit.createAccount": { ar: "إنشاء حساب", en: "Create account" },
   "visit.organizer": { ar: "منظِّم", en: "Organizer" },
+  // Under a field of signing in or up that was left empty.
+  "visit.passwordMissing": { ar: "أدخل كلمة المرور", en: "Enter your password" },
+  "visit.consentMissing": { ar: "وافق للمتابعة", en: "Agree to continue" },
 
   // A legal document: the version in force with its day, and the list that leads to its sections.
   "visit.version": { ar: "الإصدار {version} · {date}", en: "Version {version} · {date}" },

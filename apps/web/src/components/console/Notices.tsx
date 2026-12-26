@@ -139,10 +139,11 @@ function PausedRow({
  */
 export function Notices({
   language,
-  notices: { maintenance, banner },
+  notices,
   reload,
 }: Speaks & Readonly<{ notices: NoticesView; reload: () => Promise<void> }>) {
   const t = translatorFor(language);
+  const { maintenance } = notices;
   const { busy, change } = useChange(language, "");
   /** The dialog that is open: `code` asks which event it is about. */
   const [asked, setAsked] = useState<Pausing | "code" | null>(null);
@@ -167,7 +168,7 @@ export function Notices({
           ))}
         </List>
       </Part>
-      <BannerPart language={language} banner={banner} reload={reload} />
+      <BannerPart language={language} notices={notices} reload={reload} />
       {asked === "code" ? (
         <EventByCode language={language} cancel={() => setAsked(null)} found={setAsked} />
       ) : asked === null ? null : (

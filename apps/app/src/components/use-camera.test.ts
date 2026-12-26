@@ -72,6 +72,18 @@ describe("the question about the camera", () => {
     expect(camera.now().state).toBe("live");
   });
 
+  it("counts each no to a person who asked for it, and not the first one of all", async () => {
+    open(NEVER, NO, NO, NO, YES);
+    const camera = await runHook(() => useCamera());
+    expect(camera.now()).toMatchObject({ state: "refused", noes: 0 });
+    await camera.does(() => camera.now().act());
+    expect(camera.now()).toMatchObject({ state: "refused", noes: 1 });
+    await camera.does(() => camera.now().act());
+    expect(camera.now()).toMatchObject({ state: "refused", noes: 2 });
+    await camera.does(() => camera.now().act());
+    expect(camera.now()).toMatchObject({ state: "live", noes: 2 });
+  });
+
   it("comes once in a visit, even in a browser that forgets every answer", async () => {
     open(NEVER, NEVER);
     const camera = await runHook(() => useCamera());

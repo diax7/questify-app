@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "#src/api/app-session.ts";
+import { questsOf } from "#src/event/quest-list.ts";
+import { findQuest } from "#src/event/quests-api.ts";
 import { follow, type Receipt, type Taken } from "#src/seal/follow.ts";
+import { sealKind } from "#src/seal/kind.ts";
+import { useOffers } from "#src/seal/use-offers.ts";
 
 /** A picture that does not come, as in a browser that has just lost its connection, holds nobody longer than this. */
 export const PICTURE_BY_MS = 4000;
@@ -13,7 +17,7 @@ export type WantedPicture = Readonly<{
 
 /** The kind of seal to load: of the quest that was paid, else of the one at hand. A scan can end without a name. */
 const wantedOf = (paid: Taken | null, known: string | undefined): string | undefined =>
-  paid?.award.quest?.type ?? known ?? (paid === null ? undefined : "");
+  sealKind(paid?.award.quest, known) ?? (paid === null ? undefined : "");
 
 /** Turns true once a page is known and its picture is there, or late without it, and stays so until it is put away. */
 function useOpen(known: boolean, drawn: boolean): boolean {
@@ -53,6 +57,7 @@ export function useAward(
   const [drawn, setDrawn] = useState<string | null>(null);
   const leave = useRef<() => void>(() => undefined);
   useEffect(() => () => leave.current(), []);
+  const offers = useOffers();
   const type = wantedOf(paid, known);
   const taken = useOpen(paid !== null, drawn === type) ? paid : null;
   const take = useCallback(
@@ -60,9 +65,10 @@ export function useAward(
       leave.current();
       setBusy(true);
       setPaid(null);
-      leave.current = follow(api.session, eventId, receipt, setPaid);
+      const quest = findQuest(questsOf(eventId)?.categories ?? [], receipt.questId);
+      leave.current = follow(api.session, eventId, { ...receipt, offered: offers(quest) }, setPaid);
     },
-    [eventId],
+    [eventId, offers],
   );
   const clear = useCallback(() => {
     leave.current();

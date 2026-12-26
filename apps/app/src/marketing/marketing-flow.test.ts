@@ -1,6 +1,5 @@
 import { MARKETING_TEXT_VERSION, MESSAGES, type Marketing } from "@questify/shared";
 import { describe, expect, it, vi } from "vitest";
-import { eventTitle } from "#src/marketing/for-you.ts";
 import {
   CHANNEL_TEXT,
   NO_TICKS,
@@ -193,18 +192,6 @@ describe("preferencesNotice", () => {
     expect(preferencesNotice({ kind: "saved", preferences: { cityId: null, interests: [] } })).toBe(
       "interests.saved",
     );
-  });
-});
-
-describe("eventTitle", () => {
-  it("uses the screen's language, else the other, else the join code", () => {
-    const named = { joinCode: "ABC234", name: { ar: "ملتقى", en: "Meetup" } };
-    expect(eventTitle(named, "ar")).toBe("ملتقى");
-    expect(eventTitle(named, "en")).toBe("Meetup");
-    expect(eventTitle({ joinCode: "ABC234", name: { ar: null, en: "Meetup" } }, "ar")).toBe(
-      "Meetup",
-    );
-    expect(eventTitle({ joinCode: "ABC234", name: { ar: null, en: null } }, "en")).toBe("ABC234");
   });
 });
 

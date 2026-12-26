@@ -19,6 +19,11 @@
   gap: var(--space-xs);
 }
 
+/* At the foot of a phone's window the button takes the width that its note leaves. */
+.export > button:first-child {
+  flex: 1;
+}
+
 /* Bars in two columns where the card has the room for them, far enough apart that a figure keeps to its own name. */
 .bars {
   display: grid;

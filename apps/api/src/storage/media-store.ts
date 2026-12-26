@@ -11,7 +11,7 @@ import {
 } from "#src/storage/client";
 import { createMediaCache, createMissingCopies, type MediaCache } from "#src/storage/media-cache";
 import { checkLink, linkKeyOf, signLink } from "#src/storage/media-link";
-import { rowKeyOf, withSmallCopies } from "#src/storage/small";
+import { rowKeyOf, withCopies } from "#src/storage/small";
 
 export type MediaStoreOptions = Readonly<{
   /** The public https origin that serves `/v1/media/*` (MEDIA_ORIGIN). */
@@ -54,8 +54,8 @@ function storageErrorOf(op: StoreOp, error: unknown): StorageError {
 /**
  * The media store over the media database's pool (ADR-839): every call is one statement through a definer, with the
  * pool's own timeouts. A put is tried once more after a connection error or a statement timeout (the same key and hash
- * are safe to repeat), never after MB409. Reads go through the cache first, and a small copy that is not there is asked
- * for once a minute; deletes evict the cache, and a picture never goes without its small copy (small.ts).
+ * are safe to repeat), never after MB409. Reads go through the cache first, and a copy of a picture that is not there is
+ * asked for once a minute; deletes evict the cache, and a picture never goes without its copies (small.ts).
  */
 export function createMediaStore(pool: Pool, options: MediaStoreOptions): ObjectStore {
   const linkKey = linkKeyOf(options.secret);
@@ -118,7 +118,7 @@ export function createMediaStore(pool: Pool, options: MediaStoreOptions): Object
   };
 
   const deleteMany = async (named: readonly string[]): Promise<number> => {
-    const keys = withSmallCopies(named);
+    const keys = withCopies(named);
     cache.evict(keys);
     let gone = 0;
     for (let start = 0; start < keys.length; start += DELETE_BATCH) {

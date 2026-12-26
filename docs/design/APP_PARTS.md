@@ -69,7 +69,7 @@ const room = useSceneRoom("steps");
   `bare` is for a picture without a ground of its own, such as the horn of the offers: no light lies on the paper under it.
 - **`useBring()`** (`components/PageBody.tsx`) brings a part of a scrolling page into view, such as a field that is still empty; `null` goes back to its top. `bring(part, "whole")`
   goes only as far as it takes to see all of the part, and not at all when it can be seen: for a button that belongs to the field over it.
-- **The frame does by itself:** the paper, the phone's edges, the open-book look on a tablet, room for the keyboard, "Practice mode", "No connection",
+- **The frame does by itself:** the paper, the phone's edges, the open-book look on a tablet, room for the keyboard and the field somebody types in above it, "Practice mode", "No connection",
   "Back online" and the platform's own notices on every tab outside an event. Never draw one of these yourself, and never use `KeyboardAvoidingView`, `SafeAreaView` or `RefreshControl` in a screen. A field to type in
   belongs on a page or in a sheet: `Moment` and `CameraPage` make no room for the keyboard, and `Moment` says nothing about the connection.
 - **`Moment`** and **`CameraPage`** keep everything that opens by itself away (polls, notices, level cards). A game or another page that must not be
@@ -174,7 +174,7 @@ return (
 
 | You need | Part (`components/` unless named) | Notes |
 | --- | --- | --- |
-| Words | `AppText` | `variant` `display`, `title`, `label`, `body`; `muted`. Its colour follows what lies under it: never set cream or ink yourself |
+| Words | `AppText` | `variant` `display`, `title`, `label`, `body`; `muted`; `own` for what a person or a team wrote at length. Its colour follows what lies under it: never set cream or ink yourself. A text in the other language than the page's runs its own way by itself (`own-way.ts`) and begins on the page's side, in line with what stands around it |
 | A surface | `Card` (`Card.tsx`) | `tone` `ivory`, `plain`, `glow` (the one that matters now), `night` (a few shining moments); `onPress` + `label` make it one button; `bare` starts with a picture |
 | A part of a page with a title | `Section` (`Card.tsx`) | `action={{ label, onPress }}` is the way to see the rest; `info` puts an `InfoTip` beside the title; `end` is a fact of the part at the end of the title's line, such as "3 / 8" |
 | A line of a list | `Row` in `Rows` (`Row.tsx`) | `art` for a thing of the game **or** `icon` for a tool, `title`, `note` (a fact), `facts` (small facts with a picture each, on a line of their own), `end`, `selected`, `chooses` (one of a list to choose from: no arrow), `danger`, `ltr` for a user name; `whole` never cuts what an organizer wrote that stands nowhere else, such as an address; `info` for a setting that needs a rule said first |
@@ -209,11 +209,11 @@ return (
 | An amount in words, for a sentence or a screen reader | `amountText(t, terms, language, amount)` (`event/amount.ts`) | "40 points", «نقاط: 40» (R26). On the screen the coin and the number say it alone |
 | An event before one is in it | `EventRow` (`home/EventRow.tsx`), `GateWindow` (`home/GateWindow.tsx`) | A line of a list with its picture in a small gate; its picture seen through the large one. `phase` (`home/now.ts`) dims what has not begun and pales what is over |
 | When and where an event is | `startFact` (`home/now-facts.ts`) in `FactTag` (`home/NowCard.tsx`), `daysText` (`event/when.ts`), `whereText` (`event/where.ts`) | `whereText` names the city once, also when the place names it |
-| When something was: a receipt, a used ticket | `dateText(instant, zone, language)` (`event/when.ts`) | "24 Dec · 13:28", in the event's own time. One word that never breaks |
+| When something was: a receipt, a used ticket | `dateText(instant, zone, language)` (`event/when.ts`) | "24 Dec · 13:28", in the event's own time. A line may break before the time and nowhere else |
 | The way to a place of the event | `openWay(way, eventId, id)` (`event/ways.ts`) | `id` is the quest or the prize that stands open there. From a page that lies over the tabs it is `leaveFor`, and that page is gone |
 | The prize a player saves for | `GoalCard` (`event/GoalCard.tsx`) | `goal`, `zone`, `onPress`; `art` where the page knows the prize's kind and shelf (`drawingOf`, `souk/pictured.ts`); `facts` (its price, how many are left, what stands in the way) and `sponsor` where the prize stands nowhere else on the page; `shut` takes the button away where the page knows that it cannot be reserved now; `inside` puts its title on the card, with the flag, where every line of the page counts |
 | What is still to earn for a prize | `ToGo` (`event/ToGo.tsx`) | `price`, `missing`: the exact number in brass, and the track under it, which says nothing of its own; `slim` in a list; the price or another thing before the number as its child |
-| A ticket for something that waits at a desk | `Ticket` with `TicketFace` (`souk/`) | Green while it waits; cream, torn and sealed once it was used. `kept` draws the piece the player keeps, the children are the small one the desk takes. `tear` is `whole`, `tears` or `torn`, and only the server's word tears it |
+| A ticket for something that waits at a desk | `Ticket` with `TicketFace` (`souk/`) | Green while it waits; cream, torn and sealed once it was used. `kept` draws the piece the player keeps, the children are the small one the desk takes. `tear` is `whole`, `tears` or `torn`, and only the server's word tears it. `sealed` on the face keeps its words clear of the seal beside them |
 | A camera inside a page | `CameraBox` (`Camera.tsx`) | `height`, `onRead`, `on={false}` while a code is checked. It asks, explains a refusal, has the light, keeps the phone awake |
 | A picture | `Art` (`art/Art.tsx`) | `name`, `size`, `dim`. Always decorative: the words beside it name it |
 | A phone of 320 px, or one with everything drawn larger | `useSmallPhone()` (`components/small-phone.ts`) | True under 360 px: pictures are smaller there, and what another page says as well is left to that page |
@@ -249,13 +249,13 @@ One picture has one meaning. A screen never loads a file: it asks `art/meaning.t
 pieces of a game) is named there by hand.
 
 ```tsx
-<Art name={questArt(quest.type).icon} size={48} />
+<Art name={questArt(pictureKind(quest)).icon} size={48} />
 <Art name={IDEA_ART.streak} size={24} />
 ```
 
 | About | Ask |
 | --- | --- |
-| A quest | `questArt(type)`: `icon` on rows, pins and buttons, `scene` on its page, `seal` when it is done |
+| A quest | `questArt(pictureKind(quest))`: `icon` on rows, pins and buttons, `scene` on its page, `seal` when it is done. `pictureKind` is its type, and `photo` for one that takes only a photo |
 | An idea that is the same everywhere | `IDEA_ART`: `agenda`, `announcement`, `dailyChallenge`, `dailyWord`, `device`, `done`, `doublePoints`, `help`, `hidden`, `invitation`, `light`, `locked`, `notice`, `open`, `photo`, `questify`, `ranking`, `rankPrize`, `season`, `shut`, `staff`, `streak`, `streakShield`, `time`, `xp` |
 | An event without a picture of its own | `coverArt(event)`: the place its name speaks of, in either language (harbour, camp, garden, campus, hall, market), the same one in the app and on the web; a name that speaks of none gets one that suits any event. More words: `packages/shared/src/design/covers.ts`. `printArt(event)` is that picture as a print: only its shape, so give it a `tintColor` |
 | A prize, a place, a tier, a coin | `rewardArt(reward)`, `rankArt(place)` (null after the third), `MEDAL_ART[tier]`, `CURRENCY_ART[icon]` |
@@ -278,6 +278,7 @@ What moves on by itself also asks `useScreenReader() === false`; what helps a li
 | Something has its turn later in a moment | `Enter when from` | `when` holds it back with its place kept free; `from` below 1 lets it grow into its size |
 | A tap shows the end at once | `EndsOnTap` around a celebration | Everything inside stands still through `StillContext`; the tap still does what it was meant for. In a sheet it `hugs` what it holds |
 | Something was given something, such as the purse | `Nudge cue` | Once for each time `cue` turns true |
+| Several parts that take their places together | `allLand(run, parts)` (`motion/all-land.ts`) | A part that is replaced on its way stops the whole group in React Native: this puts all of them in their place |
 | The next step of a moment that plays by itself | `useAfter(start, ms)` | At once with Reduce Motion and after a tap |
 | A moment plays on the page itself | `useMoment(plays)` (`components/sheet-count.ts`) | What comes by itself, such as a notice or a poll, waits for it and for every sheet: it asks `useCalm()` (ADR-877) |
 | A page has something to show once its sheet goes | `useCovered()` (`components/sheet-count.ts`) | False as soon as the sheet begins to fall, so the first look at the page has it already, as the trail with a quest just finished |
@@ -312,7 +313,23 @@ runs a hook on a screen that is covered, shown, left and come back to; `testing/
 hears of it; `testing/outside.ts` is the app outside an event: what the server says at each address, who holds the phone, and what was asked. Import them before the parts.
 `components/pages.test.ts`, `questify/use-read.test.ts` and `home/use-home.test.ts` are examples.
 
-## On their way out
+## What only a phone does
 
-Remove these from every screen you touch; the last one to go takes the part with it: `header` on `Screen`, `BackButton`, `Sign`, `Ribbon`, `Panel`, `ExpeditionArt`, `EventPill`, a `Modal`, `ScrollView`
-or failure text of your own where a frame does it, `require` of a picture outside `art/registry.ts`, a colour or a duration written as a number.
+A browser draws these right, so no check there finds them. `turning-point.test.ts` and `phone-traps.test.ts` hold the line.
+
+- A `transformOrigin` comes from `turningPoint(x, y)`, never from text: a phone reads "205.7px" as 7.
+- A box that stays half transparent and has pictures over each other in it gets `needsOffscreenAlphaCompositing`. Without it
+  Android gives every layer the opacity by itself, and the picture comes out darker, with lines where layers meet.
+- `scrollEventThrottle` is 16 at most. Above that Android may drop the last step of a scroll, and what follows it, such as
+  the line at the top, stays wrong until the next touch.
+- With larger letters `AppText` sets the size of letters and lines itself (`larger-words.ts`), because Android 14 lets a line
+  grow less than its letters and cuts the feet of ح and ج. A plain `Text` does not have that.
+- An Arabic text with `numberOfLines` gets a joiner behind every letter that holds on to the next one (`joined-letters.ts`, by
+  `AppText`). Android cuts between two letters and counts with their joined shapes; without the joiner the last one stands
+  alone, is wider, and pushes the "…" out of sight.
+- A sheet of the whole height sets the colour of the clock and the battery for itself (`Signs` in `Sheet.tsx`).
+
+## Not on a screen
+
+A `Modal`, a `ScrollView` or a failure text of its own where a frame does it, `require` of a picture outside `art/registry.ts` (`art/art-use.test.ts` holds this), a colour or a duration written as a number.
+`header` on `Screen`, `BackButton`, `Sign`, `Ribbon`, `Panel`, `ExpeditionArt` and `EventPill` are gone, with the pictures behind them.

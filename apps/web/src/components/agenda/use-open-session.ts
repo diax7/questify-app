@@ -11,7 +11,7 @@ import {
   type SessionTyped,
 } from "#src/lib/session-form.ts";
 import { isTime } from "#src/lib/wall-clock.ts";
-import { useAddress } from "#src/ui/address.tsx";
+import { useAddress, useOpening } from "#src/ui/address.tsx";
 
 /** What the page can have open: a session's form, a new one, a list of them, a message, or what a survey brought in. */
 const KINDS = ["edit", "new", "import", "message", "answers"] as const;
@@ -73,7 +73,7 @@ function openOf(asked: Asked, row: TeamSession | null, agenda: Agenda, usual: st
 /** The address of everything the agenda opens over its days, and what is open now. `usual` is when a new one starts. */
 export function useOpenSession(agenda: Agenda, usual: string) {
   const { needs, sessions, changes } = agenda;
-  const address = useAddress(ADDRESS);
+  const address = useOpening(ADDRESS);
   const whole = useAddress(WHOLE);
   const asked = askedOf(address.read);
   const row = useOpened(sessions, asked === null ? null : asked.id);

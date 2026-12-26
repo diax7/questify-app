@@ -75,6 +75,7 @@ export function RequestRow({
       figure={<Ago iso={request.requestedAt} language={language} />}
       action={
         <Button
+          changes
           size="sm"
           id={actionId(rowKey)}
           aria-label={t("liveOps.rowAction", { action: t("requests.accept"), name })}
@@ -170,6 +171,7 @@ export function AcceptAll({
   const t = useTranslator(language);
   return (
     <Button
+      changes
       size="sm"
       disabled={busy}
       aria-busy={busy}

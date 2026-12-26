@@ -2,15 +2,18 @@
 
 import type { Language } from "@questify/shared";
 import { useState, type FormEvent } from "react";
+import { EmailField } from "#src/components/EmailField.tsx";
 import { SignTitle } from "#src/components/PasswordStep.tsx";
 import { Said } from "#src/components/public/LinkStates.tsx";
 import { WaitButton } from "#src/components/public/WaitButton.tsx";
+import { useFaults } from "#src/components/use-faults.ts";
+import { emailFault, typedIn } from "#src/lib/entrance-faults.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { postJson } from "#src/lib/post-json.ts";
 import { describeProblem } from "#src/lib/sign-in-errors.ts";
 import { useFocusNew } from "#src/lib/use-focus-new.ts";
 import { ButtonLink } from "#src/ui/Button.tsx";
-import { Field, Form, Input } from "#src/ui/Field.tsx";
+import { Form } from "#src/ui/Field.tsx";
 import { Notice } from "#src/ui/Feedback.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { Card } from "#src/ui/Section.tsx";
@@ -38,13 +41,15 @@ export function ForgotPasswordForm({ language }: Readonly<{ language: Language }
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const { faults, passes, typed } = useFaults((card) => emailFault(new FormData(card), t));
   useFocusNew(sent ? "sent" : "form");
 
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    const email = String(new FormData(event.currentTarget).get("email") ?? "").trim();
-    setBusy(true);
+    const email = typedIn(new FormData(event.currentTarget), "email").trim();
     setProblem(null);
+    if (!passes(event.currentTarget)) return;
+    setBusy(true);
     const result = await postJson("/v1/staff/auth/reset/request", { email, lang: language });
     setBusy(false);
     if (result.ok) {
@@ -59,21 +64,16 @@ export function ForgotPasswordForm({ language }: Readonly<{ language: Language }
   }
   return (
     <Card as="section" aria-labelledby="forgot-title">
-      <Form onSubmit={(event) => void submit(event)}>
+      <Form noValidate onInput={typed} onSubmit={(event) => void submit(event)}>
         <SignTitle who={t("trail.teamSignIn")}>
           <PageHeader titleId="forgot-title" title={t("staff.forgotTitle")} />
         </SignTitle>
-        <Field label={t("staff.email")}>
-          <Input
-            name="email"
-            type="email"
-            dir="ltr"
-            autoComplete="email"
-            required
-            readOnly={busy}
-            aria-describedby={problem === null ? undefined : "forgot-problem"}
-          />
-        </Field>
+        <EmailField
+          language={language}
+          disabled={busy}
+          error={faults.email}
+          problemId={problem === null ? undefined : "forgot-problem"}
+        />
         {problem === null ? null : (
           <Notice id="forgot-problem" tone="danger" role="alert">
             {problem}

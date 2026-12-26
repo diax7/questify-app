@@ -5,7 +5,7 @@ import { createContext, useContext, type ReactNode } from "react";
 const StateContext = createContext<ReactNode>(null);
 const TabsContext = createContext<ReactNode>(null);
 
-/** The chip beside a title inside, where the page passes none itself: an event's Overview says how the event stands. */
+/** The chip beside a title inside, where the page passes none itself: an event's Overview says that it is not open yet. */
 export function PageStateScope({
   state,
   children,

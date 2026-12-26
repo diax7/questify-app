@@ -16,7 +16,6 @@ import { translatorFor } from "#src/lib/language.ts";
 import { mapNameless } from "#src/lib/map-form.ts";
 import { withMap } from "#src/lib/map-preview.ts";
 import { mapName } from "#src/lib/maps.ts";
-import { focusFirst } from "#src/ui/focus-first.ts";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 
 /** What a map without a name is called on the phone. */
@@ -91,7 +90,7 @@ export function MapDrawer({
   const send = async (sheet: HTMLFormElement) => {
     checked.send();
     if (!form.right || !(await save(steps))) {
-      focusFirst(sheet);
+      form.show(sheet);
     }
   };
   const add = t("studio.empty.maps.action");

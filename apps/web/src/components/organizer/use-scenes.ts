@@ -86,10 +86,11 @@ export function useScenes(api: string, language: Language): Scenes {
   );
   const change = useCallback(
     (next: Rows, says?: string) => {
+      toast.pressed();
       setRows(next);
       void send({ rows: next, says });
     },
-    [send],
+    [send, toast],
   );
   useEffect(() => {
     settle.current = (result, asked) => {

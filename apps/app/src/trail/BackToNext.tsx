@@ -1,5 +1,5 @@
 import { Art } from "#src/art/Art.tsx";
-import { questArt } from "#src/art/meaning.ts";
+import { pictureKind, questArt } from "#src/art/meaning.ts";
 import { BackPill } from "#src/components/BackPill.tsx";
 import type { Quest } from "#src/event/quests-api.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
@@ -12,7 +12,7 @@ export function BackToNext({
   away,
   onPress,
 }: Readonly<{
-  quest: Pick<Quest, "type" | "title"> | null;
+  quest: Pick<Quest, "type" | "title" | "submission"> | null;
   away: Away;
   onPress: () => void;
 }>) {
@@ -22,7 +22,7 @@ export function BackToNext({
     away === null || quest === null
       ? null
       : {
-          art: <Art name={questArt(quest.type).icon} size={32} />,
+          art: <Art name={questArt(pictureKind(quest)).icon} size={32} />,
           word,
           said: `${word}: ${textIn(quest.title, language)}`,
           away,

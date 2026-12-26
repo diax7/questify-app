@@ -9,10 +9,10 @@ import { useTranslator } from "#src/components/TermsScope.tsx";
 import { prizeArt } from "#src/lib/podium.ts";
 import { named, type Prize, type PrizeSettings, type Results } from "#src/lib/prizes.ts";
 import { piecesOf } from "#src/lib/result-steps.ts";
-import { Button } from "#src/ui/Button.tsx";
 import { Muted } from "#src/ui/Feedback.tsx";
 import { infoTip } from "#src/ui/info.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { StateView } from "#src/ui/StateView.tsx";
 
@@ -111,7 +111,7 @@ export function RankPrizes({
       size="section"
       art="trophy"
       title={t("studio.empty.rankPrizes")}
-      action={<Button onClick={add}>{t("studio.empty.rankPrizes.action")}</Button>}
+      action={<FirstAction onClick={add}>{t("studio.empty.rankPrizes.action")}</FirstAction>}
     />
   );
   return (

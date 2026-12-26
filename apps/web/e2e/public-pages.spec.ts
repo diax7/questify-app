@@ -67,6 +67,17 @@ test("an address that leads nowhere answers 404 in both languages, and shows the
   }
 });
 
+test("the tab takes the other language's name when the language is changed in place", async ({
+  page,
+}) => {
+  await freshAddress(page);
+  await page.goto("/en/no-such-page");
+  await expect(page).toHaveTitle("This page doesn't exist · Questify");
+  await page.getByRole("link", { name: "Switch to العربية" }).first().click();
+  await expect(page).toHaveURL(/\/ar\/no-such-page$/);
+  await expect(page).toHaveTitle("هذه الصفحة غير موجودة · Questify");
+});
+
 test("a public page ends with help, contact and the papers", async ({ page }) => {
   await freshAddress(page);
   await page.goto("/ar/contact");

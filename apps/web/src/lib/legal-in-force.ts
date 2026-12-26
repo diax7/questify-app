@@ -7,7 +7,8 @@ const isInForce = (row: unknown): row is LegalInForce[number] =>
   isRecord(row) &&
   IDS.has(row["document"]) &&
   typeof row["version"] === "string" &&
-  LEGAL_VERSION.test(row["version"]);
+  LEGAL_VERSION.test(row["version"]) &&
+  typeof row["publishedAt"] === "string";
 
 /** The documents in force (`GET /v1/legal`, `legalInForceSchema`), read by hand: the sign-up page stays light. */
 export function readLegalInForce(body: unknown): LegalInForce | undefined {

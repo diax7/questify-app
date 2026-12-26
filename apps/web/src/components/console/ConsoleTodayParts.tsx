@@ -65,7 +65,6 @@ function Panel<Row>({
     <Section
       title={title}
       {...(titleId === undefined ? {} : { titleId })}
-      look="sub"
       actions={
         all === undefined ? undefined : (
           <TextLink

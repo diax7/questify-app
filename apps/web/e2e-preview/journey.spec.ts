@@ -151,8 +151,9 @@ for (const language of ["en", "ar"] as const) {
         collectsThePrize(page, language, event, username));
       await test.step("the ranking counts the score, not what is left", async () => {
         await page.goto(`${event}/ranking`);
+        // The way to the next place may stand between the name and the score.
         await expect(
-          page.getByRole("button", { name: new RegExp(`${username}\\D*65`, "u") }),
+          page.getByRole("button", { name: new RegExp(`${username}.* 65$`, "u") }),
         ).toBeVisible();
       });
       expect(crashes).toEqual([]);

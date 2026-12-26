@@ -11,10 +11,11 @@ const PATHS: Readonly<Record<PreviewScreen, string>> = {
   agenda: "/agenda",
   page: "/page",
   sponsor: "/sponsor",
+  profile: "/profile",
 };
 
-/** The screens of the bar; the others open over it, with a way back. */
-const IN_THE_BAR: ReadonlySet<string> = new Set(["home", "quests", "map", "rewards"]);
+/** The screens that stand over the bar; the others open on top of it, with a way back. */
+const WITH_THE_BAR: ReadonlySet<string> = new Set(["home", "quests", "map", "rewards", "profile"]);
 
 /** The screen at an address of this event; `other` for one the dashboard has no name for. */
 export function screenAt(eventId: string, pathname: string): PreviewScreen | "other" {
@@ -53,7 +54,7 @@ function wayTo(eventId: string, overBar: boolean, place: PreviewPlace): Way {
   const ways = overBar
     ? ({ bar: "dismissTo", page: "replace" } as const)
     : ({ bar: "navigate", page: "push" } as const);
-  return { move: IN_THE_BAR.has(screen) ? ways.bar : ways.page, href };
+  return { move: WITH_THE_BAR.has(screen) ? ways.bar : ways.page, href };
 }
 
 /**

@@ -10,8 +10,8 @@ import {
 import { AppText } from "#src/components/AppText.tsx";
 import { isolatedName, nameRuns } from "#src/event/full-name.ts";
 import { rowNames, type ShownRow } from "#src/event/ranking.ts";
+import { beginning } from "#src/i18n/own-way.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { platform } from "#src/platform/current.ts";
 
 type Names = NonNullable<ReturnType<typeof rowNames>>;
 type Runs = "ltr" | "rtl";
@@ -34,11 +34,6 @@ function together({ first, second }: Names, room: NameRoom, largest: number, pag
     return alone(first, room, largest);
   return { text: `${isolatedName(first)} · ${isolatedName(second)}`, look, runs: page };
 }
-
-/** A line begins on the page's own side. In an Arabic app a phone reads "left" as that side, and a browser does not. */
-const beginning = (rtl: boolean): TextStyle => ({
-  textAlign: platform === "web" && rtl ? "right" : "left",
-});
 
 /**
  * A player's name as the event names players (FR-1842): `@username`, the full name, or both; "Hidden name" for one the

@@ -9,6 +9,7 @@ import { OrganizerImage } from "#src/event/OrganizerImage.tsx";
 import { Directed } from "#src/i18n/Directed.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
+import { allLand } from "#src/motion/all-land.ts";
 import { useReduceMotion } from "#src/motion/settings.ts";
 import { beat, ease, nativeDriver } from "#src/motion/timing.ts";
 import {
@@ -51,12 +52,7 @@ function useDrop(): readonly Animated.Value[] {
         }),
       ),
     );
-    run.start();
-    // A map that is left while they fall has all of them when one comes back.
-    return () => {
-      run.stop();
-      for (const wave of waves) wave.setValue(1);
-    };
+    return allLand(run, waves);
   }, [still, waves]);
   return waves;
 }
@@ -295,6 +291,7 @@ export function MapBoard({
       <Directed direction="ltr">
         <View
           ref={frame}
+          testID="map"
           collapsable={false}
           {...hands}
           onTouchStart={holds}

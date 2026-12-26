@@ -68,6 +68,7 @@ export function BoostRow({
       action={
         state === "running" && stop !== undefined ? (
           <Button
+            changes
             size="sm"
             variant="danger"
             disabled={busy}

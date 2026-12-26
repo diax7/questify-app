@@ -36,6 +36,7 @@ import { fetchMySubmissions } from "#src/event/submissions.ts";
 import { fetchShare, fetchSurvey } from "#src/event/survey-share.ts";
 import { fetchWinnings } from "#src/event/what-you-win.ts";
 import { previewFetch } from "#src/preview/fetch.ts";
+import { createLive } from "#src/preview/live.ts";
 import { memoryStorage } from "#src/preview/storage.ts";
 
 const EVENT = "00000000-0000-4000-8000-000000000100";
@@ -218,6 +219,8 @@ const nothing = () => Promise.resolve();
 /** The app's own client and browser session, over the preview's answers: the very calls its screens make. */
 function phoneAt(standing: PreviewStanding, team = TEAM) {
   const bodies = previewBodies(team, standing, new Date("2026-12-24T09:00:00.000Z")) ?? {};
+  const live = createLive();
+  live.hear(bodies);
   const client = createClient({
     baseUrl: "https://questify.test",
     deviceId: () => Promise.resolve("preview"),
@@ -226,6 +229,7 @@ function phoneAt(standing: PreviewStanding, team = TEAM) {
       answers: () => Promise.resolve(bodies),
       next: () => Promise.race<never>([]),
       lookingAgain: () => false,
+      headers: live.headers,
     }),
   });
   const session = createCookieSession({ client });
@@ -347,6 +351,15 @@ describe.each(PREVIEW_STANDINGS)("the app in a preview, %s", (standing) => {
         message: { ar: "هذه معاينة فقط", en: "This is only a preview" },
       });
     }
+  });
+});
+
+describe("the time in a preview", () => {
+  it("is the event's own hour, which the app counts with instead of the browser's clock", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-24T09:00:00.000Z") });
+    const read = await fetchLive(phoneAt("first").session, EVENT, null);
+    vi.useRealTimers();
+    expect(read).toMatchObject({ kind: "state", serverNow: TEAM.event.startsAt });
   });
 });
 

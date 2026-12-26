@@ -204,6 +204,20 @@ function playerIn(body: unknown): string | undefined {
   return isRecord(player) && typeof player["id"] === "string" ? player["id"] : undefined;
 }
 
+const ABOUT_THE_NAME: ReadonlySet<string> = new Set([
+  "invalid_username",
+  "username_blocked",
+  "username_taken",
+]);
+
+/** Why a profile was not taken, and whether its name is the reason. */
+function profileRefusal(answer: ApiResult): SignInEvent {
+  const refused = { type: "refused", problem: problemOf(answer) } as const;
+  if (answer.kind !== "error" || !ABOUT_THE_NAME.has(answer.code)) return refused;
+  const named = { ...refused, aboutName: true };
+  return answer.code === "username_taken" ? { ...named, nameTaken: true } : named;
+}
+
 /**
  * The profile step for a new player (T-109): username, birth year and avatar; success signs them in. The question about
  * offers waits for the next launch: it is noted here, so no screen can forget it.
@@ -226,8 +240,5 @@ export async function signUp(
   if (answer.kind === "error" && answer.code === "signup_expired") {
     return { type: "expired", problem: answer.message };
   }
-  const refused = { type: "refused", problem: problemOf(answer) } as const;
-  return answer.kind === "error" && answer.code === "username_taken"
-    ? { ...refused, nameTaken: true }
-    : refused;
+  return profileRefusal(answer);
 }

@@ -1,7 +1,7 @@
 # Google Play Console: Data safety
 
 Where: Play Console > the app > Monitor and improve > Policy and programs > App content > Data safety > Start. Brought up to date 2026-12-24 for version
-1.0.1, in the order and with the names of Google's form of that day. The numbers in brackets are the rows of the data inventory in `README.md` section 5; Apple's form is made from
+1.0.2, in the order and with the names of Google's form of that day. The numbers in brackets are the rows of the data inventory in `README.md` section 5; Apple's form is made from
 the same list.
 
 **Changed since November:** Precise location is out (ADR-856), and Approximate location now stands only for the city a player may pick. New: Crash logs and Other app performance

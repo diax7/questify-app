@@ -7,10 +7,10 @@ export const PROGRAM_WORDS = {
   "program.agenda.noPlace": { ar: "بلا مكان", en: "No place yet" },
   "program.agenda.otherPlace": { ar: "مكان آخر", en: "Another place" },
   "program.agenda.days": { ar: "الأيام", en: "Days" },
-  "program.agenda.at": { ar: "إضافة جلسة: {time}", en: "Add a session at {time}" },
+  "program.agenda.at": { ar: "إضافة جلسة: {time}", en: "Add session at {time}" },
   "program.agenda.atIn": {
     ar: "إضافة جلسة: {time}، {place}",
-    en: "Add a session at {time}, {place}",
+    en: "Add session at {time}, {place}",
   },
   "program.agenda.free": { ar: "لا جلسات من {from} إلى {to}", en: "Nothing from {from} to {to}" },
   "program.agenda.show": { ar: "عرض الساعات", en: "Show hours" },

@@ -498,9 +498,20 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("prize desk (database)", () => 
       await owner("UPDATE enrollment SET status = 'active' WHERE player_id = $1", [player]);
       const [watch] = await call<{ my_desk_watch: boolean }>(player, "SELECT my_desk_watch()");
       expect(watch?.my_desk_watch).toBe(true);
+      const changedHands = (who: string) => call(who, "SELECT * FROM my_desk_handovers()");
+      expect(await changedHands(player)).toEqual([]);
 
       expect(await accept(player, id)).toEqual({ status: "handed_over", replayed: false });
       expect(await accept(player, id)).toEqual({ status: "handed_over", replayed: true });
+      // For a day it is named to the player alone, by the reservation's own id.
+      expect(await changedHands(player)).toEqual([
+        { redemption_id: id, event_id: event, sale_id: null, at: expect.any(Date) },
+      ]);
+      expect(await changedHands(desk)).toEqual([]);
+      await owner("UPDATE redemption SET ended_at = now() - interval '25 hours' WHERE id = $1", [
+        id,
+      ]);
+      expect(await changedHands(player)).toEqual([]);
       expect(await redemption(id)).toMatchObject({
         status: "handed_over",
         operator_id: desk,

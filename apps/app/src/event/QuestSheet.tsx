@@ -14,6 +14,7 @@ import { openWay } from "#src/event/ways.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import { follow, type Taken } from "#src/seal/follow.ts";
+import { sealKind } from "#src/seal/kind.ts";
 import type { WaysOut } from "#src/seal/SealFoot.tsx";
 import { SealPicture } from "#src/seal/SealPicture.tsx";
 import { SealStage } from "#src/seal/SealStage.tsx";
@@ -66,7 +67,7 @@ function onPage(
 function useFinished(quest: Quest | undefined) {
   const { eventId } = useEvent();
   const [finished, setFinished] = useState<Finished | null>(null);
-  const { picture, take, clear, ...award } = useAward(eventId, quest?.type);
+  const { picture, take, clear, ...award } = useAward(eventId, sealKind(quest));
   const open = useRef<string | undefined>(undefined);
   open.current = quest?.id;
   /** The game whose lost last try has the page: the list tells of it, and so does its round, whichever comes first. */

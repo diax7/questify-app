@@ -108,6 +108,28 @@ describe("copyPictures", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
+  it("takes both copies of a banner along, the one still when the other cannot be read", async () => {
+    const both = [1, 2].map((n) => ({
+      image: `image-${n}`,
+      source_key: at("from", "banner", n),
+      target_key: at("to", "banner", n),
+    }));
+    const { store, written } = fakeStore({
+      get: async (key) => {
+        if (key === at("from", "bannersmall", 2)) throw new StorageError("get", "timeout");
+        return blobOf(key);
+      },
+    });
+    await run({ pool: database(both).pool, storage: store });
+    expect([...written.keys()].toSorted()).toEqual([
+      at("to", "banner", 1),
+      at("to", "banner", 2),
+      at("to", "bannermedium", 1),
+      at("to", "bannermedium", 2),
+      at("to", "bannersmall", 1),
+    ]);
+  });
+
   it("copies every picture, two at a time, and names them all", async () => {
     const slots = [1, 2, 3, 4, 5].map(slot);
     const { pool, named } = database(slots);

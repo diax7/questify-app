@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { MESSAGES, QUESTIFY_HOME_BLOCKS, type Language } from "@questify/shared";
 import { openBuilder } from "#e2e/builder.ts";
+import { CHANGED_MEANWHILE, colleague, heldBy } from "#e2e/colleague.ts";
 import { openMore, openPageMenu } from "#e2e/nav.ts";
 import { API_ORIGIN, CONTROL_PORT } from "#e2e/paths.ts";
 
@@ -61,6 +62,14 @@ const named = (blocks: readonly string[], language: Language): string[] =>
     return known === undefined ? block : MESSAGES[known.title][language];
   });
 
+/** Puts back what a test and its colleague changed, whatever state it ended in. */
+let putBack: (() => Promise<void>) | undefined;
+test.afterEach(async () => {
+  const restore = putBack;
+  putBack = undefined;
+  await restore?.();
+});
+
 test("blocks move and hide, a save reaches the apps at once, and the last change is undone", async ({
   page,
 }, info) => {
@@ -115,7 +124,13 @@ test("the banner's slides are written and checked in a drawer, and undoing the c
   const drawer = page.getByRole("dialog", { name: "Banner slides" });
   const save = drawer.getByRole("button", { name: "Save", exact: true });
   await save.click();
-  await expect(drawer.getByText("Slide 1 needs a title in Arabic or English.")).toBeVisible();
+  // Under the title of the slide it is about, where one of the two languages is enough.
+  const slide = drawer.getByRole("region", { name: "Slide 1" });
+  await expect(slide.getByRole("alert")).toHaveText("Write it in Arabic or English.");
+  await expect(slide.getByLabel("Title (English)", { exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
 
   await drawer.getByLabel("Title (English)", { exact: true }).fill("Tickets are open");
   await drawer.getByLabel("Line under the title (English)").fill("Book before Friday");
@@ -171,4 +186,61 @@ test("in Arabic the editor reads right to left and a block moves, saves and goes
   await expect(page.getByText("عدنا إلى ما قبل التغيير.")).toBeVisible();
   expect((await published(page)).blocks).toEqual(DEFAULT_ORDER);
   await expectNoSidewaysScroll(page);
+});
+
+const slide = (en: string) => ({
+  title: { ar: "", en },
+  subtitle: { ar: "", en: "" },
+  action: { type: "none" },
+});
+
+test("the order and the slides are two people's work: neither takes the other's back, and the same slides are said", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "the layout is one document for the platform");
+  test.setTimeout(120_000);
+  await asAdmin(page, info.project.name);
+  await page.goto("/en/console/home");
+  await expect(blockRows(page)).toHaveCount(11);
+  type Layout = { order: string[]; hidden: string[]; banner: { title: { en: string } }[] };
+  const now = () => heldBy<Layout>(page, "/catalog/home-layout");
+  const { order, hidden, banner } = await now();
+  const theirs = (part: Partial<Layout>) =>
+    colleague(page, "PUT", "/catalog/home-layout", { order, hidden, banner, ...part });
+  putBack = () => theirs({});
+
+  // The page knows nothing of their slide. Its own save is about the order, and leaves the slide where it is.
+  await theirs({ banner: [slide("Theirs")] });
+  await page.getByRole("checkbox", { name: "Show Daily streak" }).uncheck();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(await now()).toMatchObject({ hidden: ["streak"], banner: [{ title: { en: "Theirs" } }] });
+
+  // The same thing changed by two: nothing is sent, and what was arranged stands over theirs.
+  await theirs({ hidden: ["quests"] });
+  await page.getByRole("checkbox", { name: "Show Daily word" }).uncheck();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Show Daily word" })).not.toBeChecked();
+  expect((await now()).hidden).toEqual(["quests"]);
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByRole("checkbox", { name: "Show Daily word" })).toBeChecked();
+
+  // A slide written while a colleague adds one: theirs comes first, and the next Save keeps both.
+  const row = blockRows(page).filter({ hasText: "Banner" });
+  await row.getByRole("button", { name: "Add slide" }).click();
+  const drawer = page.getByRole("dialog", { name: "Banner slides" });
+  await drawer.getByLabel("Title (English)", { exact: true }).fill("Mine");
+  await theirs({ banner: [slide("Theirs")] });
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect((await now()).banner.map(({ title }) => title.en)).toEqual(["Theirs", "Mine"]);
+
+  // "Undo" is about this page's own save: once somebody saved after it, nothing goes back.
+  await theirs({ banner: [slide("Last")] });
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  expect((await now()).banner.map(({ title }) => title.en)).toEqual(["Last"]);
 });

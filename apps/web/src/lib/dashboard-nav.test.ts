@@ -8,13 +8,26 @@ import {
   eventPlaceIn,
   pagesFor,
   type EventPageGates,
+  visitGates,
 } from "#src/lib/dashboard-nav.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { placesFor } from "#src/lib/menu-places.ts";
 import { isLink, linkOf, menuGroups, menuPlaces, menuTabs, pathOf } from "#src/lib/menu-rows.ts";
 
-const ALL: EventPageGates = { owner: true, invitations: true, bigScreen: true };
-const NONE: EventPageGates = { owner: false, invitations: false, bigScreen: false };
+const ALL: EventPageGates = {
+  owner: true,
+  invitations: true,
+  bigScreen: true,
+  codes: true,
+  souvenirs: true,
+};
+const NONE: EventPageGates = {
+  owner: false,
+  invitations: false,
+  bigScreen: false,
+  codes: false,
+  souvenirs: false,
+};
 const t = translatorFor("en");
 const paths = (rows: ReturnType<typeof pagesFor>) => rows.map(pathOf);
 
@@ -81,19 +94,32 @@ describe("EVENT_PAGES", () => {
   });
 });
 
+/** The menu of the event "here" for a Questify admin who holds a grant. */
+const visit = (kind: "view" | "edit", eventId = "here") =>
+  visitGates({ support: [{ grantId: "g", eventId, expiresAt: "", kind }] }, "here");
+
 describe("pagesFor", () => {
   it("leaves out what is not this person's or not open to this event", () => {
     const all = paths(pagesFor(ALL));
     const few = paths(pagesFor(NONE));
     expect(all.filter((path) => !few.includes(path))).toEqual([
       "/features",
+      "/codes",
       "/invitations",
       "/big-screen",
+      "/souvenirs",
     ]);
+  });
+
+  it("lists for a Questify admin on a visit only what the server shows one", () => {
+    expect(visitGates({}, "here")).toEqual({ codes: true, souvenirs: true, invitations: true });
+    expect(visit("edit")).toEqual({ codes: true, souvenirs: false, invitations: false });
+    expect(visit("view")).toEqual({ codes: false, souvenirs: false, invitations: false });
+    expect(visit("view", "another").codes).toBe(true);
   });
 });
 
-const tabsAt = (open: string, gates: EventPageGates = ALL) =>
+const tabRow = (open: string, gates: EventPageGates = ALL) =>
   menuTabs({
     rows: pagesFor(gates),
     base: "",
@@ -102,7 +128,9 @@ const tabsAt = (open: string, gates: EventPageGates = ALL) =>
     lit: linkOf(EVENT_PAGES, open),
     view: null,
     waits: {},
-  }).tabs.map(({ href }) => href);
+  }).tabs;
+const tabsAt = (open: string, gates: EventPageGates = ALL) =>
+  tabRow(open, gates).map(({ href }) => href);
 
 describe("the event's menu and tabs", () => {
   it("draws the overview first, and a group of one link without a heading", () => {
@@ -132,6 +160,8 @@ describe("the event's menu and tabs", () => {
     expect(tabsAt("inbox")).toEqual(["/inbox", "/help", "/flags", "/submissions"]);
     expect(tabsAt("players")).toEqual(["/players", "/awards", "/players?view=excluded"]);
     expect(tabsAt("preview")).toEqual(["/design", "/layout", "/texts"]);
+    // The preview is the look seen on the phone: its tab is the one that is marked.
+    expect(tabRow("preview").find(({ current }) => current)?.href).toBe("/design");
     // Details and Features are two lines of the menu: each stands alone, and a row of one tab is not drawn (`PageTabs`).
     expect(tabsAt("details")).toEqual(["/details"]);
     expect(tabsAt("features")).toEqual(["/features"]);

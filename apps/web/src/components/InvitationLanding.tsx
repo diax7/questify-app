@@ -1,12 +1,13 @@
 "use client";
 
-import { publicPicturePath, type InvitationOpen, type Language } from "@questify/shared";
+import type { InvitationOpen, Language } from "@questify/shared";
 import { useState } from "react";
 import { EventBanner } from "#src/components/public/EventBanner.tsx";
 import { EventFacts } from "#src/components/public/EventFacts.tsx";
 import { DeadInvitation, LinkWaits } from "#src/components/public/LinkStates.tsx";
 import styles from "#src/components/public/invitation.module.css";
 import { WEB_ART } from "#src/lib/art-names.ts";
+import { publicBanner } from "#src/lib/banners.ts";
 import { coverArt } from "#src/lib/covers.ts";
 import {
   joinPath,
@@ -35,7 +36,7 @@ function InvitationCard({
     <div className={`${styles.event} ${styles.small}`}>
       <EventBanner
         eventId={event.id}
-        picture={publicPicturePath(event.joinCode, "banner")}
+        picture={publicBanner(event.joinCode)}
         cover={WEB_ART[coverArt(event)]}
       />
       <div className={styles.sheet} data-card="" data-alone="true">

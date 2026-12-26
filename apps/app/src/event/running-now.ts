@@ -1,6 +1,7 @@
 import type { MemberSession, SessionKind } from "@questify/shared";
+import { pictureKind } from "#src/art/meaning.ts";
 import { isFree } from "#src/event/next-stop.ts";
-import { clockText, type LiveState } from "#src/event/polls.ts";
+import { clockText, countsDown, type LiveState } from "#src/event/polls.ts";
 import type { Category, Quest, QuestsView } from "#src/event/quests-api.ts";
 import { isRehearsalStatus } from "#src/event/rehearsal.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
@@ -45,7 +46,7 @@ const flashRow = (quest: Quest): Running | null =>
         kind: "flash",
         id: quest.id,
         title: quest.title,
-        type: quest.type,
+        type: pictureKind(quest),
         endsAt: quest.flash.closesAt,
       };
 
@@ -119,6 +120,12 @@ export function flashEnd(view: QuestsView | null, questId: string): string | nul
   return quest?.state === "open" ? (quest.flash?.closesAt ?? null) : null;
 }
 
+/** Whether a quest pays its points twice now. A stage's boost stands on each of its quests, where the trail reads it too. */
+export function paysTwice(view: QuestsView | null, questId: string, now: number): boolean {
+  const quest = (view === null ? [] : questsOf(view)).find((one) => one.id === questId);
+  return quest?.state === "open" && quest.boost !== null && ahead(quest.boost.endsAt, now);
+}
+
 /** When the next quest opens that this player can still do; null when none is planned. */
 export function nextOpening(view: QuestsView | null, now: number): string | null {
   const times = (view === null ? [] : questsOf(view))
@@ -130,12 +137,12 @@ export function nextOpening(view: QuestsView | null, now: number): string | null
   return times[0] ?? null;
 }
 
-const HOUR = 3_600_000;
+const secondsTo = (endsAt: string, now: number): number => (Date.parse(endsAt) - now) / 1000;
 
-/** The last hour is counted down by the second; before it, the time it ends says enough. */
+/** The last ten minutes are counted down by the second, as a poll's are; before them, the time it ends says enough. */
 export const secondsCount = (endsAt: string, now: number): boolean =>
-  Date.parse(endsAt) - now < HOUR;
+  countsDown(secondsTo(endsAt, now));
 
-/** "12:41" in the last hour, null before it. */
-export const lastHour = (endsAt: string, now: number): string | null =>
-  secondsCount(endsAt, now) ? clockText(Math.max(0, Date.parse(endsAt) - now) / 1000) : null;
+/** "9:41" in the last ten minutes, null before them. */
+export const lastMinutes = (endsAt: string, now: number): string | null =>
+  secondsCount(endsAt, now) ? clockText(secondsTo(endsAt, now)) : null;

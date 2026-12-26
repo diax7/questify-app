@@ -27,6 +27,7 @@ import type { NextPlace } from "#src/climb/next-place.ts";
 import { Stairs } from "#src/climb/Stairs.tsx";
 import { LANDED } from "#src/climb/use-landing.ts";
 import { useOwnClimb, type OwnClimb } from "#src/climb/use-own-climb.ts";
+import { ENDS_AT_ITS_SIDES } from "#src/components/ends-at-its-sides.ts";
 import { pullControl } from "#src/components/pull-control.tsx";
 import { useOpenSheets } from "#src/components/sheet-count.ts";
 import { TextRoom } from "#src/components/TextRoom.tsx";
@@ -69,7 +70,7 @@ export function Flight({
   const needed = (steps === 0 ? plan.line : footOf(plan, steps - 1) + UNDER_LAST) + edge;
   return (
     <ScrollView
-      contentContainerStyle={{ height: Math.max(height, needed) }}
+      contentContainerStyle={[{ height: Math.max(height, needed) }, ENDS_AT_ITS_SIDES]}
       showsVerticalScrollIndicator={false}
       {...pullControl(pull)}
     >

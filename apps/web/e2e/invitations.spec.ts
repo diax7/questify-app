@@ -282,7 +282,7 @@ test("in English an owner asks, the admin approves the frozen text, the counts s
   await stopping.getByLabel("Note for the organizer").fill("Stopped at the organizer's request");
   await stopping.getByRole("button", { name: "Stop sending" }).click();
   await expect(page.getByText("Sending stopped", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("detail-state")).toHaveText("Cancelled");
+  await expect(page.getByTestId("detail-state")).toHaveText("Canceled");
   await expect(page.getByRole("button", { name: /^More actions/ })).toHaveCount(0);
 });
 

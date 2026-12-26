@@ -1,6 +1,7 @@
 import type { MessageKey } from "@questify/shared";
 import type { EventStatus } from "#src/lib/events.ts";
 import type { MenuRow } from "#src/lib/menu-rows.ts";
+import type { Membership } from "#src/lib/staff-api.ts";
 
 /** The groups of an event's menu, in the order of its life. People learn places, so the order never changes. */
 export const EVENT_GROUPS = {
@@ -13,7 +14,7 @@ export const EVENT_GROUPS = {
 export type EventGroup = keyof typeof EVENT_GROUPS;
 
 /** What a page needs before it is listed, beside being a member of the event's team. */
-export type EventPageNeed = "owner" | "invitations" | "bigScreen";
+export type EventPageNeed = "owner" | "invitations" | "bigScreen" | "codes" | "souvenirs";
 
 export type EventPageRow = MenuRow<EventGroup> & Readonly<{ needs?: EventPageNeed }>;
 
@@ -49,7 +50,13 @@ export const EVENT_PAGES: readonly EventPageRow[] = [
     label: "studio.menu.community",
     also: "together goal milestone هدف جماعي مرحلة",
   },
-  { slug: "codes", parent: "quests", label: "studio.menu.codes", also: "print poster طباعة ملصق" },
+  {
+    slug: "codes",
+    parent: "quests",
+    label: "studio.menu.codes",
+    needs: "codes",
+    also: "print poster طباعة ملصق",
+  },
   {
     slug: "design",
     group: "build",
@@ -203,6 +210,7 @@ export const EVENT_PAGES: readonly EventPageRow[] = [
     slug: "souvenirs",
     parent: "rewards",
     label: "studio.menu.souvenirs",
+    needs: "souvenirs",
     also: "souvenir keepsake تذكار",
   },
   {
@@ -247,6 +255,19 @@ export const EVENT_PAGES: readonly EventPageRow[] = [
 
 /** What decides which rows a person gets. Each stays false until it is known, so a link never opens a refusal. */
 export type EventPageGates = Readonly<Record<EventPageNeed, boolean>>;
+
+/**
+ * What the server keeps from a Questify admin who visits the event (ADR-407): its souvenirs and invitations, and from one
+ * who only looks also the printed codes, which pay points (ADR-524).
+ */
+export function visitGates(
+  { support }: Pick<Membership, "support">,
+  eventId: string,
+): Pick<EventPageGates, "codes" | "souvenirs" | "invitations"> {
+  const member = support === undefined;
+  const looks = support?.some((grant) => grant.eventId === eventId && grant.kind === "view");
+  return { souvenirs: member, invitations: member, codes: looks !== true };
+}
 
 /** The rows this person may open. The server decides again on every one of them. */
 export const pagesFor = (gates: EventPageGates): readonly EventPageRow[] =>

@@ -57,7 +57,7 @@ function SentTo({ state, onChange }: Readonly<{ state: CodeState; onChange: () =
 
 type CodeState = Extract<SignInState, { step: "code" }>;
 
-/** The second step: the code goes out by itself with its sixth digit. "Confirm" is there only after a try. */
+/** The second step: the code goes out by itself with its sixth digit. "Confirm" is there when its answer got lost. */
 function CodeStep({
   entry,
   state,
@@ -76,7 +76,7 @@ function CodeStep({
         onSubmit={() => (entry.complete ? entry.confirm() : undefined)}
         tone={checking ? "checking" : entry.stands ? "wrong" : "typing"}
       />
-      <LastTry count={state.attemptsLeft} problem={state.problem} />
+      <LastTry count={state.attemptsLeft} problem={state.problem} over={entry.over} />
       <AppText muted style={s.centre}>
         {t("signIn.codeNeverShare")}
       </AppText>
@@ -99,7 +99,7 @@ function CodeAnswer({
   return (
     <>
       <View style={s.later}>
-        <Fold open={entry.tried}>
+        <Fold open={entry.lost}>
           <View style={s.confirm}>
             <Button
               label={t("signIn.verify")}
@@ -192,9 +192,10 @@ export default function SignInScreen() {
   useForgets(params["ticket"]);
 
   const first = shown.step === "contact";
+  // The round button and Android's Back are one way: also from a link at a cold start, where Back would leave the app.
   const goBack = useCallback(() => {
-    if (first) return false;
-    dispatch({ type: "back" });
+    if (first) leave();
+    else dispatch({ type: "back" });
     return true;
   }, [first, dispatch]);
   useAndroidBack(goBack);
@@ -205,7 +206,7 @@ export default function SignInScreen() {
       <Stack.Screen options={{ gestureEnabled: first }} />
       <Arrival
         title={step.title}
-        back={first ? leave : () => void goBack()}
+        back={() => void goBack()}
         scene={{
           room,
           picture: <GateScene room={room} />,

@@ -97,6 +97,7 @@ export function LetIn({
   const name = handleOf(player.username, language);
   return (
     <Button
+      changes
       {...(row
         ? { size: "sm", "aria-label": t("liveOps.rowAction", { action, name }) }
         : { variant: "primary" })}

@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Art } from "#src/art/Art.tsx";
-import { IDEA_ART, questArt } from "#src/art/meaning.ts";
+import { IDEA_ART, pictureKind, questArt } from "#src/art/meaning.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { Button } from "#src/components/Controls.tsx";
 import { Note } from "#src/components/Note.tsx";
@@ -35,12 +35,12 @@ const nothing = () => undefined;
 function Picture({ quest }: Readonly<{ quest: Quest }>) {
   const { width, height } = useWindowDimensions();
   const low = height < 700;
-  const { scene, seal } = questArt(quest.type);
+  const { scene, seal } = questArt(pictureKind(quest));
   const small = low ? 104 : 128;
   if (quest.waiting > 0) {
     return (
       <SealFace
-        type={quest.type}
+        type={pictureKind(quest)}
         size={small}
         mode="waiting"
         checked={false}
@@ -113,7 +113,9 @@ function Tip({ text }: Readonly<{ text: string }>) {
         />
       </Pressable>
       <Fold open={open}>
-        <AppText style={s.answer}>{text}</AppText>
+        <AppText own style={s.answer}>
+          {text}
+        </AppText>
       </Fold>
     </View>
   );
@@ -168,7 +170,7 @@ function About({ quest, timeZone }: Pick<EntryProps, "quest" | "timeZone">) {
         )}
         <Whereabouts quest={quest} />
       </View>
-      {description === "" ? null : <AppText>{description}</AppText>}
+      {description === "" ? null : <AppText own>{description}</AppText>}
       {tip === "" ? null : <Tip text={tip} />}
       {why === null ? null : <Note {...why} />}
     </View>

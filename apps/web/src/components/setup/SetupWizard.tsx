@@ -9,12 +9,13 @@ import {
 } from "@questify/shared";
 import { useEffect, useRef, type ReactNode } from "react";
 import { DraftGuard } from "#src/components/DraftGuard.tsx";
-import { eventPages, useEventInfo } from "#src/components/organizer/EventScope.tsx";
+import { eventPages, useEventInfo, type EventInfo } from "#src/components/organizer/EventScope.tsx";
 import type { Own } from "#src/components/overview/EventHead.tsx";
 import { NotRead } from "#src/components/overview/NotRead.tsx";
 import styles from "#src/components/setup/setup.module.css";
 import { StepBody } from "#src/components/setup/SetupSteps.tsx";
 import { StepsDrawer } from "#src/components/setup/StepList.tsx";
+import { useTranslator } from "#src/components/TermsScope.tsx";
 import type { Translate } from "#src/lib/language.ts";
 import { alonePath, stepNameKey } from "#src/lib/setup.ts";
 import { useSetupWizard, type SetupWizardState } from "#src/lib/use-setup-wizard.ts";
@@ -25,9 +26,11 @@ import { Failed } from "#src/ui/Failed.tsx";
 import { Meter } from "#src/ui/Feedback.tsx";
 import { Facts } from "#src/ui/ListRow.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
 import { Stack, Toolbar } from "#src/ui/Section.tsx";
 import { Skeleton } from "#src/ui/Skeleton.tsx";
+import { StateView } from "#src/ui/StateView.tsx";
 
 /** The interview as it was read, with the event it is about. */
 type Opened = Own & Readonly<{ wizard: SetupWizardState; progress: SetupProgress }>;
@@ -109,7 +112,7 @@ function StepPage({
   );
 }
 
-/** One step alone, opened from the page it explains (FR-1756). Done leads back there. */
+/** One step alone, opened from the page it explains (FR-1756). Done leads back there; Save comes first while it is there. */
 function OneStep({
   wizard,
   progress,
@@ -137,7 +140,10 @@ function OneStep({
       draft={draft}
       ways={
         <Toolbar align="end">
-          <ButtonLink variant="primary" href={from === undefined ? pages : `${pages}/${from}`}>
+          <ButtonLink
+            variant={draft.unsaved ? "secondary" : "primary"}
+            href={from === undefined ? pages : `${pages}/${from}`}
+          >
             {t("setup.done")}
           </ButtonLink>
         </Toolbar>
@@ -268,6 +274,21 @@ function Setup({ asked: { startAt, only, from }, ...own }: Own & Readonly<{ aske
   );
 }
 
+/** Nothing can be changed now, and every step is there to change something: the way back to the event, which says why. */
+function Shut({ info }: Readonly<{ info: EventInfo }>) {
+  const t = useTranslator(info.language);
+  return (
+    <Stack>
+      <PageHeader title={t("setup.title")} />
+      <StateView
+        art="guide-wait"
+        title={t("studio.state.readOnly")}
+        action={<ButtonLink href={eventPages(info)}>{t("studio.menu.overview")}</ButtonLink>}
+      />
+    </Stack>
+  );
+}
+
 /**
  * The guided setup (T-605, FR-1751 to FR-1757, FR-1846): ten steps, one matter each, every one skippable and the whole
  * interview too, saved at each move so it resumes at the same step (FR-1754). A step only shows the forms, switches and
@@ -275,8 +296,12 @@ function Setup({ asked: { startAt, only, from }, ...own }: Own & Readonly<{ aske
  */
 export function SetupWizard(asked: Asked) {
   const info = useEventInfo();
+  const readOnly = useReadOnly();
   if (info === null) {
     return null;
+  }
+  if (readOnly) {
+    return <Shut info={info} />;
   }
   return info.facts === null ? (
     <NotRead info={info} />

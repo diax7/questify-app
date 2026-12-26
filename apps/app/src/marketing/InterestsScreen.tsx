@@ -30,11 +30,7 @@ function Chosen({ lists, mine }: Readonly<{ lists: Lists; mine: Interests }>) {
     <Section
       title={t("interests.heading")}
       info={info}
-      end={
-        <AppText variant="label" style={s.count} accessibilityLabel={t("me.of", { done, total })}>
-          {`${done} / ${total}`}
-        </AppText>
-      }
+      end={<AppText variant="label">{t("me.of", { done, total })}</AppText>}
     >
       <View style={s.lines}>
         {inPairs(lists.interests).map((pair) => (
@@ -151,5 +147,4 @@ const s = StyleSheet.create({
   lines: { gap: 8 },
   line: { flexDirection: "row", gap: 8 },
   half: { flex: 1 },
-  count: { writingDirection: "ltr" },
 });

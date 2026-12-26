@@ -9,6 +9,7 @@ import { CURRENCY_ART, IDEA_ART, rewardArt } from "#src/art/meaning.ts";
 import type { ArtName } from "#src/art/registry.ts";
 import { completedText, knownIcon } from "#src/event/amount.ts";
 import type { Award } from "#src/event/award.ts";
+import { firstWords } from "#src/event/first-bonus.ts";
 import type { ItemGiven, ItemOutcome } from "#src/event/quests-api.ts";
 import { textIn } from "#src/i18n/text.ts";
 import type { Translate } from "#src/i18n/words.ts";
@@ -40,6 +41,12 @@ export function sumOf({ points, boosted }: Award, language: Language): string | 
     ? whole(`${formatNumber(base, language)} × ${formatNumber(boosted, language)}`)
     : times(boosted, language);
 }
+
+/** What stands right under the points: how a doubled amount came about, and that somebody else has the bonus. */
+export const besideOf = (award: Award, { t, language }: Speech): string[] =>
+  [sumOf(award, language) ?? "", award.firstGone ? t("moment.bonusGone") : ""].filter(
+    (line) => line !== "",
+  );
 
 /** What stands large under the seal: the points, or in words what came instead of them. */
 export type Heading = Readonly<
@@ -135,7 +142,7 @@ const firstRow: RowOf = ({ first }, speech) =>
     : {
         key: "first",
         lead: { place: formatNumber(first.place, speech.language) },
-        title: speech.t("moment.first", { slots: formatNumber(first.slots, speech.language) }),
+        title: firstWords(first.slots, "moment.first", speech.t, speech.language),
         end: paidEnd(first.points, speech),
       };
 
@@ -182,7 +189,7 @@ export function spokenOf(award: Award, speech: Speech): string {
   const said = [
     ...linesOf(award, speech).slice(0, 1),
     heading.kind === "points" ? completedText(t, terms, language, heading.points) : heading.text,
-    sumOf(award, language) ?? "",
+    ...besideOf(award, speech),
     award.level === null ? "" : t("level.number", { level: award.level.level }),
     award.rank !== null && showsRank(award, ranked) ? t("recap.rank", { rank: award.rank }) : "",
   ];

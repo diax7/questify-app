@@ -2,10 +2,17 @@
 
 import type { Language } from "@questify/shared";
 import type { ReactNode } from "react";
+import { EventChip } from "#src/components/event/EventChip.tsx";
 import { EventCover } from "#src/components/event/EventCover.tsx";
 import { useConfirmation } from "#src/components/useConfirmation.tsx";
 import { STATUSES, byState } from "#src/lib/event-order.ts";
-import { nameFor, readEvents, STATUS_TONE, type EventView } from "#src/lib/events.ts";
+import {
+  isSuspended,
+  nameFor,
+  readEvents,
+  standingUnder,
+  type EventView,
+} from "#src/lib/events.ts";
 import { findsText } from "#src/lib/find-text.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { ROW_STEP } from "#src/lib/overview.ts";
@@ -13,15 +20,16 @@ import { requestJson } from "#src/lib/post-json.ts";
 import { saysEnded } from "#src/lib/session-ended.ts";
 import { describeProblem } from "#src/lib/sign-in-errors.ts";
 import { daysText } from "#src/lib/spans.ts";
+import type { Suspension } from "#src/lib/staff-api.ts";
 import { useConsoleRead, type ConsoleRead } from "#src/lib/use-console-read.ts";
 import { useKeptFocus } from "#src/lib/use-kept-focus.ts";
 import { ButtonLink } from "#src/ui/Button.tsx";
 import { Failed } from "#src/ui/Failed.tsx";
-import { Badge } from "#src/ui/Feedback.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
 import { ListToolbar, NoMatch, useListFilter } from "#src/ui/ListToolbar.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 import { Stack } from "#src/ui/Section.tsx";
 import { Skeleton } from "#src/ui/Skeleton.tsx";
 import { StateView } from "#src/ui/StateView.tsx";
@@ -36,7 +44,10 @@ type RowsProps = Readonly<{
   remove: (event: EventView) => void;
 }>;
 
-/** One event: the whole row opens it; its button is the one thing people do with an event in this state (OD-25). */
+/**
+ * One event: the whole row opens it; its button is the one thing people do with an event in this state (OD-25). A suspended
+ * event is only opened: its page says why, and whom to ask.
+ */
 function EventRow({
   language,
   organizerId,
@@ -47,7 +58,9 @@ function EventRow({
 }: RowsProps & Readonly<{ event: EventView }>) {
   const t = translatorFor(language);
   const name = nameFor(event, language);
-  const step = ROW_STEP[event.statusNow];
+  const suspended = isSuspended(event);
+  const changes = !useReadOnly() && !suspended;
+  const step = suspended ? null : ROW_STEP[event.statusNow];
   return (
     <ListRow
       language={language}
@@ -62,9 +75,7 @@ function EventRow({
       }
       title={name}
       href={`${pages}/${event.id}`}
-      state={
-        <Badge tone={STATUS_TONE[event.statusNow]}>{t(`events.status.${event.statusNow}`)}</Badge>
-      }
+      state={<EventChip language={language} event={event} />}
       facts={[daysText(event, language), t(`events.kind.${event.kind}`)]}
       action={
         step === null ? undefined : (
@@ -77,19 +88,24 @@ function EventRow({
           </ButtonLink>
         )
       }
-      menu={[
-        canCreate && {
-          label: t("studio.row.copy"),
-          icon: "copy",
-          href: `${pages}/new?step=basics&copy=${event.id}`,
-        },
-        event.statusNow === "draft" && {
-          label: t("studio.row.delete"),
-          icon: "trash",
-          danger: true,
-          select: () => remove(event),
-        },
-      ]}
+      menu={
+        changes
+          ? [
+              canCreate && {
+                label: t("studio.row.copy"),
+                icon: "copy",
+                href: `${pages}/new?step=basics&copy=${event.id}`,
+                changes: true,
+              },
+              event.statusNow === "draft" && {
+                label: t("studio.row.delete"),
+                icon: "trash",
+                danger: true,
+                select: () => remove(event),
+              },
+            ]
+          : []
+      }
     />
   );
 }
@@ -168,10 +184,17 @@ type Events = ConsoleRead<readonly EventView[]>;
 /** What stands under the page's header: the rows, or their shape, their failure, or that there are none yet. */
 function Body({
   state,
+  suspension,
   reload,
   create,
   ...rows
-}: RowsProps & Readonly<{ state: Events; reload: () => void; create: ReactNode }>) {
+}: RowsProps &
+  Readonly<{
+    state: Events;
+    suspension: Suspension | null;
+    reload: () => void;
+    create: ReactNode;
+  }>) {
   const { language, canCreate } = rows;
   const t = translatorFor(language);
   if (state.kind === "loading") {
@@ -187,7 +210,7 @@ function Body({
       action={create}
     />
   ) : (
-    <EventRows {...rows} events={byState(state.value, Date.now())} />
+    <EventRows {...rows} events={byState(standingUnder(suspension, state.value), Date.now())} />
   );
 }
 
@@ -200,7 +223,14 @@ export function EventsPanel({
   language,
   organizerId,
   canCreate,
-}: Readonly<{ language: Language; organizerId: string; canCreate: boolean }>) {
+  suspension,
+}: Readonly<{
+  language: Language;
+  organizerId: string;
+  canCreate: boolean;
+  /** Questify's suspension of the organizer as a whole. */
+  suspension: Suspension | null;
+}>) {
   const t = translatorFor(language);
   const api = `/v1/organizers/${organizerId}/events`;
   const pages = `/${language}/organizers/${organizerId}/events`;
@@ -229,6 +259,7 @@ export function EventsPanel({
         canCreate={canCreate}
         remove={remove}
         state={state}
+        suspension={suspension}
         reload={() => void reload()}
         create={create}
       />

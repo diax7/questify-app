@@ -345,6 +345,7 @@ const PLACE = {
   prize_name_ar: "كأس",
   prize_name_en: "Cup",
   redemption_status: "reserved",
+  reached_at: new Date("2029-12-31T21:14:09Z"),
 };
 
 const resultsAnswer: Answer = (sql) => {
@@ -354,7 +355,14 @@ const resultsAnswer: Answer = (sql) => {
   if (sql.includes("results_places")) {
     return [
       PLACE,
-      { ...PLACE, rank: 2, prize_id: null, flag_kinds: null, redemption_status: null },
+      {
+        ...PLACE,
+        rank: 2,
+        prize_id: null,
+        flag_kinds: null,
+        redemption_status: null,
+        reached_at: null,
+      },
     ];
   }
   if (sql.includes("confirm_results") || sql.includes("reveal_results")) {
@@ -387,8 +395,15 @@ describe("results", () => {
             flagKinds: ["burst"],
             prize: { id: PRIZE, kind: "item", name: { ar: "كأس", en: "Cup" } },
             prizeStatus: "reserved",
+            reachedAt: "2029-12-31T21:14:09.000Z",
           },
-          expect.objectContaining({ rank: 2, prize: null, flagKinds: [], prizeStatus: null }),
+          expect.objectContaining({
+            rank: 2,
+            prize: null,
+            flagKinds: [],
+            prizeStatus: null,
+            reachedAt: null,
+          }),
         ],
       },
     });

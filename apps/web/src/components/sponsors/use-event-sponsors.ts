@@ -13,7 +13,9 @@ import {
   rewardChoices,
   souvenirChoices,
   type TagChoices,
+  unnamedSouvenirs,
 } from "#src/lib/sponsors.ts";
+import { orNone } from "#src/lib/use-console-read.ts";
 
 /** Others may work on the same list: it is read again this often. */
 const EVERY_MS = 15_000;
@@ -48,9 +50,11 @@ export function useEventSponsors(place: Place) {
     api,
     pages: eventPages(place),
     /** The names have to be there too: a deletion says what loses its sponsor. */
-    needs: allOf(read, quests, rewards, souvenirs),
+    needs: allOf(read, quests, rewards, orNone(souvenirs, asItCame(undefined))),
     sponsors: read.state.kind === "ready" ? read.state.value : NONE,
     choices,
+    /** Questify's support is not shown the souvenirs: a sponsor still knows how many it presents. */
+    unnamed: (sponsor: TeamSponsor): number => unnamedSouvenirs(sponsor, souvenir !== undefined),
     /** Undefined while nobody knows which booths have a pin. */
     maps: maps.kind === "ready" ? maps.value : undefined,
     /** An archived event is only read. */

@@ -44,7 +44,10 @@ export function useTrail(eventId: string): Told["trail"] {
   const timezone = useZone();
   const list = useQuestList(eventId);
   const none = useMemo<QuestsView>(
-    () => ({ event: { statusNow: "live", timezone }, categories: [] }),
+    () => ({
+      event: { statusNow: "live", timezone, startsAt: null, endsAt: null },
+      categories: [],
+    }),
     [timezone],
   );
   const speech = useSpeech(list ?? none);

@@ -26,6 +26,7 @@ import { Button } from "#src/ui/Button.tsx";
 import { Badge, Notice, ScreenReaderOnly } from "#src/ui/Feedback.tsx";
 import { Field, Select, Switch } from "#src/ui/Field.tsx";
 import { infoTip } from "#src/ui/info.tsx";
+import { Changes } from "#src/ui/ReadOnly.tsx";
 import { Section, Toolbar } from "#src/ui/Section.tsx";
 
 type Props = Readonly<{ language: Language; organizerId: string; eventId: string; owner: boolean }>;
@@ -142,7 +143,7 @@ function LiveMoment({
         {t("cheers.live", { time: shortTime(new Date(until), Date.now(), zone, language) })}
       </Badge>
       {owner ? (
-        <Button variant="danger" disabled={busy} onClick={stop}>
+        <Button changes variant="danger" disabled={busy} onClick={stop}>
           {t("cheers.stop")}
         </Button>
       ) : null}
@@ -174,7 +175,9 @@ function Moment({
     return <LiveMoment language={language} until={until} owner={owner} stopping={stopping} />;
   }
   return owner && live && cheersReady(reading) ? (
-    <StartMoment language={language} api={api} />
+    <Changes>
+      <StartMoment language={language} api={api} />
+    </Changes>
   ) : null;
 }
 

@@ -9,7 +9,7 @@ describe("where a picture is", () => {
   });
 
   it("is the same address with the size's name for each size, so a cache tells them apart", () => {
-    expect(IMAGE_SIZES).toEqual(["small"]);
+    expect(IMAGE_SIZES).toEqual(["small", "medium"]);
     for (const size of IMAGE_SIZES) {
       expect(eventImagePath("e1", "i1", size)).toBe(`${eventImagePath("e1", "i1")}?size=${size}`);
       expect(teamImagePath("o1", "e1", "i1", size)).toBe(

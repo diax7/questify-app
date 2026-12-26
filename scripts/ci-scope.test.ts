@@ -239,7 +239,7 @@ describe("planBrowserSpecs", () => {
       "apps/web/src/components/TermsScope.tsx",
     ]);
 
-    expect(wide).toEqual({ all: true, reason: "25 specs across the changed areas" });
+    expect(wide).toEqual({ all: true, reason: "26 specs across the changed areas" });
     expect(MAX_AREA_SPECS).toBe(20);
   });
 

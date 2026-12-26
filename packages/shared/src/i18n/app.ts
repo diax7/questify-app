@@ -29,7 +29,6 @@ export const APP_MESSAGES = {
   ...PLAYER_WORDS,
   ...SOUK_WORDS,
   "trail.passport": { en: "Join an event", ar: "انضم إلى فعالية" },
-  "trail.browse": { en: "Explore public events", ar: "استكشف الفعاليات العامة" },
   "trail.completeFilter": { en: "Completed", ar: "المكتملة" },
   "trail.allFilter": { en: "All", ar: "الكل" },
   "trail.availableFilter": { en: "Open now", ar: "المتاحة الآن" },
@@ -37,53 +36,16 @@ export const APP_MESSAGES = {
     en: "Nothing here yet",
     ar: "لا شيء هنا بعد",
   },
-  "trail.completion": { en: "Well played!", ar: "أحسنت!" },
   "trail.earned": { en: "Earned {points}", ar: "كسبت {points}" },
-  "trail.invite": { en: "Event invitation", ar: "دعوة إلى الفعالية" },
   "trail.askTeam": { en: "Ask the event team", ar: "اسأل فريق الفعالية" },
   "trail.report": { en: "Report content", ar: "أبلغ عن المحتوى" },
-  "trail.start": { en: "Start exploring", ar: "ابدأ الاستكشاف" },
-  "trail.previewRules": {
-    en: "Preview {questMany} and rules",
-    ar: "استعرض {questMany} وقواعد الفعالية",
-  },
-  "common.unsavedBody": {
-    en: "Save your changes before leaving, or discard them now.",
-    ar: "احفظ تغييراتك قبل المغادرة أو تجاهلها الآن.",
-  },
-  "trail.preview": { en: "Preview {questMany}", ar: "استعرض {questMany}" },
-  "trail.none": { en: "No {questMany} to preview yet", ar: "لا {questMany} للعرض بعد" },
-  "trail.failed": { en: "Couldn't load the preview.", ar: "تعذّر تحميل المعاينة." },
   "journal.sounds": { en: "Sound effects", ar: "المؤثرات الصوتية" },
-  "journal.soundsHint": {
-    en: "Play short sounds on this device for taps, scans and rewards.",
-    ar: "شغّل أصواتًا قصيرة على هذا الجهاز عند الضغط والمسح وكسب الجوائز.",
-  },
-  "journal.resume": { en: "Skip intro and continue playing", ar: "تخطَّ المقدمة وتابع اللعب" },
-  "journal.saved": {
-    en: "You can turn this seal again in your trail journal.",
-    ar: "يمكنك تدوير هذا الختم مجددًا في سجل الدرب.",
-  },
   "journal.see": { en: "See all", ar: "عرض الكل" },
   "journal.check": { en: "Checking…", ar: "جارٍ التحقق…" },
-  "journal.success": { en: "Seal earned", ar: "حصلت على ختم" },
-  "journal.flip": { en: "Turn the seal", ar: "أدر الختم" },
-  "journal.back": { en: "View the front", ar: "اعرض وجه الختم" },
-  "journal.score": { en: "Score", ar: "مجموع النقاط" },
-  "journal.available": { en: "Available to spend", ar: "الرصيد المتاح" },
-  "market.available": { ar: "متاحة", en: "Available" },
-  "market.item": { ar: "جائزة عينية · استلام", en: "Item · Pickup" },
-  "market.digital": { ar: "رمز رقمي", en: "Digital code" },
   "market.cost": { ar: "السعر", en: "Cost" },
   "market.before": { ar: "رصيدك", en: "Available" },
-  "market.afterShort": { ar: "المتبقي", en: "After" },
   "market.reserveFor": { ar: "احجز · {cost}", en: "Reserve for {cost}" },
-  "market.redeemFor": { ar: "استبدل · {cost}", en: "Redeem for {cost}" },
   "market.pass": { ar: "اعرض بطاقة الاستلام", en: "View pickup pass" },
-  "market.reviewPass": {
-    en: "Check My rewards for the latest status of your reservation.",
-    ar: "راجع «جوائزي» للتأكد من حالة الحجز.",
-  },
   "market.reserved": { ar: "محجوزة", en: "Reserved" },
   "market.scoreSafe": {
     ar: "الاستبدال يخصم من رصيدك ولا يغيّر مركزك.",
@@ -115,10 +77,6 @@ export const APP_MESSAGES = {
     ar: "يلزم بريد مؤكَّد على: {domains}",
     en: "Needs a verified email at: {domains}",
   },
-  "joinCard.welcome": {
-    ar: "مكافأة الترحيب عند الانضمام: {points}",
-    en: "Welcome bonus when you join: {points}",
-  },
   "joinCard.nameStaff": {
     ar: "لا يرى اسمك الكامل إلا فريق الفعالية. ويرى اللاعبون الآخرون اسم المستخدم.",
     en: "Only the event's staff see your full name. Other players see your username.",
@@ -138,7 +96,6 @@ export const APP_MESSAGES = {
   "joinField.ticketNumber": { ar: "رقم التذكرة", en: "Ticket number" },
   "joinField.custom": { ar: "حقل خاص", en: "Your own field" },
   "invitations.title": { ar: "أنت مدعو", en: "You're invited" },
-  "invitations.open": { ar: "عرض الدعوة", en: "See the invitation" },
   "history.welcome": { ar: "مكافأة الترحيب", en: "Welcome bonus" },
   "contact.title": { ar: "تواصل معنا", en: "Contact us" },
   "common.loading": { ar: "جارٍ التحميل…", en: "Loading…" },
@@ -150,21 +107,11 @@ export const APP_MESSAGES = {
     ar: "حدث خطأ غير متوقع. حاول مرة أخرى.",
     en: "Something went wrong. Try again.",
   },
-  "error.updateRequired": {
-    ar: "حدّث التطبيق للمتابعة.",
-    en: "Update the app to continue.",
-  },
   "common.cancel": { ar: "إلغاء", en: "Cancel" },
   "common.continue": { ar: "متابعة", en: "Continue" },
   "settings.language": { ar: "اللغة", en: "Language" },
-  "settings.restartTitle": { ar: "تغيير اللغة", en: "Change language" },
-  "settings.restartBody": {
-    ar: "سيُعاد تشغيل التطبيق ليظهر بالكامل باللغة الجديدة.",
-    en: "The app will restart to show everything in the new language.",
-  },
   "quests.pointsShort": { ar: "{currency}: {points}", en: "{currency}: {points}" },
   "quests.opens": { ar: "موعد الفتح: {time}", en: "Opens {time}" },
-  "quests.closes": { ar: "موعد الإغلاق: {time}", en: "Closes {time}" },
   "quests.type.scanQr": { ar: "مسح رمز QR", en: "Scan a QR code" },
   "quests.type.enterCode": { ar: "إدخال رمز", en: "Enter a code" },
   "quests.type.submission": { ar: "إرسال إجابة", en: "Send an answer" },
@@ -185,7 +132,6 @@ export const APP_MESSAGES = {
   "signIn.terms": { ar: "شروط الاستخدام", en: "Terms of use" },
   "signIn.privacy": { ar: "سياسة الخصوصية", en: "Privacy policy" },
   "signIn.accept": { ar: "أوافق وأتابع", en: "Accept and continue" },
-  "signIn.notNow": { ar: "ليس الآن", en: "Not now" },
   "signIn.versionsMissing": {
     ar: "تعذّر تحميل الشروط. حاول مرة أخرى.",
     en: "The terms could not be loaded. Try again.",
@@ -208,7 +154,6 @@ export const APP_MESSAGES = {
   "signIn.verify": { ar: "تأكيد", en: "Confirm" },
   "signIn.resend": { ar: "أرسل رمزًا جديدًا", en: "Send a new code" },
   "signIn.resendIn": { ar: "رمز جديد بعد {seconds} ث", en: "New code in {seconds} s" },
-  "signIn.attemptsLeft": { ar: "المحاولات المتبقية: {count}", en: "Tries left: {count}" },
   "signIn.emailOffer": {
     ar: "لم يصلك الرمز؟ استخدم بريدك الإلكتروني",
     en: "No code yet? Use your email",
@@ -218,7 +163,6 @@ export const APP_MESSAGES = {
   "signIn.birthYear": { ar: "سنة الميلاد", en: "Year of birth" },
   "signIn.avatar": { ar: "الصورة الرمزية", en: "Avatar" },
   "signIn.create": { ar: "أنشئ الحساب", en: "Create the account" },
-  "signIn.close": { ar: "إغلاق", en: "Close" },
   "signIn.saveFailed": {
     ar: "تعذّر حفظ الدخول على هذا الجهاز. حاول مرة أخرى.",
     en: "Sign-in couldn't be kept on this phone. Try again.",
@@ -243,20 +187,7 @@ export const APP_MESSAGES = {
   "avatar.lantern": { ar: "فانوس", en: "Lantern" },
   "avatar.explorerHat": { ar: "قبعة المستكشف", en: "Explorer hat" },
   "joinCard.join": { ar: "انضم", en: "Join" },
-  "join.active": { ar: "انضممت إلى الفعالية.", en: "You joined the event." },
-  "join.pending": {
-    ar: "أُرسل طلبك. ينتظر موافقة المنظِّم.",
-    en: "Your request was sent. It is waiting for the organizer's approval.",
-  },
   "join.already": { ar: "أنت في هذه الفعالية بالفعل.", en: "You are already in this event." },
-  "join.waitlisted": {
-    ar: "أنت في قائمة الانتظار. سيُدخلك المنظِّم حين يتوفر مكان.",
-    en: "You are on the waiting list. The organizer will let you in when a place opens.",
-  },
-  "join.full": {
-    ar: "اكتمل العدد في هذه الفعالية.",
-    en: "This event is full.",
-  },
   "join.waitlistJoin": { ar: "انضم إلى قائمة الانتظار", en: "Join the waiting list" },
   "joinCard.request": { ar: "اطلب الانضمام", en: "Request to join" },
   "join.network": {
@@ -264,10 +195,6 @@ export const APP_MESSAGES = {
     en: "Questify couldn't be reached. Check your connection, then try again.",
   },
   "join.notFound": { ar: "لا توجد فعالية بهذا الرمز.", en: "No event has this code." },
-  "join.throttled": {
-    ar: "محاولات كثيرة. حاول مرة أخرى بعد دقائق.",
-    en: "Too many tries. Try again in a few minutes.",
-  },
   "join.stale": {
     ar: "تغيّرت بطاقة الانضمام. راجعها ثم انضم.",
     en: "The join card has changed. Read it again, then join.",
@@ -281,16 +208,6 @@ export const APP_MESSAGES = {
   "home.publicEvents": { ar: "فعاليات عامة", en: "Public events" },
   "home.noPublic": { ar: "لا فعاليات عامة الآن", en: "No public events right now" },
   "home.more": { ar: "عرض المزيد", en: "Show more" },
-  "home.myEvents": { ar: "فعالياتي", en: "My events" },
-  "home.current": { ar: "آخر فعالية فتحتها", en: "Last opened" },
-  "home.noEvents": {
-    ar: "لم تنضم إلى فعالية بعد",
-    en: "No events yet",
-  },
-  "home.eventsFailed": {
-    ar: "تعذّر تحميل فعالياتك. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "Couldn't load your events. Check your connection, then try again.",
-  },
   "nav.rewards": { ar: "الجوائز", en: "Rewards" },
   "nav.scan": { ar: "المسح", en: "Scan" },
   "common.close": { ar: "إغلاق", en: "Close" },
@@ -312,26 +229,16 @@ export const APP_MESSAGES = {
   },
   "eventHome.backHome": { ar: "العودة إلى فعالياتي", en: "Back to my events" },
   "eventHome.upNext": { ar: "التالي", en: "Up next" },
-  "eventHome.yourRank": { ar: "مركزك: {rank}", en: "Your rank: {rank}" },
   "eventHome.noRank": {
     ar: "لم تدخل الترتيب بعد",
     en: "No rank yet",
-  },
-  "eventHome.rankingFailed": { ar: "تعذّر تحميل الترتيب.", en: "Couldn't load the ranking." },
-  "eventHome.loadFailed": {
-    ar: "تعذّر تحميل الفعالية. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "Couldn't load the event. Check your connection, then try again.",
   },
   "eventHome.info": { ar: "عن الفعالية", en: "About the event" },
   "eventPill.label": { ar: "تبديل الفعالية: {name}", en: "Switch event: {name}" },
   "eventPill.title": { ar: "فعالياتك", en: "Your events" },
   "eventPill.home": { ar: "صفحة Questify الرئيسية", en: "Questify home" },
-  "eventInfo.venue": { ar: "المكان", en: "Venue" },
   "eventInfo.openMaps": { ar: "افتح في الخرائط", en: "Open in Maps" },
-  "eventInfo.when": { ar: "الموعد", en: "When" },
   "eventInfo.starts": { ar: "تبدأ {time}", en: "Starts {time}" },
-  "eventInfo.ends": { ar: "تنتهي {time}", en: "Ends {time}" },
-  "joinCard.openEvent": { ar: "افتح الفعالية", en: "Open the event" },
   "common.back": { ar: "رجوع", en: "Back" },
   "eventInfo.mapsFailed": {
     ar: "تعذّر فتح الخرائط على هذا الجوال.",
@@ -340,14 +247,6 @@ export const APP_MESSAGES = {
   "questsTab.summary": {
     ar: "{currency}: {earned} من {available} · {questMany}: {finished} من {total}",
     en: "{earned} of {available} {currency} · {finished} of {total} {questMany}",
-  },
-  "questsTab.empty": {
-    ar: "لا {questMany} بعد",
-    en: "No {questMany} yet",
-  },
-  "questsTab.loadFailed": {
-    ar: "تعذّر التحميل. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "Couldn't load the {questMany}. Check your connection, then try again.",
   },
   "questsTab.repeat": { ar: "{done} من {cap}", en: "{done} of {cap}" },
   "questsTab.passport": { ar: "خُتم {done} من {needed}", en: "Stamped {done} of {needed}" },
@@ -365,16 +264,8 @@ export const APP_MESSAGES = {
     ar: "يحتاج هذا إلى إصدار أحدث من التطبيق. حدّثه لتلعب.",
     en: "Not available in this version of the app. Update the app to play it.",
   },
-  "questsTab.verifyScan": {
-    ar: "امسح الرمز في الفعالية",
-    en: "Scan the {questOne}'s code at the event",
-  },
   "questsTab.scan": { ar: "امسح الرمز", en: "Scan the code" },
   "questsTab.codeLabel": { ar: "الرمز", en: "Code" },
-  "questsTab.codeHint": {
-    ar: "من 4 إلى 32 حرفًا إنجليزيًا أو رقمًا",
-    en: "4–32 letters (A–Z) or digits",
-  },
   "questsTab.submit": { ar: "تحقّق من الرمز", en: "Check code" },
   "questsTab.completed": { ar: "{currency}: \u200E+{points}", en: "+{points} {currency}" },
   "questsTab.wait": {
@@ -424,19 +315,6 @@ export const APP_MESSAGES = {
     en: "Opens when the community goal is reached.",
   },
   "questsTab.locked": { ar: "هذا مقفل الآن", en: "Locked for now" },
-  "questsTab.bonusPaid": {
-    ar: "أكملت «{category}»: مكافأة \u200e+{points}",
-    en: "+{points} bonus: {category} complete",
-  },
-  "questsTab.categoryDone": { ar: "أكملت «{category}»", en: "{category} complete" },
-  "questsTab.itemPending": {
-    ar: "\u200e+ {item}: استلم هديتك من مكتب الجوائز",
-    en: "+ {item}: collect it at the prize desk",
-  },
-  "questsTab.itemPendingBy": {
-    ar: "\u200e+ {item}: استلم هديتك من مكتب الجوائز قبل {time}",
-    en: "+ {item}: collect it at the prize desk by {time}",
-  },
   "questsTab.itemOut": {
     ar: "نفدت الكمية من «{item}»، وحصلت على النقاط",
     en: "The {item} ran out; you got the points",
@@ -445,7 +323,6 @@ export const APP_MESSAGES = {
     ar: "أُغلق مكتب الجوائز، وحصلت على النقاط",
     en: "The prize desk has closed; you got the points",
   },
-  "questsTab.itemReward": { ar: "\u200e+ {item}", en: "+ {item}" },
   "questsTab.category.resetsDaily": {
     ar: "التجدد اليومي بعد {span}",
     en: "Resets daily, in {span}",
@@ -466,10 +343,6 @@ export const APP_MESSAGES = {
   "questsTab.category.unlockAfter": {
     ar: "يُفتح هذا بعد إكمال «{name}»",
     en: "Opens after you finish {name}",
-  },
-  "questsTab.category.inOrder": {
-    ar: "بالترتيب: يفتح كل عنصر ما بعده",
-    en: "In order: each {questOne} opens the next",
   },
   "questsTab.category.bonus": {
     ar: "مكافأة الإكمال: \u200e+{points}",
@@ -531,16 +404,11 @@ export const APP_MESSAGES = {
   },
   "scanner.title": { ar: "امسح الرمز", en: "Scan the {questOne} code" },
   "scanner.checking": { ar: "قرأنا الرمز! نتحقق منه…", en: "Scanned! Checking…" },
-  "scanner.claim": { ar: "اجمعها", en: "Claim" },
   // A replay that pays nothing (the first answer was later removed): no "+0 points" success.
   "scanner.alreadyRecorded": { ar: "سجّلنا هذا من قبل", en: "Already recorded" },
   "scanner.otherEvent": {
     ar: "احتُسب هذا الرمز في فعالية أخرى من فعالياتك.",
     en: "This code counted in another of your events.",
-  },
-  "scanner.categoryDone": {
-    ar: "أنجزت كل ما في «{name}»!",
-    en: "You finished every {questOne} in {name}!",
   },
   "scanner.notQuestify": { ar: "هذا ليس رمز Questify.", en: "This isn't a Questify code." },
   "scanner.unavailable": {
@@ -554,10 +422,6 @@ export const APP_MESSAGES = {
     en: "You found a secret {categoryOne}: {name}",
   },
   "scanner.revealedBefore": { ar: "اكتشفت «{name}» من قبل", en: "You already found {name}" },
-  "scanner.revealedBody": {
-    ar: "ظهر ما بداخله في قائمتك.",
-    en: "Its {questMany} are now in your list.",
-  },
   "scanner.stampedBefore": {
     ar: "ختمت هذه الخطوة من قبل: {done} من {needed}",
     en: "Already stamped: {done} of {needed}",
@@ -566,10 +430,6 @@ export const APP_MESSAGES = {
   "scanner.openSettings": { ar: "افتح الإعدادات", en: "Open Settings" },
   "scanner.review.pick": { ar: "اختيار رمز (للمراجعة فقط)", en: "Pick a code (review only)" },
   "scanner.review.title": { ar: "رموز الفعالية التجريبية", en: "Demo event codes" },
-  "scanner.review.body": {
-    ar: "اختر رمزًا ليعمل كأنك مسحته. يظهر هذا لحساب المراجعة فقط.",
-    en: "Pick a code and it works as if you scanned it. Only the review account sees this.",
-  },
   "scanner.review.empty": {
     ar: "لا رموز في هذه الفعالية بعد",
     en: "No codes in this event yet",
@@ -591,15 +451,7 @@ export const APP_MESSAGES = {
     ar: "لا شيء هنا بعد",
     en: "Nothing here yet",
   },
-  "history.quest": { ar: "{questOne}: {title}", en: "{questOneCap}: {title}" },
-  "history.session": { ar: "جلسة: {title}", en: "Session: {title}" },
   "history.other": { ar: "تعديل في الرصيد", en: "Balance change" },
-  "history.redeem": { ar: "حجز: {title}", en: "Reserved: {title}" },
-  "history.redeemReturn": { ar: "استرداد: {title}", en: "Returned: {title}" },
-  "history.failed": {
-    ar: "تعذّر تحميل السجل. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "Couldn't load the history. Check your connection, then try again.",
-  },
   "ranking.rowLabel": {
     ar: "المركز {rank}، @{username}، {currency}: {score}",
     en: "Rank {rank}, @{username}, {score} {currency}",
@@ -608,7 +460,6 @@ export const APP_MESSAGES = {
     ar: "المركز {rank}، أنت، {currency}: {score}",
     en: "Rank {rank}, you, {score} {currency}",
   },
-  "ranking.you": { ar: "أنت", en: "You" },
   "ranking.rowLabelRankOnly": {
     ar: "المركز {rank}، @{username}",
     en: "Rank {rank}, @{username}",
@@ -624,7 +475,6 @@ export const APP_MESSAGES = {
     ar: "لا أحد في الترتيب بعد",
     en: "No one is ranked yet",
   },
-  "ranking.refreshFailed": { ar: "تعذّر تحديث الترتيب.", en: "Couldn't refresh the ranking." },
   "ranking.off": {
     ar: "الترتيب مخفي",
     en: "The ranking is hidden",
@@ -679,7 +529,7 @@ export const APP_MESSAGES = {
   "deletion.pendingTitle": { ar: "جوائز لم تستلمها بعد", en: "Prizes you have not collected" },
   "deletion.pendingBody": {
     ar: "إن حذفت حسابك تُلغى هذه الجوائز، ولا تنتقل جائزة المركز إلى غيرك.",
-    en: "If you delete your account, these prizes are cancelled, and a rank prize is not passed to anyone else.",
+    en: "If you delete your account, these prizes are canceled, and a rank prize is not passed to anyone else.",
   },
   "deletion.rankPrize": { ar: "جائزة مركز", en: "Rank prize" },
   "deletion.forfeit": { ar: "أتنازل عن هذه الجوائز", en: "I give up these prizes" },
@@ -704,122 +554,51 @@ export const APP_MESSAGES = {
   "rewards.tag.limited": { ar: "كمية محدودة", en: "Limited" },
   "rewards.tag.popular": { ar: "الأكثر طلبًا", en: "Popular" },
   "rewards.soldOut": { ar: "نفدت", en: "Sold out" },
-  "shop.balance": { ar: "رصيدك", en: "Your balance" },
   "shop.all": { ar: "الكل", en: "All" },
   "goal.title": { ar: "هدفك", en: "Your goal" },
   "goal.next": { ar: "جائزتك التالية", en: "Next reward" },
-  "goal.left": { ar: "المتبقي ({currency}): {count}", en: "{count} more {currency} to go" },
-  "goal.ready": { ar: "لديك ما يكفي من {currency}.", en: "You have enough {currency}." },
-  "goal.soldOut": {
-    ar: "نفدت الجائزة. اختر هدفًا آخر.",
-    en: "This reward sold out. Pick another goal.",
-  },
   "goal.open": { ar: "افتح الجوائز", en: "Open rewards" },
   "goal.pin": { ar: "اجعلها هدفي", en: "Pin as goal" },
-  "goal.unpin": { ar: "ألغِ تثبيت الهدف", en: "Unpin goal" },
   "shop.left": { ar: "المتبقي: {count}", en: "{count} left" },
   "shop.soldOut": { ar: "نفدت", en: "Sold out" },
   "shop.notYet": { ar: "تُتاح لاحقًا", en: "Available later" },
   "shop.ended": { ar: "لم تعد متاحة", en: "No longer available" },
   "shop.limit": { ar: "وصلت إلى الحد المسموح منها", en: "You have reached the limit for this one" },
-  "shop.tooDear": { ar: "رصيدك من {currency} لا يكفي", en: "Not enough {currency} yet" },
   "shop.closed": { ar: "المتجر مغلق", en: "The shop is closed" },
   "shop.notOpen": {
     ar: "يُفتح مع بداية الفعالية",
     en: "Opens with the event",
   },
   "shop.empty": { ar: "لا جوائز بعد", en: "No rewards yet" },
-  "shop.failed": { ar: "تعذّر تحميل المتجر.", en: "Couldn't load the shop." },
   "shop.gone": { ar: "لم تعد عضوًا في هذه الفعالية.", en: "You are no longer in this event." },
   "shop.rulesTitle": { ar: "قبل أول جائزة لك", en: "Before your first reward" },
-  "shop.standardRules": {
-    ar: "عند الاستبدال يُخصم السعر من رصيدك فورًا وتُحجز لك الجائزة. استلمها خلال {minutes} د، وإلا عاد رصيدك تلقائيًا. يمكنك إلغاء الحجز قبل الاستلام.",
-    en: "Redeeming takes the price from your balance at once and reserves the reward. Pick it up within {minutes} min, or your balance comes back on its own. You can cancel before pickup.",
-  },
-  "shop.pickupItem": {
-    ar: "استلمها من مكتب الجوائز خلال {minutes} د، وإلا عاد رصيدك.",
-    en: "Pick it up at the prize desk within {minutes} min, or your balance comes back.",
-  },
-  "shop.pickupExperience": {
-    ar: "يؤكدها لك {operatorOne} خلال {minutes} د، وإلا عاد رصيدك.",
-    en: "The {operatorOne} confirms it within {minutes} min, or your balance comes back.",
-  },
-  "shop.mine": { ar: "جوائزي", en: "My rewards" },
-  "shop.digitalNote": {
-    ar: "يظهر الرمز فور الاستبدال، ولا يمكن الإلغاء بعدها.",
-    en: "The code shows right away, and it can't be cancelled after that.",
-  },
   "shop.lowersRank": {
     ar: "يُخصم السعر من نقاط ترتيبك أيضًا، فقد ينزل مركزك.",
     en: "The price also comes off your ranking, so your place may drop.",
   },
   "shop.codeTitle": { ar: "رمزك", en: "Your code" },
-  "shop.codeKeep": {
-    ar: "محفوظ في «جوائزي».",
-    en: "Saved in My rewards.",
-  },
   "shop.codeUnavailable": {
     ar: "تعذّر عرض الرمز الآن. تواصل مع منظِّم الفعالية.",
     en: "We couldn't show this code right now. Contact the event's organizer.",
   },
-  "shop.minutesLeft": { ar: "باقٍ للاستلام: {minutes} د", en: "{minutes} min left to pick up" },
   "shop.cancel": { ar: "إلغاء الحجز", en: "Cancel reservation" },
   "shop.cancelTitle": { ar: "إلغاء هذا الحجز؟", en: "Cancel this reservation?" },
   "shop.cancelBody": {
     ar: "يعود السعر إلى رصيدك، وتعود الجائزة إلى المتجر.",
     en: "The price goes back to your balance, and the reward goes back to the shop.",
   },
-  "shop.status.cancelled": {
-    ar: "أُلغي الحجز وعاد رصيدك.",
-    en: "Cancelled. Your balance is restored.",
-  },
-  "shop.status.expired": {
-    ar: "انتهت مهلة الاستلام وعاد رصيدك.",
-    en: "Pickup time ran out. Your balance is restored.",
-  },
-  "shop.status.other": { ar: "انتهى الحجز.", en: "This reservation has ended." },
-  "shop.desk": { ar: "الاستلام من: {place}", en: "Pick up at: {place}" },
-  "shop.deskAlwaysOpen": { ar: "المكتب مفتوح طوال الوقت.", en: "The desk is open the whole time." },
   "shop.deskClosed": { ar: "المكتب مغلق الآن.", en: "The desk is closed right now." },
   "shop.deskFinished": { ar: "انتهت ساعات مكتب الجوائز", en: "The prize desk's hours have ended" },
-  "shop.communityLocked": { ar: "يُفتح مع الهدف الجماعي", en: "Unlocks with the community goal" },
   "shop.atDesk": { ar: "تُستبدل عند مكتب الجوائز", en: "Redeem at the prize desk" },
   "shop.atDeskHint": {
     ar: "اعرض رمزك عند المكتب لتستبدلها.",
     en: "Show My QR at the desk to redeem it.",
   },
   "shop.collect": { ar: "اعرض رمزي", en: "Show my QR" },
-  "shop.collectHint": {
-    ar: "اضغط «اعرض رمزي» عندما تكون عند المكتب.",
-    en: "Tap Show my QR once you're at the desk.",
-  },
-  "shop.offerHint": {
-    ar: "اعرض رمزك عند المكتب، ثم اقبل التسليم من «رمزي».",
-    en: "Show your code at the desk, then accept the handover on My QR.",
-  },
   "shop.collecting": { ar: "جاهزة للاستلام", en: "Ready to collect" },
-  "shop.status.handedOver": { ar: "استلمتها.", en: "Picked up." },
-  "shop.status.confirmed": { ar: "أُكّدت التجربة.", en: "Experience confirmed." },
-  "shopWindow.openUntil": {
-    ar: "متجر الجوائز مفتوح حتى {date}",
-    en: "The rewards shop is open until {date}",
-  },
-  "shopWindow.deskUntil": {
-    ar: "يمكن حجز الجوائز العينية والتجارب حتى انتهاء ساعات مكتب الجوائز في {date}",
-    en: "Items and experiences can be reserved until the prize desk's hours end on {date}",
-  },
-  "shopWindow.deskStopped": {
-    ar: "انتهت ساعات مكتب الجوائز، فتوقف حجز الجوائز العينية والتجارب. تبقى الجوائز الرقمية حتى إغلاق المتجر.",
-    en: "The prize desk's hours have ended, so items and experiences can't be reserved any more. Digital rewards stay until the shop closes.",
-  },
   "shopWindow.closedOn": {
-    ar: "أُغلق متجر الجوائز في {date}",
+    ar: "أُغلق متجر الجوائز: {date}",
     en: "The rewards shop closed on {date}",
-  },
-  "eventHome.balanceClosed": { ar: "مغلق", en: "Closed" },
-  "shop.closedBody": {
-    ar: "لم يعد رصيد هذه الفعالية قابلًا للاستبدال. يبقى ما كسبته ومركزك وختم الفعالية.",
-    en: "This event's balance can no longer be redeemed. What you earned, your rank and your event stamp stay.",
   },
   "shop.cancelClosedNote": {
     ar: "بعد إغلاق المتجر لا يمكن استبدال الرصيد المسترد.",
@@ -827,21 +606,11 @@ export const APP_MESSAGES = {
   },
   "recap.title": { ar: "قصتك", en: "Your story" },
   "recap.rank": { ar: "المركز {rank}", en: "Rank {rank}" },
-  "recap.rankPending": {
-    ar: "يظهر مركزك النهائي مع إعلان النتائج",
-    en: "Your final rank comes with the results",
-  },
-  "recap.quests": { ar: "ما أنجزته من {questMany}: {count}", en: "{questCap} done: {count}" },
   "recap.thanks": { ar: "شكرًا لمشاركتك", en: "Thanks for joining" },
   "recap.souvenirs": { ar: "تذكاراتك", en: "Your souvenirs" },
-  "recap.more": { ar: "\u200e+{count}", en: "+{count}" },
   "recap.share": { ar: "شارك قصتك", en: "Share your story" },
   "recap.shareText": { ar: "قصتي في {event}", en: "My story from {event}" },
   "recap.shareFailed": { ar: "تعذّرت المشاركة. حاول مرة أخرى.", en: "Couldn't share. Try again." },
-  "recap.failed": {
-    ar: "تعذّر تحميل قصتك. حاول مرة أخرى.",
-    en: "Couldn't load your story. Try again.",
-  },
   "recap.gone": { ar: "لا قصة لك في هذه الفعالية", en: "No story for you in this event" },
   "recap.notEnded": {
     ar: "تُفتح قصتك بعد الفعالية",
@@ -850,7 +619,6 @@ export const APP_MESSAGES = {
   "account.title": { ar: "حسابي", en: "My account" },
   "account.notAdded": { ar: "لم يُضَف بعد", en: "Not added yet" },
   "account.change": { ar: "تغيير", en: "Change" },
-  "account.add": { ar: "إضافة", en: "Add" },
   "account.changePhone": { ar: "تغيير رقم الجوال", en: "Change your mobile number" },
   "account.changeEmail": { ar: "تغيير البريد الإلكتروني", en: "Change your email" },
   "account.addPhone": { ar: "إضافة رقم جوال", en: "Add a mobile number" },
@@ -867,13 +635,11 @@ export const APP_MESSAGES = {
   },
   // ---------------------------------------------------------------- signed-in devices (T-810c, FR-140)
   "myDevices.title": { ar: "أجهزتك", en: "Signed-in devices" },
-  "myDevices.open": { ar: "عرض", en: "View" },
   "myDevices.thisDevice": { ar: "هذا الجهاز", en: "This device" },
   "myDevices.fallbackIos": { ar: "iPhone", en: "iPhone" },
   "myDevices.fallbackAndroid": { ar: "جوال Android", en: "Android phone" },
   "myDevices.fallbackWeb": { ar: "متصفح الويب", en: "Web browser" },
-  "myDevices.fallbackPhone": { ar: "جوال", en: "Phone" },
-  "myDevices.signedIn": { ar: "سجّلت الدخول في {date}", en: "Signed in {date}" },
+  "myDevices.signedIn": { ar: "تسجيل الدخول: {date}", en: "Signed in {date}" },
   "myDevices.usedToday": { ar: "آخر استخدام: اليوم", en: "Last used today" },
   "myDevices.usedYesterday": { ar: "آخر استخدام: أمس", en: "Last used yesterday" },
   "myDevices.usedDaysAgo": { ar: "آخر استخدام: قبل {days}", en: "Last used {days} ago" },
@@ -892,11 +658,7 @@ export const APP_MESSAGES = {
     ar: "تسجيل الخروج من أجهزتك الأخرى؟",
     en: "Sign out of your other devices?",
   },
-  "myDevices.cancel": { ar: "إلغاء", en: "Cancel" },
   "myDevices.reauthTitle": { ar: "أكّد هويتك", en: "Confirm it's you" },
-  "myDevices.sendToPhone": { ar: "إرسال الرمز إلى جوالي", en: "Text me a code" },
-  "myDevices.sendToEmail": { ar: "إرسال الرمز إلى بريدي", en: "Email me a code" },
-  "myDevices.codeSentTo": { ar: "أرسلنا الرمز إلى {sentTo}.", en: "We sent a code to {sentTo}." },
   "myDevices.doneOne": { ar: "خرج ذلك الجهاز من حسابك.", en: "That device is signed out." },
   "myDevices.doneOthers": {
     ar: "لم تعد أجهزتك الأخرى مسجَّلة الدخول.",
@@ -906,18 +668,6 @@ export const APP_MESSAGES = {
     ar: "سبق أن خرج هذا الجهاز من حسابك.",
     en: "That device was already signed out.",
   },
-  "myDevices.onlyThis": {
-    ar: "لا جهاز آخر مسجَّل الدخول إلى حسابك.",
-    en: "No other device is signed in.",
-  },
-  "myDevices.afterPhone": {
-    ar: "تغيّر رقم جوالك. هل تريد تسجيل الخروج من أجهزتك الأخرى؟",
-    en: "Your number has changed. Sign out of your other devices?",
-  },
-  "myDevices.afterEmail": {
-    ar: "تغيّر بريدك الإلكتروني. هل تريد تسجيل الخروج من أجهزتك الأخرى؟",
-    en: "Your email has changed. Sign out of your other devices?",
-  },
   "myDevices.afterYes": { ar: "تسجيل الخروج منها", en: "Sign them out" },
   "myDevices.afterNo": { ar: "إبقاؤها", en: "Keep them" },
   "addEmail.title": { ar: "أضف بريدك الإلكتروني", en: "Add your email" },
@@ -926,7 +676,6 @@ export const APP_MESSAGES = {
     en: "If a text message can't reach you, we send your sign-in code by email.",
   },
   "addEmail.skip": { ar: "ليس الآن", en: "Not now" },
-  "eventPage.ended": { ar: "انتهت هذه الفعالية", en: "This event has ended" },
   "players.status.active": { ar: "يلعب", en: "Playing" },
   "players.status.pending": { ar: "بانتظار الموافقة", en: "Waiting for approval" },
   "players.status.left": { ar: "غادر", en: "Left" },
@@ -936,11 +685,6 @@ export const APP_MESSAGES = {
   "players.status.declined": { ar: "رُفض الطلب", en: "Request declined" },
   "operators.none": { ar: "لا يوجد {operatorMany} بعد", en: "No {operatorMany} yet" },
   "operators.ability.review": { ar: "مراجعة الإجابات", en: "Review submissions" },
-  "invitePage.title": { ar: "دعوة مشغّل", en: "Operator invite" },
-  "invitePage.body": {
-    ar: "افتح هذا الرابط على جوال فيه تطبيق Questify، ثم أكّد. أو امسح رمز الدعوة من داخل التطبيق.",
-    en: "Open this link on a phone with the Questify app, then confirm. Or scan the invite code from inside the app.",
-  },
   "operator.claimTitle": { ar: "ستصبح مشغّلًا في {event}", en: "You'll be an operator for {event}" },
   "operator.claimBody": {
     ar: "ستمسح الرموز في هذه الفعالية، ويرى المنظِّم اسم مستخدمك.",
@@ -948,10 +692,6 @@ export const APP_MESSAGES = {
   },
   "operator.confirm": { ar: "تأكيد", en: "Confirm" },
   "operator.notNow": { ar: "ليس الآن", en: "Not now" },
-  "operator.emailHint": {
-    ar: "أضف هذا البريد إلى حسابك من «ملفي»، ثم افتح الدعوة مرة أخرى.",
-    en: "Add this email to your account in Profile, then open the invite again.",
-  },
   "operator.badge": { ar: "مشغّل", en: "Operator" },
   "operator.mode": { ar: "وضع المشغّل", en: "Operator mode" },
   "operator.switchToPlayer": { ar: "التبديل إلى وضع اللاعب", en: "Switch to Player mode" },
@@ -961,12 +701,7 @@ export const APP_MESSAGES = {
   "operator.tools": { ar: "الأدوات", en: "Tools" },
   "operator.scan": { ar: "المسح", en: "Scan" },
   "operator.pickStation": { ar: "اختر محطتك", en: "Pick your station" },
-  "operator.noStations": {
-    ar: "لا شيء يقبل مسح رمز {playerOne} بعد. اطلب من المنظِّم تفعيله.",
-    en: "No {questOne} takes {playerOne} codes yet. Ask the organizer to turn it on.",
-  },
   "operator.today": { ar: "مسحك اليوم: {count}", en: "Your scans today: {count}" },
-  "operator.total": { ar: "الإجمالي: {count}", en: "Total: {count}" },
   "operator.practice.title": { ar: "وضع التدريب", en: "Practice mode" },
   "operator.practice.hint": {
     ar: "يعرض المسح النتيجة دون حفظها. قبل بدء الفعالية، امسح رمز أحد حسابات البروفة.",
@@ -1019,10 +754,8 @@ export const APP_MESSAGES = {
     ar: "لم تعد مشغّلًا في هذه الفعالية.",
     en: "You're no longer an operator at this event.",
   },
-  "myQr.collecting": { ar: "جاهزة للاستلام: {name} · {time}", en: "Collecting: {name} · {time}" },
   "myQr.offerTitle": { ar: "استلام {name} من المكتب؟", en: "Take {name} from the prize desk?" },
   "myQr.accept": { ar: "قبول", en: "Accept" },
-  "myQr.offerDone": { ar: "استلمت {name}.", en: "You picked up {name}." },
   "myQr.saleTitle": {
     ar: "يعرض عليك مكتب الجوائز: {name} · {price}",
     en: "The prize desk offers {name} for {price}",
@@ -1031,7 +764,6 @@ export const APP_MESSAGES = {
     ar: "رصيدك بعد الدفع: {balance}",
     en: "Your balance after paying: {balance}",
   },
-  "myQr.saleDesk": { ar: "المكتب: {place}", en: "Desk: {place}" },
   "myQr.saleRules": { ar: "قواعد المتجر", en: "Shop rules" },
   "myQr.saleLeft": { ar: "ينتهي العرض بعد {time}", en: "The offer ends in {time}" },
   "myQr.justBought": {
@@ -1039,7 +771,6 @@ export const APP_MESSAGES = {
     en: "You just got this. Check before paying again.",
   },
   "myQr.pay": { ar: "ادفع واستلم", en: "Pay and take it" },
-  "myQr.saleDone": { ar: "اكتمل الدفع. {name} لك.", en: "Paid. {name} is yours." },
   "myQr.checkAgain": { ar: "تنتظر المكتب؟ تحقق مجددًا", en: "Waiting for the desk? Check again" },
   "operator.desk.alwaysOpen": { ar: "مفتوح طوال الوقت", en: "Open the whole time" },
   "operator.desk.open": { ar: "المكتب مفتوح", en: "The desk is open" },
@@ -1062,7 +793,7 @@ export const APP_MESSAGES = {
   },
   "operator.desk.cancelYes": { ar: "إلغاء الحجز", en: "Cancel reservation" },
   "operator.desk.keep": { ar: "إبقاء الحجز", en: "Keep it" },
-  "operator.desk.cancelled": { ar: "أُلغي الحجز.", en: "Reservation cancelled." },
+  "operator.desk.cancelled": { ar: "أُلغي الحجز.", en: "Reservation canceled." },
   "operator.desk.ended": { ar: "انتهى هذا الحجز.", en: "This reservation has ended." },
   "operator.desk.notReady": {
     ar: "اطلب من {player} الضغط على «اعرض رمزي» في بطاقة الاستلام.",
@@ -1133,19 +864,7 @@ export const APP_MESSAGES = {
   "myQr.title": { ar: "رمزي", en: "My QR" },
   "myQr.tab.fixed": { ar: "رمزي", en: "My QR" },
   "myQr.kioskTab": { ar: "للأكشاك", en: "For kiosks" },
-  "myQr.kioskHint": {
-    ar: "يتغيّر كل 30 ثانية",
-    en: "Changes every 30 seconds",
-  },
-  "myQr.kioskOffline": {
-    ar: "تحتاج الأكشاك إلى الإنترنت. ما زالت محطات فريق الفعالية تقرأ رمزك",
-    en: "Kiosks need the internet. The event team's stations still read your My QR",
-  },
   "myQr.kioskOff": { ar: "الأكشاك غير متاحة حاليًا", en: "Kiosks aren't available right now" },
-  "myQr.hint": {
-    ar: "اعرضه على فريق الفعالية فقط.",
-    en: "Show it only to the event team.",
-  },
   "myQr.reset": { ar: "تغيير رمزي", en: "Change my code" },
   "myQr.resetTitle": { ar: "تغيير رمزك؟", en: "Change your code?" },
   "myQr.resetBody": {
@@ -1153,10 +872,6 @@ export const APP_MESSAGES = {
     en: "Your current code stops working at once. Change it if someone else saw or photographed it.",
   },
   "myQr.resetDone": { ar: "رمزك جديد الآن.", en: "Your code is new." },
-  "myQr.offline": {
-    ar: "تحتاج اتصالًا لعرض رمزك أول مرة.",
-    en: "You need a connection to show your code the first time.",
-  },
   "quests.showMyQr": {
     ar: "اعرض رمزك على {operatorOne}",
     en: "Show your code to the {operatorOne}",
@@ -1170,16 +885,7 @@ export const APP_MESSAGES = {
     en: "Rehearsal: everything is deleted at go-live.",
   },
   "rehearsal.ended": { ar: "انتهت البروفة. انضم لتلعب.", en: "Rehearsal ended. Join to play." },
-  "rehearsal.joinTitle": { ar: "الانضمام إلى البروفة", en: "Join the rehearsal" },
-  "rehearsal.joinIntro": {
-    ar: "تنضم بصفتك من فريق الفعالية. كل ما تفعله يُحذف عند بدء الفعالية.",
-    en: "You're joining as part of the event team. Everything you do is deleted at go-live.",
-  },
   "rehearsal.join": { ar: "انضم إلى البروفة", en: "Join rehearsal" },
-  "rehearsal.signInFirst": {
-    ar: "سجّل الدخول أولًا، ثم أدخل الرمز من جديد.",
-    en: "Sign in first, then enter the code again.",
-  },
   "rehearsal.notFound": {
     ar: "رمز البروفة هذا لا يعمل. اطلب الرمز الحالي من فريق الفعالية.",
     en: "This rehearsal code doesn't work. Ask the event team for the current one.",
@@ -1193,11 +899,6 @@ export const APP_MESSAGES = {
   "awards.amount": { ar: "عدد النقاط", en: "Points" },
   "awards.reason": { ar: "السبب (مطلوب)", en: "Reason (required)" },
   "awards.confirmTitle": { ar: "تأكيد المنح", en: "Confirm the award" },
-  "awards.confirmBody": {
-    ar: "يحصل {name} على {points}. السبب: {reason}",
-    en: "{name} gets {points}. Reason: {reason}",
-  },
-  "awards.confirm": { ar: "تأكيد", en: "Confirm" },
   "awards.overEach": {
     ar: "هذا أكثر من حد {limit} للمنح الواحد. أدخل {limit} أو أقل.",
     en: "This is over the limit of {limit} per award. Enter {limit} or less.",
@@ -1209,10 +910,6 @@ export const APP_MESSAGES = {
   "operator.award.find": { ar: "المستلم", en: "Recipient" },
   "operator.award.findHint": { ar: "اسم المستخدم أو رقم الجوال", en: "Username or mobile number" },
   "operator.award.search": { ar: "بحث", en: "Search" },
-  "operator.award.noMatch": {
-    ar: "لم نجد أحدًا. تحقق من الاسم أو الرقم.",
-    en: "No one found. Check the spelling or the number.",
-  },
   "operator.award.inactive": {
     ar: "لا يمكن المنح لهذا الحساب الآن.",
     en: "This account can't be awarded right now.",
@@ -1264,30 +961,16 @@ export const APP_MESSAGES = {
     en: "Winners collect their prize at the prize desk by {deadline}. A prize not collected by then is forfeited.",
   },
   "rules.organizerText": { ar: "قواعد المنظِّم", en: "The organizer's rules" },
-  "prizes.kind.experience": { ar: "تجربة", en: "Experience" },
-  "win.title": { ar: "فزت بجائزة!", en: "You won a prize!" },
-  "win.body": {
-    ar: "المركز {rank}: {prize}. استلمها من مكتب الجوائز قبل {deadline}.",
-    en: "Rank {rank}: {prize}. Collect it at the prize desk by {deadline}.",
-  },
-  "win.open": { ar: "اعرض الجائزة", en: "See the prize" },
   "win.rankPrize": { ar: "جائزة المركز {rank}", en: "Rank prize · {rank}" },
   "win.collectBy": { ar: "استلمها قبل {deadline}", en: "Collect by {deadline}" },
-  "win.noCancel": {
-    ar: "هذه الجائزة لا تُلغى من التطبيق.",
-    en: "This prize can't be cancelled in the app.",
-  },
   "win.questReward": { ar: "هدية من {questOne}", en: "{questOneCap} item" },
-  "heldPrizes.title": { ar: "جوائز بانتظار الاستلام", en: "Prizes to collect" },
   "heldPrizes.openMyQr": { ar: "اعرض رمزي", en: "Show my QR" },
   "info.rules": { ar: "القواعد الرسمية", en: "Official rules" },
-  "level.up": { ar: "ارتقيت إلى مستوى أعلى!", en: "Level up!" },
   "level.number": { ar: "المستوى {level}", en: "Level {level}" },
   "level.upLine": {
     ar: "ارتقيت إلى المستوى {level}: {title}",
     en: "Level up! You're now level {level}: {title}",
   },
-  "level.next": { ar: "التالي: المستوى {next}", en: "Next: level {next}" },
   "level.top": { ar: "بلغت أعلى مستوى", en: "Top level reached" },
   "level.progress": { ar: "تقدّمك نحو المستوى التالي", en: "Progress to the next level" },
   // T-301: submission quests (text). The player's sheet, the operator's review, the dashboard's queue and builder.
@@ -1299,16 +982,10 @@ export const APP_MESSAGES = {
   "submission.label": { ar: "إجابتك", en: "Your answer" },
   "submission.counter": { ar: "{count} من {max}", en: "{count} of {max}" },
   "submission.send": { ar: "أرسل", en: "Send" },
-  "submission.sentPending": {
-    ar: "وصلت إجابتك، ونقاطها بانتظار المراجعة.",
-    en: "Sent. Its points are waiting for review.",
-  },
-  "submission.sentApproved": { ar: "وصلت إجابتك وقُبلت.", en: "Sent and approved." },
   "submission.pending": {
     ar: "إجابتك بانتظار المراجعة: \u200e+{points}",
     en: "Waiting for review: +{points}",
   },
-  "submission.rejected": { ar: "لم تُقبل إجابتك: {reason}", en: "Not accepted: {reason}" },
   "submission.left": {
     ar: "أُغلقت إجابتك السابقة لأنك غادرت الفعالية.",
     en: "Your earlier answer was closed because you left the event.",
@@ -1318,20 +995,12 @@ export const APP_MESSAGES = {
     ar: "لا يقبل هذا إجابة أخرى.",
     en: "This {questOne} doesn't take another answer.",
   },
-  "submission.removed": {
-    ar: "أزال فريق الفعالية إجابتك ونقاطها: {reason}",
-    en: "The event team removed your answer and its points: {reason}",
-  },
   "submission.guidelinesTitle": { ar: "قبل إجابتك الأولى", en: "Before your first answer" },
   "submission.guidelinesBody": {
     ar: "اقرأ إرشادات المجتمع وشروط الاستخدام. يُرفض أي محتوى مسيء، وقد يُستبعد مرسله من الفعالية.",
     en: "Read the community guidelines and the terms of use. Offensive content is rejected, and its sender may be removed from the event.",
   },
   "submission.guidelines": { ar: "إرشادات المجتمع", en: "Community guidelines" },
-  "submission.loadFailed": {
-    ar: "تعذّر تحميل إجاباتك. حاول مرة أخرى.",
-    en: "Couldn't load your answers. Try again.",
-  },
   "operator.review.empty": {
     ar: "لا إجابات بانتظار المراجعة",
     en: "Nothing is waiting for review",
@@ -1349,32 +1018,17 @@ export const APP_MESSAGES = {
     ar: "أوقف المنظِّم التصويت المباشر في هذه الفعالية.",
     en: "The organizer turned live polls off for this event.",
   },
-  "play.loadFailed": {
-    ar: "تعذّر التحميل. حاول مرة أخرى.",
-    en: "Couldn't load this {questOne}. Try again.",
-  },
-  "play.vote.choose": {
-    ar: "اختر خيارًا واحدًا",
-    en: "Choose one option",
-  },
   "play.vote.send": {
     ar: "صوّت",
     en: "Vote",
-  },
-  "play.vote.recorded": {
-    ar: "سُجّل صوتك.",
-    en: "Your vote is in.",
   },
   "play.vote.yours": {
     ar: "صوتك: {option}",
     en: "Your vote: {option}",
   },
   "poll.live": { ar: "تصويت مباشر", en: "Live poll" },
-  "poll.pickOne": { ar: "اختر إجابة واحدة", en: "Pick one" },
   "poll.pickSeveral": { ar: "اختر كل ما ينطبق", en: "Pick all that apply" },
   "poll.closesIn": { ar: "يُغلق خلال {time}", en: "Closes in {time}" },
-  "poll.later": { ar: "لاحقًا", en: "Later" },
-  "poll.thanks": { ar: "شكرًا، وصل تصويتك.", en: "Thanks, your vote is in." },
   "poll.resultsAtClose": {
     ar: "تظهر النتائج عند إغلاق التصويت.",
     en: "Results show when the poll closes.",
@@ -1450,17 +1104,9 @@ export const APP_MESSAGES = {
     ar: "إجاباتك الصحيحة: {right} من {total}",
     en: "{right} of {total} right",
   },
-  "play.quiz.noPoints": {
-    ar: "لم تحصل على {currency} هذه المرة.",
-    en: "No {currency} this time.",
-  },
   "play.quiz.void": {
     ar: "انتهت الأسئلة دون أن تُحتسب.",
     en: "This quiz ended without counting.",
-  },
-  "play.challenge.staff": {
-    ar: "بعد إنجازه، اعرض رمزك على {operatorOne}.",
-    en: "When you finish, show your code to any {operatorOne}.",
   },
   "play.survey.private": {
     ar: "تصل إجاباتك إلى منظّم الفعالية فقط، ولا يظهر اسمك معها.",
@@ -1482,14 +1128,6 @@ export const APP_MESSAGES = {
     ar: "أرسل إجاباتك",
     en: "Send answers",
   },
-  "play.survey.thanks": {
-    ar: "شكرًا، وصلت إجاباتك.",
-    en: "Thanks, your answers are in.",
-  },
-  "play.survey.answered": {
-    ar: "أرسلت إجاباتك عن هذا الاستبيان.",
-    en: "You have answered this survey.",
-  },
   "meet.show": { ar: "اعرض رمزي", en: "Show my code" },
   "meet.scan": { ar: "امسح رمز {playerOne}", en: "Scan their code" },
   "meet.progress": { ar: "تعرّفت على {done} من {cap}", en: "Met {done} of {cap}" },
@@ -1500,10 +1138,6 @@ export const APP_MESSAGES = {
     en: "Ask the other {playerOne} to scan this code. It changes every minute.",
   },
   "meet.youMet": { ar: "تعرّفت على @{name}", en: "You met @{name}" },
-  "meet.failed": {
-    ar: "تعذّر عرض الرمز. حاول مرة أخرى.",
-    en: "Couldn't show your code. Try again.",
-  },
   "meet.refused.alreadyMet": {
     ar: "سبق أن تعرّفت على @{name}.",
     en: "You already met @{name} on this {questOne}.",
@@ -1560,14 +1194,6 @@ export const APP_MESSAGES = {
     ar: "شارك",
     en: "Share",
   },
-  "play.share.thanks": {
-    ar: "شكرًا على المشاركة.",
-    en: "Thanks for sharing.",
-  },
-  "play.share.done": {
-    ar: "شاركت هذه الرسالة.",
-    en: "You've shared this.",
-  },
   "play.share.failed": {
     ar: "تعذّر فتح المشاركة. حاول مرة أخرى.",
     en: "Couldn't open sharing. Try again.",
@@ -1618,9 +1244,7 @@ export const APP_MESSAGES = {
   "play.game.noAttempts": { ar: "لم تتبقَّ محاولات", en: "No attempts left" },
   "play.game.alreadyPlayed": { ar: "سبق أن لعبت هذه اللعبة", en: "Already played" },
   "play.game.passed": { ar: "اجتزت هذه اللعبة", en: "Passed" },
-  "play.game.cooldown": { ar: "المحاولة التالية الساعة {time}", en: "Next try at {time}" },
   "play.game.play": { ar: "العب", en: "Play" },
-  "play.game.unsent": { ar: "تعذّر إرسال نتيجتك.", en: "Couldn't send your result." },
   "play.game.resend": { ar: "أعد الإرسال", en: "Retry" },
   "play.game.expired": { ar: "احتُسبت هذه الجولة محاولةً.", en: "This round counted as played." },
   "play.game.update": {
@@ -1628,12 +1252,12 @@ export const APP_MESSAGES = {
     en: "Update the app to play this game",
   },
   "play.game.shortMemory": {
-    ar: "اقتربت! الأزواج: {pairs} من {total}، والحركات: {moves}.",
-    en: "So close. You found {pairs} of {total} pairs in {moves} moves.",
+    ar: "الأزواج: {pairs} من {total}، والحركات: {moves}.",
+    en: "You found {pairs} of {total} pairs in {moves} moves.",
   },
   "play.game.shortSlide": {
-    ar: "اقتربت! لم تكتمل الصورة بعد. الحركات: {moves}.",
-    en: "So close. {moves} moves, and the picture isn't whole yet.",
+    ar: "لم تكتمل الصورة بعد. الحركات: {moves}.",
+    en: "{moves} moves, and the picture isn't whole yet.",
   },
   "play.game.goal": { ar: "المطلوب: {target}", en: "Target: {target}" },
   "play.game.refused": { ar: "تعذّر احتساب هذه الجولة.", en: "This round couldn't be counted." },
@@ -1666,12 +1290,12 @@ export const APP_MESSAGES = {
     en: "Paused.",
   },
   "play.game.shortCatch": {
-    ar: "اقتربت! المطلوب {target} والتقطت {caught}.",
-    en: "So close. You needed {target}; you caught {caught}.",
+    ar: "المطلوب {target} والتقطت {caught}.",
+    en: "You needed {target}; you caught {caught}.",
   },
   "play.game.shortTapRush": {
-    ar: "اقتربت! المطلوب {target} وجمعت {score}.",
-    en: "So close. You needed {target}; you scored {score}.",
+    ar: "المطلوب {target} وجمعت {score}.",
+    en: "You needed {target}; you scored {score}.",
   },
   "play.game.caught": { ar: "التقطت: {caught}", en: "Caught: {caught}" },
   "play.game.score": { ar: "النقاط: {score}", en: "Score: {score}" },
@@ -1692,7 +1316,6 @@ export const APP_MESSAGES = {
   "play.game.timeLeft": { ar: "الوقت المتبقي: {seconds} ث", en: "Time left: {seconds}s" },
   "play.game.moves": { ar: "الحركات: {moves}", en: "Moves: {moves}" },
   "play.game.sending": { ar: "جارٍ إرسال نتيجتك…", en: "Sending your result…" },
-  "play.game.back": { ar: "العودة إلى القائمة", en: "Back to the {questMany}" },
   "play.game.leaveTitle": { ar: "مغادرة الجولة؟", en: "Leave this round?" },
   "play.game.leaveBody": {
     ar: "إن غادرت الآن، تُحتسب هذه الجولة محاولةً.",
@@ -1722,7 +1345,6 @@ export const APP_MESSAGES = {
     en: "{questCap} completed by everyone",
   },
   "community.measure.players": { ar: "عدد المشاركين", en: "{playerCap} taking part" },
-  "community.endsIn": { ar: "ينتهي خلال {time}", en: "Ends in {time}" },
   "community.counting": { ar: "نحسب آخر النقاط…", en: "Counting the last points…" },
   "community.reached": { ar: "تحقق الهدف!", en: "Reached!" },
   "community.notReached": { ar: "لم يتحقق الهدف", en: "Not reached" },
@@ -1734,16 +1356,11 @@ export const APP_MESSAGES = {
     ar: "\u200e+{points} لكل {playerOne}",
     en: "+{points} for every {playerOne}",
   },
-  "community.paid": {
-    ar: "مكافأة الهدف الجماعي: \u200e+{points}",
-    en: "+{points} community goal bonus",
-  },
   "community.contributed": { ar: "ساهمتَ في التقدّم", en: "You helped" },
   "community.step": { ar: "عند {threshold}: {reward}", en: "At {threshold}: {reward}" },
   "community.nothing": { ar: "إنجاز للجميع", en: "A win for everyone" },
   "community.bar": { ar: "تقدّم الجميع", en: "Community goal progress" },
   "community.momentTitle": { ar: "تحقق هدف جماعي", en: "A community goal is reached" },
-  "community.paidTitle": { ar: "وصلت مكافأة الهدف الجماعي", en: "Your community goal bonus is in" },
   "community.unlock.points": {
     ar: "يُفتح حين تبلغ النقاط الجماعية {threshold}",
     en: "Unlocks at {threshold} community points",
@@ -1768,29 +1385,17 @@ export const APP_MESSAGES = {
   "community.reward.surprise": { ar: "يفتح مفاجأة", en: "Unlocks a surprise" },
   "community.unlocked": { ar: "فُتح: {name}", en: "Unlocked: {name}" },
   "community.unlockedSurprise": { ar: "فُتح شيء جديد", en: "Something new is unlocked" },
-  "community.unlockedTitle": {
-    ar: "فُتح شيء جديد للجميع",
-    en: "Something new is open to everyone",
-  },
   "history.community": { ar: "مكافأة الهدف الجماعي", en: "Community goal bonus" },
   // ---------------------------------------------------------------- flash quests and boosts (T-307)
   "quests.flash.badge": { ar: "بوقت محدود", en: "Flash" },
-  "quests.flash.endsAt": { ar: "حتى {time}", en: "Ends {time}" },
   "quests.boost.badge": { ar: "\u2068×2\u2069", en: "×2" },
-  "quests.boost.until": { ar: "نقاط مضاعفة حتى {time}", en: "Double points until {time}" },
-  "completion.boosted": { ar: "نقاط مضاعفة!", en: "Double points!" },
   "live.flash.title": { ar: "{questOne} بوقت محدود!", en: "Flash {questOne}!" },
   "live.flash.open": { ar: "افتح الآن", en: "Open the {questOne}" },
   "live.boost.title": { ar: "نقاط مضاعفة", en: "Double points" },
-  "live.boost.body": { ar: "{category} حتى {time}", en: "{category} until {time}" },
   "activity.boosted": { ar: "\u2068×2\u2069", en: "×2" },
   "quests.action.tapNfc": { ar: "المس بطاقة NFC", en: "Tap the NFC tag" },
   // The browser has no NFC (T-803): a quest that can only be done with a tag says so, and where to do it.
   "quests.needsApp": { ar: "في تطبيق Questify فقط", en: "Needs the phone app" },
-  "quests.needsAppHint": {
-    ar: "افتح تطبيق Questify على جوالك",
-    en: "Open the Questify app on your phone",
-  },
   "scanner.nfc.button": { ar: "المس بطاقة NFC", en: "Tap NFC tag" },
   "scanner.nfc.hold": {
     ar: "قرّب أعلى جوالك من البطاقة",
@@ -1878,7 +1483,6 @@ export const APP_MESSAGES = {
   "device.kind.station": { ar: "محطة", en: "Station" },
   "device.kind.kiosk": { ar: "كشك ذاتي", en: "Kiosk" },
   "device.kind.screen": { ar: "الشاشة الكبيرة", en: "Big screen" },
-  "device.reconnecting": { ar: "جارٍ إعادة الاتصال…", en: "Reconnecting…" },
   "device.shut.methodOff": {
     ar: "هذه الشاشة لم تعد مستخدمة",
     en: "This {questOne} no longer uses this screen",
@@ -1900,7 +1504,6 @@ export const APP_MESSAGES = {
     en: "Device type (self-reported): {client}",
   },
   "devices.clientUnknown": { ar: "لم يُعرف نوع الجهاز.", en: "Device type unknown." },
-  "devices.quest": { ar: "{questOne}", en: "{questOneCap}" },
   "devices.label": { ar: "الاسم", en: "Label" },
   "devices.labelHint": { ar: "مثل: شاشة القاعة ب", en: "For example: Hall B TV" },
   "devices.confirm": { ar: "ربط", en: "Pair" },
@@ -1917,20 +1520,9 @@ export const APP_MESSAGES = {
     ar: "إلغاء ربط «{label}»؟ ستفرغ شاشته فورًا.",
     en: "Unpair “{label}”? Its screen goes blank.",
   },
-  "finale.celebrate.title": { ar: "أُعلن الفائزون!", en: "The winners are in!" },
-  "finale.celebrate.place": {
-    ar: "أنهيت الفعالية في المركز {rank}",
-    en: "Your final rank is {rank}",
-  },
-  "finale.celebrate.thanks": { ar: "شكرًا لأنك لعبت معنا", en: "Thanks for playing with us" },
   "finale.celebrate.close": { ar: "متابعة", en: "Continue" },
   "operator.devices.pair": { ar: "ربط جهاز", en: "Pair a device" },
   "operator.devices.mine": { ar: "أجهزتي المرتبطة", en: "My paired devices" },
-  "operator.devices.scan": { ar: "امسح الرمز على الشاشة", en: "Scan the code on the screen" },
-  "operator.devices.notPair": {
-    ar: "هذا ليس رمز ربط من Questify.",
-    en: "This isn't a Questify pairing code.",
-  },
   "operator.devices.done": { ar: "رُبط «{label}»", en: "“{label}” is paired" },
   "operator.devices.none": { ar: "لم تربط أي جهاز بعد", en: "You haven't paired a device yet" },
   "operator.devices.stationsOnly": {
@@ -1960,24 +1552,18 @@ export const APP_MESSAGES = {
     en: "What went wrong? For example: the QR code is missing",
   },
   "help.send": { ar: "أرسل", en: "Send" },
-  "help.textRequired": { ar: "اكتب رسالتك أولًا", en: "Write your message first" },
   "help.sent": {
     ar: "أُرسل طلبك، وسيصلك ردّ فريق الفعالية هنا",
     en: "Sent. The event team will answer here",
   },
   "help.mine": { ar: "طلباتك", en: "Your requests" },
   "help.none": { ar: "لا طلبات بعد", en: "No requests yet" },
-  "help.loadFailed": {
-    ar: "تعذّر تحميل طلباتك. حاول مرة أخرى.",
-    en: "Couldn't load your requests. Try again.",
-  },
   "help.kind.question": { ar: "سؤال", en: "Question" },
   "help.kind.problem": { ar: "مشكلة", en: "Problem" },
   "help.status.open": { ar: "بانتظار الرد", en: "Waiting for an answer" },
   "help.status.answered": { ar: "وصل الرد", en: "Answered" },
   "help.status.solved": { ar: "حُلّ", en: "Solved" },
   "help.replyFrom": { ar: "فريق الفعالية", en: "The event team" },
-  "help.unread": { ar: "ردّ جديد", en: "New answer" },
   "help.tooManyOpen": {
     ar: "لديك 3 طلبات بانتظار الرد. انتظر الرد قبل إرسال طلب آخر",
     en: "You have 3 requests waiting. Wait for an answer before sending another",
@@ -2033,19 +1619,11 @@ export const APP_MESSAGES = {
     en: "Listed word",
   },
   // ---------------------------------------------------------------- the ticket center (T-312)
-  "help.center.title": { ar: "كيف نساعدك؟", en: "How can we help?" },
   "help.type.report": { ar: "الإبلاغ عن {playerOne}", en: "Report someone" },
-  "help.type.event": {
-    ar: "سؤال أو مشكلة في الفعالية",
-    en: "Question or problem at the event",
-  },
   "help.type.app": { ar: "مشكلة في التطبيق", en: "App problem" },
   "help.type.suggestion": { ar: "اقتراح", en: "Suggestion" },
-  "help.to.event": { ar: "يصل إلى فريق الفعالية", en: "Goes to the event team" },
-  "help.to.questify": { ar: "يصل إلى فريق Questify", en: "Goes to the Questify team" },
   "help.event.question": { ar: "سؤال", en: "A question" },
   "help.event.prize": { ar: "مشكلة في جائزة", en: "A prize problem" },
-  "help.event.other": { ar: "أمر آخر هنا", en: "Something else here" },
   "help.prizeProblem": { ar: "مشكلة في هذه الجائزة", en: "A problem with this prize" },
   "help.report.username": { ar: "اسم المستخدم", en: "Username" },
   "help.report.anonymous": {
@@ -2082,10 +1660,6 @@ export const APP_MESSAGES = {
     ar: "لا يراه إلا أنت وفريق Questify",
     en: "Only you and the Questify team can see this",
   },
-  "help.device.feedback": {
-    ar: "تفاصيل الجهاز غير متاحة هنا. أرسل وصف المشكلة دونها.",
-    en: "Device details aren't available here. Send your description without them.",
-  },
   "help.device.sendFeedback": { ar: "أرسل دون تفاصيل الجهاز", en: "Send without device details" },
   "help.device.sentWith": { ar: "يُرسل معه: {facts}", en: "Sent with: {facts}" },
   "help.needEvent": { ar: "انضم إلى فعالية لاستخدام هذا", en: "Join an event to use this" },
@@ -2115,14 +1689,6 @@ export const APP_MESSAGES = {
   "quest.firstBonus.left": { ar: "\u200e+{points} · بقي {left}", en: "+{points} · {left} left" },
   "quest.firstBonus.gone": { ar: "نفدت", en: "All taken" },
   "quest.firstBonus.mine": { ar: "حصلت على المكافأة رقم {place}", en: "You got bonus #{place}" },
-  "play.firstBonus.won": {
-    ar: "مكافأة أول {slots}! \u200e+{points}",
-    en: "First {slots} bonus! +{points}",
-  },
-  "play.firstBonus.missed": {
-    ar: "نفدت مكافأة أول {slots}",
-    en: "The first-{slots} bonus is all taken",
-  },
   "history.firstBonus": { ar: "مكافأة أول {slots}", en: "First-{slots} bonus" },
   "operator.practice.firstBonus": {
     ar: "سيحصل هذا المسح أيضًا على مكافأة الأوائل (\u200e+{points})",
@@ -2141,51 +1707,22 @@ export const APP_MESSAGES = {
   "locker.frame": { ar: "الإطار", en: "Frame" },
   "locker.titleTab": { ar: "اللقب", en: "Title" },
   "locker.clear": { ar: "بدون", en: "None" },
-  "locker.empty": {
-    ar: "لم تكسب عناصر هنا بعد. أكمل المهام لرفع مستواك.",
-    en: "No earned items here yet. Complete quests to level up.",
-  },
-  "locker.failed": {
-    ar: "تعذّر تحميل الخزانة. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "Couldn't load your locker. Check your connection and try again.",
-  },
   "locker.saved": { ar: "حُفظت التغييرات.", en: "Changes saved." },
   "locker.equip": { ar: "احفظ المظهر", en: "Save look" },
-  "locker.fromLevel": { ar: "مكافأة المستوى {level}", en: "Level {level} reward" },
-  "locker.fromEvent": { ar: "تذكار من {event}", en: "Souvenir from {event}" },
   "locker.more": { ar: "عرض المزيد", en: "Show more" },
-  "locker.new": { ar: "مكافآتك الجديدة", en: "Your new rewards" },
-  "locker.seen": { ar: "حسنًا", en: "Got it" },
   "locker.next": { ar: "المكافأة التالية: {item}", en: "Next reward: {item}" },
-  "locker.levelTitle": { ar: "لقب المستوى", en: "Level title" },
-  "locker.equippedTitle": { ar: "لقبك المختار", en: "Equipped title" },
   "locker.rewardLine": { ar: "مكافآتك الجديدة: {items}", en: "Your new rewards: {items}" },
-  "profile.failed": {
-    ar: "تعذّر تحميل الملف. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "Couldn't load the profile. Check your connection and try again.",
-  },
   "profile.saveFailed": {
     ar: "تعذّر حفظ التغييرات. تحقق من اتصالك ثم حاول مرة أخرى.",
     en: "Couldn't save your changes. Check your connection and try again.",
   },
-  "profile.equippedTitle": { ar: "اللقب المختار", en: "Equipped title" },
   // T-403c: achievements, the Event Passport, the owner's event history and Questify quests (app), the event city
   // (dashboard) and the Questify quests page (console). Questify-level screens keep Questify's own words (FR-942).
   "achievements.title": { ar: "الإنجازات", en: "Achievements" },
   "achievements.tier.bronze": { ar: "برونزي", en: "Bronze" },
   "achievements.tier.silver": { ar: "فضي", en: "Silver" },
   "achievements.tier.gold": { ar: "ذهبي", en: "Gold" },
-  "achievements.badge": { ar: "{name}: {tier}", en: "{name}: {tier}" },
-  "achievements.locked": { ar: "{name}: لم يُفتح بعد", en: "{name}: not unlocked yet" },
-  "achievements.next": {
-    ar: "التالي: {tier} ({progress} من {target})",
-    en: "Next: {tier} ({progress} of {target})",
-  },
   "achievements.topTier": { ar: "بلغت أعلى درجة", en: "Top tier reached" },
-  "achievements.failed": {
-    ar: "تعذّر تحميل الإنجازات. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "Couldn't load the achievements. Check your connection and try again.",
-  },
   "passport.title": { ar: "جواز الفعاليات", en: "Event passport" },
   "passport.empty": {
     ar: "لا أختام بعد",
@@ -2197,11 +1734,6 @@ export const APP_MESSAGES = {
   "passport.unranked": { ar: "بلا مركز", en: "Not ranked" },
   "passport.live": { ar: "جارية الآن", en: "Live now" },
   "passport.upcoming": { ar: "قادمة", en: "Upcoming" },
-  "passport.private": { ar: "لا يراه غيرك", en: "Only you see this" },
-  "passport.failed": {
-    ar: "تعذّر تحميل جواز الفعاليات. تحقق من اتصالك وحاول مرة أخرى.",
-    en: "Couldn't load the event passport. Check your connection and try again.",
-  },
   "eventHistory.title": { ar: "سجل فعالياتك", en: "Your event history" },
   "eventHistory.empty": {
     ar: "لا فعاليات بعد",
@@ -2218,16 +1750,11 @@ export const APP_MESSAGES = {
   "questifyQuests.endsInFew": { ar: "ينتهي بعد {days} أيام", en: "Ends in {days} days" },
   "questifyQuests.endsInMany": { ar: "ينتهي بعد {days} يومًا", en: "Ends in {days} days" },
   "questifyQuests.progress": { ar: "{progress} من {target}", en: "{progress} of {target}" },
-  "questifyQuests.xp": { ar: "\u200e+{xp} XP", en: "+{xp} XP" },
+  "questifyQuests.xp": { ar: "\u200e+{xp}\u00a0XP", en: "+{xp}\u00a0XP" },
   "questifyQuests.done": { ar: "اكتملت", en: "Done" },
-  "questifyQuests.chooseInterests": { ar: "اختر اهتماماتك", en: "Choose your interests" },
   "questifyQuests.empty": {
     ar: "لا مهام الآن",
     en: "No quests right now",
-  },
-  "questifyQuests.failed": {
-    ar: "تعذّر تحميل مهام Questify. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "Couldn't load the Questify quests. Check your connection and try again.",
   },
   "sync.achievement": {
     ar: "إنجاز جديد: {name} ({tier})",
@@ -2235,8 +1762,8 @@ export const APP_MESSAGES = {
   },
   "sync.achievementGeneric": { ar: "فتحت إنجازًا جديدًا.", en: "You unlocked a new achievement." },
   "sync.quest": {
-    ar: "أنجزت مهمة: {title} (\u200e+{xp} XP)",
-    en: "Quest done: {title} (+{xp} XP)",
+    ar: "أنجزت مهمة: {title} (\u200e+{xp}\u00a0XP)",
+    en: "Quest done: {title} (+{xp}\u00a0XP)",
   },
   "marketing.title": { ar: "عروض من Questify", en: "Offers from Questify" },
   "marketing.intro": {
@@ -2294,60 +1821,20 @@ export const APP_MESSAGES = {
   "interests.noCity": { ar: "بلا مدينة", en: "No city" },
   "interests.save": { ar: "احفظ", en: "Save" },
   "interests.saved": { ar: "حُفظ.", en: "Saved." },
-  "interests.loadFailed": {
-    ar: "تعذّر تحميل القوائم. حاول مرة أخرى.",
-    en: "Couldn't load the lists. Try again.",
-  },
   "interests.saveFailed": { ar: "تعذّر الحفظ. حاول مرة أخرى.", en: "Couldn't save. Try again." },
   "interests.invalid": {
     ar: "اختر مدينة واهتمامات من القوائم فقط.",
     en: "Choose a city and interests from the lists only.",
   },
   "forYou.title": { ar: "مقترحة لك", en: "Suggested for you" },
-  "forYou.none": {
-    ar: "لا اقتراحات الآن",
-    en: "No suggestions right now",
-  },
-  "forYou.live": { ar: "جارية الآن", en: "Live now" },
-  "forYou.upcoming": { ar: "قادمة", en: "Coming up" },
   "forYou.choose": { ar: "اختر اهتماماتك", en: "Choose your interests" },
-  "forYou.failed": {
-    ar: "تعذّر تحميل الاقتراحات. حاول مرة أخرى.",
-    en: "Couldn't load the suggestions. Try again.",
-  },
-  "locker.fromQuestify": { ar: "مكافأة من Questify", en: "A Questify reward" },
-  "locker.fromAchievement": { ar: "من إنجاز {name}", en: "From the {name} achievement" },
   // ---------------------------------------------------------------- the Journey tab (T-404d, ADR-767: no price anywhere)
   "nav.journey": { ar: "رحلتي", en: "Journey" },
-  "journey.levels": { ar: "مكافآت المستويات", en: "Level rewards" },
-  "journey.achievements": { ar: "مكافآت الإنجازات", en: "Achievement rewards" },
   "journey.xpLine": { ar: "{xp} من {next} XP", en: "{xp} of {next} XP" },
   "journey.stoneStart": {
     ar: "المستوى {level}: نقطة البداية",
     en: "Level {level}: where you start",
   },
-  "journey.stoneReachedPlain": { ar: "بلغت المستوى {level}", en: "Level {level} reached" },
-  "journey.stoneCurrentPlain": { ar: "أنت في المستوى {level}", en: "You are at level {level}" },
-  "journey.stoneLockedPlain": { ar: "المستوى {level} مقفل", en: "Level {level} locked" },
-  "journey.opensLocker": { ar: "يفتح الخزانة", en: "Opens your locker" },
-  "journey.stoneReached": {
-    ar: "بلغت المستوى {level}: {item}",
-    en: "Level {level} reached: {item}",
-  },
-  "journey.stoneCurrent": {
-    ar: "أنت في المستوى {level}: {item}",
-    en: "You are at level {level}: {item}",
-  },
-  "journey.stoneLocked": { ar: "المستوى {level} مقفل: {item}", en: "Level {level} locked: {item}" },
-  "journey.achievementOwned": {
-    ar: "حصلت على {item} من إنجاز {name}",
-    en: "You have {item} from {name}",
-  },
-  "journey.achievementSoon": {
-    ar: "ستحصل على {item} من إنجاز {name} قريبًا",
-    en: "{item} from {name} is on its way",
-  },
-  "journey.achievementLocked": { ar: "{item}: {reach}", en: "{item}: {reach}" },
   "journey.reach.bronze": {
     ar: "ابلغ الدرجة البرونزية في إنجاز {name}",
     en: "Reach bronze in {name}",
@@ -2360,17 +1847,13 @@ export const APP_MESSAGES = {
     ar: "ابلغ الدرجة الذهبية في إنجاز {name}",
     en: "Reach gold in {name}",
   },
-  "journey.failed": {
-    ar: "تعذّر تحميل رحلتك. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "Couldn't load your journey. Check your connection and try again.",
-  },
   "sync.achievementXp": {
-    ar: "إنجاز جديد: {name} ({tier})، \u200e+{xp} XP",
-    en: "New achievement: {name} ({tier}), +{xp} XP",
+    ar: "إنجاز جديد: {name} ({tier})، \u200e+{xp}\u00a0XP",
+    en: "New achievement: {name} ({tier}), +{xp}\u00a0XP",
   },
   "sync.achievementGenericXp": {
-    ar: "فتحت إنجازًا جديدًا، \u200e+{xp} XP",
-    en: "You unlocked a new achievement, +{xp} XP",
+    ar: "فتحت إنجازًا جديدًا، \u200e+{xp}\u00a0XP",
+    en: "You unlocked a new achievement, +{xp}\u00a0XP",
   },
   "sync.item": { ar: "مكافأة جديدة: {item}", en: "New reward: {item}" },
   // ---------------------------------------------------------------- streaks (T-405b, ADR-300: no loss or guilt copy)
@@ -2389,37 +1872,16 @@ export const APP_MESSAGES = {
     ar: "الفعالية مغلقة اليوم، وسلسلتك محفوظة.",
     en: "The event is closed today. Your streak is safe.",
   },
-  "streak.bonus": {
-    ar: "{currency}: \u200e+{points} مع أول {questOne} كل يوم، من اليوم الثاني.",
-    en: "+{points} {currency} with your first {questOne} each day, from day 2.",
-  },
-  "streak.bonusPaid": {
-    ar: "اليوم {days} من السلسلة! \u200e+{points}",
-    en: "Streak day {days}! +{points}",
-  },
   "history.streak": { ar: "مكافأة السلسلة، اليوم {days}", en: "Streak bonus, day {days}" },
   "profile.streak": { ar: "سلسلتك", en: "Your streak" },
   "streak.next": {
-    ar: "المكافأة التالية: \u200e+{xp} XP عند {days}",
-    en: "Next reward: +{xp} XP at {days}",
+    ar: "المكافأة التالية: \u200e+{xp}\u00a0XP عند {days}",
+    en: "Next reward: +{xp}\u00a0XP at {days}",
   },
-  "sync.streak": { ar: "سلسلة {days}! \u200e+{xp} XP", en: "Streak of {days}! +{xp} XP" },
-  "events.streak.monday": { ar: "الاثنين", en: "Monday" },
-  "events.streak.tuesday": { ar: "الثلاثاء", en: "Tuesday" },
-  "events.streak.wednesday": { ar: "الأربعاء", en: "Wednesday" },
-  "events.streak.thursday": { ar: "الخميس", en: "Thursday" },
-  "events.streak.friday": { ar: "الجمعة", en: "Friday" },
-  "events.streak.saturday": { ar: "السبت", en: "Saturday" },
-  "events.streak.sunday": { ar: "الأحد", en: "Sunday" },
+  "sync.streak": { ar: "سلسلة {days}! \u200e+{xp}\u00a0XP", en: "Streak of {days}! +{xp}\u00a0XP" },
   // ---------------------------------------------------------------- daily games (T-406b, ADR-300: dates, never timers)
-  "daily.play": { ar: "العب", en: "Play" },
-  "daily.continue": { ar: "تابع اللعب", en: "Keep playing" },
   "daily.seeResult": { ar: "اعرض النتيجة", en: "See result" },
   "daily.sponsor": { ar: "برعاية {name}", en: "Presented by {name}" },
-  "daily.failed": {
-    ar: "تعذّر تحميل ألعاب اليوم. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "Couldn't load the daily games. Check your connection and try again.",
-  },
   "daily.periodOver": {
     ar: "انتهت هذه الجولة. نعرض الجولة الحالية.",
     en: "That round has ended. Showing the current one.",
@@ -2453,17 +1915,13 @@ export const APP_MESSAGES = {
     ar: "لا تحدي اليوم",
     en: "No challenge today",
   },
-  "daily.challenge.cardNew": {
-    ar: "أجب عن ثلاثة أسئلة لتكسب XP.",
-    en: "Answer three questions to earn XP.",
-  },
   "daily.challenge.cardProgress": {
     ar: "أجبت عن {answered} من {total}",
     en: "{answered} of {total} answered",
   },
   "daily.challenge.cardDone": {
-    ar: "أنهيت التحدي: {correct} من {total} صحيحة. \u200e+{xp} XP",
-    en: "Done: {correct} of {total} right. +{xp} XP",
+    ar: "أنهيت التحدي: {correct} من {total} صحيحة. \u200e+{xp}\u00a0XP",
+    en: "Done: {correct} of {total} right. +{xp}\u00a0XP",
   },
   "daily.challenge.question": {
     ar: "السؤال {position} من {total}",
@@ -2472,49 +1930,25 @@ export const APP_MESSAGES = {
   "daily.challenge.nextQuestion": { ar: "السؤال التالي", en: "Next question" },
   "daily.challenge.answerRight": { ar: "إجابة صحيحة", en: "Right answer" },
   "daily.challenge.answerWrong": { ar: "إجابة غير صحيحة", en: "Not quite" },
-  "daily.challenge.optionRight": { ar: "الإجابة الصحيحة", en: "The right answer" },
-  "daily.challenge.optionYours": { ar: "إجابتك", en: "Your answer" },
-  "daily.challenge.optionLabel": { ar: "{text}، {state}", en: "{text}, {state}" },
-  "daily.challenge.resultTitle": { ar: "انتهى التحدي", en: "Challenge done" },
   "daily.challenge.resultScore": {
     ar: "{correct} من {total} صحيحة",
     en: "{correct} of {total} right",
-  },
-  "daily.challenge.nextTomorrow": {
-    ar: "التحدي التالي غدًا.",
-    en: "The next challenge is tomorrow.",
-  },
-  "daily.challenge.nextOn": {
-    ar: "التحدي التالي يوم {weekday}.",
-    en: "The next challenge is on {weekday}.",
-  },
-  "daily.challenge.nextOnNextWeek": {
-    ar: "التحدي التالي يوم {weekday} القادم.",
-    en: "The next challenge is next {weekday}.",
   },
   "daily.word.title": { ar: "كلمة اليوم", en: "Daily word" },
   "daily.word.none": {
     ar: "لا كلمة اليوم",
     en: "No word today",
   },
-  "daily.word.cardNew": {
-    ar: "خمّن كلمة من خمسة أحرف لتكسب XP.",
-    en: "Guess the five-letter word to earn XP.",
-  },
   "daily.word.cardProgress": {
     ar: "استخدمت {used} من {total} محاولات",
     en: "{used} of {total} tries used",
   },
   "daily.word.cardSolved": {
-    ar: "خمّنتها في المحاولة {attempts}. \u200e+{xp} XP",
-    en: "Solved on try {attempts}. +{xp} XP",
+    ar: "خمّنتها في المحاولة {attempts}. \u200e+{xp}\u00a0XP",
+    en: "Solved on try {attempts}. +{xp}\u00a0XP",
   },
   "daily.word.cardMissed": { ar: "لم تصب الكلمة هذه المرة.", en: "You didn't get it this time." },
   "daily.word.language": { ar: "لغة الكلمة", en: "Word language" },
-  "daily.word.languageOnce": {
-    ar: "يمكنك لعب إحدى الكلمتين فقط.",
-    en: "You can play only one of the two words.",
-  },
   "daily.word.attempt": { ar: "المحاولة {attempt} من {total}", en: "Try {attempt} of {total}" },
   "daily.word.grid": { ar: "شبكة التخمين", en: "Guess grid" },
   "daily.word.keyboard": { ar: "لوحة المفاتيح", en: "Keyboard" },
@@ -2538,27 +1972,12 @@ export const APP_MESSAGES = {
     en: "Not in the word list. No try was used.",
   },
   "daily.word.solvedTitle": { ar: "أصبت الكلمة", en: "You got it" },
-  "daily.word.solvedIn": { ar: "خمّنتها في المحاولة {attempts}", en: "Solved on try {attempts}" },
-  "daily.word.missedTitle": { ar: "لم تصب هذه المرة", en: "Not this time" },
   "daily.word.revealed": { ar: "الكلمة هي {word}", en: "The word was {word}" },
-  "daily.word.nextTomorrow": { ar: "الكلمة التالية غدًا.", en: "The next word is tomorrow." },
-  "daily.word.nextOn": {
-    ar: "الكلمة التالية يوم {weekday}.",
-    en: "The next word is on {weekday}.",
-  },
-  "daily.word.nextOnNextWeek": {
-    ar: "الكلمة التالية يوم {weekday} القادم.",
-    en: "The next word is next {weekday}.",
-  },
-  "daily.xp": { ar: "\u200e+{xp} XP", en: "+{xp} XP" },
+  "daily.xp": { ar: "\u200e+{xp}\u00a0XP", en: "+{xp}\u00a0XP" },
   "nav.explore": { ar: "استكشف", en: "Explore" },
   "home.live": { ar: "جارية الآن", en: "Live now" },
   "home.upcoming": { ar: "قادمة", en: "Coming up" },
   "home.past": { ar: "سابقة", en: "Past" },
-  "home.signedOut": {
-    ar: "انضممت من قبل؟ سجّل الدخول لمتابعة ما بدأت.",
-    en: "Already joined? Sign in to pick up where you left off.",
-  },
   "joinScan.title": { ar: "امسح رمز الانضمام", en: "Scan a join code" },
   "joinScan.eventOnly": {
     ar: "هذا رمز يُمسح داخل فعالية. افتح الفعالية أولًا ثم امسحه منها.",
@@ -2568,40 +1987,12 @@ export const APP_MESSAGES = {
     ar: "هذا ليس رمز انضمام إلى فعالية.",
     en: "This isn't an event join code.",
   },
-  "explore.signInPrompt": {
-    ar: "سجّل الدخول لترى الفعاليات المقترحة لك وترتيب Questify.",
-    en: "Sign in to see events suggested for you and the Questify ranking.",
-  },
   "explore.ranking.title": { ar: "ترتيب Questify", en: "Questify ranking" },
   "explore.ranking.lifetime": { ar: "كل الأوقات", en: "All time" },
   "explore.ranking.month": { ar: "هذا الشهر", en: "This month" },
   "explore.ranking.empty": {
     ar: "لا أحد في الترتيب بعد",
     en: "No one is ranked yet",
-  },
-  "explore.ranking.noRank": {
-    ar: "لم تدخل هذا الترتيب بعد.",
-    en: "You aren't ranked yet.",
-  },
-  "explore.ranking.failed": {
-    ar: "تعذّر تحميل الترتيب. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "Couldn't load the ranking. Check your connection, then try again.",
-  },
-  "explore.ranking.rowLabel": {
-    ar: "المركز {rank}، @{username}، {xp} XP، المستوى {level}",
-    en: "Rank {rank}, @{username}, {xp} XP, level {level}",
-  },
-  "explore.ranking.rowLabelTitled": {
-    ar: "المركز {rank}، @{username}، {xp} XP، المستوى {level}، {title}",
-    en: "Rank {rank}, @{username}, {xp} XP, level {level}, {title}",
-  },
-  "explore.ranking.rowLabelMe": {
-    ar: "المركز {rank}، أنت، {xp} XP، المستوى {level}",
-    en: "Rank {rank}, you, {xp} XP, level {level}",
-  },
-  "explore.ranking.rowLabelMeTitled": {
-    ar: "المركز {rank}، أنت، {xp} XP، المستوى {level}، {title}",
-    en: "Rank {rank}, you, {xp} XP, level {level}, {title}",
   },
   "explore.xp": { ar: "{xp} XP", en: "{xp} XP" },
   // Push and the notification center (T-501, ADR-346): the title when the event's name cannot be shown, and the text of
@@ -2762,16 +2153,10 @@ export const APP_MESSAGES = {
     ar: "لا إشعارات بعد",
     en: "No notifications yet",
   },
-  "notifications.loadFailed": {
-    ar: "تعذّر تحميل الإشعارات. تحقق من اتصالك ثم حاول مرة أخرى.",
-    en: "We couldn't load your notifications. Check your connection and try again.",
-  },
   "notifications.more": { ar: "عرض المزيد", en: "Show more" },
   "notifications.markAll": { ar: "تعليم الكل كمقروء", en: "Mark all as read" },
   "notifications.unread": { ar: "غير مقروء", en: "Unread" },
   "notifications.optOut": { ar: "إيقاف العروض من الإعدادات", en: "Stop offers in Settings" },
-  "notifications.seeEvent": { ar: "عرض الفعالية", en: "See the event" },
-  "pushSettings.title": { ar: "إشعارات هذا الجوال", en: "Notifications on this phone" },
   "pushSettings.on": {
     ar: "الإشعارات مفعّلة على هذا الجوال.",
     en: "Notifications are on for this phone.",
@@ -2794,10 +2179,6 @@ export const APP_MESSAGES = {
   "pushTopics.always": {
     ar: "القرارات والردود والجوائز تصلك دائمًا، إلا إذا أوقفت الإشعارات من إعدادات الجوال.",
     en: "Decisions, answers and prizes always reach you, unless you turn notifications off in your phone's settings.",
-  },
-  "pushTopics.loadFailed": {
-    ar: "تعذّر تحميل أنواع الإشعارات. حاول مرة أخرى.",
-    en: "Couldn't load the notification types. Try again.",
   },
   // An event's default topics (T-510, FR-1836): the organizer's switches on the Announcements page, and the line under a
   // Settings switch that an event turned off before the player chose.
@@ -2826,10 +2207,6 @@ export const APP_MESSAGES = {
   "announcements.title": { ar: "الإعلانات", en: "Announcements" },
   "announcements.seeAll": { ar: "عرض الكل", en: "See all" },
   "announcements.empty": { ar: "لا إعلانات بعد", en: "No announcements yet" },
-  "announcements.loadFailed": {
-    ar: "تعذّر تحميل الإعلانات. حاول مرة أخرى.",
-    en: "Couldn't load the announcements. Try again.",
-  },
   "happening.title": { ar: "يحدث الآن", en: "Happening now" },
   "push.sessionReminder.body": {
     ar: "تبدأ «{session}» الساعة {time}.",
@@ -2840,7 +2217,6 @@ export const APP_MESSAGES = {
     en: "Your session starts soon.",
   },
   "agenda.title": { ar: "الجدول", en: "Agenda" },
-  "agenda.link": { ar: "عرض الجدول", en: "See the agenda" },
   "agenda.all": { ar: "كل الجلسات", en: "All sessions" },
   "agenda.mine": { ar: "جلساتي", en: "My sessions" },
   "agenda.empty": { ar: "لا جلسات بعد", en: "No sessions yet" },
@@ -2848,17 +2224,11 @@ export const APP_MESSAGES = {
     ar: "لم تسجّل في أي جلسة بعد",
     en: "You haven't registered for a session yet",
   },
-  "agenda.loadFailed": {
-    ar: "تعذّر تحميل الجدول. حاول مرة أخرى.",
-    en: "The agenda couldn't be loaded. Try again.",
-  },
   "agenda.kind.talk": { ar: "محاضرة", en: "Talk" },
   "agenda.kind.workshop": { ar: "ورشة", en: "Workshop" },
   "agenda.kind.activity": { ar: "نشاط", en: "Activity" },
-  "agenda.speakers": { ar: "المتحدثون: {names}", en: "Speakers: {names}" },
   "agenda.open": { ar: "مفتوحة للجميع", en: "Open to everyone" },
   "agenda.seatsLeft": { ar: "المقاعد المتبقية: {count}", en: "Seats left: {count}" },
-  "agenda.register": { ar: "سجّل في الجلسة", en: "Register" },
   "agenda.registered": { ar: "أنت مسجل", en: "You are registered" },
   "agenda.cancel": { ar: "إلغاء التسجيل", en: "Cancel registration" },
   "agenda.cancelTitle": { ar: "إلغاء التسجيل؟", en: "Cancel your registration?" },
@@ -2871,17 +2241,12 @@ export const APP_MESSAGES = {
   "agenda.closed": { ar: "أُغلق التسجيل", en: "Registration closed" },
   "agenda.started": { ar: "بدأت الجلسة", en: "Started" },
   "agenda.checkedIn": { ar: "سجّلنا حضورك", en: "You are checked in" },
-  "agenda.points": {
-    ar: "{currency}: \u200e+{points} عند تسجيل الحضور",
-    en: "+{points} {currency} on check-in",
-  },
   "agenda.overlapTitle": { ar: "تتعارض مع جلسة أخرى", en: "This overlaps another session" },
   "agenda.overlapBody": {
     ar: "تتزامن هذه الجلسة مع: {titles}. هل تريد التسجيل رغم ذلك؟",
     en: "This session overlaps with {titles}. Register anyway?",
   },
   "agenda.overlapConfirm": { ar: "سجّل رغم ذلك", en: "Register anyway" },
-  "agenda.quest": { ar: "افتح {questOne}: {title}", en: "Open the {questOne}: {title}" },
   "agenda.actionFailed": {
     ar: "تعذّر إتمام الطلب. حاول مرة أخرى.",
     en: "That didn't work. Try again.",
@@ -2907,33 +2272,14 @@ export const APP_MESSAGES = {
     ar: "أوقف المنظِّم الجدول في هذه الفعالية",
     en: "The organizer turned the agenda off for this event",
   },
-  "maps.pin.kind.section": { ar: "قسم", en: "Section" },
-  "maps.pin.kind.booth": { ar: "جناح", en: "Booth" },
-  "maps.pin.kind.quest": { ar: "{questOneCap}", en: "{questOneCap}" },
-  "maps.pin.kind.amenity": { ar: "خدمة", en: "Amenity" },
   "maps.amenity.prayer": { ar: "مصلّى", en: "Prayer room" },
   "maps.amenity.toilets": { ar: "دورات المياه", en: "Toilets" },
   "maps.amenity.food": { ar: "طعام", en: "Food" },
-  "maps.amenity.info": { ar: "مكتب الاستعلامات", en: "Info desk" },
+  "maps.amenity.info": { ar: "الاستعلامات", en: "Info desk" },
   "maps.amenity.firstAid": { ar: "الإسعاف", en: "First aid" },
-  "mapsView.title": { ar: "الخرائط", en: "Maps" },
-  "mapsView.link": { ar: "عرض الخرائط", en: "See the maps" },
   "mapsView.empty": { ar: "لا خرائط بعد", en: "No maps yet" },
-  "mapsView.loadFailed": {
-    ar: "تعذّر تحميل الخرائط. حاول مرة أخرى.",
-    en: "The maps couldn't be loaded. Try again.",
-  },
   "mapsView.board": { ar: "خريطة {name}", en: "Map {name}" },
   "mapsView.here": { ar: "أنت هنا", en: "You are here" },
-  "mapsView.hereAt": {
-    ar: "حسب آخر مسح لك، {time}.",
-    en: "Based on your last scan, {time}.",
-  },
-  "mapsView.hereBadge": { ar: "أنت هنا: {name}", en: "You are here: {name}" },
-  "mapsView.status.done": { ar: "أنجزت هذا", en: "Done" },
-  "mapsView.status.open": { ar: "هذا متاح الآن", en: "Open" },
-  "mapsView.status.locked": { ar: "هذا مقفل الآن", en: "Locked for now" },
-  "mapsView.pin": { ar: "{name}، {status}", en: "{name}, {status}" },
   "mapsView.openQuest": { ar: "افتح", en: "Open" },
   "sponsors.boothLine": { ar: "جناح {booth}", en: "Booth {booth}" },
   "sponsors.tier.platinum": { ar: "بلاتيني", en: "Platinum" },
@@ -2947,10 +2293,6 @@ export const APP_MESSAGES = {
   "sponsors.screen.empty": {
     ar: "لا {questMany} من هذا الراعي بعد",
     en: "No {questMany} from this sponsor yet",
-  },
-  "sponsors.screen.gone": {
-    ar: "لم يعد هذا الراعي ضمن الفعالية.",
-    en: "This sponsor is no longer part of the event.",
   },
   // ---------------------------------------------------------------- quest ratings and survey results (T-508)
   "rating.prompt": { ar: "ما رأيك؟", en: "What do you think?" },
@@ -2989,7 +2331,6 @@ export const APP_MESSAGES = {
   "cheers.reaction.star": { ar: "نجمة", en: "Star" },
   "cheers.reaction.party": { ar: "احتفال", en: "Party" },
   "cheers.prompt": { ar: "شجّع الشاشة الكبيرة", en: "Cheer for the big screen" },
-  "cheers.endsIn": { ar: "تنتهي بعد {time}", en: "Ends in {time}" },
   "cheers.slow": {
     ar: "على مهلك! حاول مرة أخرى بعد {seconds} ث.",
     en: "Easy! Try again in {seconds} seconds.",
@@ -3119,10 +2460,6 @@ export const APP_MESSAGES = {
   "ban.reason.spam": { ar: "الإزعاج أو الإعلانات", en: "Spam or advertising" },
   "ban.reason.prizeFraud": { ar: "الاحتيال في الجوائز", en: "Prize fraud" },
   "ban.reason.terms": { ar: "مخالفة شروط الاستخدام", en: "Breaking the terms of use" },
-  "ban.appeal": {
-    ar: "إن رأيت أن هذا خطأ، راسلنا على:",
-    en: "If you think this is a mistake, email us at:",
-  },
   "ban.appealLabel": { ar: "مراسلة Questify على {email}", en: "Email Questify at {email}" },
   "ranking.hiddenPlayer": { ar: "اسم مخفي", en: "Hidden name" },
   "ranking.rowLabelHidden": {
@@ -3137,7 +2474,6 @@ export const APP_MESSAGES = {
   "block.done": { ar: "حظرت {name}.", en: "You blocked {name}." },
   "block.undo": { ar: "إلغاء الحظر", en: "Unblock" },
   "block.failed": { ar: "تعذّر الحفظ. حاول مرة أخرى.", en: "Couldn't save. Try again." },
-  "block.loadFailed": { ar: "تعذّر تحميل القائمة.", en: "Couldn't load the list." },
   "block.list": { ar: "الحسابات المحظورة", en: "Blocked accounts" },
   "block.empty": { ar: "لا حسابات محظورة", en: "No blocked accounts" },
   "contentReport.action": { ar: "إبلاغ", en: "Report" },
@@ -3164,35 +2500,14 @@ export const APP_MESSAGES = {
   "onboarding.next": { ar: "التالي", en: "Next" },
   "onboarding.progress": { ar: "{current} من {total}", en: "{current} of {total}" },
   "onboarding.card1.title": { ar: "انضم إلى فعالية", en: "Join an event" },
-  "onboarding.card1.body": {
-    ar: "امسح رمز QR في الفعالية أو افتح رابط الانضمام لتدخلها.",
-    en: "Scan the QR code at the event or open its join link, and you're in.",
-  },
-  "onboarding.joined.title": { ar: "أنت الآن في {event}", en: "You're in {event}" },
-  "onboarding.joined.body": {
-    ar: "أكمل المهام، واجمع النقاط، واربح الجوائز.",
-    en: "Complete quests, earn points, win prizes.",
-  },
   "onboarding.card2.title": { ar: "أكمل المهام", en: "Complete quests" },
-  "onboarding.card2.body": {
-    ar: "امسح رمزًا، أو أنهِ تحديًا، أو أجب عن سؤال، أو صوّت. وكل مهمة تمنحك نقاطًا.",
-    en: "Scan a code, finish a challenge, answer a question or cast a vote. Every quest earns points.",
-  },
   "onboarding.card3.title": {
     ar: "اجمع النقاط واصعد في الترتيب",
     en: "Earn points and climb the ranking",
   },
-  "onboarding.card3.body": {
-    ar: "يتغيّر مركزك فورًا مع كل مهمة تكملها. نافس بقية اللاعبين على القمة.",
-    en: "Your place in the ranking updates as you play. Race the other players to the top.",
-  },
   "onboarding.card4.title": {
     ar: "اربح الجوائز وارتقِ بمستواك",
     en: "Win prizes and grow your profile",
-  },
-  "onboarding.card4.body": {
-    ar: "استبدل نقاطك بجوائز حقيقية، وارفع مستواك، واجمع الإنجازات والتذكارات.",
-    en: "Trade your points for real prizes, level up, and collect achievements and souvenirs.",
   },
   "onboarding.scan": { ar: "امسح رمز QR للفعالية", en: "Scan an event QR" },
   "onboarding.explore": { ar: "استكشف الفعاليات", en: "Explore events" },
@@ -3229,15 +2544,5 @@ export const APP_MESSAGES = {
     en: "Couldn't save your choice. Try again.",
   },
   "photoWall.title": { ar: "جدار الصور", en: "Photo wall" },
-  "photoWall.emptyApp": { ar: "لا صور على الجدار بعد", en: "No photos on the wall yet" },
-  "photoWall.offApp": { ar: "جدار الصور متوقف الآن.", en: "The photo wall is off right now." },
-  "photoWall.loadFailed": {
-    ar: "تعذّر تحميل الصور. حاول مرة أخرى.",
-    en: "Couldn't load the photos. Try again.",
-  },
   "photoWall.photoBy": { ar: "صورة من @{name}", en: "Photo by @{name}" },
-  "photo.expired": {
-    ar: "انتهت مدة عرض الصورة. حدّث الصفحة لعرضها.",
-    en: "The photo link expired. Refresh to see it again.",
-  },
 } as const satisfies Messages;

@@ -6,11 +6,12 @@ import {
   type PublicReward,
 } from "@questify/shared";
 import styles from "#src/components/public/invitation.module.css";
+import { CURRENCY_ART } from "#src/lib/art-meaning.ts";
 import { WEB_ART } from "#src/lib/art-names.ts";
 import type { Invitation } from "#src/lib/event-card.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { isShortPodium, nameIn, PODIUM, prizeArt } from "#src/lib/podium.ts";
-import { coinPicture } from "#src/lib/venue-art.ts";
+import { smallArt } from "#src/lib/site-pictures.ts";
 import { ArtImage } from "#src/ui/ArtImage.tsx";
 import { Section } from "#src/ui/Section.tsx";
 
@@ -40,7 +41,7 @@ export function RankPrizes({
   const others = prizes.slice(PODIUM);
   return (
     <div className={styles.prizes}>
-      <Section title={translatorFor(language)("prizes.title")}>
+      <Section look="section" title={translatorFor(language)("prizes.title")}>
         <ol
           className={styles.podium}
           data-places={best.length}
@@ -129,7 +130,7 @@ export function PointsShop({
   invitation: { rewards, welcomePoints, currency },
   language,
 }: Readonly<{ code: string; invitation: Invitation; language: Language }>) {
-  const coin = coinPicture(currency.icon);
+  const coin = smallArt(CURRENCY_ART[currency.icon]);
   const welcome =
     welcomePoints === null ? null : (
       <Welcome points={welcomePoints} coin={coin} language={language} />
@@ -140,6 +141,7 @@ export function PointsShop({
   return (
     <div className={styles.shop}>
       <Section
+        look="section"
         title={translatorFor(language)("visit.spend")}
         {...(welcome === null ? {} : { actions: welcome })}
       >

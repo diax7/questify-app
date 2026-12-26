@@ -1000,3 +1000,27 @@ The selected reference combines historic architecture and playful feedback, most
 ## 2026-12-25 — Owner: notes from the test, two languages -> processed (ADR-898)
 
 > Let's say that both of them are showing all the time, like Arabic and English, but one of them are mandatory. Doesn't require which one, like he can have it in Arabic only or English only, and if you have both, then in the English version it will show the English version, and the Arabic version it will show the Arabic version. But if he has only one of them filled, then it will show for the both language versions. I think this is a better thinking for all the options that require dual language.
+
+## 2026-12-25 — Owner: "Run failed" mails from GitHub -> processed
+
+> What is going on? Why all why all of these are getting felt? Is everything is okay?
+
+The mails came from test runs, not from the live version. Our own test runs no longer send any. The daily run on `main` still can, until the workflow files on GitHub are ours again (QD-05: needs one more permission of the GitHub sign-in).
+
+## 2026-12-25 — Owner: the second version goes live -> processed (tag `release-20261225-2`)
+
+> update
+
+Said at 15:49 for the version of `87f68ced`. The next version waits for its own word.
+
+## 2026-12-25 — Owner: where is the phone app, and is there an event to join -> answered
+
+> where is the apk to download it? and how I can use it? like is there event ready to joing it?
+
+Answered with the download, two codes to scan and the steps: event code LANTERN, sign in by email (the test version sends no text messages).
+
+## 2026-12-25 — Owner: don't wait for me -> processed
+
+> So are you still working like you are or you are just waiting for my updates like do not wait for me like OK I'm testing it and everything but I might take my time so don't worry just go ahead and do the following things that you think it's good to do
+
+Work goes on without waiting for notes. It is no word for a new live version: that keeps its own.

@@ -29,19 +29,23 @@ const KINDS: Readonly<Record<SponsorTagKind, Readonly<{ one: MessageKey; at: str
 type Row = Readonly<{ language: Language; sponsor: TeamSponsor; here: EventSponsors }>;
 
 /** The first thing a sponsor presents, by its kind and its name, and how many more there are. */
-export function Presented({ language, sponsor, here: { choices, pages } }: Row) {
+export function Presented({ language, sponsor, here: { choices, pages, unnamed } }: Row) {
   const t = useTranslator(language);
   const [first, ...rest] = presentedBy(sponsor, choices);
+  const nameless = unnamed(sponsor);
   if (first === undefined) {
-    return t("program.sponsor.presentsNone");
+    return nameless === 0
+      ? t("program.sponsor.presentsNone")
+      : `${t("sponsors.tags.souvenirs")} · ${formatNumber(nameless, language)}`;
   }
+  const more = rest.length + nameless;
   const { one, at } = KINDS[first.kind];
   return (
     <>
       <TextLink className={styles.way} href={`${pages}${at}${first.id}`}>
         {t(one)} · <bdi>{first.label}</bdi>
       </TextLink>
-      {rest.length === 0 ? null : <bdi dir="ltr"> +{formatNumber(rest.length, language)}</bdi>}
+      {more === 0 ? null : <bdi dir="ltr"> +{formatNumber(more, language)}</bdi>}
     </>
   );
 }

@@ -64,9 +64,14 @@ function rankingAfter(before: State, scope: RankingScope, answer: RankingAnswer)
 /**
  * The event's ranking, or today's (FR-610): read when the page is looked at, comes back or is pulled, and every 15 seconds
  * while a person has it before them, one read at a time. An answer that comes after the player chose the other list is
- * dropped, and so is one that a newer answer has overtaken.
+ * dropped, and so is one that a newer answer has overtaken. `beside` is read with it, each time.
  */
-export function useRanking(eventId: string): RankingRead {
+export function useRanking(
+  eventId: string,
+  beside: () => Promise<unknown> = async () => undefined,
+): RankingRead {
+  const other = useRef(beside);
+  other.current = beside;
   const [scope, setScope] = useState<RankingScope>("event");
   const [state, setState] = useState<State>(NOTHING);
   const chosen = useRef(scope);
@@ -78,7 +83,10 @@ export function useRanking(eventId: string): RankingRead {
 
   const read = useCallback(async () => {
     const number = (reads.current.begun += 1);
-    const answer = await fetchRanking(api.session, eventId, scope);
+    const [answer] = await Promise.all([
+      fetchRanking(api.session, eventId, scope),
+      other.current(),
+    ]);
     if (!here.current || chosen.current !== scope || number < reads.current.answered) return;
     reads.current.answered = number;
     if (answer.kind === "gone" || answer.kind === "signed_out") {

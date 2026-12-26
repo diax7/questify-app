@@ -3,6 +3,7 @@ import type { AuthedResult } from "#src/api/session.ts";
 import { NOTHING_WON, type Paid } from "#src/event/award.ts";
 import { emptyPlaces, noteRank, rankOf } from "#src/event/place.ts";
 import { balanceOf, emptyPurses, noteBalance } from "#src/event/purse.ts";
+import { firstPurse } from "#src/event/purse-read.ts";
 import { emptyQuestLists, inTurn, noteQuests, questsOf } from "#src/event/quest-list.ts";
 import { paidExtrasOf, type Quest, type QuestsView } from "#src/event/quests-api.ts";
 import { onCompletion } from "#src/questify/completion-signal.ts";
@@ -15,6 +16,7 @@ import {
   type Taken,
 } from "#src/seal/follow.ts";
 import { answered, refused } from "#src/testing/answers.ts";
+import { aHome } from "#src/testing/home.ts";
 import { aList, aQuest, aStage } from "#src/testing/quests.ts";
 
 const EVENT = "event-1";
@@ -80,6 +82,25 @@ describe("what a paying answer leaves on the phone", () => {
     expect([balanceOf(EVENT), rankOf(EVENT)]).toEqual([180, 6]);
     await list(after("lamp"));
     expect(now().award).toMatchObject({ balance: 180, rank: 6, before: { balance: 120, rank: 9 } });
+  });
+
+  it("is in the purse also when the first read of it is slower than the payment", async () => {
+    emptyPurses();
+    const homes: ((answer: AuthedResult) => void)[] = [];
+    const session = {
+      request: ({ path }: Readonly<{ path: string }>) =>
+        path.endsWith("/home")
+          ? new Promise<AuthedResult>((resolve) => homes.push(resolve))
+          : Promise.resolve(answered(after("lamp"))),
+    };
+    firstPurse(session as never, EVENT);
+    follow(session as never, EVENT, { questId: "gate", quest: gate, answer: paid() }, vi.fn());
+    // The first one was made before the payment, the second one after it.
+    for (const [which, balance] of [120, 180].entries()) {
+      homes[which]?.(answered(aHome(balance)));
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect([balanceOf(EVENT), homes.length]).toEqual([180, 2]);
   });
 
   it("never opens a purse the event does not show, and forgets nothing the answer leaves out", () => {

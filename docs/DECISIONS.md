@@ -2623,7 +2623,7 @@ quest or bonus award cancels its pending item; a handed-over item stays. The rem
 **Why:** FR-522 and FR-1617; ADR-162's separate table fails closed (an item cannot leak into the shop for free) and
 reuses the whole handover path; the first-completion rule stops a repeatable quest draining the stock.
 **Build notes (2026-10-24):** the claim deadline is `default_claim_until`, else the desk's last window while it is still
-ahead (`default_claim_until` alone answers NULL when the desk closes within a day, which would have missed items while
+ahead (`default_claim_until` alone answers NULL when the desk closes within an hour (a day before migration 0268), which would have missed items while
 the desk was still open); `quest.item_id` and `category.item_id` are NO ACTION, as `category.unlock_after`, so a draft
 event's delete cascades in one statement; the API reuses `desk_needed` and `stock_below_reserved` (the shop's codes)
 rather than new ones. After the CTO code review (M1): a pending item's answer carries its deadline and the event's zone, and the app says
@@ -3587,6 +3587,7 @@ lock.
 **Why:** `result_place` stops at the results depth (at least 10), but FR-709 shows every player's final rank; scores are
 frozen at confirmation, so the snapshot is exact and stable. The reveal keeps the organizer's ceremony.
 **Trade-offs:** One insert per ranked member at confirmation; an event whose results are never confirmed shows no rank.
+**Note (2026-12-25, migration 0265):** from the confirmation on the event's ranking answers with these places too, and with the points of that moment. Whoever leaves, is banned or deletes the account afterwards moves nobody (ADR-905).
 
 ## ADR-276 — The public passport lists only ended public events
 **Status:** Accepted (developer, delegated by Dhia, 2026-10-27; built and CTO-reviewed; was a worker recommendation, 2026-10-26, T-403 plan; Q-243; amended by the plan review's MAJOR-1 and
@@ -4636,7 +4637,7 @@ cannot be spent reads like money lost.
 **Trade-offs:** A player who wants to know their unspent leftover adds it up from the points record.
 
 ## ADR-339 — The recap card: what it shows, and sharing it as an image made on the phone
-**Status:** Accepted (developer, delegated by Dhia, 2026-10-27; T-410 plan; plan review 88 folded; Q-308). Specifies FR-752, F-141 under ADR-048. (2) changed by ADR-885: the picture names nobody and shows one souvenir instead of three.
+**Status:** Accepted (developer, delegated by Dhia, 2026-10-27; T-410 plan; plan review 88 folded; Q-308). Specifies FR-752, F-141 under ADR-048. (2) changed by ADR-885: the picture names nobody and shows one souvenir instead of three. (2) changed by migration 0263: the story counts the quests whose lantern burns, as Home and the trail do (ADR-905), and from the reveal on it also says how many quests everybody finished together (0266).
 **Decision:** (1) From the end, a member who played, as the passport counts it (not pending, declined, banned or
 removed; `joined_via IS DISTINCT FROM 'rehearsal'`; `left` included), may read the recap; active members open "Your
 recap" from Home. (2) It shows the event's name, local start date and city; the final rank once results are revealed
@@ -4655,8 +4656,7 @@ either is missing (an older build) one fixed line is shared through React Native
 the player's result off any public URL; the two modules are the standard Expo way and Android cannot share a file
 through React Native's `Share`.
 **Trade-offs:** Two new native dependencies and a new development build to see the image; the shared image carries no
-text line; a rank stays pending while an organizer does not reveal results; the recap's quest count can differ from
-Home's progress line for repeatable quests.
+text line; a rank stays pending while an organizer does not reveal results.
 
 ## ADR-340 — Where the T-410b build fills in the plan: the screens, the share split, the refusal words
 **Status:** Accepted (developer, delegated by Dhia, 2026-10-27; T-410b code review 89; Q-309). Completes ADR-338 and ADR-339 on screen.
@@ -7298,8 +7298,8 @@ about four transactions before its handler (membership, seat, throttle, log).
 **Status:** Accepted (developer, delegated by Dhia, 2026-11-03, after the T-712 code review 93; T-712 plan section 7).
 **Decision:** no extra masking (the edit grant already shows the same data); exports, device pairing,
 `GET /events/:eventId/codes` and `GET /events/:eventId/rehearsal` (its first read before go-live writes a rehearsal
-and a code) are refused in view mode. Invitation campaigns and NFC tag lists were checked: no link, code or tag
-secret, so they stay open.
+and a code) are refused in view mode. NFC tag lists were checked: no code or tag secret, so they stay open.
+**Changed since:** invitation campaigns are closed to Questify's support in the database itself (ADR-407), so a view shows none.
 **Trade-offs:** player names visible to the support admin, logged by ids (Q-483).
 
 ## ADR-525 - T-712 the view stays silent to the organizer
@@ -9914,7 +9914,7 @@ platform's budget (200 before); the weak spot of IPv6 addresses in SECURITY.md s
 `docs/store/README.md`, section 1.
 
 **Decision:**
-1. **The version is 1.0.1.** Demo phones carry 1.0.0 with other native parts. From now on a change to the native half of the app raises the version and rewrites
+1. **The version is 1.0.1**, and 1.0.2 since 25 December 2026: the same app with `expo-brightness`, which makes the screen bright while My QR is open. Demo phones carry 1.0.0 with other native parts. From now on a change to the native half of the app raises the version and rewrites
    `apps/app/plugins/native-record.json`; a test fails when one of the two is forgotten. While nobody has made a build of a version, its number may stay when the
    native half changes (`native-record.mjs --not-built`). 1.1 is kept for the build that brings location back.
 2. **The forms follow the build.** The phone's location is out. The city a player picks from a list is declared as coarse location (Apple) and approximate location
@@ -10253,13 +10253,16 @@ approved photo, still arrives. Points already earned stay.
 **Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Details of ADR-853; changes the acceptance of FR-1001 and the status of FR-1820.
 
 **Decision:**
-1. **A new event asks five fields:** name, start, end, kind, place. Who may join and how stay at their defaults (everyone, all four ways) and stand on Details. A live event's access is changed there too, after one question that says what it means.
+1. **A new event asks five fields:** name, start, end, kind, place. Who may join and how stay at their defaults (everyone; by code, QR code and link) and stand on Details. A live event's access is changed there too, after one question that says what it means.
 2. **The live page's order:** the numbers, "Needs you" beside "Right now", the quick actions, then the chart. On a phone a chart in second place pushed what waits for a person off the first screen.
 3. **What saves at once, and what waits for "Save".** A single switch or choice saves at once with "Undo" beside "Saved": the event's features, the scenes of the big screen, the look step of a new event. What belongs together and changes what
    players see (Design, texts, forms) is a draft until "Save". A choice the server refuses is taken back and says why.
 4. **A style is a starting point.** The four styles set colour, coin, arrangement, ranking and celebration together. An event stores what a style set, never the style's name, so changing a style later never changes an event.
 5. That the data of a rehearsal is deleted at the start stands behind the information button of "Try on your phone". Asking for activation has no question, because one press takes it back.
 6. The place takes a pair of coordinates or a long map link, which is only read: nothing is asked of a map service.
+7. Only a draft has the last step of a new event. On an event with players each choice there would reach them without a press on "Save".
+8. No style hides Rewards or the sponsors: a new event has neither when its style is chosen, and nobody would look for the reason there. An event that took such a style earlier keeps its hidden rows and says "Custom".
+9. "Words" offers a name only for what players read on a screen. "Profile" is no such name: inside an event that page has no title.
 
 **Why:** an organizer should be able to make an event in one minute, and to change a live one without fear.
 
@@ -10401,12 +10404,15 @@ corner of its picture. The order of the destinations itself is the same in both 
 **Status:** Accepted (developer, 2026-12-24, under the authority of ADR-844). Details of FR-1201 and FR-1208; extends ADR-392.
 
 **Decision:**
-1. **The first sheet is the whole report** and stands on its own: cover and logo, five numbers, the evening as one curve, favorite quests, prizes given, sponsors. It names no player. It is what gets printed; a second sheet with the tables
+1. **The first sheet is the whole report** and stands on its own: cover and logo, four numbers about people and none about points (quests completed, joined, took part with their share, prizes collected), the evening as one curve, or day by day where the hours are too small to be told,
+   the quests completed most, prizes given, sponsors. It names no player. It is what gets printed; a second sheet with the tables
    behind it is printed only when "With tables" is ticked.
 2. **"Prizes given" means handed over.** The database counts a reserved prize as redeemed until it is collected or runs out; a sponsor is told what people took home.
 3. **The report has a language of its own,** chosen on its page: an organizer who works in Arabic hands over an English sheet without switching the dashboard.
-4. **Prizes of the ranking stand on it by their names, never with who won them.** A count of one to four people reads "Fewer than 5", also where a total would give it away.
-5. **The paper is there as a whole, or the page says it failed.** A sheet without its sponsors is not one.
+4. **Prizes of the ranking stand on it by their names, never with who won them.** A count of one to four people reads "Fewer than 5", also where a total would give it away. Where exactly one number of a group is hidden, the smallest
+   of the others reads "5+" with it; the prizes of the ranks and the things quests give are a part of that group although no list names them.
+   Where that is not enough, the next smallest goes with it, until the total leaves more than one reading. A sponsor's quests are such a group too, beside the number of completions.
+5. **The paper is there as a whole, or the page says it failed.** A sheet without its sponsors is not one. Only on a visit of Questify's support it stands without the souvenirs, which support does not see.
 6. **An event nobody has joined shows "No figures yet",** in Analytics and in the report, not an empty paper or a page of zeros.
 
 **Why:** the sheet leaves the house. Whoever reads it was not at the event, cannot ask, and may publish it.
@@ -10418,8 +10424,9 @@ corner of its picture. The order of the destinations itself is the same in both 
 **Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Extends ADR-863 and ADR-869; changes point 1 of ADR-402; narrows ADR-162.
 
 **Decision:**
-1. **Small copies of pictures** lie beside the picture in the media database, without a row of their own in the main one. They are made at the upload, copied and deleted with the picture. Their sizes are a fixed list of names, never a
-   number somebody may ask for. The same holds for the photos players send as an answer (`submission`). A help request's photo has no small copy, and the big screen always shows the large one.
+1. **Smaller copies of pictures** lie beside the picture in the media database, without a row of their own in the main one. They are made at the upload, copied and deleted with the picture. Their sizes are a fixed list of names, never a
+   number somebody may ask for. The same holds for the photos players send as an answer (`submission`). A banner has a middle one too, at most 1,080 px wide.
+   Pictures from before get theirs from the media worker, for at most a minute a day. A help request's photo has no small copy, and the big screen always shows the large one.
 2. **A usual reason is a key beside its words** (`submission.reason_key`), never instead of them: an app that does not know the key still shows words.
 3. **The desk's list leaves out** the operator's own prizes and those whose time to collect is over with nobody at the desk. A held or paused player's prize is shown as held or paused, as after a scan.
 4. **The console's first page is read in four parts** (live events, coming events, daily content, health), one after another over one connection, each shared for 30 seconds among Questify's admins. A page waits at most a second for a part
@@ -10469,12 +10476,12 @@ corner of its picture. The order of the destinations itself is the same in both 
 
 **Decision:**
 1. Three steps on one line: confirm, reveal, hand over. One button at a time. Before the reveal the page says what players, winners and the big screen will see. An event without a prize ends with the reveal.
-2. The last day to collect opens at the desk's last closing time when that is one hour to sixty days away, else a week from now on the full hour.
+2. The last day to collect opens at the desk's last closing, also when that is tonight (from one hour to sixty days away); for a desk without hours, when the shop closes. Once the desk has closed for good nothing is filled in.
 3. "The last answers are being counted" is said calmly, not as an error. The same button tries again.
 4. Once the result is confirmed, an open case about somebody is no longer shown here: it cannot change a place any more.
 5. After an event has ended no quest item can be added. Removing one that a quest still gives names that quest and leads there.
 6. The first prize asks for the prize desk's place in its own form, instead of refusing until it is set somewhere else.
-7. After the reveal the page leads to "On site" while prizes wait, then to the report.
+7. After the reveal the page opens the list of everybody whose prize still waits, with the desk and its hours; when nobody waits it leads to the report.
 
 **Why:** it is done once, late, with everybody watching. Nobody should have to know the order by heart.
 
@@ -10621,7 +10628,7 @@ line. The emailed code at every sign-in, the pauses after wrong tries and the wa
 2. One of the two is enough, whichever it is, on the page and on the server.
 3. Each language shows its own text. When only one is written, that one shows in both, everywhere, in its own reading direction.
 4. A text that stands in one language only has a quiet mark in its form, and the checks before launch count such texts and lead to them. They never stop anything.
-5. Texts that Questify itself keeps for the product (the legal texts, the translations) keep their own rules.
+5. Texts that Questify itself keeps for the product (the legal texts, the translations) keep their own rules. So do messages by SMS and email, which always have both languages, and the content of an event template, a pasted file that has both or neither.
 
 **Why:** a field behind a button is a field nobody fills. A player whose language is missing is better served by the other one than by an empty line.
 
@@ -10681,3 +10688,73 @@ moment, for good.
 **Proof:** `ops/server/proof/README.md` (25 December 2026): an upgrade under 1,136 requests failed none; a version that breaks was taken back after 15 seconds; a destroyed database came back to a chosen minute in 65 seconds and was live 107 later; an empty second machine was live 4 minutes after it got the locked file; the copies were never more than 157 seconds behind.
 
 **Trade-offs:** one machine is one point of failure: when it is gone, a new one takes up to an hour. Installing a new PostgreSQL or Caddy interrupts the site for some seconds. One copy of the API is enough for about 2,000 players at one event.
+
+## ADR-903 - Building an event: the agenda, the maps and the sponsors
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844, after two independent reviews). Extends ADR-891 and ADR-899; details of FR-808, FR-820, FR-822 and FR-1301.
+
+**Decision:**
+1. **A day of the agenda starts at the event's own hour** (`dayStartHour`): what begins after midnight belongs to the evening before it. Three or more empty hours fold into one line that opens.
+2. **Floors and areas are tabs.** Their order is changed in the map's menu, not by a handle.
+3. **The place of a pin is never a number.** It is set on the map, or on the small map in its form. A screen reader hears it in percent while it moves.
+4. On a live event a carried pin asks before it moves for players. An event that is not live saves at once, with "Undo".
+5. The live phone has screens for one sponsor, one map and one pin.
+6. Sponsors keep the server's order inside a tier; an order by hand is not built.
+
+**Why:** these three pages are used standing in a hall, with somebody waiting. What can be done by pointing is not asked as a number.
+
+## ADR-904 - The shop as a lane: the ticket, the purse, and what is missing
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844). Extends ADR-873, ADR-883 and ADR-893.
+
+**Decision:**
+1. **The ticket's button is "Show my QR" / «اعرض رمزي»**, however the desk works, and it tells the desk that the player is coming. Back from My QR returns to the ticket.
+2. **The purse and the title row lead to the points history** on every tab of an event. The purse no longer leads to the shop: a closed shop has no other way to the history. On a small phone with a second control, or with large words, the button keeps its icon and loses its
+   word.
+3. **Points that wait for a review stand beside "In review", without a coin** (ADR-873: a coin stands only beside what can be spent). Amounts with a sign stand only for what is booked.
+4. **What is missing for a prize stands in its exact number above the track**, on the shelf, on the sheet and in the goal's card, so on Home too.
+5. **"Pin as goal" hangs from the picture's frame**; on a wide page it stands with the words. Only a prize that can be paid for and has no ticket offers it. The choice between pairs and rows is offered only where pairs can stand.
+6. **A stall for each kind of prize:** painted cloth, the kind's name on a board, light on the first shelf. A kind without a cloth of its own has beam and board alone.
+7. **Used tickets are one torn slip at the end of the lane**, with the last prize that was picked up. Unfolded, they lie in the order they ended. A receipt has its date, and a line may break only before the time.
+8. **A ticket the desk has taken keeps its place, whole, until its player sees it torn.** Two are torn one after the other.
+9. **What was said of an offer that is over goes for good as soon as the desk brings something new**, and no press goes without a word.
+10. The history's word for a collected prize is «استلام», like «حجز» and «استرداد» beside it: a prize's name may be masculine or feminine.
+
+**Why:** the shop is where points become something to hold. The player has to see at a glance what a prize still takes, what is theirs, and where to go with it.
+
+## ADR-905 - One number for one thing: lanterns, places, and what everybody did together
+
+**Status:** Accepted (developer, 2026-12-25, under the authority of ADR-844, after an independent review). Extends ADR-881 and ADR-888; changes ADR-339 (2); narrows ADR-162.
+
+**Decision:**
+1. **A quest's lantern burns from its first payment on,** also while the quest can be done again. Home, the trail, the map and the story say the same number. What is left to do in a quest the quest says itself, never a dark lantern. What the list does not show counts nowhere.
+   A quest whose points were taken back stays done. The gate opens once every lantern burns and nothing is next.
+2. **From the confirmation of the results on the ranking is the kept one:** the places and points of that moment, also between confirmation and reveal. Whoever leaves, is banned or deletes the account afterwards keeps the place; an account that is gone has no name.
+   Somebody whose ban is lifted afterwards has no place.
+3. **"Quests done" by everybody together is each player's first time of every quest,** counted once when the results are confirmed and told from the reveal on, also to somebody who finished nothing. The dashboard and the report say the same number.
+4. **A completion tells the place only while the event shows its ranking.** The copy of the ranking goes on being written (ADR-052).
+5. **An operator's limit to some quests is the owner's word.** It stays until the owner chooses anew, also when none of its quests is left; the team's page names what is gone in one line, "Removed".
+6. **The last day offered for collecting may be the same evening,** as long as the desk closes an hour later at the earliest.
+7. **A deletion records the name** of a map, a session, a sponsor, a goal and a souvenir, so the history never says "Deleted" beside nothing (ADR-842).
+8. **The empty edges of a logo are cut off at the upload,** see-through or white ones. An icon keeps its air, and a ground of another colour is part of the logo (ADR-829).
+9. **"Joined" is everybody who ever joined, "Players" is who is in the event now.** The report, Analytics and the invitations say the first, Overview, the control room and the console the second.
+
+**Why:** two pages that say two numbers for one thing make both look wrong, and the evening after an event is when they are compared.
+
+## ADR-906 - From the end of an event to its results, nobody's place is shown
+
+**Status:** Accepted (developer, 2026-12-26, under the authority of ADR-844, after two walks through a whole event). Extends ADR-885 (3, 4) and ADR-275; changes what Home and the ranking show between the end and the reveal (ADR-369, 5; ADR-905, 2).
+
+**Decision:**
+1. **From the end until the winners are revealed the app names no place and shows no medal**, neither the player's own nor anybody else's. It says the points and "Results soon". One rule for every page that names a place: Home's card and its block of the first three, the ranking, the story, the passport and the history of a player's events.
+   The seal of something that is still counted after the end leaves the place out as well. The passport, the history and the story did so before (ADR-275, ADR-885, 4).
+2. **The ranking page stays open, and its gate stays dark:** the stairs are empty and "Results soon" stands before the gate. How many took part and what the places win stay in its head. It is called "Ranking" until the results are out, and "Final ranking" from then on. It asks every 15 seconds, so the winners come up by themselves.
+   An event that was ended early or runs longer counts within a minute: the page asks Home when it opens, once a minute while the event runs, and every 15 seconds once it may be over.
+3. **The results are out with the reveal, not with the confirmation.** What is confirmed is final, but it is the owner's to tell.
+4. **An event without a ranking promises no results.** Home says what was earned, as before.
+5. **It is the app that keeps the places back.** The answers of the API are as before (ADR-905, 2), and an older app goes on showing them.
+6. **Notices need no change:** those about the first ten are written only while the event runs (ADR-362), and those about a prize only at the reveal.
+
+**Why:** the check after an event can still move a place: somebody is removed, points are taken back. Whoever read "Rank 1" with a gold medal on Home would have lost something that was never theirs, and one tap further the story said that the results were still to come.
+
+**Trade-offs:** a player no longer sees how they stand in the hours between the end and the reveal. An event whose results are never revealed goes on saying "Results soon", as its passport stamp does (ADR-275).

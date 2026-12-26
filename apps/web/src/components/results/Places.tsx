@@ -3,8 +3,10 @@
 import { formatNumber, termFor, type Language } from "@questify/shared";
 import { useState } from "react";
 import { PagePart } from "#src/components/organizer/PagePart.tsx";
+import { useEventZone } from "#src/components/organizer/use-event-zone.ts";
 import { Podium } from "#src/components/overview/Podium.tsx";
 import { useEventTerms, useTranslator } from "#src/components/TermsScope.tsx";
+import { dateTime } from "#src/lib/clock.ts";
 import { handleOf } from "#src/lib/players.ts";
 import { named, prizeStatusKey, type Place, type Results } from "#src/lib/prizes.ts";
 import { ON_PODIUM, tiedAmong } from "#src/lib/result-steps.ts";
@@ -44,6 +46,16 @@ function Standing({
   );
 }
 
+/** Of two with the same points the one who had them first stands before, so a tie says when that was. */
+function useTie(language: Language): (place: Place) => string {
+  const t = useTranslator(language);
+  const zone = useEventZone();
+  return ({ reachedAt = null }) =>
+    reachedAt === null
+      ? t("office.tie")
+      : t("office.tieAt", { time: dateTime(new Date(reachedAt), zone, language) });
+}
+
 type Row = Readonly<{
   language: Language;
   place: Place;
@@ -55,6 +67,7 @@ type Row = Readonly<{
 function PlaceRow({ language, place, tied, settled }: Row) {
   const t = useTranslator(language);
   const currency = termFor(useEventTerms().currency, language);
+  const tie = useTie(language);
   const { rank, player, score, prize } = place;
   return (
     <ListRow
@@ -72,7 +85,7 @@ function PlaceRow({ language, place, tied, settled }: Row) {
       facts={[
         t("results.place", { rank: formatNumber(rank, language) }),
         prize === null ? null : named(prize.name, language),
-        tied ? t("office.tie") : null,
+        tied ? tie(place) : null,
       ]}
       figure={
         <>
@@ -134,6 +147,7 @@ export function Places({
   const settled = state === "confirmed" || state === "revealed";
   const flagged = !settled && places.some(({ openFlags }) => openFlags > 0);
   const tied = tiedAmong(places);
+  const tie = useTie(language);
   return (
     <PagePart
       title={t(settled ? "results.title" : "office.placesNow")}
@@ -153,7 +167,7 @@ export function Places({
           places={places.slice(0, ON_PODIUM)}
           note={(place) => (
             <>
-              {tied.has(place.enrollmentId) ? <Muted as="span">{t("office.tie")}</Muted> : null}
+              {tied.has(place.enrollmentId) ? <Muted as="span">{tie(place)}</Muted> : null}
               <Standing language={language} place={place} settled={settled} />
             </>
           )}

@@ -12,7 +12,7 @@ import { Stack } from "#src/ui/Section.tsx";
 
 /**
  * The last step of a new event: its look beside the app that wears it, on the event's own address, because the event is
- * there already. Everything here is saved as it is chosen, and leaving is not a loss: "Open the event" only closes the step.
+ * there already. Everything here is saved as it is chosen, and leaving is not a loss: "Continue" only closes the step.
  */
 export function LookStep({ info, facts }: Own) {
   const { language } = info;
@@ -27,7 +27,7 @@ export function LookStep({ info, facts }: Own) {
           primary={
             <WayOn>
               <ButtonLink variant="primary" href={eventPages(info)}>
-                {t("studio.new.open")}
+                {t("common.continue")}
               </ButtonLink>
             </WayOn>
           }

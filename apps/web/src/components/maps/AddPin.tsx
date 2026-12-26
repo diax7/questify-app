@@ -43,7 +43,7 @@ export function AddPin({
   const name = t("maps.pin.add");
   return (
     <span className={styles.adding}>
-      <Button data-add="" {...trigger}>
+      <Button changes data-add="" {...trigger}>
         <Icon name="plus" />
         {name}
       </Button>

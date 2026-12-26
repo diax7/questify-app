@@ -4,6 +4,7 @@ import { registerConventions } from "#src/conventions";
 import { MemoryIdempotencyStore } from "#src/idempotency-store";
 import { recapOf, type RecapRow } from "#src/recap/recap";
 import { registerRecapRoutes } from "#src/recap/routes";
+import type { ConfigResult, SettingsService } from "#src/settings/service";
 import { fakePool, type FakeAnswer } from "#test/support/fake-pool";
 
 const PLAYER = "11111111-1111-4111-8111-111111111111";
@@ -33,12 +34,28 @@ const row = (fields: Partial<Record<keyof RecapRow, unknown>> = {}): RecapRow =>
     rank_state: "final",
     quests_done: 6,
     souvenirs: [LANTERN],
+    together: 1240,
     ...fields,
   }) as RecapRow;
 
 let app: FastifyInstance;
 
-function build(answer: (sql: string, values: readonly unknown[]) => FakeAnswer) {
+/** An event with these features switched off. */
+const settingsWithout = (...features: string[]) =>
+  ({
+    forEvent: async () =>
+      ({
+        kind: "ok",
+        config: {
+          features: Object.fromEntries(features.map((name) => [name, { enabled: false }])),
+        },
+      }) as unknown as ConfigResult,
+  }) as unknown as SettingsService;
+
+function build(
+  answer: (sql: string, values: readonly unknown[]) => FakeAnswer,
+  settings = settingsWithout(),
+) {
   const seen: { sql: string; values: readonly unknown[] }[] = [];
   const { pool } = fakePool((sql, values) => {
     seen.push({ sql, values });
@@ -52,7 +69,7 @@ function build(answer: (sql: string, values: readonly unknown[]) => FakeAnswer) 
   app.addHook("onRequest", async (request) => {
     if (request.headers["x-test-player"] !== undefined) request.player = { id: PLAYER };
   });
-  registerRecapRoutes(app, { pool });
+  registerRecapRoutes(app, { pool, settings });
   return { seen };
 }
 
@@ -73,8 +90,14 @@ describe("recapOf", () => {
         rank: { state: "final", value: 4 },
         questsDone: 6,
         souvenirs: [LANTERN],
+        together: 1240,
       },
     });
+  });
+
+  it("leaves out what everybody did together until the winners are known", () => {
+    const answer = recapOf(EVENT, row({ rank_state: "pending", rank: null, together: null }));
+    expect(answer.kind === "recap" && "together" in answer.recap).toBe(false);
   });
 
   it("keeps the sponsor a souvenir is presented by, and drops anything else a row carries", () => {
@@ -129,8 +152,14 @@ describe("GET /v1/events/:eventId/recap", () => {
     expect(response.headers["cache-control"]).toBe(NO_STORE);
     expect(response.json()).toMatchObject({ rank: { state: "final", value: 4 }, questsDone: 6 });
     expect(seen.map((one) => [one.sql, one.values])).toEqual([
-      ["SELECT * FROM event_recap($1)", [EVENT]],
+      ["SELECT * FROM event_recap($1, $2)", [EVENT, []]],
     ]);
+  });
+
+  it("leaves the kinds of quests that the event has switched off out of the count, as Home does", async () => {
+    const { seen } = build(() => ({ rows: [row()] }), settingsWithout("shareQuests", "miniGames"));
+    expect((await get()).statusCode).toBe(200);
+    expect(seen[0]?.values).toEqual([EVENT, ["share", "game"]]);
   });
 
   it("answers 404 when event_recap has no row, never cached", async () => {

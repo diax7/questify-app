@@ -21,6 +21,8 @@ vi.mock("#src/api/app-session.ts", () => ({
   },
 }));
 
+vi.mock("#src/event/LiveContext.tsx", () => ({ useLive: () => ({ firstBonus: [] }) }));
+
 const { ASK_EVERY_MS, useQuestWatch } = await import("#src/seal/use-quest-watch.ts");
 const { balanceOf, emptyPurses, noteBalance } = await import("#src/event/purse.ts");
 const { emptyQuestLists, noteQuests } = await import("#src/event/quest-list.ts");

@@ -2,14 +2,21 @@
 
 import type { Language } from "@questify/shared";
 import { useState, type FormEvent } from "react";
-import { NewPasswordFields } from "#src/components/NewPasswordFields.tsx";
+import {
+  NEW_PASSWORD_FIELD,
+  NewPasswordFields,
+  errorsOf,
+  newPasswordFaults,
+} from "#src/components/NewPasswordFields.tsx";
 import { SignTitle } from "#src/components/PasswordStep.tsx";
 import { Said } from "#src/components/public/LinkStates.tsx";
 import { WaitButton } from "#src/components/public/WaitButton.tsx";
-import { useNewPassword } from "#src/components/use-new-password.ts";
+import { useFaults } from "#src/components/use-faults.ts";
+import { typedIn } from "#src/lib/entrance-faults.ts";
 import { tokenFromHash } from "#src/lib/invite-link.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { endingOf, keepEnding } from "#src/lib/link-memory.ts";
+import { refusedPassword } from "#src/lib/new-password.ts";
 import { postJson } from "#src/lib/post-json.ts";
 import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
 import { useFocusNew } from "#src/lib/use-focus-new.ts";
@@ -84,16 +91,18 @@ function ResetLink({ language, link }: Readonly<{ language: Language; link: Frag
   const [state, setState] = useState<State>(() => openedBy(link));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { errors, read, refused } = useNewPassword(language);
+  const { faults, passes, refuse, typed } = useFaults((card) =>
+    newPasswordFaults(new FormData(card), t),
+  );
   useFocusNew(state.kind);
 
   const submit = async (event: FormEvent<HTMLFormElement>, token: string): Promise<void> => {
     event.preventDefault();
     if (!link.isCurrent()) return;
     const form = event.currentTarget;
-    const newPassword = read(form);
+    const newPassword = typedIn(new FormData(form), NEW_PASSWORD_FIELD);
     setProblem(null);
-    if (newPassword === null) return;
+    if (!passes(form)) return;
     setBusy(true);
     const result = await postJson("/v1/staff/auth/reset/confirm", { token, newPassword });
     if (!link.isCurrent()) return;
@@ -104,7 +113,11 @@ function ResetLink({ language, link }: Readonly<{ language: Language; link: Frag
       setState(done);
       return;
     }
-    if (refused(form, result.body)) return;
+    const weak = refusedPassword(result.body, language, t)?.password;
+    if (weak !== undefined) {
+      refuse(form, NEW_PASSWORD_FIELD, weak);
+      return;
+    }
     const described = describeProblem(result.body, language, t).text;
     if (errorCodeOf(result.body) === "reset_link_invalid") {
       setState({ kind: "no_link", message: described });
@@ -121,7 +134,7 @@ function ResetLink({ language, link }: Readonly<{ language: Language; link: Frag
   }
   return (
     <Card as="section" aria-labelledby="reset-title">
-      <Form onSubmit={(event) => void submit(event, state.token)}>
+      <Form noValidate onInput={typed} onSubmit={(event) => void submit(event, state.token)}>
         <SignTitle who={t("trail.teamSignIn")}>
           <PageHeader titleId="reset-title" title={t("staff.newPasswordTitle")} />
         </SignTitle>
@@ -129,7 +142,7 @@ function ResetLink({ language, link }: Readonly<{ language: Language; link: Frag
           language={language}
           disabled={busy}
           problemId={problem === null ? undefined : "reset-problem"}
-          errors={errors}
+          errors={errorsOf(faults)}
         />
         {problem === null ? null : (
           <Notice id="reset-problem" tone="danger" role="alert">

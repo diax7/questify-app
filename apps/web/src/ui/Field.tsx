@@ -9,6 +9,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from "react";
+import { typedDigits } from "#src/lib/typed-digits.ts";
 import styles from "#src/ui/form.module.css";
 import { given } from "#src/ui/given.ts";
 import { nameInfo } from "#src/ui/name-info.ts";
@@ -119,16 +120,32 @@ export function useFieldWiring(props: Readonly<{ "aria-invalid"?: unknown }>) {
   };
 }
 
-/** A text field; `code` draws it as a one-time code: large, spaced digits. */
+/** The boxes a phone shows its number keys for: those of an Arabic keyboard type digits no number is made of. */
+const NUMERIC: ReadonlySet<string | undefined> = new Set(["numeric", "decimal"]);
+
+/**
+ * A text field; `code` draws it as a one-time code: large, spaced digits. A box of numbers says `inputMode`, and what is
+ * typed in it is in Western digits before its page hears of it. It never is a `type="number"`, which takes no digit of an
+ * Arabic keyboard at all.
+ */
 export function Input({
   className,
   code = false,
+  onChange,
   ...props
 }: ComponentProps<"input"> & Readonly<{ code?: boolean }>) {
   return (
     <input
       {...useFieldWiring(props)}
       {...props}
+      onChange={
+        onChange !== undefined && NUMERIC.has(props.inputMode)
+          ? (typed) => {
+              typedDigits(typed.target);
+              onChange(typed);
+            }
+          : onChange
+      }
       className={join(styles.control, code && styles.codeInput, className)}
     />
   );

@@ -244,15 +244,17 @@ function LevelsForm({
   set,
   items,
   reload,
+  refresh,
 }: Speaks &
   Readonly<{
     table: XpTableAdmin;
     set: LevelTitlesAdmin;
     items: Items;
     reload: () => Promise<void>;
+    refresh: () => Promise<void>;
   }>) {
   const t = translatorFor(language);
-  const levels = useLevels(language, { table, set, reload });
+  const levels = useLevels(language, { table, set, reload, refresh });
   const { rows, typed, unsaved, busy, save, discard, backTable, backTitles, dialog } = levels;
   const becoming = levelsBecoming({ table, set }, { ...typed, rows }, items, language);
   const menuOf = (title: string, revertible: boolean, select: () => void) => (
@@ -269,7 +271,7 @@ function LevelsForm({
       <Split
         sideLast
         side={
-          <Section title={xp} look="sub" actions={menuOf(xp, table.revertible, backTable)}>
+          <Section title={xp} actions={menuOf(xp, table.revertible, backTable)}>
             <Curve language={language} rows={rows} />
           </Section>
         }
@@ -301,8 +303,12 @@ export function CatalogLevels({ language }: Speaks) {
   const table = useConsoleRead(XP_TABLE_API, readXpTable);
   const titles = useConsoleRead(LEVEL_TITLES_API, readLevelTitles);
   const given = useConsoleRead(ITEMS_API, readItems);
+  const all = [table, titles, given];
   const reload = async () => {
-    await Promise.all([table.reload(), titles.reload(), given.reload()]);
+    await Promise.all(all.map((read) => read.reload()));
+  };
+  const refresh = async () => {
+    await Promise.all(all.map((read) => read.refresh()));
   };
   return (
     <Answer language={language} read={table}>
@@ -317,6 +323,7 @@ export function CatalogLevels({ language }: Speaks) {
                   set={set}
                   items={items}
                   reload={reload}
+                  refresh={refresh}
                 />
               )}
             </Answer>

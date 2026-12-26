@@ -9,7 +9,6 @@ export function NotFoundScreen() {
   return (
     <Screen>
       <StateView
-        alert
         pose="lost"
         title={t("me.notFound")}
         action={{ label: t("nav.home"), onPress: () => router.replace("/home") }}

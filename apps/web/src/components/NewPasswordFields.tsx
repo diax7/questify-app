@@ -2,8 +2,9 @@
 
 import type { Language } from "@questify/shared";
 import { PasswordInput } from "#src/components/PasswordInput.tsx";
-import { translatorFor } from "#src/lib/language.ts";
-import type { NewPasswordErrors } from "#src/lib/new-password.ts";
+import { translatorFor, type Translate } from "#src/lib/language.ts";
+import type { Faults } from "#src/lib/entrance-faults.ts";
+import { passwordErrors, type NewPasswordErrors } from "#src/lib/new-password.ts";
 
 export type { NewPasswordErrors } from "#src/lib/new-password.ts";
 
@@ -59,8 +60,25 @@ export function NewPasswordFields({
   );
 }
 
-/** The two typed passwords, or undefined when they differ. */
-export function readNewPassword(form: FormData): string | undefined {
-  const password = String(form.get(NEW_PASSWORD_FIELD) ?? "");
-  return password === String(form.get(CONFIRM_PASSWORD_FIELD) ?? "") ? password : undefined;
+type PasswordFaults = Faults<typeof NEW_PASSWORD_FIELD | typeof CONFIRM_PASSWORD_FIELD>;
+
+/** What the page itself can say about the two typed passwords, by the names of their fields. */
+export function newPasswordFaults(form: FormData, t: Translate): PasswordFaults {
+  const [password = "", again = ""] = [NEW_PASSWORD_FIELD, CONFIRM_PASSWORD_FIELD].map((name) =>
+    String(form.get(name) ?? ""),
+  );
+  const { password: weak, confirm } = passwordErrors(password, again, t) ?? {};
+  return {
+    ...(weak === undefined ? {} : { [NEW_PASSWORD_FIELD]: weak }),
+    ...(confirm === undefined ? {} : { [CONFIRM_PASSWORD_FIELD]: confirm }),
+  };
 }
+
+/** The same as these fields take it. */
+export const errorsOf = (faults: PasswordFaults): NewPasswordErrors => {
+  const { [NEW_PASSWORD_FIELD]: password, [CONFIRM_PASSWORD_FIELD]: confirm } = faults;
+  return {
+    ...(password === undefined ? {} : { password }),
+    ...(confirm === undefined ? {} : { confirm }),
+  };
+};

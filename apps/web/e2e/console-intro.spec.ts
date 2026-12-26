@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { CHANGED_MEANWHILE, colleague, heldBy } from "#e2e/colleague.ts";
 import { openMore, openPageMenu } from "#e2e/nav.ts";
 import { API_ORIGIN, CONTROL_PORT } from "#e2e/paths.ts";
 
@@ -36,6 +37,14 @@ async function published(page: Page): Promise<string[]> {
 
 const cardRows = (page: Page) =>
   page.getByRole("list", { name: /^(Cards|البطاقات)$/ }).getByRole("listitem");
+
+/** Puts back what a test and its colleague changed, whatever state it ended in. */
+let putBack: (() => Promise<void>) | undefined;
+test.afterEach(async () => {
+  const restore = putBack;
+  putBack = undefined;
+  await restore?.();
+});
 
 test("cards move and hide, a save reaches the apps at once, and the last change is undone", async ({
   page,
@@ -124,4 +133,37 @@ test("in Arabic the page reads right to left and a card moves, saves and goes ba
   await expect(page.getByText("عدنا إلى ما قبل التغيير.")).toBeVisible();
   expect(await published(page)).toEqual(SHIPPED);
   await expectNoSidewaysScroll(page);
+});
+
+test("cards a colleague arranged meanwhile are not saved over, and not taken back", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "the intro is one document for the platform");
+  test.setTimeout(120_000);
+  await asAdmin(page, info.project.name);
+  await page.goto("/en/console/intro");
+  await expect(cardRows(page)).toHaveCount(4);
+  const hiddenNow = async () =>
+    (await heldBy<{ hidden: string[] }>(page, "/catalog/player-intro")).hidden;
+  const theirs = (hidden: readonly string[]) =>
+    colleague(page, "PUT", "/catalog/player-intro", { order: SHIPPED, hidden });
+  putBack = () => theirs([]);
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  const join = page.getByRole("checkbox", { name: "Show Join an event" });
+
+  await join.uncheck();
+  await theirs(["points"]);
+  await save.click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(join).not.toBeChecked();
+  expect(await hiddenNow()).toEqual(["points"]);
+  await save.click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(await hiddenNow()).toEqual(["join"]);
+
+  await theirs(["quests"]);
+  await (await openPageMenu(page)).getByRole("menuitem", { name: "Undo the last change" }).click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  expect(await hiddenNow()).toEqual(["quests"]);
+  await expect(page.getByRole("checkbox", { name: "Show Complete quests" })).not.toBeChecked();
 });

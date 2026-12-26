@@ -3,10 +3,16 @@
 import { formatEventTime, type Language } from "@questify/shared";
 import { useRef, useState, type ReactNode } from "react";
 import { Awaited } from "#src/components/organizer/Awaited.tsx";
-import { eventApi, eventPages, useEventInfo } from "#src/components/organizer/EventScope.tsx";
+import {
+  eventApi,
+  eventPages,
+  useEventInfo,
+  type EventInfo,
+} from "#src/components/organizer/EventScope.tsx";
 import { useEventRead } from "#src/components/organizer/use-event-read.ts";
 import { useEventZone } from "#src/components/organizer/use-event-zone.ts";
 import { ActivityChart } from "#src/components/overview/ActivityChart.tsx";
+import { useEndEvent } from "#src/components/overview/EventHead.tsx";
 import { LiveNumbers } from "#src/components/run/LiveNumbers.tsx";
 import { RoomDrawers, votesOf } from "#src/components/run/RoomDrawers.tsx";
 import { RoomFeed } from "#src/components/run/RoomFeed.tsx";
@@ -35,6 +41,7 @@ import { Failed } from "#src/ui/Failed.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { Late } from "#src/ui/Late.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
+import { RowMenu } from "#src/ui/RowMenu.tsx";
 import { Stack, SubHeading, Toolbar } from "#src/ui/Section.tsx";
 import { Skeleton } from "#src/ui/Skeleton.tsx";
 import { StateView } from "#src/ui/StateView.tsx";
@@ -73,12 +80,12 @@ function QuickActions({
   return (
     <Toolbar>
       {boostsOn ? (
-        <Button onClick={() => address.edit("double")}>
+        <Button changes onClick={() => address.edit("double")}>
           <Icon name="bolt" />
           {t("boosts.page.title")}
         </Button>
       ) : null}
-      <Button onClick={() => address.edit("give")}>
+      <Button changes onClick={() => address.edit("give")}>
         <Icon name="award" />
         {t("studio.menu.give")}
       </Button>
@@ -290,6 +297,19 @@ function Room({ place, open }: Readonly<{ place: Place; open: boolean }>) {
   );
 }
 
+/** What can be done with the event itself while it runs, behind the room's "⋯". */
+function RoomMenu({ info }: Readonly<{ info: EventInfo }>) {
+  const { language } = info;
+  const t = useTranslator(language);
+  const { line, dialog } = useEndEvent(info);
+  return (
+    <>
+      <RowMenu language={language} title={t("control.title")} items={[line]} />
+      {dialog}
+    </>
+  );
+}
+
 /**
  * The live control room (T-603): the evening in numbers, what runs right now, every quest with what the team can do about
  * it, and who just finished what. Everything is done from here without leaving it (FR-1025 to FR-1027).
@@ -297,7 +317,8 @@ function Room({ place, open }: Readonly<{ place: Place; open: boolean }>) {
 export function ControlRoom(place: Place) {
   const { language } = place;
   const t = useTranslator(language);
-  const stage = roomStage(useEventInfo()?.facts?.statusNow);
+  const info = useEventInfo();
+  const stage = roomStage(info?.facts?.statusNow);
   const { edit } = useDrawerAddress();
   return (
     <Stack>
@@ -312,6 +333,7 @@ export function ControlRoom(place: Place) {
             </Button>
           ) : undefined
         }
+        menu={stage === "live" && info?.owner === true ? <RoomMenu info={info} /> : undefined}
       />
       {stage === "before" ? (
         <NotYet place={place} />

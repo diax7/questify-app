@@ -44,7 +44,7 @@ function stateOf(result: Awaited<ReturnType<typeof requestJson>>): State {
 function Answers({ language, question }: Readonly<{ language: Language; question: Question }>) {
   const t = translatorFor(language);
   return (
-    <Section title={<span dir="auto">{textFor(question.text, language)}</span>}>
+    <Section look="section" title={<span dir="auto">{textFor(question.text, language)}</span>}>
       <Muted>
         {t("quests.survey.answeredCount", { count: formatNumber(question.answered, language) })}
       </Muted>

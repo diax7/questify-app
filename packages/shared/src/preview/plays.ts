@@ -11,7 +11,7 @@ import {
   valueOf,
   type FeatureOn,
 } from "#src/preview/quests";
-import { textOf, type Sample } from "#src/preview/sample";
+import { momentOf, textOf, type Sample } from "#src/preview/sample";
 import type { PreviewCategory, PreviewQuest } from "#src/preview/team";
 
 /**
@@ -54,7 +54,7 @@ const gameRules = z.object({
 type Opened = Readonly<{
   quest: PreviewQuest;
   done: boolean;
-  /** The dashboard's clock, which a page counts its own time by. */
+  /** The time on the phone, which a page counts its own by. */
   now: string;
 }>;
 
@@ -143,14 +143,13 @@ export function playBodies(
   categories: readonly PreviewCategory[],
   on: FeatureOn,
   sample: Sample,
-  now: Date,
 ): PreviewAnswers {
   const shown = shownCategories(categories, on, sample);
   const done = doneQuests(shown, sample);
   const answered = shown
     .flatMap((category) => category.quests)
     .map((quest) => {
-      const opened = { quest, done: done.has(quest.id), now: now.toISOString() };
+      const opened = { quest, done: done.has(quest.id), now: momentOf(sample) };
       return [`/v1/quests/${quest.id}/${quest.type}`, BODIES[quest.type]?.(opened)] as const;
     })
     .filter(([, body]) => body !== undefined);

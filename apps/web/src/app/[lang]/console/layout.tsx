@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AllTexts } from "#src/components/AllTexts.tsx";
 import { ConsoleShell } from "#src/components/ConsoleShell.tsx";
 import { consolePage } from "#src/lib/console-page.ts";
 
@@ -12,5 +13,9 @@ type Props = Readonly<{ children: ReactNode; params: Promise<{ lang: string }> }
 export default async function ConsoleLayout({ children, params }: Props) {
   const { lang } = await params;
   const page = await consolePage(lang);
-  return <ConsoleShell page={page}>{children}</ConsoleShell>;
+  return (
+    <AllTexts>
+      <ConsoleShell page={page}>{children}</ConsoleShell>
+    </AllTexts>
+  );
 }

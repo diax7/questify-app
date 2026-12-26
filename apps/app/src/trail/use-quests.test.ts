@@ -69,8 +69,8 @@ function roadOf(trail: Trail) {
   const stages = view?.categories ?? [];
   const quests = stages.flatMap((stage) => stage.quests);
   return {
-    lights: lastOf(newlyLit(stages, []), "vote"),
-    lit: litOf(stages).length,
+    lights: lastOf(newlyLit(stages, null, []), "vote"),
+    lit: litOf(stages, null).length,
     gave: quests[0]?.earned,
     next: view === null ? null : nextStop(view)?.id,
     place: quests[1]?.placeName?.en ?? null,

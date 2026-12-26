@@ -17,6 +17,7 @@ export const aQuest = (id: string, fields: Partial<Quest> = {}): Quest => ({
   waiting: 0,
   waitingPoints: null,
   livePoll: false,
+  skipped: false,
   lock: null,
   steps: null,
   item: null,
@@ -57,6 +58,6 @@ export const aStage = (
 
 /** A live event's list. It names no next quest, as an older server does not: a test about that adds `upNextId`. */
 export const aList = (...categories: readonly Category[]): QuestsView => ({
-  event: { statusNow: "live", timezone: "Asia/Riyadh" },
+  event: { statusNow: "live", timezone: "Asia/Riyadh", startsAt: null, endsAt: null },
   categories,
 });

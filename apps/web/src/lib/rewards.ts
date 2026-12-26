@@ -168,10 +168,6 @@ const between = (value: number, low: number, high: number) =>
 export const rewardProblems = (draft: RewardDraft, unitsOut = 0): readonly RewardField[] =>
   REFUSALS.filter(([, refused]) => refused(draft, unitsOut)).map(([field]) => field);
 
-/** The first of them. */
-export const rewardProblem = (draft: RewardDraft, unitsOut = 0): RewardField | undefined =>
-  rewardProblems(draft, unitsOut)[0];
-
 const stockRefused = (draft: RewardDraft, unitsOut: number): boolean =>
   draft.kind !== "digital" && !between(draft.stock, Math.max(0, unitsOut), 100_000);
 
@@ -255,19 +251,24 @@ const shopBody = ({
   reservation,
 });
 
+/** The entries of `now` that are not the same in `before`. */
+const differentIn = (
+  now: Readonly<Record<string, unknown>>,
+  before: Readonly<Record<string, unknown>>,
+): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(now).filter(([field, value]) => value !== before[field]));
+
 /**
  * The body of `PUT …/shop`: only what is different from `saved`, the settings as they were last read. The API keeps a
  * setting that is left out, so what a co-editor changed meanwhile stays, and the days of a closed shop are never sent
- * (ADR-336). The rules are one setting: both languages go as soon as one is different, since the API reads a language
- * left out of them as empty.
+ * (ADR-336). The rules are kept one language at a time, so two people who write one each do not overwrite each other.
  */
 export function shopRequest(settings: ShopSettings, saved: ShopSettings): Record<string, unknown> {
-  const before: Readonly<Record<string, unknown>> = shopBody(saved);
-  return Object.fromEntries(
-    Object.entries(shopBody(settings)).filter(
-      ([field, value]) => JSON.stringify(value) !== JSON.stringify(before[field]),
-    ),
-  );
+  const { rules: rulesBefore, ...before } = shopBody(saved);
+  const { rules, ...now } = shopBody(settings);
+  const changed = differentIn(now, before);
+  const written = differentIn(rules, rulesBefore);
+  return Object.keys(written).length === 0 ? changed : { ...changed, rules: written };
 }
 
 /** True when this save turns prize reservation Off, which asks first and names the prizes still held (FR-1834). */
@@ -332,11 +333,6 @@ export function firstColumn(csv: string): string {
       return (cell ?? "").replaceAll('""', '"');
     })
     .join("\n");
-}
-
-/** The digital rewards to warn about (FR-512), in the list's order. */
-export function lowCodeRewards(rewards: readonly RewardView[]): RewardView[] {
-  return rewards.filter((reward) => reward.lowCodes);
 }
 
 /** At most this many of a reward are left when the team is told: a tenth of its stock, and always the last one. */

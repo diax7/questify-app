@@ -7,10 +7,10 @@ import {
   type Language,
   type PlayerIntro,
 } from "@questify/shared";
-import { useState } from "react";
 import { Answer } from "#src/components/console/Answer.tsx";
 import { Order } from "#src/components/console/Order.tsx";
-import { useDocument } from "#src/components/console/use-document.ts";
+import { useDocument, type Document } from "#src/components/console/use-document.ts";
+import { useDraft } from "#src/components/console/use-draft.ts";
 import type { WebArtName } from "#src/lib/art-names.ts";
 import {
   PLAYER_INTRO_API,
@@ -36,21 +36,34 @@ const CARD_ART: Readonly<Record<IntroCardKey, WebArtName>> = {
   prizes: "treasure-closed",
 };
 
+const INTRO = {
+  path: PLAYER_INTRO_API,
+  api: PLAYER_INTRO_API,
+  read: readPlayerIntroRow,
+  saved: readPlayerIntroRow,
+  holds: (row: PlayerIntroRow) => row,
+} as const;
+
 function IntroEditor({
   language,
-  row: { intro, revertible },
+  document,
   reload,
-}: Speaks & Readonly<{ row: PlayerIntroRow; reload: () => Promise<void> }>) {
+}: Speaks & Readonly<{ document: Document<PlayerIntroRow>; reload: () => Promise<void> }>) {
   const t = translatorFor(language);
-  const { busy, save, back } = useDocument(language, PLAYER_INTRO_API, reload);
-  /** The cards being arranged, and the saved ones they began from: once those are others, these are over. */
-  const [draft, setDraft] = useState<Readonly<{ from: PlayerIntro; to: PlayerIntro }> | null>(null);
-  const list = draft !== null && samePlayerIntro(draft.from, intro) ? draft.to : intro;
+  const { intro, revertible } = document.known;
+  const { busy, save, back } = useDocument(language, document, reload);
+  const { draft: list, put, drop } = useDraft(intro, (saved): PlayerIntro => saved);
   const unsaved = !samePlayerIntro(list, intro);
   const send = async () => {
     // What was saved is no draft any more, so "Undo" shows the earlier one and not this one again.
-    if (await save({ order: list.order, hidden: list.hidden })) {
-      setDraft(null);
+    const { order, hidden } = list;
+    if (
+      await save(
+        (row) => row.intro,
+        () => ({ order, hidden }),
+      )
+    ) {
+      drop();
     }
   };
   const title = t("console.intro.title");
@@ -81,13 +94,13 @@ function IntroEditor({
         }))}
         list={list}
         saving={busy}
-        change={(to) => setDraft({ from: intro, to })}
+        change={put}
       />
       <SaveBar
         language={language}
         unsaved={unsaved}
         saving={busy}
-        discard={() => setDraft(null)}
+        discard={drop}
         save={() => void send()}
       />
     </>
@@ -107,7 +120,13 @@ export function IntroPage({ language }: Speaks) {
         <PageHeader title={t("console.intro.title")} info={infoTip(t, "console.intro.intro")} />
       )}
       <Answer language={language} read={read}>
-        {(row) => <IntroEditor language={language} row={row} reload={read.reload} />}
+        {(row) => (
+          <IntroEditor
+            language={language}
+            document={{ ...INTRO, known: row, renew: read.refresh }}
+            reload={read.reload}
+          />
+        )}
       </Answer>
     </Stack>
   );

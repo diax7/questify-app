@@ -15,7 +15,6 @@ import { useTranslator } from "#src/components/TermsScope.tsx";
 import type { Spot } from "#src/lib/map-board.ts";
 import { withPin, type PinKindNames } from "#src/lib/map-preview.ts";
 import { pinName, pinTyped } from "#src/lib/pin-form.ts";
-import { focusFirst } from "#src/ui/focus-first.ts";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 
 /** What a pin without a name is called on the phone: what it is, in the event's own words. */
@@ -79,7 +78,7 @@ export function PinDrawer({
   const send = async (sheet: HTMLFormElement) => {
     form.checked.send();
     if (!form.right || !(await save(steps))) {
-      focusFirst(sheet);
+      form.show(sheet);
     }
   };
   const add = t("maps.pin.add");

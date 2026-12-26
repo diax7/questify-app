@@ -205,22 +205,24 @@ type Props<Key extends string> = Opened &
 export const editorId = (list: string, key: string): string => `${list}-${key}`;
 
 /**
- * Tells a screen reader where an item stands once the list has its new order: among fixed ones that is not always where it
- * was put down.
+ * Tells a screen reader where an item stands, the fixed ones counted, once the list is drawn with it at the `place` it was
+ * moved to among those that move. A fast hand moves it on before each drawing is there: an older one says nothing.
  */
-function useTold<Key extends string>(items: readonly Item<Key>[]): (moved: Key) => void {
+function useTold<Key extends string>(items: readonly Item<Key>[], moving: readonly Key[]) {
   const { language, tell } = useDesign();
   const t = useTranslator(language);
-  const moved = useRef<Key | null>(null);
+  const moved = useRef<Readonly<{ key: Key; place: number }> | null>(null);
   useEffect(() => {
-    const place = items.findIndex(({ key }) => key === moved.current);
-    const item = items[place]?.title;
-    if (item === undefined) return;
+    if (moved.current === null) return;
+    const { key, place } = moved.current;
+    if (moving.indexOf(key) !== place) return;
     moved.current = null;
-    tell(t("design.position", { item, position: place + 1, total: items.length }));
+    const position = items.findIndex((item) => item.key === key) + 1;
+    const item = items[position - 1]?.title ?? "";
+    tell(t("design.position", { item, position, total: items.length }));
   });
-  return (key) => {
-    moved.current = key;
+  return (key: Key, place: number) => {
+    moved.current = { key, place };
   };
 }
 
@@ -242,11 +244,11 @@ export function OrderList<Key extends string>({
   const ownId = useId();
   const id = givenId ?? ownId;
   const box = useRef<HTMLDivElement>(null);
-  const tellPlace = useTold(items);
   const byKey = new Map(items.map((item) => [item.key, item]));
   const moving = items.filter((item) => !("fixed" in item)).map(({ key }) => key);
+  const tellPlace = useTold(items, moving);
   const put = (key: Key, place: number) => {
-    tellPlace(key);
+    tellPlace(key, place);
     move(key, place);
   };
   // A row in the hand is over the rows as they are drawn, the fixed ones among them.

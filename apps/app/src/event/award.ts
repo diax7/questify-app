@@ -1,5 +1,6 @@
 import { isRecordedAgain } from "#src/event/amount.ts";
 import type { ResultAnswer } from "#src/event/games.ts";
+import { isAllDone } from "#src/event/next-stop.ts";
 import type { QuizStep } from "#src/event/plays.ts";
 import {
   paidExtrasOf,
@@ -10,7 +11,7 @@ import {
   type Quest,
   type QuestsView,
 } from "#src/event/quests-api.ts";
-import { countsForStage, isAllDone, isStageDone, inStage } from "#src/event/quest-state.ts";
+import { countsForStage, isStageDone, inStage } from "#src/event/quest-state.ts";
 import type { SendAnswer } from "#src/event/submissions.ts";
 import type { Bilingual } from "#src/i18n/text.ts";
 import type { LevelUp } from "#src/questify/level.ts";
@@ -40,7 +41,7 @@ export const lastTry = (end: Exclude<ResultAnswer, { kind: "passed" }>): Paid =>
   end.kind === "short" ? { ...end, points: 0, spent: true } : NOTHING_WON;
 
 /** What a finished quest is shown by. */
-export type NamedQuest = Pick<Quest, "id" | "type" | "title">;
+export type NamedQuest = Pick<Quest, "id" | "type" | "title"> & Partial<Pick<Quest, "submission">>;
 
 /**
  * The same with what it is worth (a quest worth nothing is won with nothing) and, where it is known, how often it was done
@@ -72,6 +73,8 @@ export type Award = Readonly<{
   quiz: Score | null;
   /** The bonus for being among the first, with the player's own place; one that was missed is not here. */
   first: Readonly<{ slots: number; points: number; place: number }> | null;
+  /** That bonus was still there when the player answered, and somebody else has it now. */
+  firstGone: boolean;
   streak: Readonly<{ days: number; points: number }> | null;
   item: ItemGiven | null;
   level: LevelUp | null;
@@ -114,7 +117,12 @@ function modeOf(quest: Pick<Quest, "points"> | null, answer: Paid): Award["mode"
 }
 
 /** What the phone knows as a paying answer arrives: the event it is in, and the player's numbers there until now. */
-export type Standing = PlayerNumbers & Readonly<{ eventId: string }>;
+export type Standing = PlayerNumbers &
+  Readonly<{
+    eventId: string;
+    /** The quest still held out its bonus for the first. */
+    offered?: boolean | undefined;
+  }>;
 
 function purseOf(quest: NamedQuest | null, answer: Paid, eventId: string): Award["paidIn"] {
   if (answer.eventId !== null) return answer.eventId === eventId ? "here" : "elsewhere";
@@ -127,6 +135,10 @@ const firstOf = (bonus: PaidExtras["firstBonus"]): Award["first"] =>
     ? null
     : { slots: bonus.slots, points: bonus.points, place: bonus.place };
 
+/** The bonus the quest still held out, and that the answer came too late for. */
+const goneOf = (bonus: PaidExtras["firstBonus"], offered: boolean | undefined): boolean =>
+  offered === true && bonus?.place === null;
+
 /** The stage whose bonus came with the answer. */
 const paidStage = (bonus: PaidExtras["bonus"]): Award["stage"] =>
   bonus === null ? null : { name: bonus.category, points: bonus.points, item: bonus.item };
@@ -135,7 +147,7 @@ const paidStage = (bonus: PaidExtras["bonus"]): Award["stage"] =>
 export function awardOf(
   quest: PayingQuest | null,
   answer: Paid,
-  { eventId, ...before }: Standing,
+  { eventId, offered, ...before }: Standing,
 ): Award {
   return {
     quest,
@@ -146,6 +158,7 @@ export function awardOf(
     before,
     quiz: answer.quiz ?? null,
     first: firstOf(answer.firstBonus),
+    firstGone: goneOf(answer.firstBonus, offered),
     streak: answer.streakBonus,
     item: answer.item,
     level: answer.levelUp,

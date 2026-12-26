@@ -254,7 +254,7 @@ function Ticket({ language, ticket, back }: About & Readonly<{ back: Back }>) {
         }
       />
       <div className={styles.narrow}>
-        <Section title={t("hq.ticket.text")} look="sub">
+        <Section title={t("hq.ticket.text")}>
           <Prose id={textId} dir="auto">
             {ticket.text}
           </Prose>

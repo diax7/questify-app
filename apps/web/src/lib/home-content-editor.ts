@@ -143,6 +143,12 @@ export function moveWithin<T>(items: readonly T[], index: number, step: -1 | 1):
   );
 }
 
+/** The entries' own numbers: the ones they have, and one that is not in use for each that has come at the end. */
+export function numbered(known: readonly number[], count: number): readonly number[] {
+  const free = Math.max(0, ...known) + 1;
+  return Array.from({ length: count }, (_none, at) => known[at] ?? free + at - known.length);
+}
+
 /** The blocks and sections that wait for the organizer's words, and whether they have any. */
 const WRITTEN: Readonly<Partial<Record<string, (content: HomeContent) => boolean>>> = {
   banner: ({ banner }) => banner.length > 0,
@@ -154,9 +160,18 @@ const WRITTEN: Readonly<Partial<Record<string, (content: HomeContent) => boolean
   contacts: ({ contacts }) => contacts.length > 0,
 };
 
-/** Whether the app draws nothing for a block or section, shown or not, because nobody has written anything for it yet. */
-export const isUnwritten = (key: string, content: HomeContent): boolean =>
-  WRITTEN[key]?.(content) === false;
+/** The words a card cannot do without: a title alone is no card, and a countdown says what it counts to. */
+const wordsOf = (card: HomeCard) => (card.kind === "text" ? card.body : card.label);
+
+/** Whether the app draws nothing for a block, section or card, shown or not, because its words are not written yet. */
+export function isUnwritten(key: string, content: HomeContent): boolean {
+  const card = content.cards.find(({ id }) => cardKey(id) === key);
+  if (card === undefined) {
+    return WRITTEN[key]?.(content) === false;
+  }
+  const { ar, en } = wordsOf(card);
+  return ar.trim() === "" && en.trim() === "";
+}
 
 /** The label of a Home row: a block's title, or a card's own words (its kind's name while it has none). */
 export function homeLabel(

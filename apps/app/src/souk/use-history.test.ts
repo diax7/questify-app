@@ -33,6 +33,13 @@ const { useHistory } = await import("#src/souk/use-history.ts");
 const shop = (balance: number, state = "open") =>
   answered({ shop: { state, desk: { state: "open" } }, balance, rewards: [], redemptions: [] });
 const opens = () => runHook(() => useHistory("fair"));
+/** The page is open, and its question about the purse is answered later. */
+async function asks() {
+  const answers: ((answer: AuthedResult) => void)[] = [];
+  server.says["shop"] = () => new Promise((resolve) => answers.push(resolve));
+  const page = await opens();
+  return { late: (answer: AuthedResult) => page.does(() => answers[0]!(answer)) };
+}
 
 beforeEach(() => {
   screen.shown();
@@ -73,11 +80,18 @@ describe("the purse over the points history", () => {
   });
 
   it("is nobody's any more when the player signed out while it was on its way", async () => {
-    const answers: ((answer: AuthedResult) => void)[] = [];
-    server.says["shop"] = () => new Promise((resolve) => answers.push(resolve));
-    const page = await opens();
+    const { late } = await asks();
     emptyPurses();
-    await page.does(() => answers[0]!(shop(140)));
+    await late(shop(140));
     expect(balanceOf("fair")).toBeNull();
+  });
+
+  it("keeps the number that came meanwhile: points that are spent do not come back", async () => {
+    noteBalance("fair", 140);
+    const { late } = await asks();
+    // The player has reserved a prize of 40 before the answer came, which tells how it was before.
+    noteBalance("fair", 100);
+    await late(shop(140));
+    expect(balanceOf("fair")).toBe(100);
   });
 });

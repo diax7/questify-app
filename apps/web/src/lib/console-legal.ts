@@ -2,6 +2,7 @@ import {
   HELP_ID,
   fillLegalPlaces,
   helpAdminListSchema,
+  helpAdminSchema,
   helpDocSchema,
   legalAdminListSchema,
   legalPublishSchema,
@@ -47,6 +48,12 @@ export function readLegal(body: unknown): LegalDocuments | undefined {
 export function readHelp(body: unknown): HelpAdmin[] | undefined {
   const parsed = helpAdminListSchema.safeParse(body);
   return parsed.success ? parsed.data.articles : undefined;
+}
+/** The article as the API answers a save, as a list of one. */
+export function readSavedHelp(body: unknown): HelpAdmin[] | undefined {
+  const article = typeof body === "object" && body !== null ? Reflect.get(body, "article") : null;
+  const parsed = helpAdminSchema.safeParse(article);
+  return parsed.success ? [parsed.data] : undefined;
 }
 export function readPublicText(body: unknown): LegalText | undefined {
   const parsed = legalTextSchema.safeParse(body);

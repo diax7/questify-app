@@ -191,14 +191,14 @@ export function TitleDrawer({
 }: Speaks & Readonly<{ at: number; levels: Levels; becoming: readonly Becoming[] }>) {
   const t = translatorFor(language);
   const { close } = useDrawerAddress();
-  const { typed, wrong, wrongNames, busy, changeTitle, removeTitle, save } = levels;
+  const { typed, wrong, wrongNames, busy, isFirst, changeTitle, removeTitle, save } = levels;
   const title = typed.titles[at];
   if (title === undefined) {
     return null;
   }
   const { name, levelFrom } = title;
   const marked = wrong.has(titleKey(at));
-  const first = levelFrom === "1" && !wrongNames.has(`${at}.levelFrom`);
+  const first = isFirst(at);
   const from = wholeNumber(levelFrom);
   return (
     <FormDrawer

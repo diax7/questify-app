@@ -116,6 +116,12 @@ export function controlViewOf(body: unknown): ControlView | undefined {
   };
 }
 
+/** That number of the room's answer, for a page that shows nothing else of it; undefined when the body is not one. */
+export function questsDoneOf(body: unknown): number | undefined {
+  const view = controlViewOf(body);
+  return view === undefined ? undefined : questsDone(view);
+}
+
 /**
  * A quest's completion rate as a whole percent of the event's active players, 0 when nobody has joined and never over
  * 100 (a member removed after completing still counts as a completion).
@@ -140,29 +146,3 @@ const METHOD_LABELS: Readonly<Record<string, MessageKey>> = {
 /** How a completion happened, in words: a scan or a typed code at a station, a staff award, else an action in the app. */
 export const methodLabelOf = (method: string): MessageKey =>
   METHOD_LABELS[method] ?? "control.method.app";
-
-/** What the room needs to know about the event it controls: its clock, whether it is over, and its two switches. */
-export type RoomEvent = Readonly<{
-  timeZone: string;
-  /** Ended or archived: the numbers stay, the buttons go. */
-  closed: boolean;
-  flashOn: boolean;
-  boostsOn: boolean;
-}>;
-
-/** The event as the room reads it; before it has loaded, the Riyadh clock and every switch on. */
-export function roomEventOf(
-  event: Readonly<{
-    timezone: string;
-    statusNow: string;
-    flashQuests: boolean;
-    boosts: boolean;
-  }> | null,
-): RoomEvent {
-  return {
-    timeZone: event?.timezone ?? "Asia/Riyadh",
-    closed: event?.statusNow === "ended" || event?.statusNow === "archived",
-    flashOn: event?.flashQuests !== false,
-    boostsOn: event?.boosts !== false,
-  };
-}

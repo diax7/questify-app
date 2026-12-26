@@ -109,6 +109,7 @@ function About({
           eventId={eventId}
           imageId={goal.image}
           label={name}
+          size="small"
           style={[s.picture, { width: size, height: size }]}
           fallback={<Art name={art} size={size} dim={goal.soldOut} />}
         />

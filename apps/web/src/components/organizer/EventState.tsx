@@ -66,7 +66,13 @@ export function EventState({
   );
 }
 
-/** Beside a page's title: on the event's own page alone. On its other pages the event's state stands once, with its name. */
+/**
+ * Beside the title of the event's own page, and only while it leads on: to what opens an event that is not open yet. How an
+ * event stands is said once, with its name over the menu.
+ */
 export function TitleState({ language }: Readonly<{ language: Language }>) {
-  return useEventPage() === "" ? <EventState language={language} /> : null;
+  const info = useEventInfo();
+  const own = useEventPage() === "";
+  const closed = info !== null && standingOf(info)?.closed === true;
+  return own && closed ? <EventState language={language} /> : null;
 }

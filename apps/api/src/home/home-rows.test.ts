@@ -82,6 +82,7 @@ const questRow = (fields: Record<string, unknown> = {}) => ({
   first_bonus_points: null,
   first_bonus_slots: null,
   first_bonus_place: null,
+  submission_accepts: null,
   place_ar: null,
   place_en: null,
   minutes: null,
@@ -262,6 +263,7 @@ describe("the next quest (ADR-845)", () => {
       quizMaxPoints: 40,
       placeName: { ar: "القاعة ب", en: null },
       minutes: 15,
+      submission: null,
     });
   });
 });

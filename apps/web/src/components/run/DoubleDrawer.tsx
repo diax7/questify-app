@@ -137,11 +137,9 @@ function BoostFields({
       />
       <Field label={t("liveOps.boostMinutes")} error={problem("minutes")}>
         <Input
-          type="number"
           inputMode="numeric"
+          autoComplete="off"
           dir="ltr"
-          min={1}
-          max={FLASH_MAX_MINUTES}
           value={draft.minutes}
           disabled={busy}
           onBlur={checked.leave("minutes")}

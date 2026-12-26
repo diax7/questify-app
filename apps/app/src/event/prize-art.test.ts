@@ -17,14 +17,14 @@ describe("the picture of something to win", () => {
 });
 
 describe("the picture of a prize of the ranking", () => {
-  it("is the medal of its place, and of the first of its places while all of them have one", () => {
+  it("is the medal of the one place that wins it", () => {
     expect(placeArt(prize(1, 1, "The golden lantern"))).toBe("medal-gold");
-    expect(placeArt(prize(2, 3, "The silver lantern"))).toBe("medal-silver");
+    expect(placeArt(prize(2, 2, "The silver lantern"))).toBe("medal-silver");
     expect(placeArt(prize(3, 3, "The copper lantern"))).toBe("medal-bronze");
-    expect(placeArt(prize(1, 3, "Dinner by the fire"))).toBe("medal-gold");
   });
 
-  it("is the thing itself once a place without a medal wins it too", () => {
+  it("is the thing itself for several places, or for one without a medal", () => {
+    expect(placeArt(prize(1, 3, "Coffee by the fire"))).toBe("reward-coffee");
     expect(placeArt(prize(4, 10, "Trail gift box"))).toBe("reward-gift");
     expect(placeArt(prize(3, 10, "Coffee for two"))).toBe("reward-coffee");
     expect(placeArt(prize(11, 20, "Night walk", "جولة ليلية", "experience"))).toBe("reward-ticket");
@@ -33,7 +33,7 @@ describe("the picture of a prize of the ranking", () => {
   it("differs for every prize of a usual list", () => {
     const list = [
       prize(1, 1, "The golden lantern"),
-      prize(2, 3, "The silver lantern"),
+      prize(2, 2, "The silver lantern"),
       prize(4, 10, "Trail gift box"),
       prize(11, 30, "Brass lantern pin"),
     ].map(placeArt);

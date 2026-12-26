@@ -19,5 +19,6 @@ export function explainItem(
         label: t("setup.explain"),
         icon: "help",
         href: setupPath(place, { step, only: true, from: slug }),
+        changes: true,
       };
 }

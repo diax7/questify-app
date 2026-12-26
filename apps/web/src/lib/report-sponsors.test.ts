@@ -59,10 +59,11 @@ function told(figures: Parameters<typeof broughtBy>[0], links: readonly Link[]) 
 
 const nothing = {
   quests: quests(),
+  done: 0,
   economy: economy({}),
   souvenirs: souvenirs({}),
   results: { places: [] },
-  items: [],
+  items: 0,
 };
 
 describe("what a sponsor brought", () => {

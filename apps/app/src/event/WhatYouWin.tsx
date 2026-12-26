@@ -1,12 +1,11 @@
 import {
-  EXPEDITION as c,
   formatNumber,
   publicPicturePath,
   type PublicPrize,
   type PublicReward,
 } from "@questify/shared";
 import { useCallback, useState } from "react";
-import { Image, StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { api, apiOrigin } from "#src/api/app-session.ts";
 import { useFresh } from "#src/api/use-fresh.ts";
 import { Art } from "#src/art/Art.tsx";
@@ -15,6 +14,7 @@ import { Amount } from "#src/components/Amount.tsx";
 import { Section } from "#src/components/Card.tsx";
 import { Row, Rows } from "#src/components/Row.tsx";
 import { useJoinCode } from "#src/event/BeforeStart.tsx";
+import { Arriving } from "#src/event/OrganizerImage.tsx";
 import { placeArt } from "#src/event/prize-art.ts";
 import { fetchWinnings, type Winnings } from "#src/event/what-you-win.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
@@ -46,22 +46,18 @@ function usePlaces(): (prize: PublicPrize) => string {
 /** The organizer's picture of a reward; without one, or when it cannot be read, the picture we have for such a thing. */
 function RewardPicture({ reward, code }: Readonly<{ reward: PublicReward; code: string }>) {
   const [lost, setLost] = useState(false);
-  if (!reward.image || lost)
-    return (
-      <Art
-        name={rewardArt({ name: reward.name, kind: "item", section: reward.section })}
-        size={44}
-      />
-    );
+  const { name, section, id, image } = reward;
+  const ours = <Art name={rewardArt({ name, kind: "item", section })} size={44} />;
+  if (!image || lost) return ours;
   return (
-    <Image
-      source={{ uri: `${apiOrigin}${publicPicturePath(code, `prize-${reward.id}`)}` }}
-      accessible={false}
-      importantForAccessibility="no"
-      resizeMode="cover"
-      onError={() => setLost(true)}
-      style={s.photo}
-    />
+    <View aria-hidden style={s.photo}>
+      <Arriving
+        address={`${apiOrigin}${publicPicturePath(code, `prize-${id}`, "small")}`}
+        resizeMode="cover"
+        instead={ours}
+        onLost={() => setLost(true)}
+      />
+    </View>
   );
 }
 
@@ -105,5 +101,5 @@ export function WhatYouWin() {
 }
 
 const s = StyleSheet.create({
-  photo: { width: 44, height: 44, borderRadius: 10, backgroundColor: c.page },
+  photo: { width: 44, height: 44, borderRadius: 10, overflow: "hidden" },
 });

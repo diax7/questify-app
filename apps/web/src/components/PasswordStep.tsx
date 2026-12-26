@@ -2,9 +2,13 @@
 
 import type { Language } from "@questify/shared";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { EmailField } from "#src/components/EmailField.tsx";
+import { useFaults } from "#src/components/use-faults.ts";
+import { emailFault, passwordFault, typedIn } from "#src/lib/entrance-faults.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { postJson } from "#src/lib/post-json.ts";
 import { describeProblem } from "#src/lib/sign-in-errors.ts";
+import { smallArt } from "#src/lib/site-pictures.ts";
 import { AppLink } from "#src/ui/AppLink.tsx";
 import { Button } from "#src/ui/Button.tsx";
 import { Notice } from "#src/ui/Feedback.tsx";
@@ -21,7 +25,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function SignTitle({ who, children }: Readonly<{ who: string; children: ReactNode }>) {
   return (
     <div className={styles.signTitle}>
-      <img alt="" src="/expedition/v3-lantern.webp" width={52} height={52} />
+      <img alt="" src={smallArt("lantern-lit")} width={52} height={52} />
       <div>
         <strong>{who}</strong>
         {children}
@@ -49,6 +53,18 @@ function OtherWays({ language, signUp }: Readonly<{ language: Language; signUp: 
   );
 }
 
+const PASSWORD_ID = "staff-password";
+const PROBLEM_ID = "password-problem";
+
+/** What a screen reader says with the password: what is wrong with the field, and what the server said. */
+function saidOfPassword(fault: string | undefined, problem: string | null): string | undefined {
+  const ids = [
+    ...(fault === undefined ? [] : [`${PASSWORD_ID}-error`]),
+    ...(problem === null ? [] : [PROBLEM_ID]),
+  ];
+  return ids.length === 0 ? undefined : ids.join(" ");
+}
+
 /** Step 1: email and password. On success the API emails a code and answers with the challenge token. */
 export function PasswordStep({
   language,
@@ -67,6 +83,10 @@ export function PasswordStep({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
+  const { faults, passes, typed } = useFaults((card) => {
+    const form = new FormData(card);
+    return { ...emailFault(form, t), ...passwordFault(form, t) };
+  });
   const passwordField = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (problem !== null) {
@@ -78,11 +98,12 @@ export function PasswordStep({
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const email = String(form.get("email") ?? "").trim();
-    const password = String(form.get("password") ?? "");
+    const email = typedIn(form, "email").trim();
+    const password = typedIn(form, "password");
+    setProblem(null);
+    if (!passes(event.currentTarget)) return;
     setBusy(true);
     setShown(false);
-    setProblem(null);
     const result = await postJson("/v1/staff/auth/password", { email, password });
     setBusy(false);
     const token = isRecord(result.body) ? result.body["challengeToken"] : undefined;
@@ -93,27 +114,21 @@ export function PasswordStep({
     setProblem(describeProblem(result.body, language, t).text);
   };
 
-  const describedBy = problem === null ? undefined : "password-problem";
   return (
-    <Form onSubmit={(event) => void submit(event)} noValidate={false}>
+    <Form noValidate onInput={typed} onSubmit={(event) => void submit(event)}>
       {title ?? (
         <SignTitle who={t("trail.teamSignIn")}>
           <PageHeader titleId="sign-in-title" title={t("staff.signIn")} />
         </SignTitle>
       )}
-      <Field label={t("staff.email")}>
-        <Input
-          name="email"
-          type="email"
-          dir="ltr"
-          autoComplete="email"
-          defaultValue={known}
-          required
-          readOnly={busy}
-          aria-describedby={describedBy}
-        />
-      </Field>
-      <Field id="staff-password" label={t("staff.password")}>
+      <EmailField
+        language={language}
+        known={known}
+        disabled={busy}
+        error={faults.email}
+        problemId={problem === null ? undefined : PROBLEM_ID}
+      />
+      <Field id={PASSWORD_ID} label={t("staff.password")} error={faults.password}>
         <InlineControls>
           <Input
             ref={passwordField}
@@ -123,12 +138,12 @@ export function PasswordStep({
             autoComplete="current-password"
             required
             readOnly={busy}
-            aria-describedby={describedBy}
+            aria-describedby={saidOfPassword(faults.password, problem)}
           />
           <IconButton
             icon={shown ? "eyeOff" : "eye"}
             label={t(shown ? "trail.hide" : "trail.show")}
-            aria-controls="staff-password"
+            aria-controls={PASSWORD_ID}
             aria-describedby="password-action"
             disabled={busy}
             onClick={() => setShown((old) => !old)}
@@ -139,7 +154,7 @@ export function PasswordStep({
         </InlineControls>
       </Field>
       {problem === null ? null : (
-        <Notice id="password-problem" role="alert" tone="danger">
+        <Notice id={PROBLEM_ID} role="alert" tone="danger">
           {problem}
         </Notice>
       )}

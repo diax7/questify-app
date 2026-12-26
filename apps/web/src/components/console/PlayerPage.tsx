@@ -180,9 +180,11 @@ function Head({
           ]}
         />
       }
-      actions={
+      primary={
         banned ? (
-          <Button onClick={() => open("lift")}>{t("console.player.lift")}</Button>
+          <Button variant="primary" onClick={() => open("lift")}>
+            {t("console.player.lift")}
+          </Button>
         ) : undefined
       }
       menu={<RowMenu language={language} title={name} items={menuOf(record, open, t)} />}

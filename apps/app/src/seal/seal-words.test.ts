@@ -6,6 +6,7 @@ import { awardOf, type Award, type Paid } from "#src/event/award.ts";
 import { paidExtrasOf } from "#src/event/quests-api.ts";
 import { withWords } from "#src/i18n/words.ts";
 import {
+  besideOf,
   headingOf,
   linesOf,
   plus,
@@ -79,6 +80,23 @@ describe("the lines under it", () => {
     expect(lines(award({}, { quest: null, paidIn: "elsewhere" }))).toEqual([
       "This code counted in another of your events.",
     ]);
+  });
+});
+
+/** What stands beside the points of somebody who came too late for the bonus, and what is read out. */
+const late = (language: Language, more: Partial<Award> = {}) => {
+  const missed = { ...award({ boost: { multiplier: 2 } }), firstGone: true, ...more };
+  const said = speech(language);
+  return { lines: besideOf(missed, said).map(plain), said: spokenOf(missed, said) };
+};
+
+describe("beside the points", () => {
+  it("says that the bonus went to somebody else, to the eye and to a screen reader", () => {
+    expect(late("en").lines.at(-1)).toBe("The bonus is gone");
+    expect(late("en").lines).toHaveLength(2);
+    expect(late("en").said).toContain("The bonus is gone");
+    expect(late("ar", { boosted: null }).lines).toEqual(["نفدت المكافأة"]);
+    expect(late("en", { firstGone: false, boosted: null }).lines).toEqual([]);
   });
 });
 

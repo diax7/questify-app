@@ -147,7 +147,7 @@ export function EventSupport({
     }
   };
   return (
-    <Section title={t("support.title")} look="sub" info={infoTip(t, "hq.support.info")}>
+    <Section title={t("support.title")} info={infoTip(t, "hq.support.info")}>
       {grants.length === 0 ? null : (
         <Rows>
           {grants.map((grant) => (

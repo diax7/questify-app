@@ -91,7 +91,7 @@ export function OperatorDrawer({
   /** The moment the numbers are from; null when they could not be read. */
   asOf: Now;
   live: boolean;
-  stations: readonly Station[];
+  stations: readonly Station[] | null;
   acts: TeamActs;
   owner: boolean;
   busy: boolean;

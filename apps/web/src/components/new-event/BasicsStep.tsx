@@ -13,6 +13,7 @@ import {
 } from "#src/components/event/BasicFields.tsx";
 import styles from "#src/components/new-event/new-event.module.css";
 import type { Typed } from "#src/components/new-event/use-typed.ts";
+import { useRefusal } from "#src/components/organizer/use-refusal.ts";
 import { refusedField } from "#src/lib/event-form-rules.ts";
 import type { EventView } from "#src/lib/events.ts";
 import { translatorFor } from "#src/lib/language.ts";
@@ -20,22 +21,18 @@ import {
   CHECKED,
   createCallOf,
   freshBasics,
-  isTyped,
   problemsOf,
   type Basics,
   type Checked,
   type Problems,
   type Source,
 } from "#src/lib/new-event.ts";
-import { isTransientFailure, type PostResult } from "#src/lib/post-json.ts";
-import { saysEnded } from "#src/lib/session-ended.ts";
+import type { PostResult } from "#src/lib/post-json.ts";
 import { shownProblems } from "#src/lib/shown-problems.ts";
-import { describeProblem } from "#src/lib/sign-in-errors.ts";
 import { keyedRequest, lastingKey } from "#src/lib/use-request-key.ts";
 import { FieldGroup, Form } from "#src/ui/Field.tsx";
 import { focusFirst } from "#src/ui/focus-first.ts";
 import { SaveBar } from "#src/ui/SaveBar.tsx";
-import { useToast } from "#src/ui/Toast.tsx";
 
 /** The new event's id, once there is one. */
 const madeIn = ({ ok, body }: PostResult): string | undefined =>
@@ -43,9 +40,8 @@ const madeIn = ({ ok, body }: PostResult): string | undefined =>
 
 /** Makes the event and opens it in place of this form, so Back leads to the event's list and never to a second one. */
 function useCreate(language: Language, organizerId: string, source: Source) {
-  const t = translatorFor(language);
   const router = useRouter();
-  const toast = useToast();
+  const refuse = useRefusal(language);
   const [busy, setBusy] = useState(false);
   const create = async (basics: Basics): Promise<Problems> => {
     const { path, body } = createCallOf(`/v1/organizers/${organizerId}/events`, source, basics);
@@ -62,12 +58,8 @@ function useCreate(language: Language, organizerId: string, source: Source) {
     }
     setBusy(false);
     const refused = refusedField(result.body, CHECKED);
-    if (refused === undefined && !saysEnded(result.status ?? 0, result.body)) {
-      toast.failed(
-        isTransientFailure(result)
-          ? t("studio.new.failed")
-          : describeProblem(result.body, language, t).text,
-      );
+    if (refused === undefined) {
+      refuse(result, "sent");
     }
     return refused ?? {};
   };
@@ -87,7 +79,7 @@ const NONE: ReadonlySet<Checked> = new Set();
 /**
  * Step 2 of a new event (OD-22, OD-23): its name, its times, its kind and its place. A field is checked when it is left
  * and when Create is pressed; then the first one that is wrong gets the focus, the name before all others. What was typed
- * is asked about before the page is left, and is still there after a look at the other starts.
+ * is asked about before the page is left, for whichever start it was typed, and is still there after a look at the others.
  */
 export function BasicsStep({
   language,
@@ -96,6 +88,7 @@ export function BasicsStep({
   now,
   typed,
   type,
+  unsaved,
 }: Typed & Readonly<{ language: Language; organizerId: string; source: Source; now: number }>) {
   const [first] = useState(() => freshBasics(source, now));
   const basics = typed ?? first;
@@ -144,7 +137,7 @@ export function BasicsStep({
       <SaveBar
         always
         language={language}
-        unsaved={isTyped(basics, first)}
+        unsaved={unsaved}
         saving={busy}
         label={translatorFor(language)("events.create")}
       />

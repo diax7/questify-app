@@ -30,8 +30,8 @@ describe("dailyStreakText", () => {
     expect(dailyStreakText(streak, tIn("en"), "en")).toEqual({
       headline: "5 days in a row",
       detail: "You played today",
-      next: "Next reward: +100 XP at 7 days",
-      label: "Your streak. 5 days in a row. You played today. Next reward: +100 XP at 7 days",
+      next: "Next reward: +100\u00a0XP at 7 days",
+      label: "Your streak. 5 days in a row. You played today. Next reward: +100\u00a0XP at 7 days",
     });
   });
 
@@ -40,7 +40,7 @@ describe("dailyStreakText", () => {
     const text = dailyStreakText(streak, tIn("ar"), "ar");
     expect(text.headline).toBe("يومان على التوالي");
     expect(text.detail).toBe("العب اليوم لتواصل السلسلة");
-    expect(text.next).toBe("المكافأة التالية: ‎+50 XP عند 3 أيام");
+    expect(text.next).toBe("المكافأة التالية: ‎+50\u00a0XP عند 3 أيام");
   });
 
   it("has no next reward after the last milestone and starts fresh at 0", () => {
@@ -67,18 +67,18 @@ describe("streakNotices", () => {
 
   it("makes one toast for each milestone the sync paid", () => {
     expect(streakNotices(paid, tIn("en"), "en")).toEqual([
-      "Streak of 3 days! +50 XP",
-      "Streak of 7 days! +100 XP",
+      "Streak of 3 days! +50\u00a0XP",
+      "Streak of 7 days! +100\u00a0XP",
     ]);
     expect(streakNotices(paid, tIn("ar"), "ar")).toEqual([
-      "سلسلة 3 أيام! ‎+50 XP",
-      "سلسلة 7 أيام! ‎+100 XP",
+      "سلسلة 3 أيام! ‎+50\u00a0XP",
+      "سلسلة 7 أيام! ‎+100\u00a0XP",
     ]);
   });
 
   it("uses the singular noun from eleven days on in Arabic", () => {
     const notice = streakNotices({ ...paid, rewards: [{ days: 14, xp: 150 }] }, tIn("ar"), "ar");
-    expect(notice).toEqual(["سلسلة 14 يومًا! ‎+150 XP"]);
+    expect(notice).toEqual(["سلسلة 14 يومًا! ‎+150\u00a0XP"]);
   });
 
   it("makes none when nothing was paid or the streak is off", () => {

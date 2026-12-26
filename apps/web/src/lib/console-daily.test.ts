@@ -5,7 +5,6 @@ import {
   coveredUntil,
   firstPeriods,
   formatDay,
-  formatPeriod,
   hasStarted,
   periodText,
   questifyDayOf,
@@ -91,20 +90,13 @@ describe("the schedule's days", () => {
   });
 });
 
-describe("formatPeriod", () => {
+describe("formatDay", () => {
   it("names one day with its weekday", () => {
     expect(formatDay("2026-10-25", "en")).toBe("Sun 25 Oct 2026");
   });
 
-  it("names a week by its first and last day", () => {
-    expect(formatPeriod("2026-10-25", "2026-10-31", "en")).toBe(
-      "Sun 25 Oct 2026 - Sat 31 Oct 2026",
-    );
-    expect(formatPeriod("2026-10-25", "2026-10-25", "en")).toBe("Sun 25 Oct 2026");
-  });
-
   it("uses Western digits and the Gregorian calendar in Arabic", () => {
-    const text = formatPeriod("2026-10-25", "2026-10-31", "ar");
+    const text = formatDay("2026-10-25", "ar");
     expect(text).toMatch(/25/);
     expect(text).toMatch(/2026/);
     expect(text).not.toMatch(/[٠-٩]/);

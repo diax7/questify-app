@@ -50,7 +50,7 @@ test("runs an event from the control room", async ({ page, request }, info) => {
   const said = (text: string) => page.getByRole("status").filter({ hasText: text });
 
   const numbers = page.getByRole("list", { name: "أرقام مباشرة" });
-  await expect(numbers.getByRole("link", { name: /^انضموا: 1( |$)/ })).toBeVisible();
+  await expect(numbers.getByRole("link", { name: /^اللاعبون: 1( |$)/ })).toBeVisible();
   // The flagged case waits in the Inbox, so its number holds it.
   await expect(numbers.getByRole("link", { name: "الوارد: 1" })).toBeVisible();
   await expect(numbers.getByRole("link", { name: "مخزون منخفض: 0" })).toBeVisible();

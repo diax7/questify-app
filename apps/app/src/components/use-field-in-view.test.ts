@@ -9,7 +9,6 @@ vi.mock("react-native", () => ({
 vi.mock("#src/motion/timing.ts", async () => ({
   beat: (await import("@questify/shared")).EXPEDITION.motion,
 }));
-vi.mock("#src/components/PageBody.tsx", () => ({ useBring: () => bring }));
 vi.mock("#src/platform/use-typing.ts", () => ({ useKeyboard: () => phone.open }));
 
 const { useFieldInView } = await import("#src/components/use-field-in-view.ts");
@@ -22,9 +21,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+const typing = () => useFieldInView(bring);
+
 describe("the field a person types in", () => {
   it("comes into view once the keyboard is open and the page has made its room", async () => {
-    const page = await runHook(useFieldInView);
+    const page = await runHook(typing);
+    await page.does(() => page.now().onFocus());
     vi.advanceTimersByTime(2000);
     expect(bring).not.toHaveBeenCalled();
     phone.open = true;
@@ -36,15 +38,43 @@ describe("the field a person types in", () => {
     await page.leaves();
   });
 
+  it("follows from one field to the next while the keyboard stays open", async () => {
+    phone.open = true;
+    const page = await runHook(typing);
+    await page.does(() => page.now().onFocus());
+    vi.advanceTimersByTime(1000);
+    const next = { name: "class" };
+    phone.field = next;
+    await page.does(() => {
+      page.now().onBlur();
+      page.now().onFocus();
+    });
+    vi.advanceTimersByTime(1000);
+    expect(bring.mock.calls).toEqual([
+      [field, "whole"],
+      [next, "whole"],
+    ]);
+    await page.leaves();
+  });
+
   it("stays where it is when the keyboard goes away at once, or no field has it", async () => {
     phone.open = true;
-    const page = await runHook(useFieldInView);
+    const page = await runHook(typing);
+    await page.does(() => page.now().onFocus());
     phone.open = false;
     await page.draws();
     vi.advanceTimersByTime(2000);
     phone.field = undefined;
     phone.open = true;
     await page.draws();
+    vi.advanceTimersByTime(2000);
+    expect(bring).not.toHaveBeenCalled();
+    await page.leaves();
+  });
+
+  it("leaves a page alone whose sheet has the field", async () => {
+    phone.open = true;
+    const page = await runHook(typing);
     vi.advanceTimersByTime(2000);
     expect(bring).not.toHaveBeenCalled();
     await page.leaves();

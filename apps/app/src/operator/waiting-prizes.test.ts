@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RowProps } from "#src/components/Row.tsx";
 import type { WaitingPrize } from "#src/operator/desk-list.ts";
 import type { useDeskList } from "#src/operator/use-desk-list.ts";
+import { heardIn, namedButtons } from "#src/testing/names.ts";
 
 const page = vi.hoisted(() => ({
   signal: undefined as "lost" | undefined,
@@ -97,6 +98,17 @@ describe("what waits at the desk (FR-925)", () => {
     const { rows, says } = list([{}]);
     expect(rows[0]?.onPress).toBeUndefined();
     expect(says).toContain("Cap");
+  });
+
+  it("tells a screen reader the same with a connection and without", () => {
+    const held = { hold: "held" } as const;
+    expect(namedButtons(list([held]).html)[0]?.name).toBe(
+      "Cap, @sara 88, Sara Ahmed, On hold, 2 h",
+    );
+    page.signal = "lost";
+    const { html } = list([held]);
+    expect(namedButtons(html)).toEqual([]);
+    expect(heardIn(html)).toContain("Cap @sara 88 · Sara Ahmed On hold 2 h");
   });
 
   it("shows the organizer's photo, and a drawing where there is none", () => {

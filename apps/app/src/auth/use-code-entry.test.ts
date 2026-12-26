@@ -59,30 +59,43 @@ describe("the six digits", () => {
     const { page, type } = await step();
     await type("123456");
     expect(verifyCode.mock.calls.map(([, sent]) => sent.code)).toEqual(["123456"]);
-    // They stand there to be typed over, and "Confirm" sleeps.
-    expect(page.now()).toMatchObject({ digits: "123456", stands: true, tried: true });
-    expect(page.now().complete).toBe(false);
+    // They stand there to be typed over, with what was said about them, and there is nothing to confirm.
+    expect(page.now()).toMatchObject({ digits: "123456", stands: true, over: false });
+    expect(page.now()).toMatchObject({ complete: false, lost: false });
   });
 
-  it("are replaced by the next digit, and the new code waits for the person", async () => {
+  it("are replaced by the next digit, which ends what was said, and the new code goes out too", async () => {
     verifyCode.mockResolvedValue(wrong(2));
     const { page, type } = await step();
     await type("123456");
     await type("1234569");
-    expect(page.now()).toMatchObject({ digits: "9", stands: false, complete: false });
+    expect(page.now()).toMatchObject({ digits: "9", stands: false, complete: false, over: true });
     await type("987654");
-    expect(page.now()).toMatchObject({ digits: "987654", complete: true });
-    expect(verifyCode).toHaveBeenCalledTimes(1);
-    // The same wrong code, typed anew, is still the one that was not right.
+    expect(verifyCode.mock.calls.map(([, sent]) => sent.code)).toEqual(["123456", "987654"]);
+    expect(page.now()).toMatchObject({ digits: "987654", stands: true, over: false });
+  });
+
+  it("are not sent again when the same wrong code is typed anew", async () => {
+    verifyCode.mockResolvedValue(wrong(2));
+    const { page, type } = await step();
     await type("123456");
-    expect(page.now()).toMatchObject({ stands: true, complete: false });
+    await type("1");
+    expect(page.now()).toMatchObject({ digits: "1", over: true });
+    await type("123456");
+    expect(page.now()).toMatchObject({ stands: true, complete: false, over: false });
+    expect(verifyCode).toHaveBeenCalledTimes(1);
   });
 
   it("stay as they are and may be sent again when the answer got lost", async () => {
     verifyCode.mockResolvedValue({ type: "refused", problem });
     const { page, type } = await step();
     await type("123456");
-    expect(page.now()).toMatchObject({ digits: "123456", stands: false, complete: true });
+    expect(page.now()).toMatchObject({ digits: "123456", stands: false, lost: true });
+    await page.does(() => page.now().confirm());
+    expect(verifyCode).toHaveBeenCalledTimes(2);
+    // Other digits go by themselves again, so there is nothing to confirm while they are typed.
+    await type("12345");
+    expect(page.now()).toMatchObject({ lost: false, over: true });
   });
 
   it("make room for a new code, which goes out by itself again", async () => {
@@ -93,7 +106,7 @@ describe("the six digits", () => {
     await type("123456");
     await page.does(() => page.now().resend());
     await page.draws();
-    expect(page.now()).toMatchObject({ digits: "", stands: false, tried: false });
+    expect(page.now()).toMatchObject({ digits: "", stands: false, over: false });
     await type("123456");
     expect(verifyCode).toHaveBeenCalledTimes(2);
   });

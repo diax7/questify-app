@@ -31,12 +31,8 @@ export function typedOver(refused: string, typed: string): string {
   return oneLess ? "" : digits;
 }
 
-/**
- * A complete code goes out by itself, once. After a try that did not get through the person says when, because the
- * server counts every try.
- */
-export const goesByItself = (digits: string, tried: boolean): boolean =>
-  digits.length === CODE_LENGTH && !tried;
+/** Whether all digits are there: a code goes out by itself with its last one. */
+export const isWholeCode = (digits: string): boolean => digits.length === CODE_LENGTH;
 
 const two = (n: number): string => String(n).padStart(2, "0");
 

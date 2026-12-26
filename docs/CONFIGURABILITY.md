@@ -216,7 +216,8 @@ for an event.
   placeholder is one piece in the box (`apps/web/src/lib/placeholder-text.ts`): it goes whole or stays, nothing is typed into
   it, and a missing one is put back with a button before the save goes. A blank box, or text equal to the shipped text, returns
   the language to the shipped text; "Back to the shipped text" does it for both, and Undo in the message takes a save back.
-  Every save is audited with the admin, the key and before and after.
+  Every save is audited with the admin, the key and before and after. The text is read again right before it is saved or taken
+  back: when somebody else changed it meanwhile, nothing is sent, that is said, and what was typed stands over their text.
 - **Locked:** a lock stands where others have the pencil, and says why (`barOf` in `apps/web/src/lib/console-translations.ts`).
   "Read-only": legal and consent screens (`isLockedText`; the API refuses them, Q-378), and texts that reach a phone written
   out from the shipped words: push texts, an event's official rules, the lines of the card before joining. "Not shown in the
@@ -225,16 +226,20 @@ for an event.
   return to the foreground and every 30 seconds while in the foreground (`apps/app/src/config/translations.ts`,
   `useOverrides`); a failed or unreadable answer keeps the copy (ADR-412). An event's own labels (T-614) still win in that event.
 - **Not covered:** the organizer dashboard and the web console read the store only for the guided setup's `wizard.*` and
-  `setup.*` keys (T-605); a dashboard-only text changes nothing on the dashboard (Q-380), so it cannot be changed here.
+  `setup.*` keys (T-605); a dashboard-only text changes nothing on the dashboard (Q-380), so it cannot be changed here. Neither
+  can a text of the app's own list that shared code names for a page alone (`PAGES_ONLY`). A text that neither the app nor the
+  shared code names has no place in that list: `apps/web/src/lib/unread-texts.test.ts` says which one to delete or to move.
 
 ## As built (T-117): the event's words
 
 - **Stored** in `event.config.terms`, only the words the organizer changed; the event page's "Event words" section saves
   the whole set (`PUT …/events/{id}/terms`). Questify's defaults: «نقطة / نقاط», "point / points", the coin; «لاعب /
   لاعبون», "player / players"; «مشغّل / مشغّلون», "operator / operators".
-- **Rules** (`validateEventTerms`, shared): a word is given in both languages with both forms, or left out; each form is
-  trimmed, 1 to 30 characters, with no digits, braces, control or bidi characters. The icon is one of five images
-  (coin, crown coin, gem, leaf, star); there is no upload (FR-405).
+- **Rules** (`validateEventTerms`, shared): a word is given with both forms, or left out; one language is enough for each
+  form and stands in both (ADR-898); each form is trimmed, 1 to 30 characters, with no digits, braces, control or bidi
+  characters. The icon is one of five images (coin, crown coin, gem, leaf, star); there is no upload (FR-405).
+- **The form** opens with what somebody wrote. A word that is Questify's own stands in its empty fields as a hint, so a
+  word renamed in one language shows in both and is marked, and never leaves Questify's word beside it.
 - **Reading** (`readEventTerms`) is tolerant: each word that is wholly usable is kept, anything else is the default, so
   a damaged value never empties a label. The composed configuration always carries the complete set.
 - **Arabic grammar (ADR-058):** a renamed noun is used only where it needs no article, agreement or counting: as a label
@@ -335,7 +340,7 @@ for an event.
 |---|---|---|
 | Features | Switch any feature off, platform-wide or per event; an off feature is hidden as if absent, with an optional message (F-278) | Switching off a feature never adds one. Store listings always describe everything as on (NFR-022) |
 | Texts | Every string in the app as key, Arabic, English, edited live (F-277) | Placeholders (`{player}`, `{quest}`, points) cannot be removed; both languages checked on save |
-| Renamed words | Player, operator, quest, category, currency name and icon per event (ADR-058) | Plural/singular forms required in both languages (NFR-014) |
+| Renamed words | Player, operator, quest, category, currency name and icon per event (ADR-058) | Singular and plural required, each in one language at least, which then stands in both (NFR-014, ADR-898) |
 | Layout | Reorder home blocks, rearrange the 5-item bar, hide pages, pick an approved preset (ADR-090, ADR-391) | A protected set of bar items cannot be hidden (FR-1750) |
 | Branding | Logo, banner, accent colour from an approved palette (ADR-085) | Theme itself is code, not data (ADR-093); colours are tokens so a second theme can be added later (NFR-024) |
 | Quests, categories, rewards, sessions, maps, sponsors | Everything an organizer creates | Typed by shared schemas; live edits ask "future only / also past" with confirmation (ADR-063) |
@@ -414,14 +419,15 @@ steps of FR-1846. The add-on cards are the registry's gated features, locked unt
 - **Where it lives:** `event.config.texts`, `{ar: {key: text}, en: {key: text}}` (ADR-399), the translation store's own shape, per event. The
   composed configuration always carries `texts`; the app keeps it in the last working copy with the rest and reads it tolerantly
   (`readEventTexts`: only approved keys, a text within the length, no control or bidi override characters, the right placeholders).
-- **The approved list is code** (`EVENT_TEXT_KEYS`): Home, Quests, Map, Scan, Rewards, Ranking, Profile (`nav.*`), which the bar, the screen
+- **The approved list is code** (`EVENT_TEXT_KEYS`): Home, Quests, Map, Scan, Rewards, Ranking (`nav.*`), which the bar, the screen
   titles and the shop title share. Any other key is refused (422 `invalid_texts`), so a legal, consent or store-required text can never be
-  reworded. The currency word stays in Event words.
+  reworded. The currency word stays in Event words. The player's own page has no title inside an event, so it has no name to change (ADR-879); one that
+  an event stored before is dropped when it is read.
 - **Rules:** cleaned like Home's words (`cleanBlockText`), 24 characters at most, a value-carrying placeholder must stay and none may be
   added; the event's own word placeholders (`{questCap}`…) may be left out. A blank text falls back to the platform's text, per language.
 - **Showing:** `withEventTexts` lays the event's texts over the translator (the player app's `TermsScope`), and the event's words are filled in after, so a label that kept `{questCap}` shows the event's word. Staff mode keeps Questify's text.
-- **Dashboard:** the Words tab of the design center, owner and editor; see ADR-399. "Bar names" are the bar's five in the bar's order, "Pages" the two that
-  only head a page (Ranking, Profile).
+- **Dashboard:** the Words tab of the design center, owner and editor; see ADR-399. "Bar names" are the bar's five in the bar's order, "Pages" the one that
+  only heads a page (Ranking).
 
 ## As built (finish program): the design center
 
@@ -435,8 +441,9 @@ steps of FR-1846. The add-on cards are the registry's gated features, locked unt
   (`pageOf`): the podium, the shop, the plain places, the town.
 - **The bar's list** (Layout) has the bar's five places in the bar's order (`barPlaces`). Home, Quests and Rewards move; Scan has a lock; Map leads to
   Features, where it is switched. The bar over the list is drawn as the phone draws it, from the right in Arabic.
-- **One language switch** in the title's line of Layout and Words turns the boxes and the phone together, so one language is on the page at a time. An empty
-  box shows what stands in for it: Questify's own word, or the text of the other language. Saving something wrong in the other language turns the page to it.
+- **Both languages of a text** stand side by side on Layout and Words, and one of the two is enough (ADR-898). An empty field shows what stands in for it:
+  the text of the other language, with a mark that it is written in one only, or Questify's own word. The phone has language keys of its own and follows the
+  field somebody writes in; it also opens the page where the text is seen.
 - **What the points are called** is written on Words with the event's other words; Look keeps their coin and leads there ("Edit name").
 - **On a window without room for the phone**, "Preview" stands in the title's line, which stays at the top while the page scrolls. Closing the phone leads
   back to the same box and the same place on the page.
@@ -445,8 +452,10 @@ steps of FR-1846. The add-on cards are the registry's gated features, locked unt
 - **The phone beside it** is the player app itself, at `/play/event/{id}?preview=1` in a frame without an origin (ADR-864): it has no session,
   storage or network door of its own. The dashboard reads the event and hands it the answers, the draft laid over them, so a choice shows at once.
   Pictures of the event are the only thing it loads by itself, by the signed links the dashboard gives it.
+  Its clock stands at the moment "Show" names (the event's start, its middle, its end), and at the real time while the event runs.
 - **A new event's last step** (`/events/{id}?step=look`) has the styles, the colour, the logo and the cover beside the same phone. Only there every
-  choice is saved as it is made, one door after another, with Undo beside "Saved"; one the server refuses is taken back.
+  choice is saved as it is made, one door after another, with Undo beside "Saved"; one the server refuses is taken back. Only a draft has this step: on an
+  event with players each choice would reach them without a press on Save.
 
 ## As built (T-615): how players are named
 

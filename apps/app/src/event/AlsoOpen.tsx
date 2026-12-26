@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { questArt } from "#src/art/meaning.ts";
+import { pictureKind, questArt } from "#src/art/meaning.ts";
 import { Section } from "#src/components/Card.tsx";
 import { Row, Rows } from "#src/components/Row.tsx";
 import { LARGE_WORDS, useWordScale } from "#src/components/TextRoom.tsx";
@@ -31,7 +31,7 @@ export function AlsoOpen({
         {quests.map((quest) => (
           <Row
             key={quest.id}
-            art={questArt(quest.type).icon}
+            art={questArt(pictureKind(quest)).icon}
             title={textIn(quest.title, language)}
             facts={
               <QuestFacts quest={quest} whole>

@@ -338,6 +338,21 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("rewards over HTTP (T-201, T-20
       await call("PUT", `${base}/shop`, { pickupMinutes: 120, rules: { en: "" } });
     });
 
+    it("writes the shop's rules one language at a time: the one that is left out stays, an empty one goes", async () => {
+      const en = "One per person.";
+      const ar = "واحدة لكل شخص.";
+      for (const [rules, after] of [
+        [{ en }, { ar: null, en }],
+        [{ ar }, { ar, en }],
+        [{}, { ar, en }],
+        [{ en: " " }, { ar, en: null }],
+        [{ ar: "" }, { ar: null, en: null }],
+      ]) {
+        const saved = await call("PUT", `${base}/shop`, { rules });
+        expect(saved.json().shop.rules).toEqual(after);
+      }
+    });
+
     it("answers every field of a reward, and its settings in the audit", async () => {
       const reward = await newReward({
         name: { ar: "قبعة", en: "Cap" },

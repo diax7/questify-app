@@ -5,9 +5,9 @@ import { codeOn, pairDevice } from "#e2e/devices.ts";
 import { openPage, watchRequests } from "#e2e/layout.ts";
 import { control, createEvent, fillShop, startAndFill } from "#e2e/layout-fill.ts";
 import { freshAddress } from "#e2e/mail.ts";
-import { openMenu, openPageMenu } from "#e2e/nav.ts";
+import { closeSheet, openMenu, openPageMenu } from "#e2e/nav.ts";
 import type { Event } from "#e2e/new-event.ts";
-import { LAYOUT_PAGES, PUBLIC_PAGES, type LayoutIds } from "#e2e/pages/index.ts";
+import { LAYOUT_PAGES, PUBLIC_PAGES, type LayoutIds, type LayoutPage } from "#e2e/pages/index.ts";
 
 /**
  * The accessibility sweep (T-808, automated part): every page of the layout check (`LAYOUT_PAGES` and `PUBLIC_PAGES`),
@@ -33,7 +33,14 @@ const ANIMATION_WAIT_MS = 5000;
 const FAILING = new Set(["serious", "critical", "moderate"]);
 
 type Waiver = Readonly<{ rule: string; page: string; reason: string }>;
-const ALLOWED: readonly Waiver[] = [];
+/** The live phone is out of the Tab order: a sheet open in the app keeps the focus, and Save after it was out of reach. */
+const PHONE_IS_ENTERED =
+  "The button before the frame, Use the app, leads the keyboard in, and Tab leads out again: `keyboard.spec.ts` holds both.";
+const ALLOWED: readonly Waiver[] = ["design", "layout", "texts", "preview"].map((page) => ({
+  rule: "frame-focusable-content",
+  page,
+  reason: PHONE_IS_ENTERED,
+}));
 
 /** Pages without an account that are not in `PUBLIC_PAGES`: a device waiting for the Devices page to pair it. */
 const DEVICE_PAGES = [
@@ -86,13 +93,16 @@ async function readPage(
   page: Page,
   project: string,
   language: Language,
-  listed: Readonly<{ name: string; ready: Readonly<Record<Language, string>> }>,
+  listed: Pick<LayoutPage, "name" | "ready" | "sheet">,
   path: string,
 ): Promise<void> {
   const where = `${project} ${language} ${listed.name}`;
   await openPage(page, language, path, listed.ready[language], where);
   await sweep(page, where, listed.name);
   if (project === "phone") {
+    if (listed.sheet === true) {
+      await closeSheet(page);
+    }
     await openMenu(page);
     await sweep(page, `${where} with the menu open`, listed.name);
   }

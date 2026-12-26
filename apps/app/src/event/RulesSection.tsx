@@ -18,7 +18,7 @@ export function RulesSection({
       {own === null ? null : (
         <>
           <AppText variant="label">{t("rules.organizerText")}</AppText>
-          <AppText>{own}</AppText>
+          <AppText own>{own}</AppText>
         </>
       )}
     </>

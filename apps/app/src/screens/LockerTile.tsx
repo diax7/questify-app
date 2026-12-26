@@ -169,9 +169,11 @@ export function LockerTile({
       <Picture kind={kind} thing={thing} face={face} size={size} />
       {/* A plate says its title itself. */}
       {kind === "title" ? null : (
-        <AppText variant="label" style={s.name}>
-          {nameOf(thing, t, language)}
-        </AppText>
+        <View style={s.named}>
+          <AppText variant="label" style={s.name}>
+            {nameOf(thing, t, language)}
+          </AppText>
+        </View>
       )}
       {place === null ? null : (
         <AppText muted style={s.place}>
@@ -207,6 +209,8 @@ const s = StyleSheet.create({
   hung: { position: "absolute", bottom: -13, end: -5 },
   bare: { minHeight: 34, justifyContent: "center" },
   name: { fontSize: 14, lineHeight: 20, textAlign: "center" },
+  // Room for two lines, so a row is as high in one language as in the other.
+  named: { minHeight: 40, justifyContent: "center" },
   place: { fontSize: 12.5, lineHeight: 18, textAlign: "center" },
   check: { position: "absolute", top: 3, end: 3, borderRadius: 12, backgroundColor: c.ivory },
   fresh: {

@@ -2,9 +2,11 @@ import { MESSAGES, createTranslator, type Language } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import {
   firstBonusPaidOf,
+  firstWords,
   liveFirstBonusOf,
   questFirstBonusOf,
   ribbonLines,
+  stillOffers,
   withLiveLeft,
 } from "#src/event/first-bonus.ts";
 import { fetchLive, liveStateOf } from "#src/event/polls.ts";
@@ -68,6 +70,18 @@ describe("the ribbon follows /live (CTO MAJOR 3)", () => {
     expect(withLiveLeft(mine, "q1", live)).toEqual(mine);
   });
 
+  it("still offers it only while one is left that this player does not have", () => {
+    const offers = (bonus: typeof OPEN | null, live: number | null) =>
+      stillOffers(
+        { id: "q1", firstBonus: bonus },
+        live === null ? [] : [{ questId: "q1", left: live, slots: 50 }],
+      );
+    expect([offers(OPEN, null), offers(OPEN, 1)]).toEqual([true, true]);
+    expect([offers(OPEN, 0), offers({ ...OPEN, left: 0 }, null)]).toEqual([false, false]);
+    expect(stillOffers({ id: "q1", firstBonus: { ...OPEN, mine: { place: 2 } } }, [])).toBe(false);
+    expect([offers(null, 1), stillOffers(undefined, [])]).toEqual([false, false]);
+  });
+
   it("reads only /live when what is left changes: never the quests", async () => {
     const asked: unknown[] = [];
     let left = 4;
@@ -112,6 +126,14 @@ describe("the bonus in words, both languages, Western digits", () => {
     expect(ribbonLines({ ...OPEN, mine: { place: 3 } }, tIn("ar"), "ar").detail).toBe(
       "حصلت على المكافأة رقم 3",
     );
+  });
+
+  it("does not count to one", () => {
+    const one = { points: 5, slots: 1, left: 1, mine: null };
+    expect(ribbonLines(one, tIn("en"), "en").title).toBe("The first");
+    expect(ribbonLines(one, tIn("ar"), "ar").title).toBe("الأول فقط");
+    expect(firstWords(1, "history.firstBonus", tIn("en"), "en")).toBe("The first");
+    expect(firstWords(2, "moment.first", tIn("en"), "en")).toBe("Among the first 2");
   });
 
   it("tells a practice scan the bonus it would also earn", () => {

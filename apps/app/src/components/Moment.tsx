@@ -34,7 +34,11 @@ type MomentProps = Readonly<{
   children: ReactNode;
 }>;
 
-function TopLine({ bar, skip }: Pick<MomentProps, "bar" | "skip">) {
+function TopLine({
+  bar,
+  skip,
+  pictured,
+}: Pick<MomentProps, "bar" | "skip"> & Readonly<{ pictured: boolean }>) {
   const { top } = useSafeAreaInsets();
   return (
     <View
@@ -42,7 +46,7 @@ function TopLine({ bar, skip }: Pick<MomentProps, "bar" | "skip">) {
       style={[s.top, { paddingTop: top + 6 }, bar !== undefined && s.floats]}
     >
       {bar}
-      {skip === undefined ? null : <Button kind="text" {...skip} />}
+      {skip === undefined ? null : <Button kind="text" strong={pictured} {...skip} />}
     </View>
   );
 }
@@ -78,7 +82,7 @@ export function Moment({
       {night ? <NightBar /> : null}
       {backdrop ?? <TextureLayer name={night ? "dusk" : "paper"} />}
       <OnTone tone={tone}>
-        <TopLine bar={bar} skip={skip} />
+        <TopLine bar={bar} skip={skip} pictured={backdrop !== undefined} />
         <View style={s.body}>
           <PageBody scroll footer={footer} sides={SIDE} edge={edge} bare={backdrop !== undefined}>
             <View style={[s.middle, bar !== undefined && { paddingTop: top + from }]}>

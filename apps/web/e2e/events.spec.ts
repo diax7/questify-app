@@ -55,7 +55,7 @@ test("an owner has an event after one press and five fields, renames it, and del
   await page.getByRole("button", { name: "Create event" }).click();
 
   await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}\?step=look$/);
-  await page.getByRole("link", { name: "Open the event" }).click();
+  await page.getByRole("link", { name: "Continue", exact: true }).click();
   await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Najd Meetup", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Not activated yet" })).toBeVisible();
@@ -162,6 +162,15 @@ test("keeps what was typed while another start is looked at, and asks before the
   await page.getByRole("main").getByRole("link", { name: "Start", exact: true }).click();
   await page.getByRole("main").getByRole("link", { name: "All events", exact: true }).click();
   await question.getByRole("button", { name: "Cancel" }).click();
+
+  // And from the fields of another start, where nothing is typed: leaving the page would lose the first one's.
+  await page.getByRole("link", { name: /^Conference/ }).click();
+  await expect(english).toHaveValue("");
+  await openFromMenu(page, "Team");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
+  await closeMenu(page);
+  await page.getByRole("main").getByRole("link", { name: "Start", exact: true }).click();
   await blank.click();
   await expect(english).toHaveValue("Najd Meetup");
 
@@ -203,6 +212,34 @@ test("the owner hides the ranking and shows it again, in Arabic; it stays as sav
   await page.reload();
   await expect(today).not.toBeChecked();
   await expect(shown).toBeChecked();
+});
+
+test("the shop is switched off while the event runs, and what players still have to collect is said", async ({
+  page,
+}, info) => {
+  test.setTimeout(60_000);
+  await signUpOwner(page, info.project.name);
+  const event = await makeEvent(page, { ar: "ملتقى المتجر" });
+  const control = `http://127.0.0.1:${CONTROL_PORT}`;
+  // Two players hold a reward they have not collected, a third has theirs already.
+  const seeded = await page.request.post(`${control}/analytics-seed`, {
+    data: { eventId: event.eventId },
+  });
+  expect(seeded.status()).toBe(204);
+  const live = await page.request.post(`${control}/event-status`, {
+    data: { eventId: event.eventId, status: "live" },
+  });
+  expect(live.status()).toBe(204);
+
+  await page.goto(`${pagesOf(event, "ar")}/features`);
+  const shop = page.getByRole("checkbox", { name: "إظهار المتجر في الفعالية" });
+  await expect(shop).toBeChecked();
+  await shop.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "إيقاف", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "المتجر متوقف. جوائز بانتظار الاستلام: 2" }),
+  ).toBeVisible();
+  await expect(shop).not.toBeChecked();
 });
 
 test("an owner picks the event's city; it goes for an online event and stands as text once the event is live", async ({

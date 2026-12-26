@@ -1,6 +1,7 @@
 import type { LocalizedText } from "@questify/shared";
 import type { Session } from "#src/api/session.ts";
 import { randomUuid } from "#src/api/uuid.ts";
+import { renewPurse } from "#src/event/purse-read.ts";
 import {
   acceptDeskSale,
   acceptHandover,
@@ -40,13 +41,20 @@ export const untoldYeses = (): readonly Held[] => [...untold.values()].map(({ he
 export const noteTold = (id: string): void => void untold.delete(id);
 export const forgetYeses = (): void => untold.clear();
 
+/** The player has paid the desk for something: what they can spend is asked for, whatever page they are on by then. */
+export function paidFor(session: Asker, { from, item: { eventId } }: Held): void {
+  if (from === "sale" && eventId !== null) renewPurse(session, eventId);
+}
+
 /** Sends a yes. Whoever asks while it is on its way gets the same answer, and nothing is paid twice. */
 function ask(session: Asker, yes: Yes): Promise<Came> {
   const { from, item } = yes.held;
   const accept = from === "sale" ? acceptDeskSale : acceptHandover;
   yes.asking ??= accept(session, item.id, yes.key).then((answer): Came => {
     yes.asking = undefined;
-    return answer.kind === "done" ? { kind: "taken" } : answer;
+    if (answer.kind !== "done") return answer;
+    paidFor(session, yes.held);
+    return { kind: "taken" };
   });
   return yes.asking;
 }

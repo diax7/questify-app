@@ -9,6 +9,7 @@ const OTHERS = {
   activity: true,
   participation: true,
   quests: true,
+  done: true,
   economy: true,
   list: true,
   shelf: true,

@@ -5,6 +5,7 @@ import {
   souvenirChoices,
   sponsorOf,
   taggedLabels,
+  unnamedSouvenirs,
   type TagChoices,
 } from "#src/lib/sponsors.ts";
 
@@ -72,5 +73,10 @@ describe("tags of a sponsor", () => {
       { kind: "quest", id: QUEST_ID, label: "Stage" },
       { kind: "souvenir", id: RULE_ID, label: "Journey frame" },
     ]);
+  });
+
+  it("counts the souvenirs only for whoever is not shown their list", () => {
+    expect(unnamedSouvenirs(sponsor, true)).toBe(0);
+    expect(unnamedSouvenirs(sponsor, false)).toBe(1);
   });
 });

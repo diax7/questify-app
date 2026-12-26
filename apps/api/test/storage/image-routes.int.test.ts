@@ -389,6 +389,29 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("organizer images over HTTP", (
       ]);
     });
 
+    it("keeps a medium copy beside a wide banner and gives it on both doors for ?size=medium, any other picture whole", async () => {
+      const event = await newEvent(orgA);
+      const wide = sharp({ create: { width: 1400, height: 700, channels: 3, background: "#2a6" } });
+      const sent = await upload(orgA, event, "banner", await wide.jpeg().toBuffer());
+      const banner = sent.json<{ imageId: string }>().imageId;
+      const picture = await imageOf(orgA, event, "picture");
+      const at = (kind: string, image = banner) => `o/${orgA}/e/${event}/${kind}/${image}.jpg`;
+      const token = await newPlayer(orgA, event);
+      const doors = [
+        (image: string) => playerRead(event, `${image}?size=medium`, token),
+        (image: string) => teamRead(orgA, event, `${image}?size=medium`),
+      ];
+      for (const door of doors) {
+        expect(await widthOn(() => door(banner), at("bannermedium"))).toBe(1080);
+        expect(await widthOn(() => door(picture), at("picture", picture))).toBe(800);
+      }
+      // A banner from before the medium copies: the same address gives the banner itself.
+      await fake.store.deleteMany([at("bannermedium")]);
+      for (const door of doors) {
+        expect(await widthOn(() => door(banner), at("bannermedium"))).toBe(1400);
+      }
+    });
+
     it("answers 503 for an upload and 404 for a read on a server with no bucket", async () => {
       const event = await newEvent(orgA);
       const image = await imageOf(orgA, event, "banner");

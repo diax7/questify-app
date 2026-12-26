@@ -52,6 +52,7 @@ function Choice({ entry }: Readonly<{ entry: PlayerEntry }>) {
 
 export function PlayerStep({ entry, state }: Readonly<{ entry: PlayerEntry; state: Profile }>) {
   const { t, language } = useI18n();
+  const said = state.problem?.[language];
   return (
     <>
       <Hero avatar={entry.avatar} name={entry.name} />
@@ -71,7 +72,7 @@ export function PlayerStep({ entry, state }: Readonly<{ entry: PlayerEntry; stat
           <Button kind="text" label={t("arrival.anotherName")} onPress={entry.another} />
         </View>
       </View>
-      <Said words={state.problem?.[language]} />
+      <Said words={state.aboutName === true ? said : undefined} />
       <Field
         label={t("signIn.birthYear")}
         value={entry.year}
@@ -80,6 +81,7 @@ export function PlayerStep({ entry, state }: Readonly<{ entry: PlayerEntry; stat
         keyboardType="number-pad"
         maxLength={4}
       />
+      <Said words={state.aboutName === true ? undefined : said} />
     </>
   );
 }

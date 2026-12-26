@@ -6,7 +6,6 @@ import { coverArt } from "#src/lib/covers.ts";
 import { textIn } from "#src/lib/invitation-landing.ts";
 import { whenOf } from "#src/lib/invitation-when.ts";
 import { translatorFor } from "#src/lib/language.ts";
-import { WEB_ART } from "#src/lib/art-names.ts";
 import {
   emblemOf,
   fetchPublicEvents,
@@ -14,7 +13,7 @@ import {
   ownPictureOf,
   type PublicEvent,
 } from "#src/lib/public-events.ts";
-import { SITE_PICTURES } from "#src/lib/site-pictures.ts";
+import { SITE_PICTURES, smallArt } from "#src/lib/site-pictures.ts";
 import { AppLink } from "#src/ui/AppLink.tsx";
 import { ArtImage } from "#src/ui/ArtImage.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
@@ -43,7 +42,8 @@ function EventTile({
         <span className={styles.eventCover}>
           <ArtImage
             className={styles.eventPicture}
-            src={ownPictureOf(event) ?? SITE_PICTURES[coverArt(event)]}
+            {...(ownPictureOf(event) ?? { src: SITE_PICTURES[coverArt(event)] })}
+            sizes="(max-width: 45rem) 80vw, 20rem"
             width={640}
             height={360}
             loading="lazy"
@@ -51,7 +51,7 @@ function EventTile({
           />
           {event.statusNow === "live" ? (
             <span className={styles.live}>
-              <ArtImage src={WEB_ART["lantern-lit"]} width={14} height={24} loading="lazy" />
+              <ArtImage src={smallArt("lantern-lit")} width={14} height={24} loading="lazy" />
               {translatorFor(language)("home.live")}
             </span>
           ) : null}
@@ -75,7 +75,7 @@ export async function OpenEvents({ language, now }: Readonly<{ language: Languag
   // On the page itself, not in a box of its own (`surface.module.css`): the cards are the boxes.
   return (
     <div className={styles.open} data-card="">
-      <Section title={translatorFor(language)("visit.open")}>
+      <Section look="section" title={translatorFor(language)("visit.open")}>
         <ul className={styles.events}>
           {events.map((event) => (
             <EventTile key={event.id} event={event} now={now} language={language} />

@@ -4,6 +4,7 @@ import {
   dailyConsoleSchema,
   eventDayOf,
   formatLocalDate,
+  withoutDayComma,
   wordListChangeSchema,
   wordListPageSchema,
   type AdminDailyQuestion,
@@ -63,13 +64,6 @@ export function formatDay(day: string, language: Language): string {
   return `${weekday} ${formatLocalDate(day, language)}`;
 }
 
-/** A period for people: one day, or the first and last day of a week. */
-export function formatPeriod(startsOn: string, endsOn: string, language: Language): string {
-  return startsOn === endsOn
-    ? formatDay(startsOn, language)
-    : `${formatDay(startsOn, language)} - ${formatDay(endsOn, language)}`;
-}
-
 /**
  * A period as a list shows it: one day with its weekday, or the first and the last day of a week. The schedule reaches
  * eight weeks, so no year is needed, not even for the week a year ends in.
@@ -84,7 +78,7 @@ export function periodText(startsOn: string, endsOn: string, language: Language)
   });
   const [from, to] = [new Date(`${startsOn}T00:00:00Z`), new Date(`${endsOn}T00:00:00Z`)];
   if (one) {
-    return format.format(from);
+    return withoutDayComma(format.format(from));
   }
   return from.getUTCFullYear() === to.getUTCFullYear()
     ? format.formatRange(from, to)

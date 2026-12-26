@@ -88,12 +88,12 @@ export function ShareAnswers({
         </Field>
       )}
       <Toolbar>
-        <Button disabled={busy} onClick={askMake}>
+        <Button changes disabled={busy} onClick={askMake}>
           <Icon name="share" />
           {makes}
         </Button>
         {shared ? (
-          <Button variant="danger" disabled={busy} onClick={askStop}>
+          <Button changes variant="danger" disabled={busy} onClick={askStop}>
             {t("surveyResults.share.stop")}
           </Button>
         ) : null}

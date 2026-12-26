@@ -29,6 +29,8 @@ type Message = Readonly<{
   text: string;
   bad: boolean;
   undo: (() => void) | undefined;
+  /** It stays until whoever said it takes it back. */
+  stays: boolean;
   /** The outlets there were when it was said. */
   places: readonly string[];
 }>;
@@ -40,8 +42,15 @@ export type Toaster = Readonly<{
   say: (text: string, undo?: () => void) => void;
   /** The change was refused or lost: the reason, or "Could not save". It stays until it is closed. */
   failed: (reason?: string) => void;
+  /** What was pressed takes a moment to come. Returns what ends that: it is there, or it could not be loaded. */
+  loading: () => (there: boolean) => void;
   /** It is tried once more: what went wrong last time is not said any longer. */
   again: () => void;
+  /**
+   * Something is pressed that can be taken back: "Undo" of the press before it goes, so it is only ever about the last
+   * one. The answer says whether this still is the last.
+   */
+  pressed: () => () => boolean;
 }>;
 
 type Board = Readonly<{
@@ -69,6 +78,7 @@ export function ToastProvider({
   // The same list, for a message that is said before a dialog that has just opened is drawn again.
   const places = useRef(outlets);
   const count = useRef(0);
+  const presses = useRef(0);
   const close = useCallback(() => setMessage(null), []);
   const join = useCallback((outlet: string) => {
     const change = (next: readonly string[]) => {
@@ -80,15 +90,32 @@ export function ToastProvider({
   }, []);
   const toaster = useMemo<Toaster>(() => {
     const t = translatorFor(language);
-    const put = (text: string, bad: boolean, undo?: () => void) => {
+    const put = (text: string, bad: boolean, undo?: () => void, stays = bad) => {
       count.current += 1;
-      setMessage({ id: count.current, text, bad, undo, places: places.current });
+      setMessage({ id: count.current, text, bad, undo, stays, places: places.current });
+      return count.current;
     };
     return {
-      saved: (undo) => put(t("studio.toast.saved"), false, undo),
-      say: (text, undo) => put(text, false, undo),
-      failed: (reason) => put(reason ?? t("studio.toast.failed"), true),
+      saved: (undo) => void put(t("studio.toast.saved"), false, undo),
+      say: (text, undo) => void put(text, false, undo),
+      failed: (reason) => void put(reason ?? t("studio.toast.failed"), true),
+      loading: () => {
+        const mine = put(t("common.loading"), false, undefined, true);
+        return (there) => {
+          if (there) {
+            setMessage((now) => (now?.id === mine ? null : now));
+          } else {
+            put(t("state.failed"), true);
+          }
+        };
+      },
       again: () => setMessage((now) => (now?.bad === true ? null : now)),
+      pressed: () => {
+        presses.current += 1;
+        const mine = presses.current;
+        setMessage((now) => (now?.undo === undefined ? now : null));
+        return () => presses.current === mine;
+      },
     };
   }, [language]);
   const board = useMemo(
@@ -144,6 +171,11 @@ function useSettled(): boolean {
   return settled;
 }
 
+/** What went wrong and what is done have their sign; what is still on its way has none. */
+function Sign({ message: { bad, stays } }: Readonly<{ message: Message }>) {
+  return stays && !bad ? null : <Icon name={bad ? "alert" : "check"} />;
+}
+
 /** One message. It waits while the pointer or the focus is on it, and gives the focus back when it is pressed away. */
 function Toast({
   language,
@@ -155,7 +187,7 @@ function Toast({
   const [held, setHeld] = useState(false);
   const cameFrom = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (message.bad || held) {
+    if (message.stays || held) {
       return undefined;
     }
     const timer = setTimeout(close, TOAST_MS);
@@ -183,7 +215,7 @@ function Toast({
           }}
           onBlur={() => setHeld(false)}
         >
-          <Icon name={message.bad ? "alert" : "check"} />
+          <Sign message={message} />
           <span className={styles.toastText}>{message.text}</span>
           {message.undo === undefined ? null : (
             <button type="button" className={styles.toastUndo} onClick={() => leave(message.undo)}>

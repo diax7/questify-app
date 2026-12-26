@@ -3,7 +3,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { deviceLabelOf } from "#src/account/device-label.ts";
 import { api } from "#src/api/app-session.ts";
-import { codeDigits, goesByItself, looksLikeEmail, typedOver } from "#src/auth/code-entry.ts";
+import { codeDigits, isWholeCode, looksLikeEmail, typedOver } from "#src/auth/code-entry.ts";
 import {
   requestCode,
   resendCode,
@@ -131,26 +131,53 @@ function codeOf(state: SignInState) {
   return { token: challengeToken, resendAt, emailOfferAt, tried };
 }
 
-/** The digits in the boxes, and the ones the server did not take: they stay to be typed over, and are not sent again. */
-export function useDigits(token: string | undefined) {
+/**
+ * The digits in the boxes, and the ones the server did not take: they stay to be typed over, and are not sent again.
+ * What was said about a try belongs to the digits it was made with, so it is `over` with the first new one.
+ */
+export function useDigits(token: string | undefined, tried: boolean) {
   const [digits, setDigits] = useState("");
   const [refused, setRefused] = useState("");
+  const [over, setOver] = useState(false);
   const clear = useCallback(() => {
     setDigits("");
     setRefused("");
+    setOver(false);
   }, []);
   useEffect(clear, [token, clear]);
   const stands = digits !== "" && digits === refused;
-  const read = (text: string) => (stands ? typedOver(refused, text) : codeDigits(text));
-  return { digits, setDigits, setRefused, clear, stands, read };
+  const complete = isWholeCode(digits) && !stands;
+  return {
+    digits,
+    /** The digits are the ones that were not right: the next one a person types takes their place. */
+    stands,
+    over,
+    complete,
+    /** No answer came for these digits, so only the person can send them once more. */
+    lost: tried && complete && !over,
+    clear,
+    /** Takes what was typed, and gives back the code that goes out with it. */
+    take: (text: string): string | undefined => {
+      const next = stands ? typedOver(refused, text) : codeDigits(text);
+      if (next === digits) return undefined;
+      setDigits(next);
+      setOver(next !== refused);
+      return isWholeCode(next) && next !== refused ? next : undefined;
+    },
+    /** Something came back; `wrong` is the code that was not right. */
+    heard: (wrong?: string) => {
+      setOver(false);
+      if (wrong !== undefined) setRefused(wrong);
+    },
+  };
 }
 
-/** The second step: six digits that go out by themselves, once. */
+/** The second step: six digits that go out by themselves. */
 export function useCodeEntry({ state, dispatch }: SignIn, language: Language) {
   const check = useBusy();
   const again = useBusy();
   const { token, resendAt, emailOfferAt, tried } = codeOf(state);
-  const { digits, setDigits, setRefused, clear, stands, read } = useDigits(token);
+  const { take, heard, clear, ...boxes } = useDigits(token, tried);
   const resendIn = useSecondsUntil(resendAt);
   const emailIn = useSecondsUntil(emailOfferAt);
 
@@ -158,7 +185,7 @@ export function useCodeEntry({ state, dispatch }: SignIn, language: Language) {
     check.run(async () => {
       if (token === undefined) return;
       const event = await orNotKept(verifyCode(deps, { challengeToken: token, code }));
-      if (event.type === "wrong_code") setRefused(code);
+      heard(event.type === "wrong_code" ? code : undefined);
       dispatch(event);
     });
   const resend = () =>
@@ -167,22 +194,18 @@ export function useCodeEntry({ state, dispatch }: SignIn, language: Language) {
       const event = await resendCode(deps, { challengeToken: token, lang: language });
       // The new code starts in empty boxes and goes out by itself again.
       if (event.type === "resent") clear();
+      else heard();
       dispatch(event);
     });
 
   return {
-    digits,
-    /** The digits are the ones that were not right: the next one a person types takes their place. */
-    stands,
+    ...boxes,
     type: (text: string) => {
-      const next = read(text);
-      setDigits(next);
-      if (next !== digits && goesByItself(next, tried)) void send(next);
+      const whole = take(text);
+      if (whole !== undefined) void send(whole);
     },
-    tried,
-    complete: goesByItself(digits, false) && !stands,
     busy: check.busy,
-    confirm: () => void send(digits),
+    confirm: () => void send(boxes.digits),
     resendIn,
     resending: again.busy,
     resend: () => void resend(),

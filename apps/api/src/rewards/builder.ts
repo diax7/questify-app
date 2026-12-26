@@ -4,7 +4,15 @@ import type { Caller } from "#src/auth/sign-in";
 import { withConnection } from "#src/db/connection";
 import { withRequestContext } from "#src/db/context";
 import type { Actor } from "#src/events/events";
-import { audit, bilingual, changes, guarded, NO_TEXT, type ItemGuard } from "#src/quests/builder";
+import {
+  audit,
+  bilingual,
+  changes,
+  eachLanguage,
+  guarded,
+  NO_TEXT,
+  type ItemGuard,
+} from "#src/quests/builder";
 import { keptOr, sentOrKept } from "#src/quests/kept";
 import { lockBuilderEvent, type Bilingual, type BuilderEvent } from "#src/quests/store";
 import {
@@ -780,7 +788,7 @@ function shopAfter(before: ShopSettings, input: ShopInput, desk: DeskSettings): 
   return {
     pickupMinutes: input.pickupMinutes ?? before.pickupMinutes,
     daysAfter: input.daysAfter ?? before.daysAfter,
-    rules: bilingual(input.rules, before.rules),
+    rules: eachLanguage(input.rules, before.rules),
     spendLowersRank: input.spendLowersRank ?? before.spendLowersRank,
     desk,
     handoverConfirm: input.handoverConfirm ?? before.handoverConfirm,

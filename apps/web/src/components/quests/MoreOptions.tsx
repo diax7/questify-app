@@ -16,6 +16,7 @@ import { ItemSelect } from "#src/components/quests/ItemSelect.tsx";
 import { QuestNumber, type QuestPart } from "#src/components/quests/quest-part.tsx";
 import { useEventTerms, useTranslator } from "#src/components/TermsScope.tsx";
 import { VERIFY_NAMES } from "#src/lib/change-values.ts";
+import { bonusLeft } from "#src/lib/first-bonus.ts";
 import { toggledVerification } from "#src/lib/quest-form-rules.ts";
 import type { QuestDraft } from "#src/lib/quests.ts";
 import { Muted } from "#src/ui/Feedback.tsx";
@@ -119,14 +120,7 @@ function FirstBonus(part: QuestPart) {
           form.set({ firstBonusOn: checked, firstBonusStop: !checked && saved?.locked === true })
         }
       />
-      {saved === null ? null : (
-        <Muted>
-          {t("builder.firstBonus.listLeft", {
-            slots: formatNumber(saved.slots, language),
-            left: formatNumber(saved.left, language),
-          })}
-        </Muted>
-      )}
+      {saved === null ? null : <Muted>{bonusLeft(saved, t, language)}</Muted>}
       {on ? <BonusNumbers {...part} /> : null}
     </FieldGroup>
   );

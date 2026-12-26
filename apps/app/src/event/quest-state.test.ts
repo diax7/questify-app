@@ -82,5 +82,8 @@ describe("a finished stage", () => {
 
   it("is not one that has only such quests", () => {
     expect(isStageDone({ quests: [aQuest("sky", { livePoll: true, done: 1 })] })).toBe(false);
+    const skipped = aQuest("rained-off", { skipped: true });
+    expect(isStageDone({ quests: [aQuest("gate", { done: 1 }), skipped] })).toBe(true);
+    expect(isStageDone({ quests: [skipped] })).toBe(false);
   });
 });

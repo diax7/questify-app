@@ -336,7 +336,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("exports over HTTP", () => {
 
   it("gives a sponsor's totals with no player and a count under the floor in words", async () => {
     const ev = await newEvent();
-    const booth = await newQuest(ev, "Booth");
+    const [booth, stage] = [await newQuest(ev, "Booth"), await newQuest(ev, "Stage")];
     for (let i = 0; i < 3; i += 1) await join(ev, booth);
     for (let i = 0; i < 6; i += 1) await join(ev);
     const sponsor = await newSponsor(ev, "Acme", booth);
@@ -350,6 +350,30 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("exports over HTTP", () => {
       "Quest,Booth,Players,Fewer than 5",
     ]);
     expect(answer.body).not.toMatch(/exporter_|private\.test/);
+    // A second quest of six players: beside the total its number would give the three back, so only its side of 5 is said.
+    for (let i = 0; i < 6; i += 1) await join(ev, stage);
+    await owner(
+      `INSERT INTO sponsor_tag (organizer_id, event_id, sponsor_id, kind, quest_id, created_by)
+       VALUES ($1, $2, $3, 'quest', $4, $5)`,
+      [organizer, ev, sponsor, stage, ownerId],
+    );
+    const both = async (language: string) =>
+      lines((await exportFile(ev, "sponsor", { language, sponsorId: sponsor })).body).slice(1);
+    expect((await both("en")).toSorted()).toEqual([
+      "Quest,Booth,Players,Fewer than 5",
+      "Quest,Stage,Players,5+",
+      "Totals,,Completions,9",
+      "Totals,,Redemptions,0",
+      "Totals,Acme,Visits,9",
+    ]);
+    expect((await both("ar")).join("\n")).toMatch(/,Stage,[^,]+,5 أو أكثر$/m);
+    expect((await totals(ev, sponsor)).json()).toMatchObject({
+      completions: 9,
+      quests: expect.arrayContaining([
+        expect.objectContaining({ title: { ar: null, en: "Booth" }, players: null }),
+        expect.objectContaining({ title: { ar: null, en: "Stage" }, players: "more" }),
+      ]),
+    });
   });
 
   it("shows zero everywhere for a sponsor with nothing tagged", async () => {

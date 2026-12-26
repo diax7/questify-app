@@ -29,6 +29,7 @@ import {
   isHelpDirty,
   placeOf,
   readHelp,
+  readSavedHelp,
   sameList,
   type HelpDraft,
 } from "#src/lib/console-legal.ts";
@@ -68,15 +69,27 @@ function useArticle({ language, article, rows, close, reload }: Editing) {
   const [tried, setTried] = useState(false);
   const id = useRef(article?.id);
   const readNow = useReadNow(language);
-  const document = useDocument(language, `${HELP_API}/${article?.id ?? ""}`, reload);
+  const document = useDocument(
+    language,
+    {
+      path: HELP_API,
+      read: readHelp,
+      known: rows,
+      renew: reload,
+      api: `${HELP_API}/${article?.id ?? ""}`,
+      holds: (all) => all.find((one) => one.id === article?.id),
+      saved: readSavedHelp,
+    },
+    reload,
+  );
   const { saved } = useToast();
-  const { busy, taken, save } = useSaving(language, () => {
+  const { busy, taken, save } = useSaving(language, (last) => {
     close();
     if (article === null) {
       saved();
       void reload();
     } else {
-      document.taken();
+      document.taken(last);
     }
   });
   const callFor = async () => {

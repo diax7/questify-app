@@ -118,7 +118,7 @@ function InvitationFacts({ language, detail }: About) {
   const { campaign, names } = detail;
   const title = t("hq.ticket.details");
   return (
-    <Section title={title} look="sub">
+    <Section title={title}>
       <FactList label={title}>
         <Fact name={t("hq.organizer")}>
           <TextLink href={`/${language}/console/organizers/${campaign.organizer.id}`}>
@@ -169,7 +169,6 @@ function Messages({ language, detail: { campaign, messages, pushMessages } }: Ab
     <Section
       title={t(`console.invCampaign.messages.${waits ? "toApprove" : "approved"}`)}
       info={waits ? undefined : infoTip(t, "console.invCampaign.messages.hintFrozen")}
-      look="sub"
     >
       <Columns>
         {shown.map((one) => {
@@ -218,7 +217,7 @@ function Progress({ language, detail: { campaign, queued } }: About) {
     ["joined", counts.joined],
   ] as const;
   return (
-    <Section title={title} look="sub">
+    <Section title={title}>
       <FactList label={title}>
         {rows.map(([name, value]) => (
           <Fact

@@ -12,14 +12,14 @@ test("a date is typed as the browser writes it, and stands in our words once the
 }, info) => {
   test.skip(
     info.project.name === "phone",
-    "a phone gives a date by its own calendar, not by typing",
+    "with a touch screen a bare browser field takes no typed date either, only its calendar's",
   );
   test.setTimeout(120_000);
   await openBuilder(page, info.project.name);
   const base = page.url().replace("/quests", "").replace("/ar/", "/en/");
   await page.goto(`${base}/sessions`);
-  await page.getByRole("button", { name: "Add a session" }).first().click();
-  const drawer = page.getByRole("dialog", { name: "Add a session" });
+  await page.getByRole("button", { name: "Add session" }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Add session" });
   const starts = drawer.getByLabel("Starts");
   const words = wordsOver(starts);
   const leave = () => drawer.getByLabel("Title in English").focus();
@@ -59,7 +59,7 @@ test("a press in a date field opens the calendar, whose date stands in our words
   await openBuilder(page, info.project.name);
   const base = page.url().replace("/quests", "").replace("/ar/", "/en/");
   await page.goto(`${base}/sessions?new=1`);
-  const drawer = page.getByRole("dialog", { name: "Add a session" });
+  const drawer = page.getByRole("dialog", { name: "Add session" });
   const starts = drawer.getByLabel("Starts");
   await expect(starts).toBeVisible();
   // The calendar belongs to the browser and is not part of the page: the calls are counted instead.

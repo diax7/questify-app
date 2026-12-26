@@ -40,7 +40,7 @@ export function JoinQuestions({
       })}
       aside={
         add === undefined || fields.length >= MOST_QUESTIONS ? null : (
-          <Button size="sm" onClick={add}>
+          <Button changes size="sm" onClick={add}>
             <Icon name="plus" />
             {t("office.addQuestion")}
           </Button>

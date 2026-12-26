@@ -35,11 +35,20 @@ describe("startText", () => {
 });
 
 describe("dateText", () => {
-  it("names the day of the month and the time of what is over, and never breaks between them", () => {
-    expect(dateText("2026-12-24T10:28:00Z", RIYADH, "en")).toBe("24\u00a0Dec\u00a0·\u00a013:28");
-    expect(dateText("2026-12-24T10:28:00Z", RIYADH, "ar")).toBe("24\u00a0ديسمبر\u00a0·\u00a013:28");
+  it("names the day of the month and the time of what is over", () => {
     // Still the 24th in London.
-    expect(dateText("2026-12-24T21:15:00Z", RIYADH, "en")).toBe("25\u00a0Dec\u00a0·\u00a000:15");
+    expect(dateText("2026-12-24T21:15:00Z", RIYADH, "en")).toBe("25\u00a0Dec\u00a0· 00:15");
+  });
+
+  it("can break before the time and nowhere else, so large letters never cut a time in two", () => {
+    expect(dateText("2026-12-24T10:28:00Z", RIYADH, "en").split(" ")).toEqual([
+      "24\u00a0Dec\u00a0·",
+      "13:28",
+    ]);
+    expect(dateText("2026-12-24T10:28:00Z", RIYADH, "ar").split(" ")).toEqual([
+      "24\u00a0ديسمبر\u00a0·",
+      "13:28",
+    ]);
   });
 });
 

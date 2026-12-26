@@ -6,6 +6,7 @@ import { Art } from "#src/art/Art.tsx";
 import { AppText } from "#src/components/AppText.tsx";
 import { Sheet } from "#src/components/Sheet.tsx";
 import { Arriving } from "#src/event/OrganizerImage.tsx";
+import { sizeFor } from "#src/event/organizer-images.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import type { Win } from "#src/join/wins.ts";
@@ -25,20 +26,8 @@ const niche = (width: number, inset = 0) => ({
   borderBottomEndRadius: FOOT - inset,
 });
 
-/** The small copy of a picture is made for a place up to this wide (`IMAGE_SIZES`). */
-const SMALL = 200;
-
-/** The organizer's own picture of it, or the one we have for such a thing on dark cloth, in the light of a lantern. */
-function Shown({ win, size }: Readonly<{ win: Win; size: number }>) {
-  const [lost, setLost] = useState(false);
-  if (win.picture !== null && !lost)
-    return (
-      <Arriving
-        address={`${apiOrigin}${size > SMALL ? win.picture.whole : win.picture.small}`}
-        resizeMode="cover"
-        onLost={() => setLost(true)}
-      />
-    );
+/** The picture we have for such a thing, on dark cloth in the light of a lantern. */
+function Drawn({ win, size }: Readonly<{ win: Win; size: number }>) {
   return (
     <>
       <View style={[s.whole, s.middle]}>
@@ -46,6 +35,21 @@ function Shown({ win, size }: Readonly<{ win: Win; size: number }>) {
       </View>
       <Art name={win.art} size={size * 0.78} />
     </>
+  );
+}
+
+/** The organizer's own picture of it, or ours. */
+function Shown({ win, size }: Readonly<{ win: Win; size: number }>) {
+  const [lost, setLost] = useState(false);
+  const { picture } = win;
+  if (picture === null || lost) return <Drawn win={win} size={size} />;
+  return (
+    <Arriving
+      address={`${apiOrigin}${sizeFor(size) === "small" ? picture.small : picture.whole}`}
+      resizeMode="cover"
+      instead={<Drawn win={win} size={size} />}
+      onLost={() => setLost(true)}
+    />
   );
 }
 

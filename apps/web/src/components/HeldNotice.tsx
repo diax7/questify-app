@@ -5,7 +5,6 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { requestJson } from "#src/lib/post-json.ts";
 import { Notice } from "#src/ui/Feedback.tsx";
-import { Card } from "#src/ui/Section.tsx";
 
 const Holds = createContext<readonly TeamHold[]>([]);
 
@@ -37,21 +36,6 @@ export function HoldsScope({
 /** What Questify unpublished about this item; undefined while nothing is held. */
 export const useHold = (kind: HoldKind, targetId: string): TeamHold | undefined =>
   useContext(Holds).find((one) => one.kind === kind && one.targetId === targetId);
-
-/** A list card that opens with the notice when Questify unpublished its item. */
-export function HeldCard({
-  language,
-  kind,
-  targetId,
-  children,
-}: Readonly<{ language: Language; kind: HoldKind; targetId: string; children: ReactNode }>) {
-  return (
-    <Card as="li">
-      <HeldNotice language={language} kind={kind} targetId={targetId} />
-      {children}
-    </Card>
-  );
-}
 
 /** "Questify unpublished this" on a held quest, reward or announcement, with the reason and Questify's note. */
 export function HeldNotice({

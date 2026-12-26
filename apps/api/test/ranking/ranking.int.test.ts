@@ -29,7 +29,13 @@ import { TEST_REDIS_URL, createTestRedis } from "#test/support/test-redis";
 
 type View = {
   rows: { rank: number; username: string; fullName: string | null; score: number; isMe: boolean }[];
-  me: { rank: number; username: string; fullName: string | null; score: number } | null;
+  me: {
+    rank: number;
+    username: string;
+    fullName: string | null;
+    score: number;
+    nextScore: number | null;
+  } | null;
   total: number;
   names: string;
 };
@@ -359,7 +365,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined || TEST_REDIS_URL === undefined)
         expect(seen.scores).toBe(false);
         expect(seen.names).toBe("both");
         expect(fullNames(seen)[await usernameOf(players.told.id)]).toBe("Sara Ahmed");
-        expect(response.body).not.toMatch(/"score"/);
+        expect(response.body).not.toMatch(/"score"|nextScore/);
       });
 
       it("answers a stranger with the same refusal as before and no name", async () => {
@@ -400,6 +406,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined || TEST_REDIS_URL === undefined)
           equipment: { character: null, frame: null, title: null },
           level: 1,
           score: 10,
+          nextScore: 10,
         });
         expect(seen.rows.some((row) => row.isMe)).toBe(false);
         // Only the username and avatar of another player are ever shown (FR-120).
@@ -419,6 +426,25 @@ describe.skipIf(TEST_DATABASE_URL === undefined || TEST_REDIS_URL === undefined)
         }
         const first = await view(players[0]?.token ?? "", event);
         expect(first.rows[0]).toMatchObject({ rank: 1, isMe: true, score: 20 });
+      });
+
+      it("says the points of the player directly before, also where the top 10 does not reach", async () => {
+        const event = await newEvent();
+        const players: { token: string }[] = [];
+        for (let points = 120; points > 0; points -= 10) {
+          const player = await newPlayer(event);
+          players.push(player);
+          await complete(player.token, await newQuest(event, points));
+        }
+        const next = async (index: number, app: TestApp = test) => {
+          const { me } = await view(players[index]?.token ?? "", event, app);
+          return [me?.rank, me?.score, me?.nextScore];
+        };
+        for (const app of [test, down]) {
+          expect(await next(0, app)).toEqual([1, 120, null]);
+          expect(await next(1, app)).toEqual([2, 110, 120]);
+          expect(await next(11, app)).toEqual([12, 10, 20]);
+        }
       });
 
       it("gives no place to a player with no points", async () => {
@@ -541,7 +567,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined || TEST_REDIS_URL === undefined)
         );
         await owner(
           `CREATE OR REPLACE FUNCTION ranking_entry_of(completion bigint)
-             RETURNS TABLE(event_id uuid, enrollment_id uuid, score bigint, score_version bigint, ranked boolean)
+             RETURNS TABLE(event_id uuid, enrollment_id uuid, score bigint, score_version bigint, ranked boolean,
+                           shown boolean)
              LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp
            AS $$ BEGIN RAISE EXCEPTION 'ranking broken for the test'; END $$`,
         );
@@ -555,6 +582,24 @@ describe.skipIf(TEST_DATABASE_URL === undefined || TEST_REDIS_URL === undefined)
         expect(
           await owner("SELECT 1 FROM ranking_repair WHERE event_id = $1", [event]),
         ).toHaveLength(1);
+      });
+
+      it("tells no place while the event's ranking is off, and the right one once it is back on", async () => {
+        const event = await newEvent();
+        const quest = await newQuest(event, 5);
+        const [a, b] = [await newPlayer(event), await newPlayer(event)];
+        const switchRanking = (on: boolean) =>
+          owner("UPDATE event SET config = $2 WHERE id = $1", [
+            event,
+            { features: { ranking: on } },
+          ]);
+        expect((await complete(a.token, quest)).json()).toMatchObject({ score: 5, rank: 1 });
+        await switchRanking(false);
+        expect((await complete(b.token, quest)).json()).toMatchObject({ score: 5, rank: null });
+        expect((await complete(b.token, quest)).json()).toMatchObject({ score: 10, rank: null });
+        await switchRanking(true);
+        // The copy went on all the while: the second player passed the first one, although nobody was told.
+        expect((await complete(a.token, quest)).json()).toMatchObject({ score: 10, rank: 2 });
       });
 
       it("answers the same from PostgreSQL when Redis is down", async () => {
@@ -632,10 +677,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined || TEST_REDIS_URL === undefined)
         expect(seen.statusCode).toBe(200);
         const daily = seen.json<View & { today: boolean }>();
         expect(daily.rows.map((row) => row.score)).toEqual([20, 10]);
-        expect(daily.me).toMatchObject({ rank: 2, score: 10 });
+        expect(daily.me).toMatchObject({ rank: 2, score: 10, nextScore: 20 });
         expect(daily).toMatchObject({ total: 2, today: true });
         expect(await view(a.token, event)).toMatchObject({
-          me: { rank: 1, score: 210 },
+          me: { rank: 1, score: 210, nextScore: null },
           today: true,
         });
         expect((await today(a.token, event, "today", down)).json()).toEqual(daily);

@@ -28,7 +28,7 @@ import {
   readSponsors,
 } from "#src/lib/analytics-reads.ts";
 import { resultsOf } from "#src/lib/prizes.ts";
-import { questItemsOf } from "#src/lib/quest-items.ts";
+import { questItemsCollectedOf } from "#src/lib/quest-items.ts";
 import { roomStage } from "#src/lib/room.ts";
 import { sponsorName } from "#src/lib/sponsors.ts";
 import { useConsoleRead, type ConsoleRead } from "#src/lib/use-console-read.ts";
@@ -52,7 +52,7 @@ const useFigures = (api: string) => ({
   economy: useConsoleRead(`${api}/analytics/economy`, readEconomy, FIGURES_EVERY_MS),
   // The prizes of the ranks and the items of quests are in no figure of the economy.
   results: useConsoleRead(`${api}/results`, resultsOf, FIGURES_EVERY_MS),
-  items: useConsoleRead(`${api}/quest-items`, questItemsOf, FIGURES_EVERY_MS),
+  items: useConsoleRead(`${api}/quest-items`, questItemsCollectedOf, FIGURES_EVERY_MS),
 });
 
 type Figures = ReturnType<typeof useFigures>;
@@ -172,7 +172,7 @@ function SponsorChoice({
   choose: (sponsorId: string) => void;
 }>) {
   const t = useTranslator(language);
-  return sponsors.length === 0 ? null : (
+  return (
     <Select
       className={styles.sponsors}
       aria-label={t("analytics.sponsor.label")}
@@ -239,17 +239,18 @@ function Analytics({ language, info }: Readonly<{ language: Language; info: Even
             <Badge tone="info">{t("analytics.rehearsal")}</Badge>
           ) : undefined
         }
-        actions={
-          <>
+        beside={
+          all.length === 0 ? undefined : (
             <SponsorChoice
               language={language}
               sponsors={all}
               value={sponsorId}
               choose={setSponsorId}
             />
-            <ExportMenu language={language} api={api} sponsorId={sponsorId} />
-          </>
+          )
         }
+        primary={<ExportMenu language={language} api={api} sponsorId={sponsorId} />}
+        primaryReads
       />
       <Body
         info={info}

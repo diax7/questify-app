@@ -20,6 +20,7 @@ import {
   levelLine,
   notNowOf,
   overLine,
+  overWords,
   type RoundOver,
 } from "#src/event/game-words.ts";
 import {
@@ -213,17 +214,54 @@ describe("the words of a game", () => {
     );
     const slide = { game: "slide_puzzle", seconds: 180 } as const;
     expect(overLine(ar, short({ moves: 31 }, slide), "ar")).toBe(
-      "اقتربت! لم تكتمل الصورة بعد. الحركات: 31. المطلوب: أعد ترتيب الصورة خلال 180 ثانية.",
+      "انتهى الوقت. لم تكتمل الصورة بعد. الحركات: 31. المطلوب: أعد ترتيب الصورة خلال 180 ثانية.",
     );
     const caught = short({ caught: 17 }, { game: "catch", caught: 20, items: 30 });
-    expect(overLine(en, caught, "en")).toBe("So close. You needed 20; you caught 17.");
-    expect(overLine(ar, caught, "ar")).toBe("اقتربت! المطلوب 20 والتقطت 17.");
+    expect(overLine(en, caught, "en")).toBe("Time's up. So close. You needed 20; you caught 17.");
+    expect(overLine(ar, caught, "ar")).toBe("انتهى الوقت. اقتربت! المطلوب 20 والتقطت 17.");
     const scored = short({ score: 25 }, { game: "tap_rush", score: 28, seconds: 30 });
-    expect(overLine(en, scored, "en")).toBe("So close. You needed 28; you scored 25.");
-    expect(overLine(ar, scored, "ar")).toBe("اقتربت! المطلوب 28 وجمعت 25.");
+    expect(overLine(en, scored, "en")).toBe("Time's up. So close. You needed 28; you scored 25.");
+    expect(overLine(ar, scored, "ar")).toBe("انتهى الوقت. اقتربت! المطلوب 28 وجمعت 25.");
     expect(overLine(en, { kind: "done" }, "en")).toBe("Passed. This quest was already complete.");
     expect(overLine(en, { kind: "refused" }, "en")).toBe("This round couldn't be counted.");
     expect(overLine(en, { kind: "expired" }, "en")).toBe("This round counted as played.");
+  });
+});
+
+const SIX = { game: "memory_match", pairs: 6, maxMoves: 20 } as const;
+const found = (pairs: number) => overWords(en, short({ pairs, moves: 9 }, SIX), "en");
+const caughtOf20 = (caught: number) =>
+  overWords(en, short({ caught }, { game: "catch", caught: 20, items: 30 }), "en");
+const scoredOf28 = (score: number) =>
+  overWords(en, short({ score }, { game: "tap_rush", score: 28, seconds: 30 }), "en");
+
+describe("a round whose time ran out", () => {
+  it("is called that, and close only from half of the pairs on", () => {
+    expect(found(0)).toEqual({
+      title: "Time's up",
+      line: "You found 0 of 6 pairs in 9 moves. Target: Find all 6 pairs in 20 moves or fewer.",
+    });
+    expect(found(2).line).not.toContain("close");
+    expect(found(3)).toMatchObject({
+      title: "Time's up",
+      line: expect.stringMatching(/^So close\. You found 3/u),
+    });
+    expect(overWords(ar, short({ pairs: 0, moves: 0 }, SIX), "ar")).toMatchObject({
+      title: "انتهى الوقت",
+      line: expect.stringMatching(/^الأزواج: 0 من 6/u),
+    });
+  });
+
+  it("is told from one that found every pair in too many moves", () => {
+    expect(found(6).title).toMatch(/^So close\. You found 6 of 6 pairs/u);
+    expect(found(6).line).toBeUndefined();
+  });
+
+  it("is as close in the other games as it reached half of what they ask", () => {
+    expect(caughtOf20(9)).toEqual({ title: "Time's up", line: "You needed 20; you caught 9." });
+    expect(caughtOf20(10).line).toBe("So close. You needed 20; you caught 10.");
+    expect(scoredOf28(13).line).toBe("You needed 28; you scored 13.");
+    expect(scoredOf28(14).line).toBe("So close. You needed 28; you scored 14.");
   });
 });
 

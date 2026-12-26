@@ -1,7 +1,9 @@
 import { formatNumber, toLocalInput, type Language, type MessageKey } from "@questify/shared";
 import { IDEA_ART, questArt } from "#src/art/meaning.ts";
 import type { ArtName } from "#src/art/registry.ts";
+import { isolatedLtr } from "#src/auth/sign-in-api.ts";
 import type { ActivityEntry, ActivityPage } from "#src/event/activity-api.ts";
+import { firstWords } from "#src/event/first-bonus.ts";
 import { prizeArt } from "#src/event/prize-art.ts";
 import { textIn } from "#src/i18n/text.ts";
 import type { Translate } from "#src/i18n/words.ts";
@@ -99,7 +101,7 @@ const NAMED: ReadonlySet<string> = new Set(["quest", "session", "bonus", "pendin
 function fixedWords(entry: ActivityEntry, t: Translate, language: Language) {
   const { kind, bonusSlots, streakDays } = entry;
   if (kind === "first_bonus" && bonusSlots !== null)
-    return t("history.firstBonus", { slots: formatNumber(bonusSlots, language) });
+    return firstWords(bonusSlots, "history.firstBonus", t, language);
   if (kind === "streak" && streakDays !== null) return streakHistoryLabel(t, streakDays);
   const words = WORDS[kind];
   return words === undefined ? null : t(words);
@@ -123,11 +125,13 @@ export function historyWords(
 }
 
 /**
- * A signed amount with Western digits: "+10", "-50". It starts with a left-to-right mark, so an Arabic line still shows
- * the sign before the number.
+ * A signed amount with Western digits: "+10", "-50". It is held apart, so an Arabic line shows the sign before the number,
+ * and a time that follows after it.
  */
 export const signed = (value: number, language: Language): string =>
-  `\u200E${value > 0 ? "+" : value < 0 ? "-" : ""}${formatNumber(Math.abs(value), language)}`;
+  isolatedLtr(
+    `${value > 0 ? "+" : value < 0 ? "-" : ""}${formatNumber(Math.abs(value), language)}`,
+  );
 
 /** What a line moved: the balance, which is spent, or only the points the ranking counts. */
 export type Moved = Readonly<{

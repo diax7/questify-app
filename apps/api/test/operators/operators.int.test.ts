@@ -531,6 +531,47 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("operators over HTTP", () => {
       expect(score?.score).toBe("25");
     });
 
+    it("holds an operator to the limit when its quest is deleted, and the owner saves other rights with it", async () => {
+      const event = await newEvent();
+      const own = await newQuest(event);
+      const other = await newQuest(event);
+      const operator = await newOperator(event);
+      const player = await newPlayer(event);
+      const set = (questIds: string[], canPlay = false) =>
+        dashboard("PUT", `/events/${event}/operators/${operator.assignment}`, {
+          abilities: ["scan_quests"],
+          canPlay,
+          questIds,
+        });
+      expect((await set([own])).statusCode).toBe(200);
+      const deleted = await dashboard("DELETE", `/events/${event}/quests/${own}`, {
+        confirm: true,
+      });
+      expect(deleted.statusCode).toBe(204);
+      const scan = async () =>
+        (
+          await app("POST", "/v1/operator/scan", operator.token, {
+            questId: other,
+            code: myCode(MY_KEY, player.id, 1),
+          })
+        ).json<Row>();
+      expect(await scan()).toMatchObject({ result: "refused", reason: "outside_station" });
+      const listed = (await dashboard("GET", `/events/${event}/operators`)).json<{
+        operators: Row[];
+      }>();
+      expect(listed.operators).toMatchObject([{ id: operator.assignment, questIds: [own] }]);
+      expect((await set([own], true)).json()).toMatchObject({
+        operator: { canPlay: true, questIds: [own] },
+      });
+      expect(await scan()).toMatchObject({ result: "refused", reason: "outside_station" });
+      expect((await set([other], true)).statusCode).toBe(200);
+      expect(await scan()).toMatchObject({ result: "completed" });
+      expect((await set([own, other], true)).json()).toMatchObject({
+        code: "invalid_operator",
+        details: { field: "questIds" },
+      });
+    });
+
     it("shows red with a reason, and no name for someone outside the event or a bad code", async () => {
       const event = await newEvent();
       const quest = await newQuest(event);

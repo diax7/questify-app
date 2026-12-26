@@ -130,7 +130,6 @@ function TryCard({
     <Section
       titleId={TRY_ID}
       title={t("studio.tryPhone")}
-      look="sub"
       info={infoTip(t, "studio.try.info")}
       actions={actions}
     >
@@ -141,7 +140,8 @@ function TryCard({
 
 /**
  * The rehearsal (FR-1721, FR-1722): the code the team joins with on its own phones, and what it has done so far. All of
- * it goes when the event starts; the info button says so. Nothing is here once the code no longer opens the event.
+ * it goes when the event starts; the info button says so. Nothing is here once the code no longer opens the event, nor for
+ * a Questify admin who only looks: the server shows one no rehearsal (ADR-524).
  */
 export function TryOnPhone({ info }: Readonly<{ info: EventInfo }>) {
   const { language } = info;
@@ -149,6 +149,9 @@ export function TryOnPhone({ info }: Readonly<{ info: EventInfo }>) {
   const readOnly = useReadOnly();
   const path = `${eventApi(info)}/rehearsal`;
   const { state, reload } = useEventRead(path, tryOf, path);
+  if (state.kind === "failed" && state.gone === true) {
+    return null;
+  }
   if (state.kind !== "ready") {
     return (
       <TryCard language={language}>

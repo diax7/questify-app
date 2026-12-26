@@ -63,7 +63,7 @@ function Row({
         </span>
       </button>
       {current && edit !== undefined ? (
-        <Button onClick={() => edit(id)}>
+        <Button changes onClick={() => edit(id)}>
           {t("maps.pin.edit")}
           <ScreenReaderOnly>: {name}</ScreenReaderOnly>
         </Button>

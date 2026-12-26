@@ -84,7 +84,7 @@ export function ReportPage({
     <Stack>
       <PageHeader
         title={t("report.title")}
-        actions={
+        beside={
           sources === null ? undefined : (
             <Options
               language={language}

@@ -13,6 +13,7 @@ import { useEventTerms, useTranslator } from "#src/components/TermsScope.tsx";
 import { CURRENCY_ART, questArt } from "#src/lib/art-meaning.ts";
 import { WEB_ART } from "#src/lib/art-names.ts";
 import { dayTime, shortTime } from "#src/lib/clock.ts";
+import { bonusLeft } from "#src/lib/first-bonus.ts";
 import { KIND_NAMES } from "#src/lib/quest-families.ts";
 import { SIGNS, standingOf, type Lack, type TrailQuest } from "#src/lib/quest-trail.ts";
 import { textFor, type QuestView } from "#src/lib/quests.ts";
@@ -69,22 +70,13 @@ function Stop({
 const LACKS = {
   off: "editors.lacks.off",
   description: "editors.lacks.description",
-  arabic: "editors.lacks.arabic",
-  english: "editors.lacks.english",
 } as const satisfies Record<Lack, string>;
 
 /** How many of the first players can still have the extra points. */
 function FirstBonus({ language, quest }: Readonly<{ language: Language; quest: QuestView }>) {
   const t = useTranslator(language);
   const bonus = quest.firstBonus ?? null;
-  return bonus === null ? null : (
-    <Badge>
-      {t("builder.firstBonus.listLeft", {
-        slots: formatNumber(bonus.slots, language),
-        left: formatNumber(bonus.left, language),
-      })}
-    </Badge>
-  );
+  return bonus === null ? null : <Badge>{bonusLeft(bonus, t, language)}</Badge>;
 }
 
 /** What is unusual about it: hidden by Questify, its clock, what the team did with it, and what it still lacks. */
@@ -181,7 +173,7 @@ function useLiked(language: Language, questId: string, narrow: boolean): ReactNo
 function useFacts(
   language: Language,
   one: TrailQuest,
-  { narrow, codeHref }: Readonly<{ narrow: boolean; codeHref: string }>,
+  { narrow, codeHref }: Readonly<{ narrow: boolean; codeHref: string | undefined }>,
 ): readonly ReactNode[] {
   const t = useTranslator(language);
   const { id, type, placeName } = one.quest;
@@ -195,10 +187,6 @@ function useFacts(
     ...hours,
   ];
 }
-
-/** Whether the counts of a quest say something about it once the event is over. */
-export const hasResults = ({ quest: { type } }: TrailQuest): boolean =>
-  type === "vote" || type === "survey";
 
 /** One quest on the trail: its picture as a stop, how it stands, what it pays, its next step, and the rest in its menu. */
 export function QuestRow({
@@ -215,8 +203,8 @@ export function QuestRow({
   one: TrailQuest;
   /** Opens its form; left out once nothing about it can change. */
   href: string | undefined;
-  /** Its place on the page of codes. */
-  codeHref: string;
+  /** Its place on the page of codes, for whoever gets to see them. */
+  codeHref: string | undefined;
   grip: Grip;
   action: ReactNode;
   menu: MenuItems;

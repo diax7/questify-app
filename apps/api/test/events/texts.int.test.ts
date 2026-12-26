@@ -293,7 +293,8 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event labels over HTTP", () =>
       ar: { "nav.rewards": "الهدايا", "nav.scan": 5, "legal.terms.title": "x" },
       en: {
         "nav.rewards": "Pri‮zes",
-        "nav.profile": "Me {points}",
+        "nav.map": "Atlas {points}",
+        "nav.profile": "Me",
         "nav.ranking": "Board",
         "nav.home": "   ",
       },

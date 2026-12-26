@@ -57,7 +57,7 @@ function useFurther(language: Language, path: string, next: string | null) {
  */
 function useKept(language: Language, path: string, kept: Wall | undefined, refresh: () => unknown) {
   const refuse = useRefusal(language);
-  const { saved } = useToast();
+  const { saved, pressed } = useToast();
   const [put, setPut] = useState<Wall | null>(null);
   const confirmed = useRef<Wall>([]);
   const sending = useRef(false);
@@ -80,11 +80,12 @@ function useKept(language: Language, path: string, kept: Wall | undefined, refre
   );
   const change = useCallback(
     (next: Wall) => {
+      pressed();
       sending.current = true;
       setPut(next);
       void send(next);
     },
-    [send],
+    [send, pressed],
   );
   useEffect(() => {
     settle.current = (result, asked) => {

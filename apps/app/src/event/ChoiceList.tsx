@@ -75,6 +75,7 @@ function Choice({
           eventId={eventId}
           imageId={choice.image}
           label={label}
+          size="small"
           style={s.image}
           resizeMode="contain"
         />

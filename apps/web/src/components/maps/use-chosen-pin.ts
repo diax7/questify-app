@@ -45,5 +45,3 @@ export function useChosenPin(maps: readonly TeamMap[], opened: string | null) {
     },
   };
 }
-
-export type ChosenPin = ReturnType<typeof useChosenPin>;

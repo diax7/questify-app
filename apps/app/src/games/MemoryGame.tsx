@@ -12,9 +12,10 @@ import { Animated, Pressable, StyleSheet } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import type { ArtName } from "#src/art/registry.ts";
 import { useReduceMotion } from "#src/motion/settings.ts";
+import { beat, nativeDriver } from "#src/motion/timing.ts";
 import { GamePicture, useGameArt } from "#src/games/art.tsx";
 import { GameStatus, useTimeLeft } from "#src/games/GameStatus.tsx";
-import type { Room } from "#src/games/room.tsx";
+import { InRoom, type Room } from "#src/games/room.tsx";
 import { faceUp, useRound, type Finished } from "#src/games/round.ts";
 import { Directed } from "#src/i18n/Directed.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
@@ -67,8 +68,10 @@ function Card({
       setFace(up);
       return;
     }
-    Animated.timing(turn, { toValue: up ? 1 : 0, duration: 220, useNativeDriver: true }).start();
-    const swap = setTimeout(() => setFace(up), 110);
+    const timing = { duration: beat.arrive, useNativeDriver: nativeDriver };
+    Animated.timing(turn, { ...timing, toValue: up ? 1 : 0 }).start();
+    // Seen from its edge, a card changes its face.
+    const swap = setTimeout(() => setFace(up), beat.arrive / 2);
     return () => clearTimeout(swap);
   }, [up, reduce, turn]);
   const rotation = turn.interpolate({
@@ -100,6 +103,7 @@ function Card({
           <GamePicture
             imageId={own}
             label={pictureName}
+            size="small"
             style={[box, s.own]}
             fallback={<Art name={card.art} size={size} />}
           />
@@ -172,20 +176,22 @@ export function MemoryGame({
         secondsLeft={left}
         reached={t("play.game.moves", { moves: formatNumber(round.state.moves, language) })}
       />
-      <Directed direction="ltr" style={[s.board, { width: (size + GAP) * params.columns }]}>
-        {round.state.deck.map((picture, index) => (
-          <Card
-            key={index}
-            index={index}
-            picture={picture}
-            up={faceUp(round.state, index, mismatch)}
-            found={round.state.matched[index] === true}
-            columns={params.columns}
-            size={size}
-            onFlip={flip}
-          />
-        ))}
-      </Directed>
+      <InRoom>
+        <Directed direction="ltr" style={[s.board, { width: (size + GAP) * params.columns }]}>
+          {round.state.deck.map((picture, index) => (
+            <Card
+              key={index}
+              index={index}
+              picture={picture}
+              up={faceUp(round.state, index, mismatch)}
+              found={round.state.matched[index] === true}
+              columns={params.columns}
+              size={size}
+              onFlip={flip}
+            />
+          ))}
+        </Directed>
+      </InRoom>
     </>
   );
 }

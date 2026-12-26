@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { CHANGED_MEANWHILE, colleague } from "#e2e/colleague.ts";
 import { openMore } from "#e2e/nav.ts";
 import { CONTROL_PORT, WEB_ORIGIN } from "#e2e/paths.ts";
 
@@ -167,4 +168,48 @@ test("in Arabic the tab mirrors, names its parts, and does not scroll sideways",
   );
   await expect(page.getByRole("heading", { name: "لافتة الصفحة الرئيسية" })).toBeVisible();
   await expectNoSidewaysScroll(page);
+});
+
+test("a banner a colleague changed meanwhile is neither saved over nor taken away", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await asAdmin(page, info.project.name);
+  const banner = {
+    message: { ar: "ليلة الافتتاح", en: "Opening night" },
+    startsAt: "2030-11-01T07:00:00.000Z",
+    endsAt: "2030-11-01T17:00:00.000Z",
+  };
+  const theirs = (part: object) =>
+    colleague(page, "PUT", "/switches/banner", { ...banner, ...part });
+  await theirs({});
+  await page.goto("/en/console/switches?tab=notices");
+  await page.getByRole("link", { name: "Opening night" }).click();
+  const drawer = page.getByRole("dialog", { name: "Home banner" });
+  await drawer.getByLabel("Message in English").fill("Opening night is near");
+  await theirs({ endsAt: "2030-11-01T18:00:00.000Z" });
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(drawer.getByLabel("Ends (Riyadh time)")).toHaveValue("2030-11-01T21:00");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect((await noticesOf(page)).banner).toMatchObject({
+    message: { en: "Opening night is near" },
+    endsAt: "2030-11-01T18:00:00.000Z",
+  });
+
+  await theirs({ message: { ar: "", en: "Their banner" } });
+  await (
+    await openMore(page, "Opening night is near")
+  )
+    .getByRole("menuitem", { name: "Remove banner" })
+    .click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Their banner" })).toBeVisible();
+  await (
+    await openMore(page, "Their banner")
+  )
+    .getByRole("menuitem", { name: "Remove banner" })
+    .click();
+  await expect.poll(async () => (await noticesOf(page)).banner).toBeNull();
 });

@@ -64,7 +64,7 @@ function Contacts({ language, record, shown, reveal }: Props & Shown) {
   const t = translatorFor(language);
   const { phone, email } = shown ?? record.contacts;
   return (
-    <Section title={t("console.player.contacts")} look="sub">
+    <Section title={t("console.player.contacts")}>
       {/* Read out when the full ones take the place of the masked ones. */}
       <div role="status">
         <FactList
@@ -104,7 +104,7 @@ function AccountFacts({ language, record: { player, sessions } }: Props) {
   const t = translatorFor(language);
   const title = t("hq.player.account");
   return (
-    <Section title={title} look="sub">
+    <Section title={title}>
       <FactList label={title}>
         <dt>{t("hq.player.since")}</dt>
         <dd>{dayOf(player.createdAt, language)}</dd>
@@ -120,7 +120,7 @@ function Consent({ language, playerId }: Readonly<{ language: Language; playerId
   const t = translatorFor(language);
   const read = useConsoleRead(consentPath(playerId), readConsent);
   return (
-    <Section title={t("console.player.consent")} look="sub">
+    <Section title={t("console.player.consent")}>
       <Answer language={language} read={read}>
         {({ channels }) => (
           <FactList label={t("console.player.consent")}>
@@ -149,7 +149,7 @@ function Achievements({ language, record: { achievements } }: Props) {
   const t = translatorFor(language);
   const title = t("console.player.achievements");
   return (
-    <Section title={title} look="sub">
+    <Section title={title}>
       {achievements.length === 0 ? (
         <Muted>{t("console.player.achievements.none")}</Muted>
       ) : (
@@ -178,7 +178,7 @@ function Achievements({ language, record: { achievements } }: Props) {
 function Usernames({ language, record }: Props) {
   const t = translatorFor(language);
   return record.usernames.length < 2 ? null : (
-    <Section title={t("console.player.usernames")} look="sub">
+    <Section title={t("console.player.usernames")}>
       <Rows>
         {record.usernames.map(({ username, reason, changedAt }) => (
           <Row

@@ -1,6 +1,6 @@
 import { runHook } from "#src/testing/run-hook.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { QuestsView } from "#src/event/quests-api.ts";
+import type { Quest, QuestsView } from "#src/event/quests-api.ts";
 import { aList, aQuest, aStage } from "#src/testing/quests.ts";
 import type { TrailMemory } from "#src/trail/trail-memory.ts";
 
@@ -49,6 +49,17 @@ const list = (done: string): QuestsView =>
       [..."abcd"].map((id) => aQuest(id, done.includes(id) ? { state: "done", done: 1 } : {})),
     ),
   );
+
+/** A list whose first quest can be done three times and was done so often. */
+const again = (done: number, upNextId: string): QuestsView => ({
+  ...aList(
+    aStage("souk", [
+      aQuest("a", { repeatCap: 3, done, state: done === 3 ? "done" : "open" }),
+      aQuest("b"),
+    ]),
+  ),
+  upNextId,
+});
 
 /** The page of a player whose phone remembers this of the trail, with this list. */
 async function page(first: QuestsView, memory: TrailMemory) {
@@ -110,6 +121,32 @@ describe("how a player stands on the trail", () => {
     expect(trail.now()).toMatchObject({ view: kindling, next: { id: "c" }, done: 2 });
     await trail.does(() => scene.ends());
     expect(trail.now()).toMatchObject({ view: newer, next: { id: "d" } });
+    await trail.leaves();
+  });
+
+  it("counts a quest that can be done again from its first time on, and lights its lamp as the fennec walks on", async () => {
+    const trail = await page(again(0, "a"), { lit: [] });
+    await trail.brings(again(1, "a"));
+    expect(trail.now()).toMatchObject({ done: 1, total: 2, open: false, next: { id: "a" } });
+    expect(trail.now().lanterns.kindled).toBeNull();
+    const closes = sheetOpened();
+    await trail.brings(again(3, "b"));
+    expect(trail.now()).toMatchObject({
+      done: 1,
+      lanterns: { waits: true, kindled: { id: "a", walks: true } },
+    });
+    await trail.does(closes);
+    expect(trail.now()).toMatchObject({ done: 1, lanterns: { waits: false } });
+    await trail.leaves();
+  });
+
+  it("opens the gate once every lantern burns and nothing is next, though one could have been done again", async () => {
+    const closed = aQuest("a", { repeatCap: 3, done: 1, state: "closed" });
+    const last = (fields: Partial<Quest>) => aList(aStage("souk", [closed, aQuest("b", fields)]));
+    const trail = await page(last({}), { lit: ["a"] });
+    expect(trail.now()).toMatchObject({ done: 1, open: false });
+    await trail.brings(last({ state: "done", done: 1 }));
+    expect(trail.now()).toMatchObject({ done: 2, total: 2, open: true, next: null });
     await trail.leaves();
   });
 

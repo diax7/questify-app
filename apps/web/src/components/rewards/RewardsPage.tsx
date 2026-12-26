@@ -38,6 +38,7 @@ import { Button } from "#src/ui/Button.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { List } from "#src/ui/ListRow.tsx";
 import { ListToolbar, NoMatch, useListFilter } from "#src/ui/ListToolbar.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
@@ -87,14 +88,6 @@ function Head({
       title={t("rewards.title")}
       // The line keeps its place until the shop has been read.
       meta={shop === undefined ? <>&nbsp;</> : closing}
-      actions={
-        closed ? undefined : (
-          <Button onClick={() => edit(SHOP)}>
-            <Icon name="sliders" />
-            {t("rewards.shop")}
-          </Button>
-        )
-      }
       primary={
         closed ? undefined : (
           <Button variant="primary" onClick={add}>
@@ -108,7 +101,10 @@ function Head({
           <RowMenu
             language={language}
             title={t("rewards.title")}
-            items={[explainItem(place, "rewards", t)]}
+            items={[
+              { label: t("rewards.shop"), icon: "sliders", select: () => edit(SHOP) },
+              explainItem(place, "rewards", t),
+            ]}
           />
         )
       }
@@ -195,7 +191,7 @@ function Rewards(shown: Shown) {
         total={rewards.length}
         action={
           closed || countedRewards(rewards).length === 0 ? undefined : (
-            <Button onClick={() => drawers.edit(STOCK)}>
+            <Button changes onClick={() => drawers.edit(STOCK)}>
               <Icon name="edit" />
               {t("studio.do.stock")}
             </Button>
@@ -240,9 +236,7 @@ function ShelfView(shown: Shown) {
           art="guide-chest"
           title={t("studio.empty.rewards")}
           action={
-            closed ? undefined : (
-              <Button onClick={drawers.add}>{t("studio.empty.rewards.action")}</Button>
-            )
+            <FirstAction onClick={closed ? undefined : drawers.add}>{t("rewards.add")}</FirstAction>
           }
         />
       ) : (
@@ -317,7 +311,7 @@ function useOpenDrawer(shelf: Shelf | undefined, closed: boolean) {
   const open = shelf !== undefined && !closed && known;
   const answered = useAnswered(open, close);
   useDropDeadLink(shelf !== undefined && editing !== null && !known, close);
-  const done = (says: string) => (open ? answered({ says }) : say(says));
+  const done = (says: string) => (open ? answered({ says, settled: true }) : say(says));
   return { drawers, opened, open, done };
 }
 

@@ -99,8 +99,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("the demo world", () => {
       help: { unread: 1 },
       notifications: { unread: 5 },
     });
+    // The person met once counts, though more can be met.
     expect(await read("noura", "/v1/events/:trail/home")).toMatchObject({
-      standing: { score: 205, balance: 140, pendingPoints: 30, questsDone: 5 },
+      standing: { score: 205, balance: 140, pendingPoints: 30, questsDone: 6 },
     });
     expect(await read("noura", "/v1/events/:trail/ranking")).toMatchObject({
       total: 26,

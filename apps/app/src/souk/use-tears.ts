@@ -36,6 +36,8 @@ export function useTears(eventId: string, listed: ShopView, open: string | undef
   const before = memory?.torn;
   const view = useMemo(() => withTorn(listed, before), [listed, before]);
   const tickets = view.redemptions;
+  /** Taken by the desk, and not torn yet: each keeps its place, whole, until the player can see how it is torn. */
+  const taken = useMemo(() => takenOf(tickets, memory?.live), [tickets, memory]);
   const here = useIsFocused();
   const sheets = useOpenSheets();
   const moves = useReduceMotion() === false;
@@ -43,11 +45,12 @@ export function useTears(eventId: string, listed: ShopView, open: string | undef
   const [torn, setTorn] = useState<readonly string[]>([]);
   const [playing, setPlaying] = useState<readonly string[]>([]);
   const [stage, setStage] = useState<Tear>("torn");
+  const plays = stage !== "torn";
   useEffect(() => void recallTickets(keyValueStore, eventId), [eventId]);
   useEffect(() => {
     if (memory === null || !here) return;
-    const taken = takenOf(tickets, memory.live);
-    const seen = taken.filter(seenWith(sheets, open));
+    // One tear after the other: whose turn comes in the middle of one waits, whole, until that is over.
+    const seen = plays ? [] : taken.filter(seenWith(sheets, open));
     if (seen.length > 0) {
       // Nor does My QR tear it any more, when the player had said yes there and gone.
       seen.forEach(noteTold);
@@ -59,8 +62,7 @@ export function useTears(eventId: string, listed: ShopView, open: string | undef
     // of sight is kept until it can be seen.
     const live = [...waitingOf(tickets), ...taken.filter((id) => !seen.includes(id))];
     if (!sameTickets(live, memory.live)) void noteTickets(keyValueStore, eventId, { live });
-  }, [tickets, memory, here, sheets, open, moves, eventId]);
-  const plays = stage !== "torn";
+  }, [tickets, taken, memory, here, sheets, open, moves, plays, eventId]);
   useEffect(() => {
     if (!plays) return undefined;
     const timers = [
@@ -72,8 +74,16 @@ export function useTears(eventId: string, listed: ShopView, open: string | undef
   // When the player goes, what was torn joins the used ones.
   useEffect(() => (here ? undefined : setTorn([])), [here]);
   useMoment(plays);
-  const tearOf = (id: string): Tear => (playing.includes(id) ? stage : "torn");
-  return { view, torn, tearOf };
+  const waits = moves ? "whole" : "torn";
+  const tearOf = (id: string): Tear =>
+    playing.includes(id) ? stage : taken.includes(id) ? waits : "torn";
+  const atHead = useMemo(() => [...torn, ...taken], [torn, taken]);
+  return {
+    view,
+    /** The used ones that still stand at the head of the lane. */
+    torn: atHead,
+    tearOf,
+  };
 }
 
 export type Tears = ReturnType<typeof useTears>;

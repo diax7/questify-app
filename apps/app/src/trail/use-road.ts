@@ -135,7 +135,7 @@ export function useRoad({
         if (Platform.OS === "web" && at.current > 0) setBegun(true);
         look();
       },
-      scrollEventThrottle: 32,
+      scrollEventThrottle: 16,
       onContentSizeChange: settle,
       onScrollBeginDrag: takeOver,
       // A browser tells of a wheel and of a finger, but not that a drag begins.

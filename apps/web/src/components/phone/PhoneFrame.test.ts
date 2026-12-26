@@ -42,11 +42,13 @@ describe("the live phone's frame", () => {
     expect(frame).toContain(`src="/play/event/${EVENT}?preview=1&amp;lang=en"`);
   });
 
-  it("is named, and is no stop of the keyboard before there is anything in it", () => {
+  it("is named, and Tab goes past it; a button leads into it as soon as there is something in it", () => {
     expect(frameIn(drawn(phoneThat("ready")))).toContain('title="The app"');
-    expect(frameIn(drawn(phoneThat("ready")))).not.toContain("tabindex");
-    expect(frameIn(drawn(phoneThat("starting")))).toContain('tabindex="-1"');
-    expect(frameIn(drawn(phoneThat("failed")))).toContain('tabindex="-1"');
+    for (const line of ["ready", "starting", "failed"] as const) {
+      const html = drawn(phoneThat(line));
+      expect(frameIn(html)).toContain('tabindex="-1"');
+      expect(html.includes("Use the app")).toBe(line === "ready");
+    }
   });
 
   it("is not in the page before the page itself is done", () => {

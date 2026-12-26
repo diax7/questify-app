@@ -4,6 +4,7 @@ import { createBridge, type Bridge } from "#src/preview/bridge.ts";
 import { previewFetch, type AnswerBook } from "#src/preview/fetch.ts";
 import { keepFocusOutside } from "#src/preview/focus.ts";
 import { keepHistoryInside } from "#src/preview/history.ts";
+import { createLive } from "#src/preview/live.ts";
 import type { Page } from "#src/preview/page.ts";
 import { memoryStorage } from "#src/preview/storage.ts";
 
@@ -34,10 +35,11 @@ function modeOf(window: Page): "app" | "preview" | "alone" {
   return (window.parent as unknown) === window ? "alone" : "preview";
 }
 
-type ComeBack = Pick<AnswerBook, "lookingAgain"> & Readonly<{ changed: () => void }>;
+type ComeBack = Pick<AnswerBook, "lookingAgain"> & Readonly<{ changed: (news: boolean) => void }>;
 
 /** Keeps what the dashboard sends, for whoever asks, and says when it has changed. */
 function answerBook(bridge: Bridge, { changed, lookingAgain }: ComeBack): AnswerBook {
+  const live = createLive();
   let given: PreviewAnswers | undefined;
   const waiting = new Set<(answers: PreviewAnswers) => void>();
   bridge.listen((message) => {
@@ -45,30 +47,39 @@ function answerBook(bridge: Bridge, { changed, lookingAgain }: ComeBack): Answer
     given = message.answers;
     for (const tell of waiting) tell(given);
     waiting.clear();
-    changed();
+    changed(live.hear(given));
   });
   const next = () => new Promise<PreviewAnswers>((resolve) => void waiting.add(resolve));
   const answers = () => (given === undefined ? next() : Promise.resolve(given));
-  return { next, answers, lookingAgain };
+  return { next, answers, lookingAgain, headers: live.headers };
 }
 
 /**
  * Tells the app that a person came back to it, so that every open screen reads again, in place. A read that was already on
  * its way still brings the answers from before, and the app starts no second one beside it: so once more when the
- * changes have stopped.
+ * changes have stopped. What is live it asks for by the clock, and anew only after a person was away: with `news` of that
+ * they leave and are back in one go.
  */
 function comeBack(window: Page): ComeBack {
   let later: ReturnType<typeof setTimeout> | undefined;
   let telling = false;
+  const { document } = window;
+  const turn = () => void document.dispatchEvent(new window.Event("visibilitychange"));
+  const leave = () => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    turn();
+    Reflect.deleteProperty(document, "visibilityState");
+  };
   const tell = () => {
     telling = true;
-    window.document.dispatchEvent(new window.Event("visibilitychange"));
+    turn();
     // The screens ask within this very task.
     setTimeout(() => (telling = false));
   };
-  const changed = () => {
+  const changed = (news: boolean) => {
     clearTimeout(later);
     later = setTimeout(tell, SETTLED_MS);
+    if (news) leave();
     tell();
   };
   return { changed, lookingAgain: () => telling };

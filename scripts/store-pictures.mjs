@@ -4,17 +4,19 @@
  *
  *   node scripts/store-pictures.mjs <captures> <out>
  *
- * `<captures>/<en|ar>/<1-8>.png` are phone screens, 402 x 874 points at three pixels a point. Each language gets eight
- * pictures for the App Store (1320 x 2868), eight for Google Play (1080 x 2340) and Google's banner (1024 x 500).
+ * `<captures>/<en|ar>/<1-8>.png` are phone screens, 402 x 874 points at three pixels a point, taken with the margins of
+ * an iPhone (59 points above, 34 below), so nothing stands under the round corners. Each language gets eight pictures for
+ * the App Store in both sizes it asks for, eight for Google Play, the shorter ones for Google's shelves and its banner.
  * One evening runs through all eight: the sun sets from the first to the last, and every picture lights one more lantern
  * of the same garland. Arabic runs from right to left, as its store page does. Only the picture has a
  * direction, not the page around it, or the browser scrolls an Arabic one sideways.
  */
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { argv, exit, stderr, stdout } from "node:process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const { chromium } = createRequire(join(ROOT, "apps/web/package.json"))("@playwright/test");
@@ -23,8 +25,14 @@ const sharp = createRequire(join(ROOT, "apps/api/package.json"))("sharp");
 const COUNT = 8;
 const STORES = [
   { name: "app-store", width: 1320, height: 2868 },
+  { name: "app-store-6.3", width: 1206, height: 2622 },
   { name: "google-play", width: 1080, height: 2340 },
+  { name: "google-play-shelves", width: 1080, height: 1920 },
 ];
+/** Where the words and the phone begin, for a width of 1320: a shorter picture has less air over the words. */
+const LAYOUT = { tall: { words: 388, phone: 800 }, short: { words: 326, phone: 676 } };
+/** The phone around a capture: its rim and the height that follows from the capture's own shape. */
+const PHONE = { width: 1010, rim: 22, height: Math.round(((1010 - 44) * 874) / 402) + 44 };
 
 /** The two lines above each phone, and the piece of the world that stands beside it. */
 const SHOTS = [
@@ -36,7 +44,7 @@ const SHOTS = [
   },
   {
     en: ["Follow the trail,", "light the lanterns"],
-    ar: ["اتبع الطريق", "وأضئ الفوانيس"],
+    ar: ["اتبع الدرب", "وأضئ الفوانيس"],
     art: "post-lit",
     side: "start",
   },
@@ -67,7 +75,7 @@ const SHOTS = [
   {
     en: ["Your character grows", "with every event"],
     ar: ["شخصيتك تكبر", "مع كل فعالية"],
-    art: "crest-gold",
+    art: "badge-summit",
     side: "end",
   },
   {
@@ -78,10 +86,10 @@ const SHOTS = [
   },
 ];
 
-const data = (path, type) =>
-  `data:${type};base64,${readFileSync(join(ROOT, path)).toString("base64")}`;
-const art = (name) => data(`apps/app/assets/trail/${name}.webp`, "image/webp");
-const font = (name) => data(`apps/web/src/fonts/${name}.woff2`, "font/woff2");
+const address = (path) => pathToFileURL(path).href;
+const art = (name) => address(join(ROOT, `apps/app/assets/trail/${name}.webp`));
+const font = (name) => address(join(ROOT, `apps/web/src/fonts/${name}.woff2`));
+const DESK = mkdtempSync(join(tmpdir(), "store-pictures-"));
 
 const FONTS = `
   @font-face { font-family: Head; src: url(${font("fraunces")}); font-weight: 100 900; }
@@ -123,18 +131,20 @@ function garland(index, unit) {
 
 /** The town out of focus, once by day and once by night; a browser would blur it again for every picture. */
 const blurred = async (name) => {
-  const picture = await sharp(join(ROOT, `apps/app/assets/trail/${name}.webp`))
+  const path = join(DESK, `${name}.jpg`);
+  await sharp(join(ROOT, `apps/app/assets/trail/${name}.webp`))
     .resize(1800, 900)
     .blur(5)
     .modulate({ saturation: 1.05 })
     .jpeg({ quality: 88 })
-    .toBuffer();
-  return `data:image/jpeg;base64,${picture.toString("base64")}`;
+    .toFile(path);
+  return address(path);
 };
 const TOWN = { day: await blurred("town-day"), night: await blurred("town-night") };
 
 function page({ index, language, width, height, capture }) {
   const unit = width / 1320;
+  const layout = height / width > 2 ? LAYOUT.tall : LAYOUT.short;
   const shot = SHOTS[index];
   const rtl = language === "ar";
   const [top, horizon, ink] = SKY[index];
@@ -167,19 +177,20 @@ function page({ index, language, width, height, capture }) {
   .rope, .lantern { position: absolute; left: 0; top: 0 }
   .lantern { transform: translateX(-50%) } .lantern img { width: 100%; position: relative; display: block }
   .glow { position: absolute; inset: -70% -110% -40%; background: radial-gradient(closest-side, #FFC65Acc, #FFB84733 55%, transparent) }
-  h1 { position: absolute; top: ${388 * unit}px; inset-inline: ${40 * unit}px; text-align: center; color: ${ink};
+  h1 { position: absolute; top: ${layout.words * unit}px; inset-inline: ${40 * unit}px; text-align: center; color: ${ink};
     font: ${rtl ? 700 : 640} ${(rtl ? 124 : 122) * unit}px/${rtl ? 1.32 : 1.08} Head, HeadAr; letter-spacing: ${rtl ? 0 : -0.022}em; }
-  .phone { position: absolute; left: 50%; top: ${800 * unit}px; width: ${1010 * unit}px; height: ${2190 * unit}px; transform: translateX(-50%); border-radius: ${150 * unit}px;
-    padding: ${22 * unit}px; background: linear-gradient(135deg, #3b332b, #14110e 30% 70%, #3b332b);
+  .phone { position: absolute; left: 50%; top: ${layout.phone * unit}px; width: ${PHONE.width * unit}px; height: ${PHONE.height * unit}px; transform: translateX(-50%); border-radius: ${150 * unit}px;
+    padding: ${PHONE.rim * unit}px; background: linear-gradient(135deg, #3b332b, #14110e 30% 70%, #3b332b);
     box-shadow: 0 0 0 ${3 * unit}px #6f6150, 0 ${60 * unit}px ${120 * unit}px #1a0f0688, 0 ${12 * unit}px ${30 * unit}px #1a0f0666; }
   .screen { width: 100%; height: 100%; border-radius: ${130 * unit}px; overflow: hidden; background: #FBF2DF }
   .screen img { width: 100%; display: block }
+  .eye { position: absolute; top: ${52 * unit}px; left: 50%; width: ${300 * unit}px; height: ${86 * unit}px; margin-left: ${-150 * unit}px; border-radius: ${43 * unit}px; background: #000 }
   .art { position: absolute; bottom: ${(tall >= 600 ? 24 : 90) * unit}px; ${side}: ${(tall >= 600 ? -44 : 4) * unit}px; height: ${tall * unit}px; filter: drop-shadow(0 ${16 * unit}px ${20 * unit}px #1a0f0699) }
   </style><main dir="${rtl ? "rtl" : "ltr"}">
   <div class="town">${strip}</div><div class="town night" style="opacity:${NIGHT[index]}">${strip}</div><div class="dusk"></div>
   ${garland(index, unit)}
   <h1>${heading.map((line) => `<div>${line}</div>`).join("")}</h1>
-  <div class="phone"><div class="screen"><img src="data:image/png;base64,${capture.toString("base64")}"></div></div>
+  <div class="phone"><div class="screen"><img src="${capture}"></div><i class="eye"></i></div>
   <img class="art" src="${art(shot.art)}">
   </main></html>`;
 }
@@ -202,29 +213,38 @@ if (captures === undefined || out === undefined) {
   stderr.write("node scripts/store-pictures.mjs <captures> <out>\n");
   exit(1);
 }
+const jobs = ["en", "ar"].flatMap((language) => [
+  ...STORES.flatMap(({ name, width, height }) =>
+    Array.from({ length: COUNT }, (_, index) => ({
+      file: join(captures, language, `${index + 1}.png`),
+      path: join(out, name, language, `${index + 1}.png`),
+      size: { width, height },
+      draw: (capture) => page({ index, language, width, height, capture }),
+    })).filter(({ file }) => existsSync(file)),
+  ),
+  {
+    path: join(out, "google-play", `banner-${language}.png`),
+    size: { width: 1024, height: 500 },
+    draw: () => banner(language),
+  },
+]);
+for (const { path } of jobs) mkdirSync(dirname(path), { recursive: true });
+
+const made = jobs.length;
 const browser = await chromium.launch();
-const tab = await browser.newPage();
-const save = async (html, width, height, path) => {
-  await tab.setViewportSize({ width, height });
-  await tab.setContent(html, { waitUntil: "load" });
-  await tab.evaluate(() => document.fonts.ready);
-  await tab.screenshot({ path, type: "png" });
-};
-let made = 0;
-for (const language of ["en", "ar"]) {
-  for (const { name, width, height } of STORES) {
-    const folder = join(out, name, language);
-    mkdirSync(folder, { recursive: true });
-    for (let index = 0; index < COUNT; index++) {
-      const file = join(captures, language, `${index + 1}.png`);
-      if (!existsSync(file)) continue;
-      const html = page({ index, language, width, height, capture: readFileSync(file) });
-      await save(html, width, height, join(folder, `${index + 1}.png`));
-      made++;
-    }
+/** One tab makes one picture after the other; three tabs share the list. */
+async function work(number) {
+  const tab = await browser.newPage();
+  const sheet = join(DESK, `${number}.html`);
+  for (let job = jobs.shift(); job !== undefined; job = jobs.shift()) {
+    writeFileSync(sheet, job.draw(job.file && address(resolve(job.file))));
+    await tab.setViewportSize(job.size);
+    await tab.goto(address(sheet), { waitUntil: "load" });
+    await tab.evaluate(() => document.fonts.ready);
+    await tab.screenshot({ path: job.path, type: "png" });
   }
-  await save(banner(language), 1024, 500, join(out, "google-play", `banner-${language}.png`));
-  made++;
 }
+await Promise.all([1, 2, 3].map(work));
 await browser.close();
+rmSync(DESK, { recursive: true });
 stdout.write(`${made} pictures in ${out}\n`);

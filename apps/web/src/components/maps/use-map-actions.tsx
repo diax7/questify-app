@@ -10,18 +10,10 @@ import { useReadNow } from "#src/components/organizer/use-read-now.ts";
 import { useRemoval } from "#src/components/organizer/use-removal.tsx";
 import type { Translate } from "#src/lib/language.ts";
 import { mapBody, mapTyped } from "#src/lib/map-form.ts";
-import { mapName, readMaps } from "#src/lib/maps.ts";
+import { mapName, readMaps, steppedOrder } from "#src/lib/maps.ts";
 import { pinName, pinTyped } from "#src/lib/pin-form.ts";
 import type { PostResult } from "#src/lib/post-json.ts";
 import type { MenuItem, MenuItems } from "#src/ui/Menu.tsx";
-
-/** The maps' ids with one of them carried `by` places. */
-function moved(maps: readonly TeamMap[], id: string, by: 1 | -1): readonly string[] {
-  const ids = maps.map((map) => map.id);
-  const from = ids.indexOf(id);
-  const rest = ids.filter((other) => other !== id);
-  return [...rest.slice(0, from + by), id, ...rest.slice(from + by)];
-}
 
 const inOrder = (ids: readonly string[]): Change => ({
   method: "PUT",
@@ -93,6 +85,19 @@ function useMapChanges({ api, maps, naming: { language }, refresh }: EventMaps) 
       void refresh();
     }
   };
+  /** Carries a map one place on in the order the maps have at that moment. */
+  const carry = (id: string, by: 1 | -1): void => {
+    let before = order;
+    apply({
+      asked: async () => {
+        const now = await mapsNow();
+        before = now?.map((map) => map.id) ?? order;
+        return now && inOrder(steppedOrder(before, id, by));
+      },
+      back: () => inOrder(before),
+      settled,
+    });
+  };
   /** Puts another picture under a map's pins, or takes its picture away. `before` is the one it had. */
   const picture = (map: TeamMap, image: string | null, before = map.image?.id ?? null): void =>
     apply({
@@ -105,8 +110,7 @@ function useMapChanges({ api, maps, naming: { language }, refresh }: EventMaps) 
     });
   return {
     order,
-    carry: (id: string, by: 1 | -1) =>
-      apply({ asked: inOrder(moved(maps, id, by)), back: () => inOrder(order), settled }),
+    carry,
     picture,
     dialog,
   };
@@ -142,7 +146,7 @@ export function useMapActions(here: EventMaps, { open, close, show, hrefOf }: Op
     picture,
     /** Behind the "⋯" over a map. `replace` asks for another picture, where one can be sent. */
     menuOf: (map: TeamMap, replace: (() => void) | undefined): MenuItems => [
-      { label: t("maps.page.rename"), icon: "edit", href: hrefOf(map) },
+      { label: t("maps.page.rename"), icon: "edit", href: hrefOf(map), changes: true },
       ...orderItems(map),
       ...pictureItems(t, map, replace, () => picture(map, null)),
       deletion(t, () => removal.map(map)),

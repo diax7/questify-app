@@ -1,4 +1,4 @@
-import { zoneLabel, type Language } from "@questify/shared";
+import { withoutDayComma, zoneLabel, type Language } from "@questify/shared";
 
 type Runs = Readonly<{ startsAt: string; endsAt: string; timezone: string }>;
 
@@ -9,8 +9,8 @@ const DAY = 86_400_000;
 const locale = (language: Language): string =>
   language === "ar" ? "ar-u-ca-gregory-nu-latn" : "en-GB";
 
-/** The browser and the server write spaces of different widths around a dash; one kind keeps a line the same. */
-const plainSpaces = (text: string): string => text.replaceAll(/\s/gu, " ");
+/** Not every browser writes the same spaces around a dash, or the same comma, as the server; one kind keeps a line the same. */
+const oneWay = (text: string): string => withoutDayComma(text.replaceAll(/\s/gu, " "));
 
 function hourOf(date: Date, timeZone: string): number {
   const written = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" });
@@ -55,8 +55,8 @@ export function whenOf(
     hourCycle: "h23",
   });
   return {
-    days: plainSpaces(oneDay ? days.format(start) : days.formatRange(start, end)),
-    hours: plainSpaces(
+    days: oneWay(oneDay ? days.format(start) : days.formatRange(start, end)),
+    hours: oneWay(
       `${hours.format(start)} – ${hours.format(end)} (${zoneLabel(timezone, language)})`,
     ),
   };

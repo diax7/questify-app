@@ -487,6 +487,9 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("sessions (database)", () => {
         [limited, quest?.id],
       );
       expect(await refusal(checkIn(limited, id, who))).toBe("OS403");
+      // The limit holds when the one quest in it is deleted.
+      await f.owner("DELETE FROM quest WHERE id = $1", [quest?.id]);
+      expect(await refusal(checkIn(limited, id, who))).toBe("OS403");
       await f.owner(
         "UPDATE enrollment SET status = 'left' WHERE event_id = $1 AND player_id = $2",
         [event, who],

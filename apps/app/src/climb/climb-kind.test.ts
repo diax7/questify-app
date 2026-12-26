@@ -24,7 +24,7 @@ const read = (given: Partial<Parameters<typeof climbKind>[0]>) => ({
   failed: false,
   ...given,
 });
-const known = { lost: false, ready: true };
+const known = { lost: false, ready: true, results: "shown" } as const;
 
 describe("climbKind", () => {
   it("shows the players once they and all it needs to place them are there, and waits until then", () => {
@@ -45,6 +45,14 @@ describe("climbKind", () => {
 
   it("hides the players when the organizer hides the ranking, even those already there", () => {
     expect(climbKind(read({ ranking: list(3), off: true }), known)).toBe("off");
+  });
+
+  it("keeps the places back until the results are out, whatever has been read", () => {
+    const there = read({ ranking: list(3) });
+    expect(climbKind(there, { ...known, results: "soon" })).toBe("soon");
+    expect(climbKind(there, { ...known, results: "unknown" })).toBe("waiting");
+    expect(climbKind(there, { ...known, results: "failed" })).toBe("failed");
+    expect(climbKind(read({ off: true }), { ...known, results: "soon" })).toBe("off");
   });
 
   it("knows a ranking nobody is in yet", () => {

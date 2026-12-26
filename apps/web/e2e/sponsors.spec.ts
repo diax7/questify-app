@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { TeamSponsor } from "@questify/shared";
 import { openBuilder } from "#e2e/builder.ts";
-import { WEB_ORIGIN } from "#e2e/paths.ts";
+import { send } from "#e2e/new-event.ts";
 
 const row = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
 
@@ -18,11 +18,7 @@ async function colleagueMoves(page: Page, base: string, booth: string) {
   const [sponsor] = ((await read.json()) as { sponsors: TeamSponsor[] }).sponsors;
   if (sponsor === undefined) throw new Error("the event has no sponsor");
   const { id, nameAr, nameEn, tier } = sponsor;
-  const answer = await page.request.put(`${path}/${id}`, {
-    data: { nameAr, nameEn, tier, booth },
-    headers: { origin: WEB_ORIGIN, "idempotency-key": crypto.randomUUID() },
-  });
-  expect(answer.ok()).toBe(true);
+  await send(page, "PUT", `${path}/${id}`, { nameAr, nameEn, tier, booth });
 }
 
 test("adds a sponsor with what it presents, moves it to another tier, shows it on the quests and a souvenir, and deletes it, in English and in Arabic", async ({
@@ -35,9 +31,9 @@ test("adds a sponsor with what it presents, moves it to another tier, shows it o
   await expect(page.getByRole("heading", { name: "Sponsors", level: 1 })).toBeVisible();
   await expect(page.getByText("No sponsors yet")).toBeVisible();
 
-  await page.getByRole("button", { name: "Add a sponsor" }).first().click();
-  const added = page.getByRole("dialog", { name: "Add a sponsor" });
-  await added.getByRole("button", { name: "Add a sponsor" }).click();
+  await page.getByRole("button", { name: "Add sponsor" }).first().click();
+  const added = page.getByRole("dialog", { name: "Add sponsor" });
+  await added.getByRole("button", { name: "Add sponsor" }).click();
   await expect(added.getByText("Write it in Arabic or English.")).toBeVisible();
   await expect(added.getByLabel("Name in English", { exact: true })).toBeFocused();
   await added.getByLabel("Name in English", { exact: true }).fill("Acme Dates");
@@ -47,7 +43,7 @@ test("adds a sponsor with what it presents, moves it to another tier, shows it o
   await added.getByLabel("Add what they present").selectOption({ label: "General" });
   await added.getByRole("button", { name: "Add", exact: true }).click();
   await expect(added.getByRole("button", { name: "Remove General" })).toBeVisible();
-  await added.getByRole("button", { name: "Add a sponsor" }).click();
+  await added.getByRole("button", { name: "Add sponsor" }).click();
   await expect(added).toBeHidden();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect(
@@ -69,11 +65,11 @@ test("adds a sponsor with what it presents, moves it to another tier, shows it o
   await expect(row(page, "Acme Dates")).toContainText("Booth C7");
 
   await page.goto(base + "/souvenirs");
-  await page.getByRole("button", { name: "Add a souvenir" }).first().click();
+  await page.getByRole("button", { name: "Add souvenir" }).first().click();
   const souvenirForm = page.getByRole("dialog", { name: "New souvenir" });
   await souvenirForm.getByLabel("Name in Arabic").fill("تذكار الرعاة");
   await souvenirForm.getByLabel("Name in English").fill("Sponsor souvenir");
-  await souvenirForm.getByRole("button", { name: "Add a souvenir" }).click();
+  await souvenirForm.getByRole("button", { name: "Add souvenir" }).click();
   await expect(row(page, "Sponsor souvenir")).toBeVisible();
   await expect(row(page, "Sponsor souvenir")).not.toContainText("Presented by");
 
@@ -110,11 +106,11 @@ test("a sponsor's booth is put on the map from its row, and leads to its pin fro
   await openBuilder(page, info.project.name);
   const base = page.url().replace("/quests", "").replace("/ar/", "/en/");
   await page.goto(base + "/sponsors");
-  await page.getByRole("button", { name: "Add a sponsor" }).first().click();
-  const added = page.getByRole("dialog", { name: "Add a sponsor" });
+  await page.getByRole("button", { name: "Add sponsor" }).first().click();
+  const added = page.getByRole("dialog", { name: "Add sponsor" });
   await added.getByLabel("Name in English", { exact: true }).fill("Acme Dates");
   await added.getByLabel("Booth", { exact: true }).fill("B14");
-  await added.getByRole("button", { name: "Add a sponsor" }).click();
+  await added.getByRole("button", { name: "Add sponsor" }).click();
   await expect(added).toBeHidden();
   await expect(row(page, "Acme Dates")).toContainText("Booth B14");
   // An event without a map has no place for it yet.
@@ -122,10 +118,10 @@ test("a sponsor's booth is put on the map from its row, and leads to its pin fro
   await expect(place).toHaveCount(0);
 
   await page.goto(base + "/maps");
-  await page.getByRole("button", { name: "Add a map" }).first().click();
-  const newMap = page.getByRole("dialog", { name: "Add a map" });
+  await page.getByRole("button", { name: "Add map" }).first().click();
+  const newMap = page.getByRole("dialog", { name: "Add map" });
   await newMap.getByLabel("Name in English").fill("Floor 1");
-  await newMap.getByRole("button", { name: "Add a map" }).click();
+  await newMap.getByRole("button", { name: "Add map" }).click();
   await expect(newMap).toBeHidden();
 
   await page.goto(base + "/sponsors");

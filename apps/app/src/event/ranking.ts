@@ -46,9 +46,6 @@ export function withLevel(
   return level === undefined ? label : joinList([label, t("level.number", { level })], language);
 }
 
-/** The tallest a row of a ranking grows on a big phone. */
-export const MAX_ROW_HEIGHT = 56;
-
 /** The podium in a card on Home. */
 export const PODIUM_MAX = 164;
 

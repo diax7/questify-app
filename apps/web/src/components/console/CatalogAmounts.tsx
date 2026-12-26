@@ -12,7 +12,8 @@ import { Answer } from "#src/components/console/Answer.tsx";
 import styles from "#src/components/console/catalog.module.css";
 import { Part } from "#src/components/console/Parts.tsx";
 import { useDraft } from "#src/components/console/use-draft.ts";
-import { useChange } from "#src/components/organizer/use-change.ts";
+import { useUnchanged } from "#src/components/console/use-unchanged.ts";
+import { useChange, type Change } from "#src/components/organizer/use-change.ts";
 import { useConfirmation, type Confirmation } from "#src/components/useConfirmation.tsx";
 import { IDEA_ART, MEDAL_ART, TAB_ART } from "#src/lib/art-meaning.ts";
 import type { WebArtName } from "#src/lib/art-names.ts";
@@ -122,7 +123,7 @@ function AmountRow({
               value={value}
               readOnly={busy}
               {...(wrong ? { "aria-invalid": true, "aria-describedby": id } : {})}
-              onChange={(typed) => change(typed.target.value)}
+              onChange={({ target }) => change(target.value)}
             />
             <span aria-hidden="true">XP</span>
           </span>
@@ -144,15 +145,23 @@ function AmountsForm({
   language,
   row,
   reload,
-}: Speaks & Readonly<{ row: AmountsAdmin; reload: () => Promise<void> }>) {
+  refresh,
+}: Speaks &
+  Readonly<{ row: AmountsAdmin; reload: () => Promise<void>; refresh: () => Promise<void> }>) {
   const t = translatorFor(language);
   const { busy, send } = useChange(language, AMOUNTS_API);
   const { saved, say } = useToast();
   const { ask, dialog } = useConfirmation(language);
   const { draft, put, drop } = useDraft(row, amountsDraftOf);
+  const unchanged = useUnchanged(language);
   const [tried, setTried] = useState(false);
   const checked = checkAmounts(draft);
   const unsaved = XP_AMOUNTS.some((amount) => draft.xp[amount].trim() !== String(row.xp[amount]));
+  /** Sent only while `part` still is what the question was made from. */
+  const sendAsAsked = async (asked: Change, part: (now: AmountsAdmin) => unknown) => {
+    const source = { path: AMOUNTS_API, read: readAmounts, known: row, renew: refresh };
+    return (await unchanged(source, part)) !== null && (await send(asked)) !== null;
+  };
   const save = () => {
     setTried(true);
     if (!checked.ok) {
@@ -165,9 +174,10 @@ function AmountsForm({
         title: t("console.catalog.amounts.confirm"),
         confirmLabel: t("console.catalog.amounts.apply"),
         run: async () => {
-          if ((await send({ method: "PUT", path: "", payload: doc })) !== null) {
+          if (await sendAsAsked({ method: "PUT", path: "", payload: doc }, ({ xp }) => xp)) {
             saved();
             await reload();
+            drop();
           }
         },
       }),
@@ -179,7 +189,8 @@ function AmountsForm({
         title: t("console.catalog.amounts.revertConfirm"),
         confirmLabel: t("console.catalog.amounts.revertApply"),
         run: async () => {
-          if ((await send({ method: "POST", path: revertPath(""), payload: {} })) !== null) {
+          const asked = { method: "POST", path: revertPath(""), payload: {} } as const;
+          if (await sendAsAsked(asked, ({ xp, previous }) => ({ xp, previous }))) {
             say(t("console.catalog.reverted"));
             await reload();
           }
@@ -239,7 +250,9 @@ export function CatalogAmounts({ language }: Speaks) {
   const read = useConsoleRead(AMOUNTS_API, readAmounts);
   return (
     <Answer language={language} read={read}>
-      {(row) => <AmountsForm language={language} row={row} reload={read.reload} />}
+      {(row) => (
+        <AmountsForm language={language} row={row} reload={read.reload} refresh={read.refresh} />
+      )}
     </Answer>
   );
 }

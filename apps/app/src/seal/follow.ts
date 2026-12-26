@@ -4,6 +4,7 @@ import { listAfter } from "#src/event/list-after.ts";
 import { nextStop, nextStopAfter } from "#src/event/next-stop.ts";
 import { noteRank, rankOf } from "#src/event/place.ts";
 import { balanceOf, noteBalance } from "#src/event/purse.ts";
+import { firstPurseAgain } from "#src/event/purse-read.ts";
 import { inTurn, questsOf } from "#src/event/quest-list.ts";
 import { fetchQuests, findQuest, type Quest, type QuestsView } from "#src/event/quests-api.ts";
 import { noteCompletion } from "#src/questify/completion-signal.ts";
@@ -25,8 +26,16 @@ export type Taken = Readonly<{
   continues: boolean;
 }>;
 
-/** A paying answer, and the quest it was for; without `quest` the phone looks for it in the list it holds. */
-export type Receipt = Readonly<{ questId: string; quest?: PayingQuest; answer: Paid }>;
+/**
+ * A paying answer, and the quest it was for; without `quest` the phone looks for it in the list it holds. `offered`: the
+ * quest still held out its bonus for the first until then.
+ */
+export type Receipt = Readonly<{
+  questId: string;
+  quest?: PayingQuest;
+  answer: Paid;
+  offered?: boolean;
+}>;
 
 /** How long a seal waits for the new list, which says what is next, on top of the check before it. */
 export const DECIDE_BY_MS = 600;
@@ -137,7 +146,12 @@ export function follow(
 ): () => void {
   const { questId } = receipt;
   const held = questsOf(eventId);
-  const standing = { eventId, balance: balanceOf(eventId), rank: rankOf(eventId) };
+  const standing = {
+    eventId,
+    balance: balanceOf(eventId),
+    rank: rankOf(eventId),
+    offered: receipt.offered,
+  };
   const first = withoutOldNumbers(
     awardOf(questIn(held, receipt), receipt.answer, standing),
     receipt.answer.late === true,
@@ -161,6 +175,7 @@ export function follow(
     tell(first, UNKNOWN);
     return () => undefined;
   }
+  if (first.mode === "won") firstPurseAgain(session, eventId);
   if (held !== null && tellsOf(held, receipt)) {
     tell(awardAfter(first, questId, held, null), aheadIn(held));
     return () => undefined;

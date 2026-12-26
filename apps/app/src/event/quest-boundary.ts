@@ -13,13 +13,18 @@ const stageMoments = ({ opensAt, resetsAt, quests }: Category) => [
   ...quests.flatMap(questMoments),
 ];
 
+/** The event's own next moment: it begins, or it ends. One that is planned no more, or over, has none. */
+function eventMoment({ statusNow, startsAt, endsAt }: QuestsView["event"]) {
+  if (statusNow === "scheduled") return startsAt;
+  return statusNow === "live" ? endsAt : null;
+}
+
 /**
  * How long until the clock changes a list of quests, less than nothing when that has happened since it was read; null when
  * it will not. The list never changes on the phone's clock alone: this only says when to ask for it again.
  */
-export function nextQuestBoundary({ categories }: QuestsView, now: number): number | null {
-  const lefts = categories
-    .flatMap(stageMoments)
+export function nextQuestBoundary({ event, categories }: QuestsView, now: number): number | null {
+  const lefts = [eventMoment(event), ...categories.flatMap(stageMoments)]
     .filter((at) => at !== null)
     .map((at) => Date.parse(at) - now)
     .filter((left) => !Number.isNaN(left));

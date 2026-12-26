@@ -17,7 +17,9 @@ import { Avatar } from "#src/components/Avatar.tsx";
 import { Card } from "#src/components/Card.tsx";
 import { Button } from "#src/components/Controls.tsx";
 import { Tag } from "#src/components/Tag.tsx";
+import { amountLabel } from "#src/event/amount.ts";
 import { noteKeyOf, offerOf, seatsLeftOf, sessionTime, statusKeyOf } from "#src/event/agenda.ts";
+import { useTerms } from "#src/event/EventContext.tsx";
 import { Fact } from "#src/event/QuestFacts.tsx";
 import { useClock } from "#src/event/use-clock.ts";
 import { useZone } from "#src/event/use-zone.ts";
@@ -115,15 +117,18 @@ function Stands({ session }: Its) {
   return key === null ? <Shut session={session} /> : <YourMark session={session} short />;
 }
 
-/** What a screen reader says of a session: when, what, where, and how the player stands with it. */
+/** What a screen reader says of a session: when, what, where, what it gives, and how the player stands with it. */
 function useSaid(session: MemberSession, moved?: Moved): string {
   const { t, language } = useI18n();
+  const terms = useTerms();
+  const points = usePoints(session);
   const status = statusKeyOf(session) ?? noteKeyOf(session);
   const said = [
     sessionTime(session, useZone(), language).hours,
     t(`agenda.kind.${session.kind}`),
     textIn(session.title, language),
     textIn(session.place, language),
+    points === null ? "" : amountLabel(t, terms, language, points),
     moved === undefined ? "" : t(MOVED_KEY[moved]),
     status === null ? "" : t(status),
   ];
@@ -140,7 +145,7 @@ function Facts({ session }: Its) {
   const place = textIn(session.place, language);
   const minutes = formatNumber(minutesOf(session), language);
   return (
-    <View style={s.facts}>
+    <View aria-hidden style={s.facts}>
       {place === "" ? null : <Fact icon="location-outline" words={place} whole />}
       <Fact icon="time-outline" words={t("town.minutes", { minutes })} />
       {points === null ? null : (
@@ -206,7 +211,7 @@ export function SessionCard({ session, phase, moved, busy, onOpen, onRegister }:
           </View>
         </View>
         {news || stands ? (
-          <View style={s.foot}>
+          <View aria-hidden style={s.foot}>
             <View style={s.tags}>
               {phase === "now" ? <Runs session={session} /> : null}
               <MovedTag moved={moved} />

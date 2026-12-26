@@ -38,6 +38,15 @@ function lane(
   };
 }
 
+const until = (hour: number) => `2030-01-01T${hour}:00:00Z`;
+/** The ticket of the prize at this place of the shop. */
+const ticket = (at: number, more: object) => ({
+  ...WAITS,
+  id: `t${at}`,
+  rewardId: `r${at}`,
+  ...more,
+});
+
 describe("the place of a prize on the lane", () => {
   it("is the goal's card alone while the player saves for it, and a shelf it leaves empty goes", () => {
     const shop = [{ price: 400, section: "featured" }, { section: "food" }, { section: "food" }];
@@ -91,11 +100,32 @@ describe("the place of a prize on the lane", () => {
     });
   });
 
+  it("keeps the order of the row when the desk takes one, so no ticket moves under the player's eyes", () => {
+    // The server lists the one that was reserved last first; the row begins with the one that ends first.
+    const [a, b, c] = [11, 12, 13].map((hour, at) => ticket(at, { reservedUntil: until(hour) }));
+    const taken = [c, b].map((mine) => ({ ...mine, status: "handed_over" }));
+    expect(lane([], { redemptions: [c, b, a] }).tickets).toEqual(["r0", "r1", "r2"]);
+    const both = lane([], { redemptions: [...taken, a], torn: ["t2", "t1"] });
+    expect(both.tickets).toEqual(["r0", "r1", "r2"]);
+    // One that was used before the player came is none of them.
+    const one = lane([], { redemptions: [...taken, a], torn: ["t1"] });
+    expect(one).toMatchObject({ tickets: ["r0", "r1"], past: ["r2"] });
+  });
+
   it("is only its ticket once the shop has closed", () => {
     expect(lane([{ price: 400 }, {}], { state: "closed", redemptions: [WAITS] })).toMatchObject({
       tickets: ["r0"],
       goal: null,
       shelves: [],
     });
+  });
+});
+
+describe("the used tickets", () => {
+  it("lie in the order in which they ended, the last first, and not in that of their reservations", () => {
+    const redemptions = [null, until(11), until(13), until(12)].map((endedAt, at) =>
+      ticket(at, { status: "handed_over", endedAt }),
+    );
+    expect(lane([], { redemptions }).past).toEqual(["r2", "r3", "r1", "r0"]);
   });
 });

@@ -1,4 +1,4 @@
-import type { MessageKey } from "@questify/shared";
+import { joinList, type Language, type MessageKey } from "@questify/shared";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Section } from "#src/components/Card.tsx";
@@ -7,6 +7,7 @@ import { Row, Rows } from "#src/components/Row.tsx";
 import { Tag } from "#src/components/Tag.tsx";
 import { QuestFacts } from "#src/event/QuestFacts.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
+import type { Translate } from "#src/i18n/words.ts";
 import { Sign } from "#src/places/Pin.tsx";
 import { QuestLead } from "#src/places/SpotCard.tsx";
 import type { Spot } from "#src/places/spots.ts";
@@ -34,12 +35,19 @@ function Here({ here }: Pick<Spot, "here">) {
   return here ? <Tag label={t("mapsView.here")} tone="good" /> : null;
 }
 
+/** The name of a quest's row, with all that stands on it. A place is called what can be read. */
+function saidOf({ quest, here }: Spot, t: Translate, language: Language): string | undefined {
+  if (quest === null) return undefined;
+  return joinList([quest.view.said, ...(here ? [t("mapsView.here")] : [])], language);
+}
+
 /** Everything that is on the map, by name. A tap lifts its pin, as a tap on the pin does. */
 export function SpotRows({
   spots,
   chosen,
   onChoose,
 }: Choosing & Readonly<{ spots: readonly Spot[] }>) {
+  const { t, language } = useI18n();
   return (
     <Rows>
       {spots.map((spot) => (
@@ -55,7 +63,7 @@ export function SpotRows({
           title={spot.name}
           note={spot.quest === null ? spot.details : undefined}
           facts={<Facts quest={spot.quest} />}
-          label={spot.quest?.view.said}
+          label={saidOf(spot, t, language)}
           end={<Here here={spot.here} />}
           selected={spot.id === chosen}
           onPress={() => onChoose(spot)}

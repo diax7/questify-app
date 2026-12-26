@@ -25,7 +25,7 @@ const PARTS_ONE_BY_ONE = `
          (SELECT to_jsonb(f) FROM own_first_bonus($1) f LIMIT 1) AS first_bonus,
          (SELECT to_jsonb(s) FROM own_streak_bonus($1) s LIMIT 1) AS streak_bonus,
          r.enrollment_id AS rank_enrollment_id, r.score AS rank_score, r.score_version AS rank_score_version,
-         r.ranked AS rank_ranked,
+         r.ranked AS rank_ranked, r.shown AS rank_shown,
          d.day::text AS day_day, d.enrollment_id AS day_enrollment_id, d.score AS day_score,
          d.score_version AS day_score_version, d.ranked AS day_ranked
   FROM (SELECT 1) one
@@ -237,6 +237,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)(
         rank_score: null,
         rank_score_version: null,
         rank_ranked: null,
+        rank_shown: null,
         day_day: null,
         day_enrollment_id: null,
         event_id: event,

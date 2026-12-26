@@ -109,6 +109,33 @@
   box-shadow: var(--shadow-md);
 }
 
+/* While the keyboard is in the app. */
+.phone:has([data-inside]) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+/* Over the top of the phone, and only while it has the focus. */
+.enter {
+  position: absolute;
+  inset-block-start: var(--space-lg);
+  inset-inline: var(--space-lg);
+  z-index: 1;
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-md);
+  border: var(--field-edge);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--weight-medium);
+}
+
+.enter:not(:focus) {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .glass,
 .start,
 .failed {

@@ -470,8 +470,8 @@ export const accountBanned = make(
 export const signupExpired = make(
   410,
   "signup_expired",
-  "انتهت مهلة إنشاء الحساب. اطلب رمزًا جديدًا.",
-  "The time to create your account ran out. Ask for a new code.",
+  "انتهى هذا التسجيل. ابدأ من جديد برمز جديد.",
+  "This sign-up has ended. Start again with a new code.",
 );
 export const tooYoung = make(
   422,
@@ -744,13 +744,13 @@ export const reservationEnded = make(
   409,
   "reservation_ended",
   "انتهى هذا الحجز، فلا يمكن إلغاؤه.",
-  "This reservation has ended, so it can't be cancelled.",
+  "This reservation has ended, so it can't be canceled.",
 );
 export const inviteNotFound = make(
   404,
   "invite_not_found",
   "هذا الرمز غير صالح أو أُلغي.",
-  "This code isn't valid or was cancelled.",
+  "This code isn't valid or was canceled.",
 );
 export const inviteUsed = make(
   409,
@@ -851,8 +851,8 @@ export const unknownAddon = make(
 export const invalidJoinAnswers = make(
   422,
   "invalid_join_answers",
-  "أكمل حقول الانضمام المطلوبة.",
-  "Fill in the join fields this event needs.",
+  "أجب عن أسئلة الانضمام المطلوبة.",
+  "Answer the questions this event needs.",
 );
 /**
  * A Full name answer holds a word from the username lists (ADR-817). The same code as any other refused answer, so a
@@ -888,14 +888,14 @@ export const joinDomainRequired = (domains: readonly string[]): HttpError =>
 export const joinFieldsChanged = make(
   409,
   "join_fields_changed",
-  "غيّر شخص آخر حقول الانضمام. حدّث الصفحة ثم احفظ.",
-  "Someone else changed the join fields. Reload, then save.",
+  "غيّر شخص آخر أسئلة الانضمام. حدّث الصفحة ثم احفظ.",
+  "Someone else changed the questions when joining. Reload, then save.",
 );
 export const joinFieldInUse = make(
   409,
   "join_field_in_use",
-  "لا يمكن حذف هذا الحقل أو هذا الخيار: تستخدمه إجابات وصلت أو قواعد «من يرى ماذا».",
-  "This field or option can't go: answers already sent or a “Who sees what” rule use it.",
+  "لا يمكن حذف هذا السؤال أو هذا الخيار: تستخدمه إجابات وصلت أو قواعد «من يرى ماذا».",
+  "This question or option can't go: answers already sent or a “Who sees what” rule use it.",
 );
 export const nameDisplayLocked = make(
   409,
@@ -906,14 +906,14 @@ export const nameDisplayLocked = make(
 export const fullNameFieldInUse = make(
   409,
   "full_name_field_in_use",
-  "لا يمكن حذف حقل «الاسم الكامل» ما دامت الأسماء الكاملة تظهر. اختر اسم المستخدم في «الأسماء» أولًا.",
-  "The Full name field can't go while full names are shown. Set Names to Username first.",
+  "لا يمكن حذف سؤال «الاسم الكامل» ما دامت الأسماء الكاملة تظهر. اختر «اسم المستخدم» في «كيف تظهر الأسماء» أولًا.",
+  "The question Full name can't go while full names are shown. Choose Username under How names appear first.",
 );
 export const nameDisplayNeedsField = make(
   422,
   "name_display_needs_full_name",
-  "أضف حقل «الاسم الكامل» إلى حقول الانضمام قبل إظهار الأسماء الكاملة.",
-  "Add the Full name join field before showing full names.",
+  "أضف سؤال «الاسم الكامل» إلى أسئلة الانضمام قبل إظهار الأسماء الكاملة.",
+  "Add the question Full name before showing full names.",
 );
 export const invalidAudience = make(
   422,
@@ -1178,7 +1178,7 @@ export const rankPrizeKept = make(
   409,
   "rank_prize",
   "هذه الجائزة لا تُلغى من التطبيق. تواصل مع فريق الفعالية.",
-  "This prize can't be cancelled in the app. Ask the event team.",
+  "This prize can't be canceled in the app. Ask the event team.",
 );
 export const resultsNotEnded = make(
   409,

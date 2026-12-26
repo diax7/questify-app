@@ -30,15 +30,19 @@ export type SponsorRaw = z.infer<typeof sponsorRawSchema>;
 /** A count that may be left out: null stands for "fewer than {@link MIN_GROUP_SIZE}". */
 const shown = count.nullable();
 
+/** The same for one of the counts that add up to a total, where "more" stands for "{@link MIN_GROUP_SIZE} or more". */
+export const groupPartSchema = z.union([count, z.literal("more")]).nullable();
+export type GroupPart = z.infer<typeof groupPartSchema>;
+
 /** `GET …/events/{id}/analytics/sponsors/{sponsorId}`: the totals as the sponsor may see them. */
 export const sponsorTotalsSchema = z.strictObject({
   sponsor: z.strictObject(named),
   visits: shown,
   completions: shown,
   redemptions: shown,
-  quests: z.array(z.strictObject({ id: z.uuid(), title: text, players: shown })),
-  categories: z.array(z.strictObject({ ...named, players: shown })),
-  rewards: z.array(z.strictObject({ ...named, redeemed: shown })),
+  quests: z.array(z.strictObject({ id: z.uuid(), title: text, players: groupPartSchema })),
+  categories: z.array(z.strictObject({ ...named, players: groupPartSchema })),
+  rewards: z.array(z.strictObject({ ...named, redeemed: groupPartSchema })),
   souvenirs: z.array(z.strictObject({ ...named, earned: shown })),
 });
 export type SponsorTotals = z.infer<typeof sponsorTotalsSchema>;
@@ -49,31 +53,50 @@ export function groupCount(value: number): number | null {
 }
 
 /**
- * Counts that add up to a total shown beside them. When exactly one is left out, the total minus the rest would give
- * it back, so the smallest count still shown is left out with it.
+ * Whether what is left of the total says each of the counts that are left out: a single one, each as small as its word
+ * allows, or each as large.
  */
-export function groupParts(values: readonly number[]): (number | null)[] {
-  const parts = values.map(groupCount);
-  const hidden = parts.filter((part) => part === null).length;
-  if (hidden !== 1) return parts;
-  const candidates = parts.filter((part): part is number => part !== null && part > 0);
-  if (candidates.length === 0) return parts;
-  const smallest = Math.min(...candidates);
-  return parts.map((part) => (part === smallest ? null : part));
+function givenBack(out: readonly number[]): boolean {
+  const sum = out.reduce((all, value) => all + value, 0);
+  const few = out.filter((value) => value < MIN_GROUP_SIZE).length;
+  const more = out.length - few;
+  if (more > 0) return sum === few + more * MIN_GROUP_SIZE;
+  return few === 1 || sum === few || sum === few * (MIN_GROUP_SIZE - 1);
 }
 
-/** The totals with every count a sponsor may not see left out. */
+/**
+ * Counts that add up to a total shown beside them. While the total less the rest would give back what is left out, the
+ * smallest count still shown is left out with it and only said to be "more".
+ */
+export function groupParts(values: readonly number[]): GroupPart[] {
+  const rising = values.filter((value) => value > 0).sort((a, b) => a - b);
+  let out = rising.filter((value) => value < MIN_GROUP_SIZE).length;
+  while (out > 0 && out < rising.length && givenBack(rising.slice(0, out))) out += 1;
+  const largest = rising[out - 1] ?? 0;
+  return values.map((value) => {
+    const told = groupCount(value);
+    return told === null || told === 0 || told > largest ? told : "more";
+  });
+}
+
+/**
+ * The totals with every count a sponsor may not see left out. The quests' numbers add up to the completions, as the
+ * rewards' do to the redemptions. A category may hold a single quest and then says its number again, so it says no more
+ * than the quest does.
+ */
 export function sponsorTotals(raw: SponsorRaw): SponsorTotals {
+  const players = groupParts(raw.quests.map((quest) => quest.players));
+  const beside = raw.quests.filter((_, at) => players[at] === "more").map((quest) => quest.players);
   const redeemed = groupParts(raw.rewards.map((reward) => reward.redeemed));
   return {
     sponsor: raw.sponsor,
     visits: groupCount(raw.visits),
     completions: groupCount(raw.completions),
     redemptions: groupCount(raw.redemptions),
-    quests: raw.quests.map((quest) => ({ ...quest, players: groupCount(quest.players) })),
+    quests: raw.quests.map((quest, index) => ({ ...quest, players: players[index] ?? null })),
     categories: raw.categories.map((category) => ({
       ...category,
-      players: groupCount(category.players),
+      players: beside.includes(category.players) ? "more" : groupCount(category.players),
     })),
     rewards: raw.rewards.map((reward, index) => ({ ...reward, redeemed: redeemed[index] ?? null })),
     souvenirs: raw.souvenirs.map((souvenir) => ({

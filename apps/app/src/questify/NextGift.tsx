@@ -1,4 +1,5 @@
 import { EXPEDITION as c, type ProfileItem } from "@questify/shared";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import { IDEA_ART } from "#src/art/meaning.ts";
@@ -8,50 +9,84 @@ import { useI18n } from "#src/i18n/provider.tsx";
 import { ItemPreview } from "#src/questify/ItemPreview.tsx";
 import { NamePlate } from "#src/questify/NamePlate.tsx";
 
-/** The room of a title's plate, on a small phone a little less, and of a picture. */
-const WIDE = 136;
-const SHARE = 0.35;
+type Gift = Readonly<{ item: ProfileItem; me: Me }>;
+
 const ROUND = 46;
+/** The room of a title's plate, on a small phone a little less: in the head of a page, and beside more words on a card. */
+const HEAD = { wide: 136, share: 0.35 } as const;
+const CARD = { wide: 100, share: 0.26 } as const;
+
+function useLook({ kind }: ProfileItem, room: typeof HEAD | typeof CARD) {
+  const window = useWindowDimensions();
+  const plate = kind === "title";
+  const width = plate ? Math.min(room.wide, window.width * room.share) : ROUND + 14;
+  return [s.gift, plate && s.plate, { width }];
+}
+
+/** A title on its plate, or the player as they will look. */
+function Thing({ item, me }: Gift) {
+  const { language } = useI18n();
+  const name = item.name[language];
+  if (item.kind === "title") return <NamePlate name={name} lines={2} waits small />;
+  return (
+    <View accessibilityRole="image" accessibilityLabel={name}>
+      <ItemPreview item={item} me={me} size={ROUND} locked={false} />
+    </View>
+  );
+}
+
+/** The level it waits at, on its padlock. */
+function Lock({ level, children }: Readonly<{ level: number; children: ReactNode }>) {
+  const { t } = useI18n();
+  return (
+    <View
+      accessibilityRole="image"
+      accessibilityLabel={t("level.number", { level })}
+      style={s.lock}
+    >
+      <Art name={IDEA_ART.locked} size={15} />
+      {children}
+    </View>
+  );
+}
 
 /**
  * What waits at the next level, locked, with the number of the level on it (FR-416): the same thing at the same place in
  * the head of the road and of the profile. It never looks like something the player already wears.
  */
 export function NextGift({
-  item,
   level,
-  me,
   onPress,
-}: Readonly<{ item: ProfileItem; level: number; me: Me; onPress: () => void }>) {
-  const { t, language } = useI18n();
-  const window = useWindowDimensions();
-  const plate = item.kind === "title";
-  const name = item.name[language];
-  const width = plate ? Math.min(WIDE, window.width * SHARE) : ROUND + 14;
+  ...gift
+}: Gift & Readonly<{ level: number; onPress: () => void }>) {
+  const look = useLook(gift.item, HEAD);
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [s.gift, plate && s.plate, { width }, pressed && s.pressed]}
+      style={({ pressed }) => [look, pressed && s.pressed]}
     >
-      {plate ? (
-        <NamePlate name={name} lines={2} waits small />
-      ) : (
-        <View accessibilityRole="image" accessibilityLabel={name}>
-          <ItemPreview item={item} me={me} size={ROUND} locked={false} />
-        </View>
-      )}
-      <View
-        accessibilityRole="image"
-        accessibilityLabel={t("level.number", { level })}
-        style={s.lock}
-      >
-        <Art name={IDEA_ART.locked} size={15} />
+      <Thing {...gift} />
+      <Lock level={level}>
         <AppText variant="label" maxFontSizeMultiplier={1.2} style={s.number}>
           {String(level)}
         </AppText>
-      </View>
+      </Lock>
     </Pressable>
+  );
+}
+
+/** The same on a card that leads to the road itself. */
+export function GiftAhead({ level, ...gift }: Gift & Readonly<{ level: number }>) {
+  return (
+    <View style={useLook(gift.item, CARD)}>
+      <Thing {...gift} />
+      <Lock level={level}>
+        <AppText variant="label" maxFontSizeMultiplier={1.2} style={s.number}>
+          {String(level)}
+        </AppText>
+      </Lock>
+    </View>
   );
 }
 

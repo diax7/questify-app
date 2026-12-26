@@ -2,10 +2,11 @@
 
 import type { Language } from "@questify/shared";
 import { useState } from "react";
+import { NumberBox } from "#src/components/organizer/NumberBox.tsx";
 import { useTranslator } from "#src/components/TermsScope.tsx";
-import { FLASH_DEFAULT_MINUTES, FLASH_MAX_MINUTES, flashMinutesValid } from "#src/lib/flash.ts";
+import { FLASH_DEFAULT_MINUTES, flashMinutesValid } from "#src/lib/flash.ts";
 import { Button } from "#src/ui/Button.tsx";
-import { Field, Input } from "#src/ui/Field.tsx";
+import { Field } from "#src/ui/Field.tsx";
 import { Dialog } from "#src/ui/Dialog.tsx";
 
 /**
@@ -46,15 +47,12 @@ export function FlashLaunchDialog({
     >
       <p id="flash-body">{t("quests.flash.launchBody")}</p>
       <Field label={t("quests.flash.minutes")}>
-        <Input
-          type="number"
+        <NumberBox
           dir="ltr"
-          min={1}
-          max={FLASH_MAX_MINUTES}
           value={minutes}
           disabled={busy}
           aria-invalid={!valid}
-          onChange={(event) => setMinutes(Number(event.target.value))}
+          change={setMinutes}
         />
       </Field>
     </Dialog>

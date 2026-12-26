@@ -1,6 +1,5 @@
 import { EXPEDITION as c } from "@questify/shared";
-import { useState } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { api } from "#src/api/app-session.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { Field } from "#src/components/Controls.tsx";
@@ -13,6 +12,7 @@ import { completeQuest } from "#src/event/quests-api.ts";
 import { SendButton } from "#src/event/SendButton.tsx";
 import { useSending } from "#src/event/sending.ts";
 import { useRefusal } from "#src/event/use-refusal.ts";
+import { LONGEST, useBackInBox, useTyped } from "#src/event/use-typed-code.ts";
 import { Directed } from "#src/i18n/Directed.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
@@ -20,10 +20,6 @@ import * as Haptics from "#src/platform/haptics.ts";
 import { sounds } from "#src/platform/sound.ts";
 
 const SHORTEST = 4;
-const LONGEST = 32;
-
-/** Letters and digits only as typed (Arabic-Indic digits pass and the server makes them Western). */
-const typedCode = (text: string) => text.replace(/[^A-Za-z0-9٠-٩۰-۹]/g, "").slice(0, LONGEST);
 
 /** A clue that hides the code in the first letter of each word: a tap on a word types its letter. */
 function CluePlaque({
@@ -65,15 +61,11 @@ export function CodeEntry({ quest, onPaid, onRefused }: EntryProps) {
   const { scanPositions } = useEvent();
   const reader = useLocationReader();
   const { busy, send } = useSending();
-  const [code, setCode] = useState("");
   const { refuse, ...refusal } = useRefusal();
+  const { code, other, edit } = useTyped(() => refuse(null));
+  const box = useBackInBox(refusal.refused, busy);
   if (quest.state !== "open") return null;
   const wrong = refusal.refused?.kind === "wrong_code";
-  const edit = (text: string) => {
-    const next = typedCode(text);
-    if (next !== code) refuse(null);
-    setCode(next);
-  };
   const check = async () => {
     if (code.length < SHORTEST || refusal.wait !== null) return;
     const answer = await send(code, async (key) => {
@@ -100,17 +92,26 @@ export function CodeEntry({ quest, onPaid, onRefused }: EntryProps) {
         disabled={busy || code.length >= LONGEST}
         onLetter={(letter) => edit(code + letter)}
       />
-      <Field
-        label={t("questsTab.codeLabel")}
-        value={code}
-        editable={!busy}
-        onChangeText={edit}
-        onSubmitEditing={() => void check()}
-        autoCapitalize="characters"
-        autoComplete="off"
-        autoCorrect={false}
-        style={[s.code, wrong && s.wrong]}
-      />
+      <View style={s.typed}>
+        <Field
+          ref={box}
+          label={t("questsTab.codeLabel")}
+          value={code}
+          editable={!busy}
+          onChangeText={edit}
+          onSubmitEditing={() => void check()}
+          selectTextOnFocus={wrong}
+          autoCapitalize="characters"
+          autoComplete="off"
+          autoCorrect={false}
+          style={[s.code, wrong && s.wrong]}
+        />
+        {other ? (
+          <AppText accessibilityRole="alert" style={s.other}>
+            {t("town.englishLetters")}
+          </AppText>
+        ) : null}
+      </View>
       <SendButton
         refusal={refusal}
         label={t(busy ? "journal.check" : "questsTab.submit")}
@@ -148,6 +149,8 @@ const s = StyleSheet.create({
   pressed: { backgroundColor: c.sand, transform: [{ translateY: 2 }, { scale: 0.94 }] },
   letters: { fontSize: 19, writingDirection: "ltr" },
   first: { fontSize: 19, color: c.pine, textDecorationLine: "underline" },
+  typed: { gap: 6 },
+  other: { textAlign: "center", color: c.error },
   code: {
     minHeight: 56,
     fontSize: 22,

@@ -20,7 +20,7 @@ const typing = ({ basics, disabled, change, left }: DetailsFieldsProps, at: PinF
   value: basics[at],
   disabled,
   onChange: (typed: ChangeEvent<HTMLInputElement>) =>
-    change(pinTypedAt(at, typed.currentTarget.value)),
+    change(pinTypedAt(at, typed.currentTarget.value, basics)),
   onBlur: (blur: FocusEvent<HTMLInputElement>) => {
     if (movedOn(blur)) {
       left(at);
@@ -102,7 +102,7 @@ export function VenuePin(props: DetailsFieldsProps) {
   const title = t("studio.pin.title");
   const action = t(event.venuePin === null ? "studio.row.add" : "studio.row.edit");
   return (
-    <Section title={title} look="sub" info={infoTip(t, "events.venuePin.help")}>
+    <Section title={title} info={infoTip(t, "events.venuePin.help")}>
       {open ? (
         <PinFields {...props} />
       ) : (

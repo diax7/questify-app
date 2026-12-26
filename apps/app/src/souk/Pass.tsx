@@ -11,13 +11,11 @@ import { useSmallPhone } from "#src/components/small-phone.ts";
 import { Tag } from "#src/components/Tag.tsx";
 import { leftText } from "#src/event/countdown.ts";
 import { useEvent } from "#src/event/EventContext.tsx";
-import { isCollecting } from "#src/event/held-prizes.ts";
 import { heldUntil, pickupNeedsCheck } from "#src/event/PickupPassClock.ts";
 import type { MyRedemption, ShopView } from "#src/event/shop-api.ts";
 import { dateText, whenText } from "#src/event/when.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
-import { useAloud } from "#src/souk/aloud.ts";
 import { DeskLines, Line } from "#src/souk/Line.tsx";
 import { useShowcase } from "#src/souk/Offer.tsx";
 import { picturedOf } from "#src/souk/pictured.ts";
@@ -25,6 +23,7 @@ import { PrizePicture } from "#src/souk/PrizePicture.tsx";
 import type { Tear } from "#src/souk/tear.ts";
 import { SEAL_ROOM, Ticket } from "#src/souk/Ticket.tsx";
 import { endOf, useSmallPiece } from "#src/souk/use-ticket-words.ts";
+import { useTurn } from "#src/souk/use-turn.ts";
 
 type Shown = Readonly<{ mine: MyRedemption; view: ShopView; now: number }>;
 
@@ -47,20 +46,15 @@ function markOf({ status, code }: MyRedemption): MessageKey | null {
 }
 
 /**
- * That it is the player's now. It pops in and is read aloud when a ticket that was just made lies there; on one that is
- * only opened it is no news.
+ * That it is the player's now. It pops in when a ticket that was just made lies there; on one that is only opened it is no
+ * news. It is read with the name of the prize (`Name`).
  */
 function Mark({ label, landed }: Readonly<{ label: string; landed: boolean }>) {
   const [news] = useState(!landed);
   const comes = news && landed;
-  useAloud(comes ? label : null);
   const mark = <Tag tone="good" icon="checkmark" label={label} />;
   return (
-    <View
-      accessibilityRole={news ? "alert" : undefined}
-      aria-hidden={!landed}
-      style={[s.mark, !landed && s.hidden]}
-    >
+    <View aria-hidden={!landed || news} style={[s.mark, !landed && s.hidden]}>
       {comes ? <PopIn>{mark}</PopIn> : mark}
     </View>
   );
@@ -99,23 +93,41 @@ function Ended({ mine, view }: Omit<Shown, "now">) {
   );
 }
 
-type Face = Shown & Readonly<{ used: boolean; landed: boolean }>;
+type Face = Shown & Readonly<{ used: boolean; landed: boolean; turned: boolean }>;
+
+/** What the prize is called. A ticket that was just made says here what it is, too: its mark is read with the name. */
+function Name({ used, landed, turned, mine }: Omit<Face, "view" | "now">) {
+  const { t, language } = useI18n();
+  const [news] = useState(!landed);
+  const head = useTurn(turned && !used, landed);
+  const name = textIn(mine.name, language);
+  const mark = news ? markOf(mine) : null;
+  return (
+    <View
+      ref={head}
+      accessible
+      accessibilityRole="header"
+      aria-level={2}
+      accessibilityLabel={mark === null ? name : `${t(mark)}. ${name}`}
+      tabIndex={-1}
+    >
+      <AppText variant="title" style={s.name}>
+        {name}
+      </AppText>
+    </View>
+  );
+}
 
 /** The desk a ticket waits at, or what became of it. A code waits nowhere. */
-function After({ used, mine, view, now }: Omit<Face, "landed">) {
+function After({ used, mine, view, now }: Omit<Face, "landed" | "turned">) {
   if (used) return <Ended mine={mine} view={view} />;
   return mine.status === "delivered" ? null : <DeskLines desk={view.shop.desk} now={now} />;
 }
 
 /** The prize itself: whole, in a square, with its name beside it, or under it where the words are too large for that. */
-function Subject({
-  used,
-  landed,
-  mine,
-  view,
-  children,
-}: Omit<Face, "now"> & { children: ReactNode }) {
-  const { t, language } = useI18n();
+function Subject({ children, ...face }: Omit<Face, "now"> & { children: ReactNode }) {
+  const { used, landed, mine, view } = face;
+  const { t } = useI18n();
   const { eventId } = useEvent();
   const { fontScale } = useWindowDimensions();
   const small = useSmallPhone();
@@ -130,9 +142,7 @@ function Subject({
       </View>
       <View style={[s.words, { flexBasis: WORDS * fontScale }]}>
         {mark === null ? null : <Mark label={t(mark)} landed={landed} />}
-        <AppText variant="title" accessibilityRole="header" style={s.name}>
-          {textIn(mine.name, language)}
-        </AppText>
+        <Name {...face} />
         {source === null ? null : <AppText muted>{source}</AppText>}
         {children}
       </View>
@@ -175,8 +185,8 @@ function Code({ code, testCode }: Pick<MyRedemption, "code" | "testCode">) {
 function Left({ mine, view, now }: Shown) {
   const { t, language } = useI18n();
   const { art, words } = useSmallPiece(mine, now);
-  // What the desk has ready lies there for a few minutes only, however long the prize still waits.
-  const until = isCollecting(mine, now) ? mine.collectUntil : heldUntil(mine);
+  // The prize's own time, also while the desk has it ready: those few minutes stand with the code on My QR.
+  const until = heldUntil(mine);
   const span = until === null ? null : leftText(Date.parse(until) - now, language);
   const waits = until !== null && !pickupNeedsCheck(mine, now);
   return (
@@ -242,12 +252,15 @@ export function Pass({
   now,
   tear,
   landed,
+  turned,
   onCancel,
 }: Shown &
   Readonly<{
     tear: Tear;
     /** It lies there. While it still comes out of the slot, it does not say yet that it is reserved. */
     landed: boolean;
+    /** It took the place of the prize on the sheet. */
+    turned: boolean;
     /** Undefined while a call runs. */
     onCancel: (() => void) | undefined;
   }>) {
@@ -260,7 +273,7 @@ export function Pass({
         tear={tear}
         sealed={mine.status === "handed_over"}
         said={joinList([textIn(mine.name, language), t(endOf(mine))], language)}
-        kept={(used) => <Kept {...shown} used={used} landed={landed} />}
+        kept={(used) => <Kept {...shown} used={used} landed={landed} turned={turned} />}
       >
         {mine.status === "delivered" ? <Code {...mine} /> : <Left {...shown} />}
       </Ticket>

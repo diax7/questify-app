@@ -86,7 +86,7 @@ function Sending({
     <>
       {file}
       {bare ? (
-        <Button disabled={busy} aria-busy={busy} onClick={ask}>
+        <Button changes disabled={busy} aria-busy={busy} onClick={ask}>
           {sending ?? t("image.choose")}
         </Button>
       ) : (

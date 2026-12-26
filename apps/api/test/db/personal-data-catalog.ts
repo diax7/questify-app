@@ -882,6 +882,8 @@ export const NOT_PLAYER: Readonly<Record<string, string>> = {
   "sponsor.created_by": ADMIN,
   "sponsor_tag.created_by": ADMIN,
   "staff_assignment.invite_id": OPAQUE,
+  "staff_assignment_quest.quest_id":
+    "a quest's id; the limit names it also once the quest is deleted (no FK since 0261)",
   "staff_briefing.created_by": ADMIN,
   "submission.reviewed_by_staff": ADMIN,
   "survey_share.created_by": ADMIN,

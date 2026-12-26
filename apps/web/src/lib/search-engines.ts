@@ -27,6 +27,8 @@ export const CLOSED_PAGES: readonly string[] = [
   "/console",
   "/email-change",
   "/forgot-password",
+  // The first page of a guest: its own address is the first page's.
+  "/welcome",
   "/i",
   "/invite",
   "/kiosk",

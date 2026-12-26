@@ -503,11 +503,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("submission quests (database)",
         [limited, other],
       );
       expect(await refusal(asOperator(limited, sent.submission_id))).toBe("OS403");
-      expect(
-        await query({ playerId: limited }, "SELECT id FROM operator_submissions($1, NULL, 50)", [
-          event,
-        ]),
-      ).toEqual([]);
+      const listed = () =>
+        query({ playerId: limited }, "SELECT id FROM operator_submissions($1, NULL, 50)", [event]);
+      expect(await listed()).toEqual([]);
+      // The limit holds when the one quest in it is deleted.
+      await owner("DELETE FROM quest WHERE id = $1", [other]);
+      expect(await refusal(asOperator(limited, sent.submission_id))).toBe("OS403");
+      expect(await listed()).toEqual([]);
       const reviewer = await operator(event);
       await owner("UPDATE staff_assignment SET can_play = true WHERE player_id = $1", [reviewer]);
       await enroll(reviewer, event);

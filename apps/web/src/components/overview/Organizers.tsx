@@ -1,14 +1,15 @@
 "use client";
 
 import type { Language } from "@questify/shared";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
 import { useChange } from "#src/components/organizer/use-change.ts";
 import styles from "#src/components/overview/overview.module.css";
 import { translatorFor } from "#src/lib/language.ts";
+import { isReadOnly } from "#src/lib/read-only.ts";
 import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
 import type { Membership } from "#src/lib/staff-api.ts";
+import { useRefresh } from "#src/lib/use-refresh.ts";
 import { ButtonLink } from "#src/ui/Button.tsx";
 import { Badge } from "#src/ui/Feedback.tsx";
 import { Field, Input } from "#src/ui/Field.tsx";
@@ -29,9 +30,14 @@ function RenameDrawer({
   language,
   organizer: { organizerId, organizerName },
   close,
-}: Readonly<{ language: Language; organizer: Membership; close: () => void }>) {
+  renamed,
+}: Readonly<{
+  language: Language;
+  organizer: Membership;
+  close: () => void;
+  renamed: () => void;
+}>) {
   const t = translatorFor(language);
-  const router = useRouter();
   const [name, setName] = useState(organizerName);
   const [problem, setProblem] = useState<string | null>(null);
   const { busy, change } = useChange(language, `/v1/organizers/${organizerId}`, (refused) => {
@@ -46,7 +52,7 @@ function RenameDrawer({
       setProblem(t("studio.organizer.nameNeeded"));
     } else if ((await change({ method: "PATCH", path: "", payload: { name } })) !== null) {
       close();
-      router.refresh();
+      renamed();
       return;
     }
     focusFirst(form);
@@ -78,21 +84,31 @@ function RenameDrawer({
   );
 }
 
-/** What the owner can do with an organizer, as the lines of a menu, and the drawer the pressed one opens. */
+/**
+ * What the owner can do with an organizer, as the lines of a menu, and the drawer the pressed one opens. There are none
+ * while the API refuses every change in it.
+ */
 function useOwnerMenu(language: Language) {
   const t = translatorFor(language);
   const [renaming, setRenaming] = useState<Membership | null>(null);
+  const { refresh } = useRefresh();
   return {
     itemsFor: (organizer: Membership): MenuItems => [
-      organizer.role === "owner" && {
-        label: t("studio.organizer.rename"),
-        icon: "edit",
-        select: () => setRenaming(organizer),
-      },
+      organizer.role === "owner" &&
+        !isReadOnly(organizer) && {
+          label: t("studio.organizer.rename"),
+          icon: "edit",
+          select: () => setRenaming(organizer),
+        },
     ],
     drawer:
       renaming === null ? null : (
-        <RenameDrawer language={language} organizer={renaming} close={() => setRenaming(null)} />
+        <RenameDrawer
+          language={language}
+          organizer={renaming}
+          close={() => setRenaming(null)}
+          renamed={refresh}
+        />
       ),
   };
 }

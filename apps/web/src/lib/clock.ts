@@ -1,4 +1,4 @@
-import type { Language } from "@questify/shared";
+import { withoutDayComma, type Language } from "@questify/shared";
 
 /** A time of day in a zone, the same in both languages (ADR-018): "10:42". For a moment of the last few hours. */
 export const clockIn = (at: Date, timeZone: string): string =>
@@ -27,12 +27,13 @@ function dayName(
 ): string {
   const length = language === "ar" ? "long" : "short";
   const has = (part: DayPart) => parts.includes(part);
-  return new Intl.DateTimeFormat(language === "ar" ? "ar-u-ca-gregory-nu-latn" : "en-GB", {
+  const format = new Intl.DateTimeFormat(language === "ar" ? "ar-u-ca-gregory-nu-latn" : "en-GB", {
     timeZone,
     ...(has("weekday") ? { weekday: length } : {}),
     ...(has("day") ? { day: "numeric" } : {}),
     ...(has("month") ? { month: length } : {}),
-  }).format(at);
+  });
+  return withoutDayComma(format.format(at));
 }
 
 /**

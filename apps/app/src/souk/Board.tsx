@@ -3,6 +3,7 @@ import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "#src/components/AppText.tsx";
 import { Tag } from "#src/components/Tag.tsx";
+import { TextRoom } from "#src/components/TextRoom.tsx";
 import { PresentedBy } from "#src/event/PresentedBy.tsx";
 import type { ShopReward } from "#src/event/shop-api.ts";
 import { ToGo } from "#src/event/ToGo.tsx";
@@ -94,7 +95,9 @@ function OnBoard({ prize, sponsor, onOpen, width, alone, board, now, zone }: Pri
           <Framed prize={prize} lifted={pressed} {...size}>
             {corner === undefined ? null : (
               <View style={s.corner}>
-                <Tag raised tone="hot" label={t(`rewards.tag.${corner}`)} />
+                <TextRoom most={OVER_PICTURE}>
+                  <Tag raised tone="hot" label={t(`rewards.tag.${corner}`)} />
+                </TextRoom>
               </View>
             )}
           </Framed>
@@ -170,6 +173,8 @@ export const Board = memo(function Board({
 
 /** The air under a board, before the next one's goods. */
 const AIR = 18;
+/** How large the words over a picture may get, so that the prize is still seen. */
+const OVER_PICTURE = 1.4;
 
 const s = StyleSheet.create({
   board: { width: "100%", alignItems: "center", paddingBottom: AIR },

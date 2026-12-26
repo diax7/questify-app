@@ -124,10 +124,11 @@ export function CodeSign({
           language={language}
           title={name}
           items={[
-            { label: t("codes.printQr"), icon: "printer", select: print },
+            { label: t("codes.printQr"), icon: "printer", reads: true, select: print },
             {
               label: t("codes.download"),
               icon: "download",
+              reads: true,
               select: () => saveDrawing(file, code.url),
             },
             replace !== undefined && {

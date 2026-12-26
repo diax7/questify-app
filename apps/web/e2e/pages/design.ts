@@ -5,5 +5,5 @@ export const DESIGN_PAGES: readonly LayoutPage[] = [
   eventPage("design", "design.title"),
   eventPage("layout", "design.layout"),
   eventPage("texts", "design.words"),
-  eventPage("preview", "design.title"),
+  { ...eventPage("preview", "design.title"), sheet: true },
 ];

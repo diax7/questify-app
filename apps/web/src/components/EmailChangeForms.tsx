@@ -1,6 +1,6 @@
 "use client";
 
-import { toWesternDigits, type Language } from "@questify/shared";
+import type { Language } from "@questify/shared";
 import { useState, type FormEvent } from "react";
 import { DeadLink, LinkWaits, Said } from "#src/components/public/LinkStates.tsx";
 import { WaitButton } from "#src/components/public/WaitButton.tsx";
@@ -162,7 +162,7 @@ function ConfirmForm(props: ConfirmProps) {
           pattern="[0-9]{6}"
           maxLength={6}
           value={code}
-          onChange={(event) => setCode(toWesternDigits(event.target.value).replace(/[^0-9]/g, ""))}
+          onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, ""))}
         />
       </Field>
       {noPassword ? null : (

@@ -1,5 +1,5 @@
 import { DEFAULT_TERMS, readEventTerms } from "@questify/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ApiRequest } from "#src/api/client.ts";
 import type { AuthedResult } from "#src/api/session.ts";
 import {
@@ -789,6 +789,12 @@ describe("the calls", () => {
 /** What the server says when an offer was let go. */
 const LET_GO: AuthedResult = { kind: "ok", status: 204, body: undefined, headers };
 
+/** The list with these fields beside its rows. */
+const listSaying = (says: object) =>
+  fetchDeskItems(
+    sessionAnswering({ kind: "ok", status: 200, body: { items: [], ...says }, headers }).session,
+  );
+
 describe("the desk's calls (T-206)", () => {
   it("collects, accepts with the tap's key and declines by the reservation's id", async () => {
     const ok = sessionAnswering(
@@ -878,6 +884,8 @@ describe("the desk's calls (T-206)", () => {
       ],
       sales: [],
       watch: true,
+      handedOver: null,
+      clock: null,
     });
     expect(ok.calls[0]).toEqual({ method: "GET", path: "/v1/me/desk-items" });
     const broken = sessionAnswering({ kind: "ok", status: 200, body: { items: "no" }, headers });
@@ -950,9 +958,36 @@ describe("the desk's calls (T-206)", () => {
         },
       ],
       watch: false,
+      handedOver: null,
+      clock: null,
     });
     const older = sessionAnswering({ kind: "ok", status: 200, body: { items: [] }, headers });
     expect(await fetchDeskItems(older.session)).toMatchObject({ kind: "items", sales: [] });
+  });
+
+  it("reads what changed hands and the server's clock, and neither from an answer it cannot read", async () => {
+    const handedOver = [
+      { id: "d1", eventId: "e1", saleId: null, at: "2030-01-01T10:02:00Z" },
+      { id: "d2", eventId: "e1", saleId: "s1", at: "2030-01-01T10:01:00Z" },
+      { saleId: "s2" },
+      "row",
+    ];
+    vi.useFakeTimers({ now: new Date("2030-01-01T10:03:00Z") });
+    try {
+      expect(await listSaying({ handedOver, serverNow: "2030-01-01T10:03:05Z" })).toMatchObject({
+        handedOver: [
+          { id: "d1", saleId: null },
+          { id: "d2", saleId: "s1" },
+        ],
+        clock: { aheadMs: 5_000, tookMs: 0 },
+      });
+      expect(await listSaying({ handedOver: {}, serverNow: "soon" })).toMatchObject({
+        handedOver: null,
+        clock: null,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("pays for the desk's offer with the tap's key, and declines it by the sale's id", async () => {

@@ -6,6 +6,10 @@ export const PLAY_AREA_WORDS = {
     ar: "تعذّر الفتح. حاول مرة أخرى، أو أضف الصورة بطريقة أخرى.",
   },
   "moment.first": { en: "Among the first {slots}", ar: "من أول {slots}" },
+  // For a bonus that only the first player gets.
+  "moment.theFirst": { en: "The first", ar: "الأول فقط" },
+  // Beside the points, for a player who still saw the bonus for the first and came too late for it.
+  "moment.bonusGone": { en: "The bonus is gone", ar: "نفدت المكافأة" },
   "moment.streak": { en: "{days}-day streak", ar: "سلسلة الأيام: {days}" },
   "moment.notAccepted": { en: "Not accepted", ar: "لم تُقبل إجابتك" },
   "moment.notSent": { en: "Your answer wasn't sent", ar: "لم تُرسل إجابتك" },

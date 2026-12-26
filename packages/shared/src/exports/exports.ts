@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MIN_GROUP_SIZE, type SponsorTotals } from "#src/analytics/sponsor";
+import { MIN_GROUP_SIZE, type GroupPart, type SponsorTotals } from "#src/analytics/sponsor";
 import type { Language } from "#src/i18n/digits";
 import type { MessageKey } from "#src/i18n/messages";
 import { joinFieldLabel } from "#src/join/fields";
@@ -246,14 +246,18 @@ export function surveysRows(
   ];
 }
 
-/** A sponsor's totals as rows: no player, and a count under the floor reads "fewer than 5" (FR-1626). */
+/**
+ * A sponsor's totals as rows: no player, and a count under the floor reads "fewer than 5" (FR-1626). `more` is the word
+ * for a larger one that is left out beside it; it stands with the texts the app is built without, so the caller has it.
+ */
 export function sponsorRows(
   totals: SponsorTotals,
   language: Language,
   t: ExportTranslate,
+  more: string,
 ): (string | number)[][] {
-  const count = (value: number | null) =>
-    value ?? t("analytics.sponsor.fewer", { count: MIN_GROUP_SIZE });
+  const count = (value: GroupPart) =>
+    value === "more" ? more : (value ?? t("analytics.sponsor.fewer", { count: MIN_GROUP_SIZE }));
   const group = t("exports.csv.totals");
   const players = t("exports.csv.players");
   return [

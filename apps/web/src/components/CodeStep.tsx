@@ -1,6 +1,6 @@
 "use client";
 
-import { toWesternDigits, type Language, type MessageKey } from "@questify/shared";
+import type { Language, MessageKey } from "@questify/shared";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { isolate, translatorFor } from "#src/lib/language.ts";
 import { postJson } from "#src/lib/post-json.ts";
@@ -112,7 +112,7 @@ export function CodeStep({
           maxLength={6}
           required
           value={code}
-          onChange={(event) => setCode(toWesternDigits(event.target.value).replace(/[^0-9]/g, ""))}
+          onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, ""))}
           readOnly={busy}
           aria-describedby={problem === null ? CODE_HELP_ID : `${CODE_HELP_ID} code-problem`}
         />
@@ -170,10 +170,10 @@ function CodeActions({
   const t = translatorFor(language);
   return (
     <Toolbar align="between">
-      <Button variant="quiet" onClick={onResend} disabled={busy || wait > 0}>
+      <Button onClick={onResend} disabled={busy || wait > 0}>
         {wait > 0 ? t("staff.resendIn", { time: formatWait(wait) }) : t("staff.resend")}
       </Button>
-      <Button variant="quiet" onClick={onRestart} disabled={busy}>
+      <Button onClick={onRestart} disabled={busy}>
         {t("staff.otherAccount")}
       </Button>
     </Toolbar>

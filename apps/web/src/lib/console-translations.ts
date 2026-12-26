@@ -24,6 +24,10 @@ const LANGUAGES = ["en", "ar"] as const satisfies readonly Language[];
 export const changedPath = (from: number): string =>
   `${TRANSLATIONS_API}?show=changed&offset=${from}&limit=${MATRIX_MAX_LIMIT}`;
 
+/** The API path of one text as it is by now: a search for its key, which is always among the first that it finds. */
+export const nowPath = (key: string): string =>
+  `${TRANSLATIONS_API}?q=${encodeURIComponent(key)}&show=all&limit=${MATRIX_MAX_LIMIT}`;
+
 /** The API path of one key. A key is dotted words, so it needs no escaping, but it is escaped all the same. */
 export const keyPath = (key: string): string => `${TRANSLATIONS_API}/${encodeURIComponent(key)}`;
 
@@ -70,10 +74,6 @@ const isEdited = (row: MatrixRow, draft: RowDraft, language: Language): boolean 
 export const editedIn = (row: MatrixRow, draft: RowDraft): readonly Language[] =>
   LANGUAGES.filter((language) => isEdited(row, draft, language));
 
-/** Whether a save of the draft would change anything. */
-export const isDirty = (row: MatrixRow, draft: RowDraft): boolean =>
-  editedIn(row, draft).length > 0;
-
 /** The languages the draft may not be saved with: a changed text that lacks a placeholder, adds one or is too long. */
 export const wrongIn = (row: MatrixRow, draft: RowDraft): readonly Language[] =>
   editedIn(row, draft).filter((language) => {
@@ -99,17 +99,27 @@ export const isChanged = (row: MatrixRow): boolean =>
   row.stored.ar !== null || row.stored.en !== null;
 
 /** The only page texts whose change is read: the guided setup lays it over its own words (T-605). */
-const GUIDED_SETUP = /^(?:wizard|setup)\./;
+const GUIDED_SETUP = /^(?:wizard\.|setup\.(?!finished$))/;
 
-/** Texts the app carries for what it shares with the pages, but draws on none of its screens. */
+/**
+ * Texts the app carries for what it shares with the pages, but draws on none of its screens: how their keys begin, or the
+ * key of one that shared code only names for a page or as a word of its own. A text that
+ * nothing names is deleted (`unread-texts.test.ts`).
+ */
 export const PAGES_ONLY = [
+  "activation.rejected",
   "analytics.",
   "branding.",
   "cheers.minutesOption.",
   "exports.",
+  "features.loadFailed",
   "layout.",
   "liveOps.",
+  "operators.none",
+  "player.deleted",
   "questifyHome.block.",
+  "rewards.none",
+  "setup.finished",
   "surveyResults.",
 ] as const;
 
@@ -163,6 +173,16 @@ export function reachOf(row: MatrixRow, draft: RowDraft): Reach {
   }
   return GUIDED_SETUP.test(row.key) ? "page" : "phones";
 }
+
+/** What is stored of a text in the languages that a change sends: that is looked at again right before it goes. */
+export const storedIn =
+  (key: string, sent: RowBody) =>
+  (rows: readonly MatrixRow[]): unknown =>
+    rows
+      .filter((row) => row.key === key)
+      .map(({ stored }) =>
+        LANGUAGES.filter((language) => sent[language] !== undefined).map((code) => stored[code]),
+      );
 
 /** The body that returns every changed language of a key to the shipped text. */
 export function revertBody(row: MatrixRow): RowBody {

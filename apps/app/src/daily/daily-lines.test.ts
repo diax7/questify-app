@@ -108,7 +108,7 @@ describe("the challenge's tile", () => {
 
   it("says the score and the XP when done", () => {
     const line = challengeLine(challengeOf(3, { correct: 2, xp: 40 }), en);
-    expect(line).toBe("Done: 2 of 3 right. +40 XP");
+    expect(line).toBe("Done: 2 of 3 right. +40\u00a0XP");
   });
 });
 
@@ -134,7 +134,7 @@ describe("the word's tile", () => {
     expect(wordLine(wordOf(null), en)).toBeNull();
     expect(wordLine(wordOf(played(2)), en)).toBe("2 of 6 tries used");
     const solved = { solved: true, attempts: 4, xp: 50, word: "slate" };
-    expect(wordLine(wordOf(played(4, solved)), en)).toBe("Solved on try 4. +50 XP");
+    expect(wordLine(wordOf(played(4, solved)), en)).toBe("Solved on try 4. +50\u00a0XP");
     const missed = { solved: false, attempts: 6, xp: 0, word: "slate" };
     expect(wordLine(wordOf(played(6, missed)), en)).toBe("You didn't get it this time.");
   });

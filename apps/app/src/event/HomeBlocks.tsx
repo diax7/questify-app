@@ -178,11 +178,11 @@ export function TextCardBlock({ card }: Readonly<{ card: TextCard }>) {
       <CardPicture image={card.image} label={title === "" ? body : title} />
       <View style={s.text}>
         {title === "" ? null : (
-          <AppText variant="title" accessibilityRole="header" style={s.title}>
+          <AppText own variant="title" accessibilityRole="header" style={s.title}>
             {title}
           </AppText>
         )}
-        {body === "" ? null : <AppText>{body}</AppText>}
+        {body === "" ? null : <AppText own>{body}</AppText>}
       </View>
     </Card>
   );
@@ -232,7 +232,7 @@ export function CountdownBlock({ card }: Readonly<{ card: CountdownCard }>) {
         <View style={s.words}>
           <AppText variant="label">{view.label}</AppText>
           {view.kind === "message" ? (
-            <AppText>{view.message}</AppText>
+            <AppText own>{view.message}</AppText>
           ) : (
             <AppText variant="title">{view.span ?? t("home.countdown.soon")}</AppText>
           )}

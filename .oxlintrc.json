@@ -12,6 +12,24 @@
     {
       "files": ["apps/app/**", "packages/shared/**"],
       "rules": { "unicorn/no-array-sort": "off" }
+    },
+    {
+      "files": ["apps/web/src/**"],
+      "plugins": ["react"],
+      "rules": {
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "off",
+        "react/exhaustive-effect-dependencies": "off",
+        "react/immutability": "off",
+        "react/jsx-key": "off",
+        "react/memo-dependencies": "off",
+        "react/no-children-prop": "off",
+        "react/no-unstable-nested-components": "off",
+        "react/purity": "off",
+        "react/react-in-jsx-scope": "off",
+        "react/refs": "off",
+        "react/set-state-in-effect": "off"
+      }
     }
   ],
   "ignorePatterns": [

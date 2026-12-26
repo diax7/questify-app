@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useEffect, type ReactNode } from "react";
 import { keyValueStore } from "#src/api/app-session.ts";
 import { usePull } from "#src/api/use-fresh.ts";
+import { IDEA_ART } from "#src/art/meaning.ts";
 import { Failed, StateView } from "#src/components/StateView.tsx";
 import { useEvent } from "#src/event/EventContext.tsx";
 import { EventScreen } from "#src/event/EventScreen.tsx";
@@ -10,6 +11,7 @@ import { QuestSheet } from "#src/event/QuestSheet.tsx";
 import type { CompletionAnswer, QuestsView } from "#src/event/quests-api.ts";
 import { useSponsors } from "#src/event/useSponsors.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
+import { useQuestifySync } from "#src/questify/QuestifySyncProvider.tsx";
 import { Lit } from "#src/trail/Lit.tsx";
 import { TrailAhead } from "#src/trail/TrailAhead.tsx";
 import { columnOf } from "#src/trail/TrailList.tsx";
@@ -68,6 +70,8 @@ function Without(quests: Quests) {
 
 /** The event's quests (FR-221, FR-222, FR-230, FR-1742; T-114) as a trail of lanterns, with each quest's page. */
 export default function QuestsScreen() {
+  const { t } = useI18n();
+  const { tell } = useQuestifySync();
   const { eventId } = useEvent();
   const quests = useQuests(eventId);
   const { view, read, again } = quests;
@@ -80,7 +84,11 @@ export default function QuestsScreen() {
   }, [eventId]);
   // What is paid or sent there is in the list this phone holds already.
   const refused = ({ kind }: CompletionAnswer) => {
-    if (kind === "reload") page.close();
+    // The quest is gone, and its page with it: the app's news says so in its place.
+    if (kind === "reload") {
+      page.close();
+      tell({ text: t("questsTab.notOpen.hidden"), art: IDEA_ART.hidden });
+    }
     void read();
   };
   if (view === null || memory === null || !hasQuests(view)) return <Without {...quests} />;

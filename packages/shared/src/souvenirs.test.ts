@@ -42,7 +42,7 @@ describe("souvenir configuration", () => {
       { audience: "rank", rankFrom: 1, rankTo: 101 },
       { audience: "category" },
       { categoryId: "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa" },
-      { name: { ar: "", en: "Name" } },
+      { name: { ar: "", en: " " } },
     ]) {
       expect(souvenirBodySchema.safeParse({ ...body, ...patch }).success).toBe(false);
     }
@@ -98,8 +98,19 @@ describe("souvenir names", () => {
     expect(souvenirBodySchema.safeParse(named("a".repeat(60))).success).toBe(true);
     expect(souvenirBodySchema.safeParse(named(`  ${"a".repeat(60)}  `)).success).toBe(true);
     expect(souvenirBodySchema.safeParse(named("a".repeat(61))).success).toBe(false);
-    expect(souvenirBodySchema.safeParse(named("   ")).success).toBe(false);
-    expect(souvenirBodySchema.safeParse(named("Frame", "   ")).success).toBe(false);
+    expect(souvenirBodySchema.safeParse(named("إطار", "a".repeat(61))).success).toBe(false);
+  });
+
+  it("takes a name in one language, which then stands in both, and none without a name", () => {
+    const arabic = { ar: "إطار", en: "إطار" };
+    expect(souvenirBodySchema.parse(named(" إطار ", "   ")).name).toEqual(arabic);
+    expect(souvenirBodySchema.parse({ ...body, name: { en: "Frame" } }).name).toEqual({
+      ar: "Frame",
+      en: "Frame",
+    });
+    // What was filled in is sent again as it stands.
+    expect(souvenirBodySchema.parse({ ...body, name: arabic }).name).toEqual(arabic);
+    expect(souvenirBodySchema.safeParse(named("   ", "")).success).toBe(false);
   });
 
   it("says why a name with a direction character is refused", () => {

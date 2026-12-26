@@ -5,7 +5,6 @@ import {
   useEffect,
   useId,
   useRef,
-  useState,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -13,6 +12,7 @@ import {
 import { DraftGuard } from "#src/components/DraftGuard.tsx";
 import { TextBox } from "#src/components/console/TextBox.tsx";
 import styles from "#src/components/console/texts.module.css";
+import { useDraft } from "#src/components/console/use-draft.ts";
 import { PLACE_LABEL, placeOf } from "#src/lib/console-texts.ts";
 import {
   bodyOf,
@@ -114,7 +114,7 @@ export function TextEditor({
     typed: (unsaved: boolean) => void;
   }>) {
   const form = useOpened();
-  const [draft, setDraft] = useState(() => draftOf(row));
+  const { draft, put } = useDraft(row, draftOf);
   const outcome = outcomeOf(language, row, draft);
   const unsaved = outcome !== null;
   const wrong = wrongIn(row, draft);
@@ -153,7 +153,7 @@ export function TextEditor({
               value={draft[code]}
               wrong={wrong.includes(code)}
               busy={busy}
-              change={(text) => setDraft((now) => ({ ...now, [code]: text }))}
+              change={(text) => put({ ...draft, [code]: text })}
             />
           ))}
         </div>

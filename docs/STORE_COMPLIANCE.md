@@ -3,7 +3,7 @@
 **Purpose:** the gate every feature passes before it is built. Goal: the first App Store and
 Google Play submissions pass review on the first try, and the Saudi launch meets PDPL, CST and
 Ministry of Commerce rules.
-**Researched:** 2026-10-16 against the official sources linked inline. **Read again for the first submission (version 1.0.1)**
+**Researched:** 2026-10-16 against the official sources linked inline. **Read again for the first submission (version 1.0.2)**
 on 2026-12-24: every passage marked with that date.
 **The answers to the stores' forms are in `docs/store/`** (start with its README). Where an older note here says something else,
 `docs/store/` is right.

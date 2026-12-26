@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Art } from "#src/art/Art.tsx";
-import { IDEA_ART, questArt, rankArt, TAB_ART } from "#src/art/meaning.ts";
+import { IDEA_ART, pictureKind, questArt, rankArt, TAB_ART } from "#src/art/meaning.ts";
 import type { ArtName } from "#src/art/registry.ts";
 import { CurrencyIcon } from "#src/components/Amount.tsx";
 import { AppText } from "#src/components/AppText.tsx";
@@ -22,7 +22,8 @@ import { rankOf } from "#src/event/place.ts";
 import { useQuestList } from "#src/event/quest-list.ts";
 import { QuestFacts } from "#src/event/QuestFacts.tsx";
 import { recapOffered } from "#src/event/recap.ts";
-import { flashEnd, nextOpening } from "#src/event/running-now.ts";
+import { resultsSoon } from "#src/event/results-soon.ts";
+import { flashEnd, nextOpening, paysTwice } from "#src/event/running-now.ts";
 import { shopClosed } from "#src/event/shop-window.ts";
 import { stageFor } from "#src/event/stage.ts";
 import { useClock } from "#src/event/use-clock.ts";
@@ -113,9 +114,13 @@ function UpNext({ next, event }: Readonly<{ next: Next; event: Home["event"] }>)
   );
 }
 
-/** What the quest is worth, beside the event's coin. A quest may be worth nothing: then no number and no coin stand there. */
-function Value({ next }: Readonly<{ next: Next }>) {
+/**
+ * What the quest is worth, beside the event's coin, and that it pays twice now, as the trail says. A quest may be worth
+ * nothing: then no number and no coin stand there.
+ */
+function Value({ next, event }: Readonly<{ next: Next; event: Home["event"] }>) {
   const { t, language } = useI18n();
+  const twice = paysTwice(useQuestList(event.id), next.questId, useClock());
   if (next.points <= 0) return null;
   return (
     <View style={s.value}>
@@ -123,6 +128,9 @@ function Value({ next }: Readonly<{ next: Next }>) {
       <AppText variant="label" style={s.gold}>
         {worth(next, formatNumber(next.points, language), t)}
       </AppText>
+      {twice ? (
+        <Tag tone="hot" art={IDEA_ART.doublePoints} label={t("quests.boost.badge")} />
+      ) : null}
     </View>
   );
 }
@@ -130,10 +138,10 @@ function Value({ next }: Readonly<{ next: Next }>) {
 /** The next quest: its name, where it is and how long it takes, what it is worth, and until when if it ends soon. */
 function NextQuest({ next, event }: Readonly<{ next: Next; event: Home["event"] }>) {
   const { language } = useI18n();
-  const named = { art: questArt(next.type).icon, title: textIn(next.title, language) };
+  const named = { art: questArt(pictureKind(next)).icon, title: textIn(next.title, language) };
   const beside = lieOf(useFit(), named.title) === "beside";
   const line = <UpNext next={next} event={event} />;
-  const value = <Value next={next} />;
+  const value = <Value next={next} event={event} />;
   if (beside)
     return (
       <Named {...named} over={line}>
@@ -194,7 +202,11 @@ const FACES: Readonly<Record<Exclude<Moment, "quest">, (facts: Facts) => Face>> 
   // The place stands right below, beside the points.
   all: ({ t }) => ({ art: IDEA_ART.light, title: t("town.allDone"), note: "" }),
   between: ({ t, opens }) => ({ art: "post-unlit", title: t("town.moreSoon"), note: opens }),
-  over: ({ t, final, medal }) => ({ art: medal ?? "season", title: t("town.over"), note: final }),
+  over: ({ t, final, medal }) => ({
+    art: medal ?? IDEA_ART.shut,
+    title: t("town.over"),
+    note: final,
+  }),
 };
 
 function useFace({ home, standing, moment }: Now, place: number | null): Face {
@@ -241,7 +253,8 @@ export function NextStep({
   const { t } = useI18n();
   const { home, moment } = now;
   const eventId = home.event.id;
-  const face = useFace(now, home.rankingOn ? placeIn(ranking, eventId) : null);
+  const soon = resultsSoon(home);
+  const face = useFace(now, home.rankingOn && !soon ? placeIn(ranking, eventId) : null);
   const way = useWay(home, moment);
   const next = moment === "quest" ? home.upNext : null;
   return (
@@ -250,6 +263,7 @@ export function NextStep({
       {next === null ? (
         <Named art={face.art} title={face.title}>
           {face.note === "" ? null : <AppText muted>{face.note}</AppText>}
+          {soon ? <Tag art={IDEA_ART.time} label={t("passport.rankPending")} /> : null}
           <StillWaits standing={now.standing} moment={moment} />
         </Named>
       ) : (

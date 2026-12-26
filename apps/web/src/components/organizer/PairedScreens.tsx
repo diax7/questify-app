@@ -53,7 +53,7 @@ function NoScreen({ language, devices }: Pick<Props, "language" | "devices">) {
       picture={<DevicePicture kind="screen" />}
       title={t("readiness.line.bigScreen.unpaired")}
       action={
-        <ButtonLink size="sm" href={`${devices}?new=1`}>
+        <ButtonLink changes size="sm" href={`${devices}?new=1`}>
           {t("devices.pair")}
         </ButtonLink>
       }

@@ -17,6 +17,7 @@ import {
   IDEA_ART,
   MEDAL_ART,
   noticeArt,
+  pictureKind,
   printArt,
   QUEST_ART,
   questArt,
@@ -41,6 +42,19 @@ describe("what each picture means", () => {
     expect(QUEST_TYPE_NAMES.filter((type) => !(type in QUEST_ART))).toEqual([]);
     expect(questArt("quiz").icon).toBe("quest-quiz");
     expect(questArt("hologram").icon).toBe("backpack");
+  });
+
+  it("shows the pinned print for a quest that asks for a photo, and the letter for an answer in words", () => {
+    const kinds = [["photo"], ["text"], ["text", "photo"], ["voice"]];
+    const icons = kinds.map((accepts) => {
+      const kind = pictureKind({ type: "submission", submission: { accepts } });
+      return questArt(kind).icon;
+    });
+    expect(icons).toEqual(["photo", ...Array.from({ length: 3 }, () => "quest-submission")]);
+    expect(questArt("photo")).toMatchObject({ scene: "scene-photo", seal: "seal-photo" });
+    // An older server does not say what the answer can be, and no other type asks.
+    expect(pictureKind({ type: "submission", submission: null })).toBe("submission");
+    expect(pictureKind({ type: "scan_qr" })).toBe("scan_qr");
   });
 
   it("lets the seal of a quest it does not know say only that it is done", () => {
@@ -75,6 +89,12 @@ describe("what each picture means", () => {
     expect(rewardArt({ ...named("Mystery"), kind: "item", section: "featured" })).toBe(
       "reward-gift",
     );
+    for (const strange of ["toString", "constructor"]) {
+      expect(rewardArt({ ...named("Mystery"), kind: strange })).toBe("reward-gift");
+      expect(rewardArt({ ...named("Mystery"), kind: "item", section: strange })).toBe(
+        "reward-gift",
+      );
+    }
   });
 
   it("shows a badge only for a key it has a picture of", () => {

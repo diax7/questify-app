@@ -32,10 +32,17 @@ const issuesOf = (input: unknown, catalog?: TextCatalog) => {
 
 describe("the approved list", () => {
   it("holds every name the event bar shows, the map's among them", () => {
-    const tabs = PLAYER_TABS.map((entry) => entry.title);
+    const tabs = PLAYER_TABS.filter(({ tab }) => tab !== "profile").map((entry) => entry.title);
     for (const key of [...tabs, "nav.map"]) {
       expect(EVENT_TEXT_KEYS, key).toContain(key);
     }
+  });
+
+  it("has no name for the player's own page: nobody reads one there (ADR-879)", () => {
+    expect(EVENT_TEXT_KEYS).not.toContain("nav.profile");
+    expect(issuesOf({ en: { "nav.profile": "Me" } })).toEqual([
+      { path: "en.nav.profile", message: "is not a text an event can change" },
+    ]);
   });
 
   it("names only short labels the app ships, none of them legal, consent or store text", () => {
@@ -162,10 +169,10 @@ describe("validateEventTexts", () => {
   });
 
   it("stores the keys in the list's order, so equal texts are one document", () => {
-    const first = validateEventTexts({ en: { "nav.profile": "Me", "nav.home": "Start" } });
-    const second = validateEventTexts({ en: { "nav.home": "Start", "nav.profile": "Me" } });
+    const first = validateEventTexts({ en: { "nav.ranking": "Board", "nav.home": "Start" } });
+    const second = validateEventTexts({ en: { "nav.home": "Start", "nav.ranking": "Board" } });
     expect(first).toStrictEqual(second);
-    expect(first.ok && Object.keys(first.value.en)).toEqual(["nav.home", "nav.profile"]);
+    expect(first.ok && Object.keys(first.value.en)).toEqual(["nav.home", "nav.ranking"]);
   });
 });
 
@@ -183,9 +190,18 @@ describe("readEventTexts", () => {
   it("drops a key that is not approved, a blank, a too long text and an unsafe one", () => {
     const stored = {
       ar: { "legal.terms.title": "x", "nav.home": "   ", "nav.scan": "ا".repeat(25) },
-      en: { "nav.rewards": "Pri‮zes", "nav.profile": 5, "nav.ranking": "Board" },
+      en: { "nav.rewards": "Pri‮zes", "nav.map": 5, "nav.ranking": "Board" },
     };
     const kept = { "nav.ranking": "Board" };
+    expect(readEventTexts(stored)).toStrictEqual({ ar: kept, en: kept });
+  });
+
+  it("lets go of a name that has left the list, and keeps the ones beside it", () => {
+    const stored = {
+      ar: { "nav.profile": "بطاقتي" },
+      en: { "nav.profile": "Me", "nav.home": "Start" },
+    };
+    const kept = { "nav.home": "Start" };
     expect(readEventTexts(stored)).toStrictEqual({ ar: kept, en: kept });
   });
 

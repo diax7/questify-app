@@ -96,6 +96,7 @@
 
 .day {
   margin: 0;
+  font-family: var(--font-body), system-ui, sans-serif;
   font-size: var(--text-md);
   font-weight: var(--weight-strong);
   line-height: var(--leading-tight);
@@ -329,4 +330,11 @@
 /* The rows of a list without a box have less room at their ends. */
 [data-flat] > .opened {
   padding-inline: var(--space-md);
+}
+
+/* So have all rows on a phone. */
+@container (max-width: 42rem) {
+  .opened {
+    padding-inline: var(--space-md);
+  }
 }

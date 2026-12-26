@@ -68,7 +68,7 @@ const show = (pins: MemberMapPin[], given: Told, here: string | null = null) => 
 };
 
 const falcon = aQuest("Falcon", { points: 60, placeName: { ar: "الخيمة", en: "Falcon tent" } });
-const coffee = aQuest("Coffee", { points: 20, state: "done", earned: 20 });
+const coffee = aQuest("Coffee", { points: 20, state: "done", done: 1, earned: 20 });
 
 describe("what a pin shows", () => {
   it("says of a quest what the trail says, and the next stop is marked", () => {
@@ -93,6 +93,14 @@ describe("what a pin shows", () => {
     }
     const [shut] = show([questPin(falcon, "locked")], { ...told([]), trail: null });
     expect(shut?.quest).toMatchObject({ free: false, view: { look: "shut", points: null } });
+  });
+
+  it("burns as on the trail, from the first time a quest was done; without the list as the map says", () => {
+    const again = aQuest("Again", { repeatCap: 3, done: 1 });
+    const pins = [questPin(falcon), questPin(again), questPin(coffee, "done")];
+    const lit = (given: Told) => show(pins, given).map(({ quest }) => quest?.view.lit);
+    expect(lit(told([falcon, again, coffee]))).toEqual([false, true, true]);
+    expect(lit({ ...told([]), trail: null })).toEqual([false, false, true]);
   });
 
   it("stands in the order of the trail, then the places, then the services", () => {

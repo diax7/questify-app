@@ -13,6 +13,7 @@ import { JoinPlace } from "#src/components/public/JoinPlace.tsx";
 import { QuestStrip } from "#src/components/public/QuestStrip.tsx";
 import styles from "#src/components/public/invitation.module.css";
 import { WEB_ART } from "#src/lib/art-names.ts";
+import { publicBanner } from "#src/lib/banners.ts";
 import { webConfig } from "#src/lib/config.ts";
 import { coverArt } from "#src/lib/covers.ts";
 import {
@@ -26,6 +27,7 @@ import { eventLink } from "#src/lib/event-link.ts";
 import { textIn } from "#src/lib/invitation-landing.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { nameIn } from "#src/lib/podium.ts";
+import { smallArt } from "#src/lib/site-pictures.ts";
 import { spanText } from "#src/lib/spans.ts";
 import { ArtImage } from "#src/ui/ArtImage.tsx";
 import { ButtonLink } from "#src/ui/Button.tsx";
@@ -47,7 +49,7 @@ function Status({ found: { event }, now, language }: Props) {
   const soon = () => t("studio.startsIn", { time: spanText(left, language) });
   return (
     <p className={styles.status}>
-      <ArtImage src={WEB_ART[live ? "lantern-lit" : "lantern-unlit"]} width={16} height={28} />
+      <ArtImage src={smallArt(live ? "lantern-lit" : "lantern-unlit")} width={16} height={28} />
       {ended ? t("events.status.ended") : live ? t("home.live") : soon()}
     </p>
   );
@@ -135,7 +137,7 @@ function Pass({ found: { event, invitation }, now, language }: Props) {
 function Sponsors({ found: { event, invitation }, language }: Props) {
   if (invitation.sponsors.length === 0) return null;
   return (
-    <Section title={translatorFor(language)("visit.sponsors")}>
+    <Section look="section" title={translatorFor(language)("visit.sponsors")}>
       <ul className={styles.sponsors}>
         {invitation.sponsors.map(({ id, name, logo }) => (
           <li key={id}>
@@ -161,7 +163,7 @@ function Sponsors({ found: { event, invitation }, language }: Props) {
 /** Shown before joining on purpose, and never folded: what the organizer will know of a player. */
 function Receives({ found: { card }, language }: Props) {
   return (
-    <Section title={card.title[language]} titleId="receives-title">
+    <Section look="section" title={card.title[language]} titleId="receives-title">
       <ul className={styles.receives}>
         {seenByOrganizer(card, language).map((line) => (
           <li key={line}>{line}</li>
@@ -253,9 +255,7 @@ function Sheet({
     <div className={styles.event}>
       <EventBanner
         eventId={event.id}
-        picture={
-          invitation.branding.banner === null ? null : publicPicturePath(event.joinCode, "banner")
-        }
+        picture={invitation.branding.banner === null ? null : publicBanner(event.joinCode)}
         cover={WEB_ART[coverArt(event)]}
       >
         {status}

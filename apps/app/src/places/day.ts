@@ -1,4 +1,10 @@
-import { toLocalInput, withArabicComma, type Language, type MemberSession } from "@questify/shared";
+import {
+  dateFormat,
+  toLocalInput,
+  withArabicComma,
+  type Language,
+  type MemberSession,
+} from "@questify/shared";
 import { sessionTime } from "#src/event/agenda.ts";
 
 /** The sessions that begin on one day of the event, earliest first. */
@@ -80,13 +86,9 @@ export function lineOf(
 export const minutesOf = (session: MemberSession): number =>
   Math.round((endOf(session) - startOf(session)) / MINUTE);
 
-const LOCALES: Readonly<Record<Language, string>> = { ar: "ar-u-ca-gregory-nu-latn", en: "en-GB" };
-
 const inWords = (day: string, language: Language, how: Intl.DateTimeFormatOptions): string =>
   withArabicComma(
-    new Intl.DateTimeFormat(LOCALES[language], { timeZone: "UTC", ...how }).format(
-      new Date(`${day}T12:00:00Z`),
-    ),
+    dateFormat(language, { timeZone: "UTC", ...how }).format(new Date(`${day}T12:00:00Z`)),
     language,
   );
 

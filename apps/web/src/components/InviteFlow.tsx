@@ -4,9 +4,10 @@ import type { Language } from "@questify/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { CodeStep } from "#src/components/CodeStep.tsx";
 import {
+  NEW_PASSWORD_FIELD,
   NewPasswordFields,
-  readNewPassword,
-  type NewPasswordErrors,
+  errorsOf,
+  newPasswordFaults,
 } from "#src/components/NewPasswordFields.tsx";
 import { PasswordStep } from "#src/components/PasswordStep.tsx";
 import { ReauthDialog } from "#src/components/ReauthDialog.tsx";
@@ -17,6 +18,8 @@ import {
   useLinkedInvite,
   type InviteAnswers,
 } from "#src/components/public/use-invite.ts";
+import { useFaults } from "#src/components/use-faults.ts";
+import { typedIn } from "#src/lib/entrance-faults.ts";
 import {
   inviteModeOf,
   tokenFromHash,
@@ -30,7 +33,6 @@ import { useFragmentLink, type FragmentLink } from "#src/lib/use-fragment-link.t
 import { ButtonLink } from "#src/ui/Button.tsx";
 import { Failed } from "#src/ui/Failed.tsx";
 import { Form } from "#src/ui/Field.tsx";
-import { focusFirst } from "#src/ui/focus-first.ts";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { Skeleton } from "#src/ui/Skeleton.tsx";
 import { StateView } from "#src/ui/StateView.tsx";
@@ -49,18 +51,18 @@ function JoinForm({
   answers: { busy, wait, join },
 }: Readonly<{ language: Language; ready: ReadyInvite; answers: InviteAnswers }>) {
   const t = translatorFor(language);
-  const [errors, setErrors] = useState<NewPasswordErrors>({});
+  const { faults, passes, refuse, typed } = useFaults((card) =>
+    newPasswordFaults(new FormData(card), t),
+  );
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
-    const password = readNewPassword(new FormData(form));
-    const weak = password === undefined ? null : await join(ready, password);
-    if (password === undefined) setErrors({ confirm: t("staff.passwordsDiffer") });
-    else setErrors(weak === null ? {} : { password: weak });
-    if (password === undefined || weak !== null) focusFirst(form);
+    if (!passes(form)) return;
+    const weak = await join(ready, typedIn(new FormData(form), NEW_PASSWORD_FIELD));
+    if (weak !== null) refuse(form, NEW_PASSWORD_FIELD, weak);
   };
   return (
-    <Form onSubmit={(event) => void submit(event)}>
+    <Form noValidate onInput={typed} onSubmit={(event) => void submit(event)}>
       <input
         type="text"
         name="username"
@@ -69,7 +71,7 @@ function JoinForm({
         readOnly
         hidden
       />
-      <NewPasswordFields language={language} disabled={busy} errors={errors} />
+      <NewPasswordFields language={language} newAccount disabled={busy} errors={errorsOf(faults)} />
       <WaitButton language={language} variant="primary" wait={wait} busy={busy}>
         {t("staff.acceptInvite")}
       </WaitButton>

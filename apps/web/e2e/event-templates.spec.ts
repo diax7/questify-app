@@ -50,7 +50,7 @@ test("a press on a template starts the event, which then holds its quests in Ara
   for (const name of ["مؤتمر", "مهرجان", "فعالية جامعية", "فعالية الشركة"]) {
     // Each says how much it brings, so nobody has to open it to know.
     await expect(
-      page.getByRole("link", { name: new RegExp(`^${name}.*مهام: \\d+ · الجوائز: \\d+`) }),
+      page.getByRole("link", { name: new RegExp(`^${name}.*مهام: \\d+ · جوائز: \\d+`) }),
     ).toBeVisible();
   }
   await expectNoSidewaysScroll(page);

@@ -20,7 +20,9 @@ const ListPart = ({ items }: Readonly<{ items: readonly string[] }>) => (
       // oxlint-disable-next-line react/no-array-index-key
       <View key={`${at}:${item}`} style={s.item}>
         <View style={s.mark} />
-        <AppText style={s.line}>{item}</AppText>
+        <AppText own style={s.line}>
+          {item}
+        </AppText>
       </View>
     ))}
   </View>
@@ -33,12 +35,16 @@ function Part({ part }: Readonly<{ part: PartView }>) {
   switch (part.kind) {
     case "heading":
       return (
-        <AppText variant="title" accessibilityRole="header" style={[s.words, s.heading]}>
+        <AppText own variant="title" accessibilityRole="header" style={[s.words, s.heading]}>
           {part.text}
         </AppText>
       );
     case "text":
-      return <AppText style={s.words}>{part.text}</AppText>;
+      return (
+        <AppText own style={s.words}>
+          {part.text}
+        </AppText>
+      );
     case "list":
       return <ListPart items={part.items} />;
     case "image":

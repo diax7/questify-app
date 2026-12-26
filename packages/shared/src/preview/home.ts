@@ -18,6 +18,7 @@ const upNextOf = (next: NextQuest) =>
         points: next.points,
         type: next.type,
         ...("quizMaxPoints" in next ? { quizMaxPoints: next.quizMaxPoints } : {}),
+        submission: next.submission,
         placeName: next.placeName,
         minutes: next.minutes,
       };

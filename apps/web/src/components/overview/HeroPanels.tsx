@@ -27,6 +27,7 @@ import { itemLine, itemTitle, readinessHref } from "#src/lib/readiness.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { Badge } from "#src/ui/Feedback.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
+import { ReadOnlyPart } from "#src/ui/ReadOnly.tsx";
 
 type Shown = Readonly<{ language: Language; card: HomeCard }>;
 
@@ -39,14 +40,14 @@ function EveningCounts({
 }: Readonly<{ language: Language; pages: string; view: ControlView | null; failed: boolean }>) {
   const t = useTranslator(language);
   const lost = failed ? t("state.failed") : undefined;
-  const { joined, playing, done, low, runsLow } = eveningOf(view, language);
+  const { players, playing, done, low, runsLow } = eveningOf(view, language);
   return (
     <NumberStrip
       flat
       row
       label={t("control.counters")}
       numbers={[
-        { label: t("studio.joined"), value: joined, lost, href: `${pages}/players` },
+        { label: t("studio.menu.players"), value: players, lost, href: `${pages}/players` },
         { label: t("studio.playing"), value: playing, lost, href: `${pages}/control` },
         { label: t("studio.done"), value: done, lost, href: `${pages}/analytics` },
         {
@@ -61,7 +62,7 @@ function EveningCounts({
   );
 }
 
-/** The evening: its numbers, the first things that need somebody, by name, and the two ways into it. */
+/** The evening: its numbers, the first things that need somebody, by name, and the ways into it this person has. */
 function Tonight({ language, card: { of } }: Shown) {
   const pages = pagesOf(language, of);
   const event = { language, organizerId: of.organizerId, eventId: of.event.id, owner: of.owner };
@@ -76,7 +77,13 @@ function Tonight({ language, card: { of } }: Shown) {
         failed={state.kind === "failed"}
       />
       <NeedsYou info={event} reads={reads} small />
-      <CardStep language={language} pages={pages} step={CONTROL} also={ANNOUNCE} main />
+      <CardStep
+        language={language}
+        pages={pages}
+        step={CONTROL}
+        {...(of.readOnly ? {} : { also: ANNOUNCE })}
+        main
+      />
     </>
   );
 }
@@ -91,11 +98,13 @@ function NowPanel(shown: Shown) {
   const { event, organizerId } = shown.card.of;
   const { state } = useConsoleRead(eventApi({ organizerId, eventId: event.id }), termsOf);
   return (
-    <ZoneScope value={event.timezone}>
-      <TermsScope terms={state.kind === "ready" ? state.value : DEFAULT_TERMS}>
-        <Tonight {...shown} />
-      </TermsScope>
-    </ZoneScope>
+    <ReadOnlyPart readOnly={shown.card.of.readOnly}>
+      <ZoneScope value={event.timezone}>
+        <TermsScope terms={state.kind === "ready" ? state.value : DEFAULT_TERMS}>
+          <Tonight {...shown} />
+        </TermsScope>
+      </ZoneScope>
+    </ReadOnlyPart>
   );
 }
 

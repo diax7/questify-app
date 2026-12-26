@@ -60,12 +60,12 @@ function HomeHeader({
     return <PageHeader title={t("nav.home")} primary={toConsole} />;
   }
   return only === undefined ? (
-    <PageHeader title={t("nav.home")} actions={toConsole} />
+    <PageHeader title={t("nav.home")} beside={toConsole} />
   ) : (
     <PageHeader
       title={t("nav.home")}
       meta={<Facts facts={[only.organizerName, t(`staff.role.${only.role}`)]} />}
-      actions={
+      beside={
         <>
           <ToOrganizer language={language} id={only.organizerId} />
           {toConsole}

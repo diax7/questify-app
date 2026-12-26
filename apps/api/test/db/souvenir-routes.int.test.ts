@@ -55,16 +55,30 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("souvenir HTTP contracts", () =
     const list = await app.app.inject({ url: base, headers: withSession(cookie) });
     expect(list.headers["cache-control"]).toBe("private, no-store");
   });
-  it("refuses forged recipients/source, unknown art and missing bilingual names before any write", async () => {
+  it("refuses forged recipients/source, unknown art and a name in no language before any write", async () => {
     for (const body of [
       { ...f.body, playerId: f.ids.playerB },
       { ...f.body, source: "level" },
       { ...f.body, visualKey: "https://private.test/art" },
-      { ...f.body, name: { en: "Only English" } },
+      { ...f.body, name: { en: " " } },
     ]) {
       expect((await post(base, body)).statusCode).toBe(400);
     }
     expect((await f.db.owner.query("SELECT * FROM souvenir_rule")).rows).toHaveLength(1);
+  });
+  it("takes a name in one language, which then stands in both", async () => {
+    const made = await post(base, { ...f.body, name: { en: "Only English" } });
+    expect(made.statusCode).toBe(201);
+    const kept = made
+      .json()
+      .rules.find((r: { item: { name: { en: string } } }) => r.item.name.en === "Only English");
+    expect(kept.item.name).toEqual({ ar: "Only English", en: "Only English" });
+    const removed = await app.app.inject({
+      method: "DELETE",
+      url: `${base}/${kept.id}`,
+      headers: withSession(cookie, { "idempotency-key": randomUUID() }),
+    });
+    expect(removed.statusCode).toBe(200);
   });
   it("refuses control and direction characters in public names over HTTP and in SQL", async () => {
     for (const ar of ["تذكار\u202Eالرحلة", "تذكار\u0000الرحلة"]) {

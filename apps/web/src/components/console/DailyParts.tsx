@@ -173,6 +173,7 @@ export function Leftovers({
       title: t("hq.daily.remove.title", { name: nameOf(row) }),
       body: t("hq.daily.leftover.body"),
       confirmLabel: t("liveOps.removeGo"),
+      tone: "danger",
       run: async () => {
         const path = leftoverPath(row);
         if ((await send({ method: "DELETE", path })) !== null) {

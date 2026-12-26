@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import { Directed } from "#src/i18n/Directed.tsx";
-import { useReduceMotion } from "#src/motion/settings.ts";
+import { useInFront, useReduceMotion } from "#src/motion/settings.ts";
 import { beat, ease, nativeDriver } from "#src/motion/timing.ts";
+import { turningPoint } from "#src/motion/turning-point.ts";
 
 /** One swing to and fro as shares of its time, and how far the lantern hangs to the side at each. */
 const PARTS = Array.from({ length: 25 }, (_, index) => index / 24);
@@ -11,7 +12,8 @@ const SWAY = PARTS.map((part) => `${(7 * Math.sin(2 * Math.PI * part)).toFixed(2
 
 /** The turn of something that hangs. It starts from rest, and the phone plays it by itself. */
 function useSway(active: boolean) {
-  const moves = useReduceMotion() === false && active;
+  const inFront = useInFront();
+  const moves = useReduceMotion() === false && active && inFront;
   const [value] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!moves) {
@@ -72,7 +74,7 @@ function Seen({ window, size }: Readonly<{ window: Window; size: number }>) {
 /** The fennec with its lantern, which swings a little from the paw, as what is carried does. */
 export function SwingingLantern({ size, active }: Readonly<{ size: number; active: boolean }>) {
   const rotate = useSway(active);
-  const grip = `${size * (PICTURE.start + PICTURE.width * GRIP.x)}px ${size * GRIP.y}px`;
+  const grip = turningPoint(size * (PICTURE.start + PICTURE.width * GRIP.x), size * GRIP.y);
   return (
     <Directed direction="ltr" style={{ width: size, height: size }}>
       {BODY.map((window) => (

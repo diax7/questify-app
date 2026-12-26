@@ -36,6 +36,12 @@ export async function codeFor(email: string, previous?: string): Promise<string>
 export const shown = (page: Page, text: string): Locator =>
   page.getByText(text, { exact: true }).filter({ visible: true }).last();
 
+/** The page is there: these words stand on it, or name one of its buttons that is only a sign, such as "Back". */
+export async function arrived(page: Page, name: string, ready: string): Promise<void> {
+  const sign = page.getByText(ready).or(page.getByLabel(ready));
+  await expect(sign.filter({ visible: true }).first(), name).toBeVisible();
+}
+
 /** The screen has finished loading: every loading state of the app carries the same words, as text or as a label. */
 export async function settled(page: Page, language: Language): Promise<void> {
   const loading = words("common.loading", language);
@@ -47,10 +53,20 @@ export async function settled(page: Page, language: Language): Promise<void> {
 /** The open sheet. */
 export const sheet = (page: Page): Locator => page.getByRole("dialog").last();
 
+/** A new level is celebrated wherever the player is when the server tells of it; they go on with "Continue". */
+async function celebrates(page: Page, language: Language): Promise<void> {
+  const name = new RegExp(`^${words("level.number", language, { level: String.raw`\d+` })}$`, "u");
+  const party = page.getByRole("dialog", { name });
+  await page.addLocatorHandler(party, () =>
+    party.getByRole("button", { name: words("common.continue", language), exact: true }).click(),
+  );
+}
+
 /** A new player joins the trail by its code, by email, and lands on the event. */
 export async function joinTrail(page: Page, language: Language): Promise<string> {
   const text = (key: MessageKey) => words(key, language);
   await freshAddress(page);
+  await celebrates(page, language);
   const username = `trail${Date.now() % 10_000_000}`;
   const email = `${username}@lantern.test`;
   await page.goto("/play/join/LANTERN");

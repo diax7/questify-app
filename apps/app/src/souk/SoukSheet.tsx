@@ -133,6 +133,7 @@ function useTicket(
         now={now}
         tear={live ? "whole" : tear}
         landed={landed}
+        turned={step.out !== undefined}
         onCancel={actions.pending === null ? () => actions.cancel(mine, view) : undefined}
       />
     ),

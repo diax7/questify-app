@@ -36,6 +36,7 @@ const view: RankingView = {
     equipment: EMPTY_EQUIPMENT,
     level: 2,
     score: 870,
+    nextScore: 910,
   },
   total: 42,
   today: true,
@@ -62,7 +63,7 @@ describe("playerRanking", () => {
       "rank",
       "username",
     ]);
-    expect(JSON.stringify(answer)).not.toMatch(/910|870|score"/);
+    expect(JSON.stringify(answer)).not.toMatch(/910|870|score"/i);
   });
 
   it("keeps the places, the players, the total and today's flag", () => {

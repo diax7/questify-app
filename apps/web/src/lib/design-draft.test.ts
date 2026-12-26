@@ -53,10 +53,10 @@ const PEARLS: DesignDraft["terms"] = {
     en: { one: "pearl", many: "pearls" },
   },
 };
-/** The event's own words with what more than one of a thing is called in English; in Arabic it is not written. */
+/** A word that is given a name in English alone: what one of it is called, and `text` for more of it. */
 const typed = (word: "quest" | "currency", text: string) => ({
   terms: withTermForm(
-    withTermForm(START.terms, { word, language: "ar", form: "many" }, ""),
+    withTermForm(START.terms, { word, language: "en", form: "one" }, "hunt"),
     { word, language: "en", form: "many" },
     text,
   ),
@@ -187,7 +187,6 @@ describe("what has to be put right first", () => {
 describe("what was found wrong", () => {
   const field = { word: "quest", language: "en", form: "many" } as const;
   const fault = { part: "terms", field: { ...field, language: "ar" } } as const;
-  const other = { terms: withTermForm(START.terms, { ...field, form: "one" }, "Hunt") };
 
   it("stays until it is put right, whatever is typed elsewhere", () => {
     const draft = { ...START, ...typed("quest", "") };
@@ -203,7 +202,7 @@ describe("what was found wrong", () => {
   it("which only the server knows, goes with the first change of that part", () => {
     const found = { fault, draft: START };
     expect(stillWrong(found, START)).toBe(true);
-    expect(stillWrong(found, { ...START, ...other })).toBe(false);
+    expect(stillWrong(found, { ...START, ...typed("quest", "hunts") })).toBe(false);
   });
 });
 
@@ -392,6 +391,7 @@ describe("a name in the bar", () => {
     const own = { ...START, texts: withText(START.texts, "en", "nav.quests", " Hunts ") };
     expect(nameInBar(own, "en", "nav.quests")).toBe("Hunts");
     expect(nameInBar({ ...own, texts: START.texts }, "en", "nav.quests")).toBe("Quests");
+    expect(nameInBar({ ...START, ...typed("quest", "") }, "en", "nav.quests")).toBe("Quests");
     const named = {
       ...START,
       terms: {

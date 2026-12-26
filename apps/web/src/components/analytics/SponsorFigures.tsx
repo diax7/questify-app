@@ -1,8 +1,8 @@
 "use client";
 
 import {
-  formatNumber,
   sponsorTotalsSchema,
+  type GroupPart,
   type Language,
   type SponsorTotals,
   type TeamSponsor,
@@ -12,6 +12,7 @@ import { useCountText } from "#src/components/analytics/use-count-words.ts";
 import { Awaited } from "#src/components/organizer/Awaited.tsx";
 import { eventPages, useEventInfo } from "#src/components/organizer/EventScope.tsx";
 import { PagePart } from "#src/components/organizer/PagePart.tsx";
+import { useTold } from "#src/components/report/use-told.ts";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { FIGURES_EVERY_MS } from "#src/lib/analytics-reads.ts";
 import { textFor, type Bilingual } from "#src/lib/quests.ts";
@@ -25,7 +26,10 @@ import { StateView } from "#src/ui/StateView.tsx";
 
 const readTotals = (body: unknown) => sponsorTotalsSchema.safeParse(body).data;
 
-type Row = Readonly<{ id: string; name: Bilingual; count: number | null }>;
+type Row = Readonly<{ id: string; name: Bilingual; count: GroupPart }>;
+
+/** Only a number that is said has a bar: beside "Fewer than 5" or "5+" it would say it again. */
+const barOf = (count: GroupPart): number => (typeof count === "number" ? count : 0);
 
 /** The three totals over the lists: who came to the sponsor, what they did and what they took. */
 function Totals({
@@ -63,16 +67,16 @@ function Items({
   say: "analytics.sponsor.players" | "analytics.rewards.redeemed";
 }>) {
   const t = useTranslator(language);
-  const text = useCountText(language);
-  const most = Math.max(1, ...rows.map(({ count }) => count ?? 0));
+  const told = useTold(language);
+  const most = Math.max(1, ...rows.map(({ count }) => barOf(count)));
   return rows.length === 0 ? null : (
     <Section level={3} title={title}>
       <BarRows
         rows={rows.map(({ id, name, count }) => ({
           key: id,
           label: <bdi>{textFor(name, language)}</bdi>,
-          value: count === null ? text(null) : t(say, { count: formatNumber(count, language) }),
-          share: (count ?? 0) / most,
+          value: typeof count === "number" ? t(say, { count: told(count) }) : told(count),
+          share: barOf(count) / most,
         }))}
       />
     </Section>

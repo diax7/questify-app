@@ -1,8 +1,9 @@
 import { inboxSchema, readinessSchema } from "@questify/shared";
-import type { EventStatus, EventView } from "#src/lib/events.ts";
+import { standingUnder, type EventStatus, type EventView } from "#src/lib/events.ts";
 import {
   CONTROL,
   FACE,
+  REPORT,
   checklistOf,
   closingStep,
   inboxCount,
@@ -11,18 +12,35 @@ import {
   type Face,
   type Step,
 } from "#src/lib/overview.ts";
-import { resultsOf, type Place } from "#src/lib/prizes.ts";
+import { resultsOf, type Place, type ResultsState } from "#src/lib/prizes.ts";
+import { isReadOnly } from "#src/lib/read-only.ts";
+import type { Membership } from "#src/lib/staff-api.ts";
 
 /** An event with the organizer it belongs to: a person can work for several. */
 export type OwnedEvent = Readonly<{
   event: Pick<
     EventView,
-    "id" | "name" | "statusNow" | "startsAt" | "endsAt" | "timezone" | "branding"
+    "id" | "name" | "statusNow" | "suspension" | "startsAt" | "endsAt" | "timezone" | "branding"
   >;
   organizerId: string;
   organizerName: string;
   owner: boolean;
+  /** This person can change nothing in it now, so no button of its card leads to a change. */
+  readOnly: boolean;
 }>;
+
+/** One organizer's events as Home shows them to this member. */
+export const ownedBy = (
+  membership: Membership,
+  events: readonly EventView[],
+): readonly OwnedEvent[] =>
+  standingUnder(membership.suspension, events).map((event) => ({
+    event,
+    organizerId: membership.organizerId,
+    organizerName: membership.organizerName,
+    owner: membership.role === "owner",
+    readOnly: isReadOnly(membership, { id: event.id, suspension: event.suspension ?? null }),
+  }));
 
 export type HomeCard = Readonly<{ when: "now" | "next" | "last"; of: OwnedEvent }>;
 
@@ -89,12 +107,18 @@ export const stepWithout = (when: HomeCard["when"], read: "loading" | "failed"):
   return read === "failed" ? OPEN_EVENT : null;
 };
 
+type Looks = Readonly<{ statusNow: EventStatus; owner: boolean; readOnly: boolean }>;
+
+/** The checklist's next line. Where nothing can be changed, the event's own page, which says why. */
+const nextStep = (checklist: Checklist, { statusNow, readOnly }: Looks): Step =>
+  (readOnly ? null : launchStep(checklist, statusNow)) ?? OPEN_EVENT;
+
+/** The next thing to close, or the report, as on the event's own page. */
+const lastStep = (results: ResultsState | null, looks: Looks): Step =>
+  looks.readOnly ? REPORT : closingStep(results, looks);
+
 /** What the read behind a card says; undefined for an answer of another shape. */
-export function newsOf(
-  when: HomeCard["when"],
-  looks: Readonly<{ statusNow: EventStatus; owner: boolean }>,
-  body: unknown,
-): CardNews | undefined {
+export function newsOf(when: HomeCard["when"], looks: Looks, body: unknown): CardNews | undefined {
   if (when === "now") {
     const { data: inbox } = inboxSchema.safeParse(body);
     return inbox === undefined
@@ -107,8 +131,7 @@ export function newsOf(
       return undefined;
     }
     const checklist = checklistOf(readiness, looks.owner);
-    const step = launchStep(checklist, looks.statusNow) ?? OPEN_EVENT;
-    return { ...NO_NEWS, ready: checklist, step };
+    return { ...NO_NEWS, ready: checklist, step: nextStep(checklist, looks) };
   }
   const results = resultsOf(body);
   return results === undefined
@@ -116,6 +139,6 @@ export function newsOf(
     : {
         ...NO_NEWS,
         winners: results.places.slice(0, 3),
-        step: closingStep(results.state, looks),
+        step: lastStep(results.state, looks),
       };
 }

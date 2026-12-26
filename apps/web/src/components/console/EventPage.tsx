@@ -48,7 +48,7 @@ function EventFacts({ language, view }: Props) {
   const title = t("console.player.ledger.event");
   const moment = (at: string) => formatEventTime(new Date(at), event.timezone, language);
   return (
-    <Section title={title} look="sub">
+    <Section title={title}>
       <FactList label={title}>
         <dt>{t("console.usage.players")}</dt>
         <dd>
@@ -106,7 +106,7 @@ function Readiness({ language, eventId }: Readonly<{ language: Language; eventId
   const { state } = read;
   const event = state.kind === "ready" ? state.value.find(({ id }) => id === eventId) : undefined;
   return state.kind !== "failed" && event === undefined ? null : (
-    <Section title={translatorFor(language)("console.readiness.title")} look="sub">
+    <Section title={translatorFor(language)("console.readiness.title")}>
       <Answer language={language} read={read}>
         {() => (event === undefined ? null : <OpenItems language={language} event={event} />)}
       </Answer>

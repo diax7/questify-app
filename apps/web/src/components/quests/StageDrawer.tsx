@@ -1,11 +1,12 @@
 "use client";
 
 import type { Language } from "@questify/shared";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Fold } from "#src/components/event/Fold.tsx";
 import { Segments } from "#src/components/event/Choices.tsx";
 import { eventApi } from "#src/components/organizer/EventScope.tsx";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
+import { NameBox } from "#src/components/organizer/NameBox.tsx";
 import { NumberBox } from "#src/components/organizer/NumberBox.tsx";
 import { TwoLanguages } from "#src/components/organizer/TwoLanguages.tsx";
 import { useChecked } from "#src/components/organizer/use-checked.ts";
@@ -272,6 +273,8 @@ export function StageDrawer({
     }
   };
   const part = { place, form, busy };
+  // Somebody who adds a stage starts with its name.
+  const name = useRef<HTMLElement>(null);
   return (
     <FormDrawer
       language={language}
@@ -286,19 +289,22 @@ export function StageDrawer({
       )}
       busy={busy}
       unsaved={form.dirty && !taken}
+      first={stage === null ? name : undefined}
       close={close}
       send={(sheet) => void send(sheet)}
     >
-      <TwoLanguages
-        language={language}
-        labels={{ ar: t("editors.nameAr"), en: t("editors.nameEn") }}
-        texts={{ ar: typed.nameAr, en: typed.nameEn }}
-        error={problem("name", typed.nameAr === "" && typed.nameEn === "")}
-        limit={NAME_LIMIT}
-        disabled={busy}
-        leave={checked.leave("name")}
-        change={(lang, text) => set(lang === "ar" ? { nameAr: text } : { nameEn: text })}
-      />
+      <NameBox first={name}>
+        <TwoLanguages
+          language={language}
+          labels={{ ar: t("editors.nameAr"), en: t("editors.nameEn") }}
+          texts={{ ar: typed.nameAr, en: typed.nameEn }}
+          error={problem("name", typed.nameAr === "" && typed.nameEn === "")}
+          limit={NAME_LIMIT}
+          disabled={busy}
+          leave={checked.leave("name")}
+          change={(lang, text) => set(lang === "ar" ? { nameAr: text } : { nameEn: text })}
+        />
+      </NameBox>
       <Fold title={t("editors.quest.more")} open={hasRules(form.before)}>
         <Rules {...part} others={stages.filter(({ id }) => id !== stage?.id)} />
       </Fold>

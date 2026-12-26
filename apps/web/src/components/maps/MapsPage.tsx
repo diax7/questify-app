@@ -14,6 +14,7 @@ import { mapName } from "#src/lib/maps.ts";
 import { Button } from "#src/ui/Button.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { RowMenu } from "#src/ui/RowMenu.tsx";
 import { Stack } from "#src/ui/Section.tsx";
@@ -56,7 +57,7 @@ function NoMaps({
     <StateView
       art="tab-map"
       title={t("studio.empty.maps")}
-      action={add && <Button onClick={add}>{t("studio.empty.maps.action")}</Button>}
+      action={<FirstAction onClick={add}>{t("studio.empty.maps.action")}</FirstAction>}
     />
   );
 }

@@ -1,5 +1,6 @@
-import sharp from "sharp";
-import { SMALL_WIDTH } from "#src/storage/small";
+import type { ImageSize } from "@questify/shared";
+import sharp, { type Sharp } from "sharp";
+import { COPIES, sizesOf } from "#src/storage/small";
 
 /** Uploads up to 8 MiB (Q-150), checked by the route's body limit before anything here runs. */
 export const PHOTO_BYTES_MAX = 8 * 1024 * 1024;
@@ -70,80 +71,139 @@ export function createImageGate(running = RUNNING, waiting = WAITING): ImageGate
 
 const processGate = createImageGate();
 
-export type Reencoded = Readonly<{
-  body: Buffer;
-  width: number;
-  height: number;
-  /** The small copy (small.ts), where one is made: for a picture wider than one. */
-  small?: Buffer;
-}>;
+/** A picture's copies by size (small.ts), each only where the picture is wider than it. */
+export type Copies = Readonly<Partial<Record<ImageSize, Buffer>>>;
+
+export type Reencoded = Readonly<{ body: Buffer; width: number; height: number; copies: Copies }>;
 
 /**
  * The stored form of a player's photo: turned upright from its EXIF orientation, at most 2,048 px on its long side, on
  * white where it was transparent, as a JPEG at quality 82 with no metadata (sharp writes none unless asked, so EXIF, GPS
- * and any profile go), with a small copy when asked. A decode past 32 MP, a truncated file or a lying header is
+ * and any profile go), with a copy in each of `sizes`. A decode past 32 MP, a truncated file or a lying header is
  * `photo_unreadable`.
  */
 export function reencode(
   upload: Buffer,
-  { small = false, gate = processGate }: Readonly<{ small?: boolean; gate?: ImageGate }> = {},
+  {
+    sizes = [],
+    gate = processGate,
+  }: Readonly<{ sizes?: readonly ImageSize[]; gate?: ImageGate }> = {},
 ): Promise<Reencoded> {
-  return encodeAs(upload, { side: PHOTO_SIDE_MAX, png: false, small }, gate);
+  return encodeAs(upload, { side: PHOTO_SIDE_MAX, png: false }, sizes, gate);
 }
 
 /** The kinds of organizer image (ADR-829 (1)), the same list as migration 0194's CHECK. */
 export const IMAGE_PURPOSES = ["logo", "icon", "banner", "picture", "map"] as const;
 export type ImagePurpose = (typeof IMAGE_PURPOSES)[number];
 
-type Shape = Readonly<{ side: number; png: boolean; small: boolean }>;
+type Shape = Readonly<{ side: number; png: boolean; cut?: boolean }>;
 
 /**
- * Each kind's stored form: logos and icons as PNG (transparency kept), the rest as JPEG with a small copy beside it, each at
- * most its long side.
+ * Each kind's stored form: logos and icons as PNG (transparency kept), the rest as JPEG, each at most its long side. The
+ * empty edges of a logo are `cut` off: it stands on a plate that has air of its own, and with more it would only be small.
  */
 export const IMAGE_SHAPES: Readonly<Record<ImagePurpose, Shape>> = {
-  logo: { side: 512, png: true, small: false },
-  icon: { side: 512, png: true, small: false },
-  banner: { side: 2048, png: false, small: true },
-  picture: { side: 1600, png: false, small: true },
-  map: { side: 2048, png: false, small: true },
+  logo: { side: 512, png: true, cut: true },
+  icon: { side: 512, png: true },
+  banner: { side: 2048, png: false },
+  picture: { side: 1600, png: false },
+  map: { side: 2048, png: false },
 };
 
 /**
  * The stored form of an organizer image of `purpose`: the same sniff, gate, 32 MP limit, `rotate()` and metadata strip as
- * a photo, then a PNG with its alpha for a logo or an icon, or a JPEG on white for the rest.
+ * a photo, then a PNG with its alpha for a logo or an icon, or a JPEG on white with its kind's copies for the rest.
  */
 export function reencodeFor(
   purpose: ImagePurpose,
   upload: Buffer,
   gate: ImageGate = processGate,
 ): Promise<Reencoded> {
-  return encodeAs(upload, IMAGE_SHAPES[purpose], gate);
+  return encodeAs(upload, IMAGE_SHAPES[purpose], sizesOf(purpose), gate);
 }
 
-/** The small copy, made from the stored JPEG and not from the upload, so it costs one small decode more and carries nothing else. */
-const smallCopyOf = (stored: Buffer): Promise<Buffer> =>
-  sharp(stored).resize(SMALL_WIDTH).jpeg({ quality: JPEG_QUALITY }).toBuffer();
+/** The copies, made from the stored JPEG and not from the upload: each costs one small decode more and carries nothing else. */
+async function copiesOf(
+  stored: Buffer,
+  width: number,
+  sizes: readonly ImageSize[],
+): Promise<Copies> {
+  const copies: Partial<Record<ImageSize, Buffer>> = {};
+  for (const size of sizes) {
+    const wide = COPIES[size].width;
+    if (width > wide) {
+      copies[size] = await sharp(stored).resize(wide).jpeg({ quality: JPEG_QUALITY }).toBuffer();
+    }
+  }
+  return copies;
+}
 
-async function encodeAs(upload: Buffer, shape: Shape, gate: ImageGate): Promise<Reencoded> {
+/** The copies of a picture stored before (copies.ts), through the same gate; bytes that are no picture are `photo_unreadable`. */
+export function copyStored(
+  stored: Buffer,
+  sizes: readonly ImageSize[],
+  gate: ImageGate = processGate,
+): Promise<Copies> {
+  return gate.run(async () => {
+    try {
+      const { width } = await sharp(stored).metadata();
+      return await copiesOf(stored, width, sizes);
+    } catch {
+      throw new ImageError("photo_unreadable");
+    }
+  });
+}
+
+/** How far a pixel may be from its neighbours in the empty edge, in each colour and in how see-through it is (0 to 255). */
+const EMPTY = 10;
+/** The air a mark on white keeps, as a share of the picture's shorter side: its white box is seen on a cream plate. */
+const AIR = 0.02;
+
+/**
+ * The picture without its empty edges: those like its first pixel, where that is see-through or white. A ground of any
+ * other colour is part of the mark, and a picture with nothing on it, or too small to have edges, stays as it is. The
+ * edge is looked for as in a drawing (`lineArt`), so that a thin line or a small dot at the side belongs to the mark.
+ */
+async function withoutEdges(image: Sharp): Promise<Sharp> {
+  const { width, height } = await image.metadata();
+  if (Math.min(width, height) < 3) return image;
+  const first = image.clone().extract({ left: 0, top: 0, width: 1, height: 1 });
+  const [red = 0, green = 0, blue = 0, alpha = 0] = await first
+    .toColourspace("srgb")
+    .ensureAlpha()
+    .raw()
+    .toBuffer();
+  const edge = { threshold: EMPTY, lineArt: true };
+  if (alpha <= EMPTY) return image.trim(edge);
+  if (Math.min(red, green, blue) < 255 - EMPTY) return image;
+  return image.trim({ ...edge, margin: Math.round(Math.min(width, height) * AIR) });
+}
+
+async function encodeAs(
+  upload: Buffer,
+  shape: Shape,
+  sizes: readonly ImageSize[],
+  gate: ImageGate,
+): Promise<Reencoded> {
   if (sniff(upload) === undefined) throw new ImageError("photo_type");
   return gate.run(async () => {
     try {
-      const sized = sharp(upload, {
+      const upright = sharp(upload, {
         limitInputPixels: PIXELS_MAX,
         failOn: "error",
         sequentialRead: true,
-      })
-        .rotate()
-        .resize(shape.side, shape.side, { fit: "inside", withoutEnlargement: true });
+      }).rotate();
+      const sized = (shape.cut === true ? await withoutEdges(upright) : upright).resize(
+        shape.side,
+        shape.side,
+        { fit: "inside", withoutEnlargement: true },
+      );
       const encoded = shape.png
         ? sized.png({ compressionLevel: 9 })
         : sized.flatten({ background: "#ffffff" }).jpeg({ quality: JPEG_QUALITY });
       const { data, info } = await encoded.toBuffer({ resolveWithObject: true });
-      const image = { body: data, width: info.width, height: info.height };
-      return shape.small && info.width > SMALL_WIDTH
-        ? { ...image, small: await smallCopyOf(data) }
-        : image;
+      const copies = await copiesOf(data, info.width, sizes);
+      return { body: data, width: info.width, height: info.height, copies };
     } catch {
       throw new ImageError("photo_unreadable");
     }

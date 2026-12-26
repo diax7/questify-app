@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  dateFormat,
   eventDayOf,
   formatEventTime,
   formatLocalDate,
@@ -10,6 +11,7 @@ import {
   timeWindowLines,
   toInstant,
   toLocalInput,
+  withoutDayComma,
   zoneLabel,
 } from "#src/time/event-time";
 
@@ -297,5 +299,36 @@ describe("formatLocalMonth", () => {
         process.env["TZ"] = machineZone;
       }
     }
+  });
+});
+
+describe("the way a date is written", () => {
+  const day = { timeZone: "Asia/Riyadh", day: "numeric", month: "short" } as const;
+  const evening = new Date("2026-12-24T22:30:00Z");
+
+  it("is made once for a language, a zone and a form, and is never that of another", () => {
+    expect(dateFormat("en", day)).toBe(dateFormat("en", { ...day }));
+    const written = [
+      dateFormat("en", day),
+      dateFormat("ar", day),
+      dateFormat("en", { ...day, timeZone: "UTC" }),
+      dateFormat("en", { ...day, year: "numeric" }),
+    ].map((format) => format.format(evening));
+    expect(written).toEqual(["25 Dec", "25 ديسمبر", "24 Dec", "25 Dec 2026"]);
+  });
+
+  it("has a comma behind the day's name only with a year, whichever browser writes it", () => {
+    expect(withoutDayComma("Thu, 24 Dec 2026, 16:00")).toBe("Thu, 24 Dec 2026, 16:00");
+    expect(withoutDayComma("Thu, 24 Dec, 16:00 – Sat, 26 Dec, 23:30")).toBe(
+      "Thu 24 Dec, 16:00 – Sat 26 Dec, 23:30",
+    );
+    expect(withoutDayComma("Thursday, 24 December")).toBe("Thursday 24 December");
+    expect(withoutDayComma("الخميس، 24 ديسمبر، 16:00")).toBe("الخميس، 24 ديسمبر، 16:00");
+    const written = { ...day, weekday: "short" } as const;
+    expect(dateFormat("en", written).format(evening)).toBe("Fri 25 Dec");
+  });
+
+  it("is made anew without a zone, because the device may have travelled", () => {
+    expect(dateFormat("en", { day: "numeric" })).not.toBe(dateFormat("en", { day: "numeric" }));
   });
 });

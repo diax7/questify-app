@@ -1,8 +1,9 @@
 "use client";
 
 import { QUEST_TYPE_SWITCHES, termFor } from "@questify/shared";
-import { useEffect, useRef, type RefObject } from "react";
+import type { RefObject } from "react";
 import { eventPages } from "#src/components/organizer/EventScope.tsx";
+import { NameBox } from "#src/components/organizer/NameBox.tsx";
 import { TwoLanguages } from "#src/components/organizer/TwoLanguages.tsx";
 import styles from "#src/components/quests/form.module.css";
 import { KIND_FIELDS } from "#src/components/quests/KindFields.tsx";
@@ -104,15 +105,6 @@ function KindOff({ place, form: { draft }, around: { featureOn } }: QuestPart) {
   );
 }
 
-/** Finds the box for the quest's name, for the drawer to start with. */
-function useNameBox(name: RefObject<HTMLElement | null>) {
-  const words = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    name.current = words.current?.querySelector<HTMLElement>("input[lang]") ?? null;
-  }, [name]);
-  return words;
-}
-
 /**
  * Everything about one quest, in the order a person thinks: its kind, its name, what to do, what this kind asks for, what
  * it pays; then, folded away, where and when, and the rest (OD-30).
@@ -138,9 +130,9 @@ export function QuestFields({
         change={isNew ? form.changeKind : undefined}
       />
       <KindOff {...part} />
-      <div ref={useNameBox(name)} className={styles.part}>
+      <NameBox first={name} className={styles.part}>
         <Words {...part} />
-      </div>
+      </NameBox>
       {/* Folds open by what a kind starts with, so each kind has its own. */}
       <Kind key={`kind:${type}`} {...part} />
       <Worth {...part} />

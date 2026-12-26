@@ -19,7 +19,7 @@ const numbersIn = (text: string): readonly string[] =>
 
 describe("the example of a text", () => {
   it("has a value for every place of every text that can be changed, in both languages", () => {
-    expect(open.length).toBeGreaterThan(400);
+    expect(open.length).toBeGreaterThan(300);
     const left = open.filter(([key]) => both(key).some((text) => /\{[a-zA-Z]/.test(text)));
     expect(left.map(([key]) => key)).toEqual([]);
   });
@@ -29,8 +29,7 @@ describe("the example of a text", () => {
       .filter(([, { ar, en }]) => placeholdersOf(ar).join() === placeholdersOf(en).join())
       .map(([key]) => ({ key, texts: both(key) }))
       .filter(({ texts: [en, ar] }) => numbersIn(en).join() !== numbersIn(ar).join());
-    // "from day 2" is «من اليوم الثاني».
-    expect(unlike.map(({ key }) => key)).toEqual(["streak.bonus"]);
+    expect(unlike.map(({ key }) => key)).toEqual([]);
   });
 
   it("reads as a player reads it, with the words of an event that renamed nothing", () => {

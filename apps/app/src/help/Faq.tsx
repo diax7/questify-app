@@ -42,7 +42,9 @@ export function Question({
         />
       </Pressable>
       <Fold open={open}>
-        <AppText style={s.answer}>{answer}</AppText>
+        <AppText own style={s.answer}>
+          {answer}
+        </AppText>
       </Fold>
     </View>
   );

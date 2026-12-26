@@ -88,6 +88,13 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event history (FR-1029, FR-103
     expect(answer.statusCode, answer.body).toBe(200);
     return eventHistorySchema.parse(answer.json()).entries;
   };
+  /** The only row this event has in the table. */
+  const onlyOne = async (table: string) =>
+    (
+      await db.owner.query<{ id: string }>(`SELECT id FROM ${table} WHERE event_id = $1`, [
+        ids.eventA,
+      ])
+    ).rows[0]?.id;
   /** Its newest lines as "action | Arabic name | English name". */
   const told = async (count: number, cookie = owner) =>
     (await linesOf(cookie))
@@ -230,8 +237,10 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event history (FR-1029, FR-103
       await sendTo("PUT", `/maps/${id}`, { ...map, nameAr: null });
       const steps = ["map.save", "map.pin_delete", "map.pin_save", "map.pin_create", "map.create"];
       expect(await told(5)).toEqual(steps.map((action) => `${action} |  | Wadi map`));
+      // A map that is gone left its name with its deletion; the lines before it, also about its pins, keep it too.
       await sendTo("DELETE", `/maps/${id}`);
-      expect(await told(2)).toEqual(["map.delete |  | ", "map.save |  | "]);
+      const all = ["map.delete", ...steps];
+      expect(await told(6)).toEqual(all.map((action) => `${action} |  | Wadi map`));
     });
 
     it("tells a sent announcement from a scheduled one, each with its title", async () => {
@@ -253,7 +262,7 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event history (FR-1029, FR-103
       ]);
     });
 
-    it("names sessions, sponsors, community goals and souvenirs", async () => {
+    it("names sessions, sponsors, community goals and souvenirs, also once they are deleted", async () => {
       await sendTo("POST", "/sessions", {
         kind: "talk",
         titleAr: "حديث",
@@ -297,6 +306,28 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("event history (FR-1029, FR-103
       });
       expect(grant.statusCode, grant.body).toBe(201);
       expect(await told(4, admin)).toEqual(["souvenir.create |  | ", ...named.slice(1)]);
+
+      for (const [path, table] of [
+        ["sessions", "event_session"],
+        ["sponsors", "sponsor"],
+        ["community-goals", "community_goal"],
+        ["souvenirs", "souvenir_rule"],
+      ] as const) {
+        await sendTo("DELETE", `/${path}/${await onlyOne(table)}`);
+      }
+      const gone = [
+        "souvenir.delete | إطار السوق | Souk frame",
+        "community.goal_delete | أضيئوا الفوانيس | Light the lanterns",
+        "sponsor.delete | الواحة | Oasis",
+        "session.delete | حديث | Lantern talk",
+      ];
+      expect(await told(8)).toEqual([...gone, ...named]);
+      const nameless = ["souvenir.delete |  | ", ...gone.slice(1)];
+      expect(await told(8, admin)).toEqual([
+        ...nameless,
+        "souvenir.create |  | ",
+        ...named.slice(1),
+      ]);
     });
   });
 

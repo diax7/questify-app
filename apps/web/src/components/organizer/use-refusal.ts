@@ -1,14 +1,14 @@
 "use client";
 
 import type { Language } from "@questify/shared";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import type { Translate } from "#src/lib/language.ts";
 import type { PostResult } from "#src/lib/post-json.ts";
-import { saysReadOnly } from "#src/lib/read-only.ts";
+import { saysMovedOn } from "#src/lib/read-only.ts";
 import { saysEnded } from "#src/lib/session-ended.ts";
 import { describeProblem, errorCodeOf } from "#src/lib/sign-in-errors.ts";
+import { useRefresh } from "#src/lib/use-refresh.ts";
 import { useToast } from "#src/ui/Toast.tsx";
 
 /**
@@ -44,8 +44,9 @@ function wordsFor(
 
 /**
  * Says why the API refused, in the page's one message. A sign-in that has ended is the shell's to say. `sent` marks a
- * change that carries a request key: without any answer it may have gone through, and pressing again is safe. When nothing
- * can be changed here any more (the event was suspended just now), the shell reads that and stops the page offering it.
+ * change that carries a request key: without any answer it may have gone through, and pressing again is safe. When the
+ * event has moved on (it was suspended or has started just now), what stands around the page is read again, so that the
+ * page stops offering what is refused, or asks first.
  */
 export function useRefusal(
   language: Language,
@@ -53,21 +54,21 @@ export function useRefusal(
 ): (result: PostResult, sent?: "sent") => void {
   const t = useTranslator(language);
   const { failed } = useToast();
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const words = useRef(own);
   useEffect(() => {
     words.current = own;
   });
   return useCallback(
     (result: PostResult, sent?: "sent") => {
-      if (saysReadOnly(errorCodeOf(result.body))) {
-        router.refresh();
+      if (saysMovedOn(errorCodeOf(result.body))) {
+        refresh();
       }
       const says = wordsFor(result, { sent, own: words.current, language, t });
       if (says !== null) {
         failed(says);
       }
     },
-    [language, t, failed, router],
+    [language, t, failed, refresh],
   );
 }

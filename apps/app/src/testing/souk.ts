@@ -11,7 +11,8 @@ vi.mock("#src/souk/Paper.tsx", () => ({
   Perforation: () => null,
 }));
 vi.mock("#src/art/Art.tsx", () => ({
-  Art: ({ name }: Readonly<{ name: string }>) => h("i", { "data-art": name }),
+  Art: ({ name, size }: Readonly<{ name: string; size: number }>) =>
+    h("i", { "data-art": name, "data-size": size }),
 }));
 
 const SIGNS: Readonly<Record<string, string>> = { "&#x27;": "'", "&quot;": '"', "&amp;": "&" };

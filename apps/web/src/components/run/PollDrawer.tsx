@@ -89,6 +89,7 @@ export function PollDrawer({
       foot={
         first === null ? undefined : (
           <Button
+            changes
             variant={takesAway(first) ? "danger" : "primary"}
             disabled={actions.busy}
             onClick={() => actions.act(first, quest)}

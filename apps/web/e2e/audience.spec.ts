@@ -39,18 +39,19 @@ test("the owner keeps a category for an answer, then for a guest tag", async ({ 
   test.setTimeout(120_000);
   await openJoining(page, info.project.name);
 
-  await page.getByRole("button", { name: "Add a question" }).click();
+  await page.getByRole("button", { name: "Add question" }).click();
   const asked = page.getByRole("dialog", { name: "New question" });
   await asked.getByRole("radio", { name: "Your own question" }).check();
   await asked.getByLabel("The answer is chosen from a list", { exact: true }).check();
-  await asked.getByRole("button", { name: "Add a question" }).click();
-  await expect(asked.getByText("Write it in Arabic or English.")).toBeVisible();
+  await asked.getByRole("button", { name: "Add question" }).click();
+  // The question and its two options, each under its own fields.
+  await expect(asked.getByText("Write it in Arabic or English.")).toHaveCount(3);
   await asked.getByLabel("Question in English").fill("Section");
   const choice = (number: number) =>
     asked.getByRole("group", { name: `Option ${number} in English` }).getByLabel("English");
   await choice(1).fill("Women");
   await choice(2).fill("Men");
-  await asked.getByRole("button", { name: "Add a question" }).click();
+  await asked.getByRole("button", { name: "Add question" }).click();
   await expect(asked).toHaveCount(0);
   const question = page.getByRole("listitem").filter({ hasText: "Section" });
   await expect(question).toContainText("Choices: 2");

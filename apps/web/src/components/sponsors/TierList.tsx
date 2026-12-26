@@ -25,6 +25,7 @@ import { Icon } from "#src/ui/Icon.tsx";
 import { IconButton } from "#src/ui/IconControl.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
+import { useReadOnly } from "#src/ui/ReadOnly.tsx";
 
 /** What a sponsor opens and holds in its menu; the page decides. */
 export type SponsorParts = Readonly<{
@@ -99,6 +100,7 @@ function TierBand({
       <h2>{name}</h2>
       {add === undefined ? null : (
         <IconButton
+          changes
           icon="plus"
           label={`${t("studio.empty.sponsors.action")}: ${name}`}
           onClick={() => add(tier)}
@@ -184,7 +186,7 @@ export function TierList({
   const { box, follow } = useFocusOnMoved();
   const { keys, move, put, into } = moves;
   const { order, grip, slide } = useCarry({ list: box, keys, move, put });
-  const moving = parts.here.changes;
+  const moving = !useReadOnly() && parts.here.changes;
   const tiers = new Map<string, SponsorTier>(SPONSOR_TIERS.map((tier) => [stageKey(tier), tier]));
   const byId = new Map(sponsors.map((sponsor) => [sponsor.id, sponsor]));
   const go = (sponsor: TeamSponsor, tier: SponsorTier) => () => {

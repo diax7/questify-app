@@ -1,7 +1,6 @@
 "use client";
 
 import type { Language } from "@questify/shared";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { startBeat } from "#src/lib/beat.ts";
 import { translatorFor } from "#src/lib/language.ts";
@@ -9,6 +8,7 @@ import { FROM_A_TIMER, requestJson } from "#src/lib/post-json.ts";
 import { signInPath } from "#src/lib/return-path.ts";
 import { onEnded } from "#src/lib/session-ended.ts";
 import { hasUnsaved } from "#src/lib/use-leave-guard.ts";
+import { useRefresh } from "#src/lib/use-refresh.ts";
 import { Button, ButtonLink } from "#src/ui/Button.tsx";
 import { Dialog } from "#src/ui/Dialog.tsx";
 import { StateView } from "#src/ui/StateView.tsx";
@@ -32,7 +32,7 @@ export function SessionGate({
   children,
 }: Readonly<{ language: Language; children: ReactNode }>) {
   const t = translatorFor(language);
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [ended, setEnded] = useState<Ended | null>(null);
   /** Closed to copy what was typed, the question comes back with the next thing the person does, not with a timer. */
   const [asking, setAsking] = useState(true);
@@ -58,7 +58,7 @@ export function SessionGate({
         if (ok && looking) {
           setEnded(null);
           setAsking(true);
-          router.refresh();
+          refresh();
         }
       });
     }, LOOK_MS);
@@ -66,7 +66,7 @@ export function SessionGate({
       looking = false;
       stop();
     };
-  }, [over, router]);
+  }, [over, refresh]);
 
   if (ended !== null && !ended.unsaved) {
     return (

@@ -39,7 +39,14 @@ export type SignInState =
       earlier: SentCode | undefined;
     }>
   | (SentCode & Readonly<{ step: "code"; attemptsLeft: number | null; problem: Problem }>)
-  | Readonly<{ step: "profile"; channel: Channel; signupToken: string; problem: Problem }>
+  | Readonly<{
+      step: "profile";
+      channel: Channel;
+      signupToken: string;
+      problem: Problem;
+      /** What is wrong is the name, so it is said under the name. */
+      aboutName?: boolean | undefined;
+    }>
   | Readonly<{ step: "done" }>
   | Readonly<{ step: "banned"; notice: BanNotice }>;
 
@@ -47,8 +54,15 @@ export type SignInState =
 type NotNow =
   /** Too many people ask at once, or this one asked a moment ago: the server says from when it takes the next request. */
   | Readonly<{ type: "asked_to_wait"; until: number }>
-  /** `nameTaken`: another player has this name already, and the next one may be tried. */
-  | Readonly<{ type: "refused"; problem: Problem; offerEmail?: boolean; nameTaken?: boolean }>;
+  | Readonly<{
+      type: "refused";
+      problem: Problem;
+      offerEmail?: boolean;
+      /** The name of a new player is what is wrong with the profile. */
+      aboutName?: boolean;
+      /** Another player has this name already, and the next one may be tried. */
+      nameTaken?: boolean;
+    }>;
 
 export type SignInEvent =
   /** The terms or privacy changed since the screen loaded them (422 `acceptance_required`): accept again (T-110). */
@@ -251,7 +265,7 @@ function fromContact(state: Contact, event: SignInEvent): SignInState {
 function fromProfile(state: Profile, event: SignInEvent): SignInState {
   switch (event.type) {
     case "refused":
-      return { ...state, problem: event.problem };
+      return { ...state, problem: event.problem, aboutName: event.aboutName };
     case "expired":
       return contactStep(state.channel, event.problem);
     case "back":

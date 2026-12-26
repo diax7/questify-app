@@ -22,6 +22,7 @@ const HELPER = "helper: answers no row to a reader by itself; each caller is in 
 const PLAYER_NAME_READS: Readonly<Record<string, string>> = {
   ranking_top: MASKED,
   ranking_day_top: MASKED,
+  ranking_kept: MASKED,
   ranking_rows: MASKED,
   ranking_names: MASKED,
   event_results: MASKED,

@@ -25,6 +25,7 @@ import {
   SOUVENIRS,
   nameMissing,
   souvenirBody,
+  souvenirName,
   souvenirProblems,
   souvenirTyped,
   souvenirVisual,
@@ -50,7 +51,7 @@ function useSouvenirForm(language: Language, rule: SouvenirRule | null) {
   const t = useTranslator(language);
   const form = useTyped<SouvenirTyped, SouvenirField>(() => souvenirTyped(rule), souvenirProblems);
   const words: Readonly<Record<SouvenirField, string>> = {
-    name: t("office.twoNames"),
+    name: t("studio.pair.neither"),
     ranks: t("office.ranksWrong", { max: formatNumber(LAST_RANK, language) }),
   };
   return {
@@ -240,7 +241,7 @@ export function SouvenirDrawer({
             language={code}
             kind={typed.kind}
             visualKey={souvenirVisual(typed)}
-            name={{ ar: typed.nameAr, en: typed.nameEn }}
+            name={souvenirName(typed)}
           />
         )}
       />

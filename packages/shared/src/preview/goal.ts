@@ -1,4 +1,4 @@
-import { textOf, type Sample } from "#src/preview/sample";
+import { momentOf, textOf, type Sample } from "#src/preview/sample";
 import type { PreviewGoal } from "#src/preview/team";
 
 /**
@@ -26,7 +26,7 @@ const rewardOf = ({ kind, points, moment, target }: Reward) => ({
     : { target: { kind: target.kind, id: target.id, name: textOf(target.name) } }),
 });
 
-export function goalBody(goal: PreviewGoal | undefined, sample: Sample, now: Date) {
+export function goalBody(goal: PreviewGoal | undefined, sample: Sample) {
   if (goal === undefined || sample.statusNow !== "live") return null;
   const progress = Math.round(goal.target * sample.done);
   return {
@@ -37,12 +37,12 @@ export function goalBody(goal: PreviewGoal | undefined, sample: Sample, now: Dat
     progress,
     status: progress < goal.target ? "running" : "reached",
     paidTo: goal.paidTo,
-    endsAt: endOf(goal, now.getTime()),
+    endsAt: endOf(goal, sample.now),
     steps: goal.steps.map(({ threshold, isGoal, reward }) => ({
       threshold,
       isGoal,
       reward: rewardOf(reward),
-      reachedAt: progress < threshold ? null : now.toISOString(),
+      reachedAt: progress < threshold ? null : momentOf(sample),
       mine: null,
     })),
     contributed: sample.done > 0,

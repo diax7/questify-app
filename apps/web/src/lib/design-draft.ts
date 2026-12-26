@@ -7,8 +7,6 @@ import {
   readEventTerms,
   readEventTexts,
   sameLayout,
-  termsAsWritten,
-  termsInBoth,
   type Branding,
   type EventDockItem,
   type EventLayout,
@@ -31,6 +29,7 @@ import {
   previewOf,
   refusedTermFieldOf,
   termsBodyOf,
+  termsToWrite,
   type TermField,
 } from "#src/lib/terms.ts";
 import { bodyOf, draftOf, nameInBoth, problemOf, type TextsDraft } from "#src/lib/texts-editor.ts";
@@ -49,7 +48,7 @@ export type DesignPart = (typeof DESIGN_PARTS)[number];
 
 export const draftFrom = (look: PreviewLook): DesignDraft => ({
   ...look,
-  terms: termsAsWritten(look.terms),
+  terms: termsToWrite(look.terms),
   texts: draftOf(look.texts),
 });
 
@@ -141,7 +140,7 @@ const STORED: Readonly<
   Record<DesignPart, (body: Record<string, unknown>) => Partial<DesignDraft>>
 > = {
   branding: ({ branding }) => ({ branding: readBranding(branding) }),
-  terms: ({ terms }) => ({ terms: termsAsWritten(readEventTerms(terms)) }),
+  terms: ({ terms }) => ({ terms: termsToWrite(readEventTerms(terms)) }),
   texts: ({ texts }) => ({ texts: draftOf(readEventTexts(texts)) }),
   layout: ({ layout }) => ({ layout: readEventLayout(layout) }),
 };
@@ -291,7 +290,7 @@ export const BAR_NAMES: Readonly<Record<EventDockItem, EventTextKey>> = {
 
 /** Questify's own name for something in the app, with the event's words in it. */
 export function ownName(draft: DesignDraft, language: Language, key: EventTextKey): string {
-  const terms = termsInBoth(draft.terms);
+  const terms = previewOf(draft.terms);
   return translatorFor(language, terms)(key);
 }
 

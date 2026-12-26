@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { STATIC_FILE_RULES } from "#src/lib/static-cache.ts";
+import { PACKED_SCRIPTS, STATIC_FILE_RULES } from "#src/lib/static-cache.ts";
 
 const PUBLIC = join(import.meta.dirname, "..", "..", "public");
 
@@ -36,7 +36,7 @@ describe("the cache rules for the files in public/", () => {
     expect(rules.filter((rule) => rule.matches.test(address))).toHaveLength(1);
   });
 
-  it.each(["/avatars", "/avatars/", "/brand/missing", "/site/missing.gif", "/avatars/a/b.txt"])(
+  it.each(["/art", "/art/", "/brand/missing", "/site/missing.gif", "/art/a/b.txt"])(
     "%s, which is no file of the art, is covered by no rule",
     (address) => {
       expect(rules.filter((rule) => rule.matches.test(address))).toHaveLength(0);
@@ -71,4 +71,27 @@ describe("the cache rules for the files in public/", () => {
       expect(rules.filter((rule) => rule.matches.test(address))).toHaveLength(0);
     },
   );
+});
+
+describe("the player build's packed scripts", () => {
+  const asks = new RegExp(`^${PACKED_SCRIPTS.has[0].value}$`);
+
+  it.each(["gzip, deflate, br, zstd", "br", "gzip, br;q=1.0"])(
+    "go to a browser that says %s",
+    (says) => expect(says).toMatch(asks),
+  );
+
+  it.each(["gzip, deflate", "identity", "", "x-brotli-like", "abr"])(
+    "do not go to one that says '%s'",
+    (says) => expect(says).not.toMatch(asks),
+  );
+
+  it("are named beside the scripts themselves, and say what they are and for whom", () => {
+    expect(PACKED_SCRIPTS.destination).toBe(PACKED_SCRIPTS.source.replace("([^/]+\\.js)", ".br"));
+    expect(PACKED_SCRIPTS.headers.map(({ key, value }) => `${key}: ${value}`)).toEqual([
+      "Content-Encoding: br",
+      "Content-Type: application/javascript; charset=UTF-8",
+      "Vary: Accept-Encoding",
+    ]);
+  });
 });

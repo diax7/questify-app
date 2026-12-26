@@ -6,7 +6,8 @@ import {
   type TapAction,
 } from "@questify/shared";
 import { describe, expect, it } from "vitest";
-import { bannerFault, readHomeLayout, sameOrder } from "#src/lib/console-home.ts";
+import { bannerFault, readHomeLayout, sameOrder, slidesOver } from "#src/lib/console-home.ts";
+import { emptySlide } from "#src/lib/home-content-editor.ts";
 
 const slide = (title: string, action: TapAction = { type: "none" }) => ({
   title: { ar: "", en: title },
@@ -101,5 +102,49 @@ describe("sameOrder", () => {
     expect(sameOrder(DEFAULT_QUESTIFY_HOME, { ...DEFAULT_QUESTIFY_HOME, hidden: ["quests"] })).toBe(
       false,
     );
+  });
+});
+
+const link = (url: string): TapAction => ({ type: "link", url });
+
+describe("slides typed while somebody else saves others", () => {
+  it("follows theirs as long as nothing is typed, also where the first one was only offered", () => {
+    const theirs = [slide("Theirs")];
+    expect(slidesOver({ from: [slide("A")], to: [slide("A")] }, theirs)).toBe(theirs);
+    expect(slidesOver({ from: [emptySlide()], to: [emptySlide()] }, theirs)).toBe(theirs);
+  });
+
+  it("takes what is written in the slide that was only offered for that slide, not for one more", () => {
+    const offered = [emptySlide()];
+    expect(slidesOver({ from: offered, to: [slide("Mine")] }, offered)).toEqual([slide("Mine")]);
+    expect(slidesOver({ from: offered, to: [] }, offered)).toEqual([]);
+  });
+
+  it("puts a new slide after theirs, and never mixes the words of two", () => {
+    const over = slidesOver({ from: [emptySlide()], to: [slide("Mine")] }, [slide("Theirs")]);
+    expect(over).toEqual([slide("Theirs"), slide("Mine")]);
+    const added = { from: [slide("A")], to: [slide("A"), slide("Mine")] };
+    expect(slidesOver(added, [slide("A"), slide("Theirs")])).toEqual([
+      slide("A"),
+      slide("Theirs"),
+      slide("Mine"),
+    ]);
+  });
+
+  it("keeps what was typed in one slide over their other words, and what a tap opens with its address", () => {
+    const typed = { from: [slide("A")], to: [slide("A", link("https://questify.example/a"))] };
+    expect(slidesOver(typed, [slide("Theirs")])).toEqual([
+      slide("Theirs", link("https://questify.example/a")),
+    ]);
+    const words = { from: [slide("A")], to: [slide("Mine")] };
+    expect(slidesOver(words, [slide("A", link("https://questify.example/b"))])).toEqual([
+      slide("Mine", link("https://questify.example/b")),
+    ]);
+  });
+
+  it("stays as typed once a slide was taken away on either side", () => {
+    const [a, b] = [slide("A"), slide("B")];
+    expect(slidesOver({ from: [a, b], to: [b] }, [a, slide("B2")])).toEqual([b]);
+    expect(slidesOver({ from: [a, b], to: [a, slide("Mine")] }, [b])).toEqual([a, slide("Mine")]);
   });
 });

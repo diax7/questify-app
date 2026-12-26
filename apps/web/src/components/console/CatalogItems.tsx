@@ -1,11 +1,12 @@
 "use client";
 
 import {
-  asWritten,
   filledIn,
   visualsOf,
   type AchievementAdmin,
   type ItemAdmin,
+  type ItemCreate,
+  type ItemDoc,
   type ItemKind,
   type Language,
 } from "@questify/shared";
@@ -16,8 +17,10 @@ import styles from "#src/components/console/catalog.module.css";
 import { InBoth, bothWrong } from "#src/components/console/InBoth.tsx";
 import { LongList } from "#src/components/console/LongList.tsx";
 import { InBothViews, ItemCard, ItemPicture } from "#src/components/console/PlayerView.tsx";
-import { useRowBack } from "#src/components/console/use-row-back.ts";
+import { useDraft } from "#src/components/console/use-draft.ts";
+import { useRowBack, type Rows } from "#src/components/console/use-row-back.ts";
 import { useSaving } from "#src/components/console/use-saving.ts";
+import { useUnchanged, type Source } from "#src/components/console/use-unchanged.ts";
 import { Segments } from "#src/components/event/Choices.tsx";
 import { Fixed } from "#src/components/event/Fixed.tsx";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
@@ -26,22 +29,28 @@ import { givenBy, itemBecoming } from "#src/lib/console-becoming.ts";
 import {
   ACHIEVEMENTS_API,
   freshKey,
+  newKeyAmong,
   readAchievements,
   rowPath,
-  type Checked,
+  type Keyed,
 } from "#src/lib/console-catalog.ts";
 import {
   ITEMS_API,
   checkItem,
   checkNewItem,
+  isItemDirty,
+  itemDraftOf,
+  itemHolds,
   itemsInOrder,
   newItemDraft,
   readItems,
+  readSavedItem,
   withKind,
   type NewItemDraft,
 } from "#src/lib/console-catalog-xp.ts";
 import { textIn } from "#src/lib/console-daily.ts";
 import { translatorFor, type Translate } from "#src/lib/language.ts";
+import type { PostResult } from "#src/lib/post-json.ts";
 import { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
 import { FieldGroup } from "#src/ui/Field.tsx";
@@ -54,6 +63,12 @@ import { useToast } from "#src/ui/Toast.tsx";
 type Speaks = Readonly<{ language: Language }>;
 type Items = readonly ItemAdmin[];
 type Achievements = readonly AchievementAdmin[];
+
+const ROWS: Rows<ItemAdmin> = {
+  path: ITEMS_API,
+  read: readItems,
+  holds: (id) => (items) => items.filter((item) => item.id === id).map(itemHolds),
+};
 
 const KINDS = ["character", "frame", "title"] as const satisfies readonly ItemKind[];
 
@@ -117,40 +132,40 @@ type Opened = Speaks &
   Readonly<{
     /** Null for a new one. */
     item: ItemAdmin | null;
-    items: Items;
+    source: Source<Items>;
     achievements: Achievements;
     close: () => void;
-    done: () => void;
+    done: (last: PostResult | null) => void;
   }>;
 
-/** The call that saves an item, or the fields that are wrong in it. */
-function saveOf(draft: NewItemDraft, { item, items }: Opened): Checked<Change> {
-  if (item === null) {
-    const taken = items.map(({ id }) => id);
-    const id = freshKey(draft.name.en, taken, { spare: "item", join: "-" });
-    const checked = checkNewItem({ ...draft, id });
-    return checked.ok
-      ? { ok: true, doc: { method: "POST", path: ITEMS_API, payload: checked.doc } }
-      : checked;
-  }
-  const checked = checkItem(draft);
-  return checked.ok
-    ? { ok: true, doc: { method: "PUT", path: rowPath(ITEMS_API, item.id), payload: checked.doc } }
-    : checked;
+const firstDraft = (item: ItemAdmin | null): NewItemDraft =>
+  item === null ? newItemDraft() : { id: item.id, kind: item.kind, ...itemDraftOf(item) };
+
+/** The call that saves an item. A new one that is there by now has arrived the first time, so it is changed, not made. */
+function callOf(id: string, doc: ItemDoc | ItemCreate, now: Items): Change {
+  const { name, visualKey } = doc;
+  return now.some((one) => one.id === id)
+    ? { method: "PUT", path: rowPath(ITEMS_API, id), payload: { name, visualKey } }
+    : { method: "POST", path: ITEMS_API, payload: doc };
 }
 
 const NOTHING: ReadonlySet<string> = new Set<string>();
 
 /** What is typed about an item, what is wrong with it, and its save. */
-function useItemForm(opened: Opened) {
-  const { language, item, done } = opened;
-  const [first] = useState<NewItemDraft>(() =>
-    item === null ? newItemDraft() : { ...item, name: asWritten(item.name) },
-  );
-  const [draft, setDraft] = useState(first);
+function useItemForm({ language, item, source, done }: Opened) {
+  const { draft, put } = useDraft(item, firstDraft);
   const [tried, setTried] = useState(false);
+  const [sent, setSent] = useState<Keyed | null>(null);
   const { busy, taken, save } = useSaving(language, done);
-  const checked = saveOf(draft, opened);
+  const unchanged = useUnchanged(language);
+  /** The id of a new one is made from its name and never one that is taken. */
+  const newIdIn = (items: Items): string => {
+    const there = items.map((one) => ({ key: one.id, holds: itemHolds(one) }));
+    const { name } = draft;
+    return newKeyAmong(there, sent, (ids) => freshKey(name.en, ids, { spare: "item", join: "-" }));
+  };
+  const id = item?.id ?? newIdIn(source.known);
+  const checked = item === null ? checkNewItem({ ...draft, id }) : checkItem(draft);
   return {
     draft,
     wrong: tried && !checked.ok ? checked.fields : NOTHING,
@@ -158,16 +173,23 @@ function useItemForm(opened: Opened) {
     // Only turning the kinds and pictures of a new one over loses nothing.
     unsaved:
       !taken &&
-      (JSON.stringify(draft.name) !== JSON.stringify(first.name) ||
-        (item !== null && draft.visualKey !== item.visualKey)),
-    change: setDraft,
+      (item === null ? `${draft.name.ar}${draft.name.en}` !== "" : isItemDirty(item, draft)),
+    change: put,
     send: (form: HTMLFormElement) => {
       setTried(true);
-      if (checked.ok) {
-        void save([checked.doc]);
-      } else {
+      if (!checked.ok) {
         focusFirst(form);
+        return;
       }
+      const { doc } = checked;
+      void save(async () => {
+        const now = await unchanged(source, item === null ? newIdIn : ROWS.holds(id));
+        if (now === null) {
+          return null;
+        }
+        setSent({ key: id, holds: itemHolds({ ...doc, kind: draft.kind }) });
+        return [callOf(id, doc, now)];
+      });
     },
   };
 }
@@ -311,7 +333,7 @@ export function CatalogItems({ language }: Speaks) {
   const { state: given } = useConsoleRead(ACHIEVEMENTS_API, readAchievements);
   const { editing, adding, close } = useDrawerAddress();
   const { saved } = useToast();
-  const { back, dialog } = useRowBack(language, ITEMS_API, read.reload);
+  const { back, dialog } = useRowBack(language, ROWS, read.refresh);
   return (
     <>
       <Answer language={language} read={read}>
@@ -324,18 +346,19 @@ export function CatalogItems({ language }: Speaks) {
                 language={language}
                 items={itemsInOrder(items)}
                 achievements={achievements}
-                back={back}
+                back={(id) => back(id, items)}
               />
               {open === null && !adding ? null : (
                 <ItemDrawer
                   key={adding ? "new" : open?.id}
                   language={language}
                   item={adding ? null : open}
-                  items={items}
+                  source={{ ...ROWS, known: items, renew: read.refresh }}
                   achievements={achievements}
                   close={close}
-                  done={() => {
-                    saved(open === null ? undefined : () => back(open.id));
+                  done={(last) => {
+                    const now = open === null ? undefined : readSavedItem(last?.body);
+                    saved(now && open ? () => back(open.id, now) : undefined);
                     close();
                     void read.reload();
                   }}

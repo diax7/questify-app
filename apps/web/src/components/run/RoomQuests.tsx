@@ -87,7 +87,6 @@ function Done({
       <ScreenReaderOnly>{t("control.quests.done", { count, rate })}</ScreenReaderOnly>
       <span aria-hidden="true">{t("liveOps.finishers")}</span>
       <strong aria-hidden="true">{count}</strong>
-      <span aria-hidden="true">·</span>
       <span aria-hidden="true">{`${rate}%`}</span>
       <Meter share={share / 100} />
     </span>
@@ -123,6 +122,7 @@ function menuOf(
       label: t("studio.row.edit"),
       icon: "edit",
       href: `${pages}/quests?edit=${quest.id}`,
+      changes: true,
     },
     ...switches.map((action) => ({
       label: t(actionLabel(action)),
@@ -149,6 +149,7 @@ function NextStep({
   const label = t(actionLabel(action));
   return (
     <Button
+      changes
       size="sm"
       variant={takesAway(action) ? "danger" : "secondary"}
       disabled={actions.busy}
@@ -198,7 +199,9 @@ export function RoomQuests(room: Room) {
         art="backpack"
         title={t("control.quests.empty")}
         action={
-          <ButtonLink href={`${pages}/quests?new=1`}>{t("studio.empty.quests.action")}</ButtonLink>
+          <ButtonLink changes href={`${pages}/quests?new=1`}>
+            {t("studio.empty.quests.action")}
+          </ButtonLink>
         }
       />
     );

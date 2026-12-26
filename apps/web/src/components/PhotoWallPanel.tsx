@@ -84,7 +84,7 @@ export function PhotoWallPanel(place: Props) {
   const wall = useWall(language, eventApi(place));
   const { editing, edit, close } = useDrawerAddress();
   const choose = (
-    <Button size="sm" onClick={() => edit(PHOTOS)}>
+    <Button changes size="sm" onClick={() => edit(PHOTOS)}>
       {t("liveOps.addPhotos")}
     </Button>
   );

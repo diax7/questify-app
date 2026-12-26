@@ -49,13 +49,14 @@ function Announcement({
     <View style={newest && s.pinned}>
       <Card>
         <AppText
+          own
           variant="title"
           accessibilityRole="header"
           style={[s.title, newest && s.besidePin]}
         >
           {textIn(title, language)}
         </AppText>
-        <AppText>{textIn(body, language)}</AppText>
+        <AppText own>{textIn(body, language)}</AppText>
         <View style={s.foot}>
           <AppText muted style={s.time}>
             {whenText(sentAt, now, zone, language)}

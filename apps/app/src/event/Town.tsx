@@ -188,7 +188,10 @@ function Scene({ eventId, stage, light, from, above }: TownProps & Readonly<{ ab
     <View aria-hidden style={[StyleSheet.absoluteFill, s.scene, tall ? s.underPaper : null]}>
       {tall ? <Image source={ART["sky-day"]} resizeMode="stretch" style={heaven} /> : null}
       <Image source={picture.day} style={place} />
+      {/* As one picture: without this Android gives each layer in it the opacity by itself, so a dusk gets as dark as an
+          evening, with a line across the sky where two of them meet. */}
       <Animated.View
+        needsOffscreenAlphaCompositing
         style={[StyleSheet.absoluteFill, { backgroundColor: SKY.night, opacity: night }]}
       >
         {tall ? <Image source={ART["sky-night"]} resizeMode="stretch" style={heaven} /> : null}

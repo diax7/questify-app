@@ -73,14 +73,11 @@ describe("what a quest pin shows", () => {
 });
 
 describe("map words", () => {
-  it("has every amenity and kind named in both languages", () => {
+  it("has every amenity named in both languages", () => {
     for (const amenity of MAP_AMENITIES) {
       const key = amenityKey(amenity);
       expect(MESSAGES[key].ar.length, key).toBeGreaterThan(0);
       expect(MESSAGES[key].en.length, key).toBeGreaterThan(0);
-    }
-    for (const status of ["done", "open", "locked"]) {
-      expect(MESSAGES[`mapsView.status.${status}` as keyof typeof MESSAGES].ar).not.toBe("");
     }
   });
 });

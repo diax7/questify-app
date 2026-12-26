@@ -22,7 +22,7 @@ import { withRequestContext } from "#src/db/context";
 import type { HttpError } from "#src/http-error";
 import { StorageError, type ObjectStore } from "#src/storage/client";
 import { ImageError, reencode, sniff, type ImageGate, type Reencoded } from "#src/storage/images";
-import { smallKeyOf } from "#src/storage/small";
+import { copyKeysOf, sizesOf } from "#src/storage/small";
 
 export type PhotoDeps = Readonly<{
   pool: Pool;
@@ -129,11 +129,11 @@ async function putFailed<S extends Slot>(steps: UploadSteps<S>, slot: S, error: 
   return new PhotoRefused(storageUnavailable());
 }
 
-/** The small copy first, then the image itself: once the slot is stored, both are there. */
+/** The copies first, then the image itself: once the slot is stored, all are there. */
 async function putImage(storage: ObjectStore, key: string, image: Reencoded): Promise<void> {
-  const small = smallKeyOf(key);
-  if (small !== undefined && image.small !== undefined) {
-    await storage.put(small, image.small);
+  for (const [size, copyKey] of copyKeysOf(key)) {
+    const copy = image.copies[size];
+    if (copy !== undefined) await storage.put(copyKey, copy);
   }
   await storage.put(key, image.body);
 }
@@ -186,7 +186,7 @@ export async function uploadPhoto(
     release: (taken) => releaseSlot(deps, upload.playerId, taken),
     encode: () =>
       reencode(upload.body, {
-        small: upload.purpose === "submission",
+        sizes: sizesOf(upload.purpose),
         ...(deps.gate ? { gate: deps.gate } : {}),
       }),
     stored: (taken, image) =>

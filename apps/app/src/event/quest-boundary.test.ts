@@ -33,6 +33,15 @@ describe("when the clock changes a list of quests", () => {
     expect(until(daily)).toBe(600);
   });
 
+  it("is when the event itself begins or ends", () => {
+    const list = aList(aStage("a", [aQuest("open", { closesAt: at(45) })]));
+    const during = (statusNow: string) => {
+      const event = { ...list.event, statusNow, startsAt: at(10), endsAt: at(20) };
+      return (nextQuestBoundary({ ...list, event }, NOW) ?? 0) / 60_000;
+    };
+    expect(["scheduled", "live", "ended", "draft"].map(during)).toEqual([10, 20, 45, 45]);
+  });
+
   it("has passed when the list was read before it", () => {
     const later = aQuest("later", { state: "not_yet", opensAt: at(-2) });
     expect(until(aStage("a", [later]))).toBe(-2);

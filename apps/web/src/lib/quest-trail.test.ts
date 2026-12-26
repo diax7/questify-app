@@ -82,16 +82,12 @@ describe("the answer of the quests", () => {
 });
 
 describe("what a quest lacks", () => {
-  it("is nothing for one that is written in both languages", () => {
+  it("is nothing for one that is written, in both languages or in one", () => {
     expect(lacksOf(quest("q"), on)).toEqual([]);
-  });
-
-  it("is a language its title or its description is missing in", () => {
-    expect(lacksOf(quest("q", { title: words("مهمة", " ") }), on)).toEqual(["english"]);
-    expect(lacksOf(quest("q", { description: words(null, "Go") }), on)).toEqual(["arabic"]);
-    expect(
-      lacksOf(quest("q", { title: words(null, "Q"), description: words("اذهب", null) }), on),
-    ).toEqual(["arabic", "english"]);
+    expect(lacksOf(quest("q", { title: words("مهمة", " ") }), on)).toEqual([]);
+    expect(lacksOf(quest("q", { type: "challenge", description: words(null, "Go") }), on)).toEqual(
+      [],
+    );
   });
 
   it("is a description where the title alone cannot say what to do", () => {
@@ -101,10 +97,7 @@ describe("what a quest lacks", () => {
   });
 
   it("is first of all a kind that is switched off", () => {
-    expect(lacksOf(quest("q", { type: "game", title: words(null, "Q") }), gamesOff)).toEqual([
-      "off",
-      "arabic",
-    ]);
+    expect(lacksOf(quest("q", { type: "game" }), gamesOff)).toEqual(["off"]);
     expect(lacksOf(quest("q"), gamesOff)).toEqual([]);
   });
 });
@@ -138,13 +131,13 @@ describe("how a quest stands", () => {
   });
 
   it("tells what keeps players from it first", () => {
-    const half = words(null, "Half");
+    const half = "challenge";
     expect(standing({})).toBe("open");
     expect(standing({ closesAt: EARLIER })).toBe("after");
     expect(standing({ opensAt: LATER })).toBe("before");
-    expect(standing({ title: half, closesAt: EARLIER })).toBe("lacks");
-    expect(standing({ paused: true, title: half })).toBe("paused");
-    expect(standing({ visible: false, paused: true, title: half })).toBe("hidden");
+    expect(standing({ type: half, closesAt: EARLIER })).toBe("lacks");
+    expect(standing({ paused: true, type: half })).toBe("paused");
+    expect(standing({ visible: false, paused: true, type: half })).toBe("hidden");
   });
 
   it("has a sign only for what is out of the ordinary, and none that means something else", () => {
@@ -194,7 +187,7 @@ describe("what can be done with a quest", () => {
 describe("the filters over the trail", () => {
   const list = trail([
     quest("ready"),
-    quest("lacking", { title: words(null, "lacking") }),
+    quest("lacking", { type: "challenge" }),
     quest("hidden", { visible: false }),
     quest("flash", { flash: true, visible: false }),
     quest("poll", { type: "vote", config: { live: { choices: "one", minutes: 5 } } }),

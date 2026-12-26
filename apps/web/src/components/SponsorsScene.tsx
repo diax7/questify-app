@@ -3,7 +3,7 @@
 import type { Language } from "@questify/shared";
 import { useState, type CSSProperties, type RefObject } from "react";
 import { FootLine, WholeText, sized } from "#src/components/VenueStage.tsx";
-import { useSteps, useUpright } from "#src/components/venue-hooks.ts";
+import { useTurns, useUpright } from "#src/components/venue-hooks.ts";
 import type { ScreenSponsor } from "#src/lib/big-screen.ts";
 import type { Translate } from "#src/lib/language.ts";
 import { textFor } from "#src/lib/quests.ts";
@@ -57,7 +57,7 @@ export function SponsorsScene({
   language: Language;
 }>) {
   const pages = sponsorPages(sponsors, useUpright());
-  const step = useSteps(memory, TURN_PART_MS);
+  const step = useTurns(memory, TURN_PART_MS);
   const at = pages.length === 0 ? 0 : step % pages.length;
   return (
     <div key={at} className={styles.sponsors}>

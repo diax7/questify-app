@@ -23,6 +23,14 @@ export const EVENT_WORDS = {
   "town.litCount.few": { en: "{count} lanterns lit", ar: "أشعلت {count} فوانيس" },
   "town.litCount.many": { en: "{count} lanterns lit", ar: "أشعلت {count} فانوسًا" },
   "town.litCount.hundredMany": { en: "{count} lanterns lit", ar: "أشعلت {count} فانوس" },
+  // Everybody's lanterns, under what a player reached themselves; from two on.
+  "town.together.two": { en: "Together: 2 lanterns lit", ar: "أشعلتم معًا فانوسين" },
+  "town.together.few": { en: "Together: {count} lanterns lit", ar: "أشعلتم معًا {count} فوانيس" },
+  "town.together.many": { en: "Together: {count} lanterns lit", ar: "أشعلتم معًا {count} فانوسًا" },
+  "town.together.hundredMany": {
+    en: "Together: {count} lanterns lit",
+    ar: "أشعلتم معًا {count} فانوس",
+  },
   "town.seeWinners": { en: "See the winners", ar: "شاهد الفائزين" },
   "town.minutes": { en: "{minutes} min", ar: "{minutes} د" },
   "town.minutesSaid": { en: "Minutes: {minutes}", ar: "الدقائق: {minutes}" },
@@ -30,6 +38,10 @@ export const EVENT_WORDS = {
   "town.locked": { en: "Locked", ar: "مقفل الآن" },
   "town.ended": { en: "Ended", ar: "انتهى الوقت" },
   "town.until": { en: "Until {time}", ar: "حتى {time}" },
+  // Before what a game's round reached, from half of what it asks on.
+  "town.soClose": { en: "So close.", ar: "اقتربت!" },
+  // Under the box of a quest's code, when a letter was typed that no code has.
+  "town.englishLetters": { en: "English letters only", ar: "حروف إنجليزية فقط" },
   "town.waiting": { en: "Waiting for you", ar: "بانتظارك" },
   "town.rank": { en: "Rank {rank}", ar: "المركز {rank}" },
   "town.ranks": { en: "Ranks {from} to {to}", ar: "المراكز {from} إلى {to}" },

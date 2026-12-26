@@ -1,6 +1,6 @@
 # App Store Connect: App Privacy
 
-Where: App Store Connect > the app > App Privacy. Brought up to date 2026-12-24 for version 1.0.1. The numbers in brackets are the rows of the data
+Where: App Store Connect > the app > App Privacy. Brought up to date 2026-12-24 for version 1.0.2. The numbers in brackets are the rows of the data
 inventory in `README.md` section 5. What this form says is shown on the app's page in the store.
 
 **Changed since November:** Precise Location is gone (ADR-856); Coarse Location, for the city a player may pick, Gameplay Content and Crash Data are new; Device ID and

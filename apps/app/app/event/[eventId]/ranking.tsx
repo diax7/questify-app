@@ -16,6 +16,7 @@ import { recallPlace, usePlaceMemory } from "#src/climb/place-memory.ts";
 import { PrizesButton } from "#src/climb/Prizes.tsx";
 import { useKnownLook } from "#src/climb/use-known-look.ts";
 import { useRanking, type RankingRead } from "#src/climb/use-ranking.ts";
+import { useResults, type Results } from "#src/climb/use-results.ts";
 import { useShownPlace } from "#src/climb/use-shown-place.ts";
 import { useBottomEdge } from "#src/components/PageBody.tsx";
 import { Segmented } from "#src/components/Segmented.tsx";
@@ -57,20 +58,14 @@ function HeaderEnd({ ranking }: Readonly<{ ranking: Ranking | null }>) {
   );
 }
 
-/** Whether players can still climb: the event runs, has not begun, or is over; undefined until the phone knows. */
-function useStatus(): "live" | "before" | "over" | undefined {
-  const { eventId, events } = useEvent();
-  const now = events?.find((event) => event.id === eventId)?.statusNow;
-  if (now === undefined || now === "live") return now;
-  return now === "ended" || now === "archived" ? "over" : "before";
-}
-
 type Room = Readonly<{ width: number; height: number; edge: number }>;
 type Scene = Readonly<{
   kind: ClimbKind;
   rows: readonly ShownRow[];
   /** The player has no points yet and can still start: a step of their own waits for them. */
   noPlace: boolean;
+  /** Points can still be earned. */
+  live: boolean;
   plan: ClimbPlan;
 }>;
 
@@ -80,7 +75,7 @@ function sceneOf(
   ranking: Ranking | null,
   { live, ...given }: Readonly<{ live: boolean; room: number; width: number; podium: boolean }>,
 ): Scene {
-  const none = { kind, rows: [], noPlace: false } as const;
+  const none = { kind, rows: [], noPlace: false, live } as const;
   // When it cannot be read the stairs stay as they are: it asks again by itself, and then they stand where they will.
   if (kind === "waiting" || kind === "failed")
     return { ...none, plan: climbPlan({ ...given, rows: TOP_TEN, apart: false, own: -1 }) };
@@ -94,18 +89,21 @@ function sceneOf(
     apart: noPlace || standsApart(rows),
     own: rows.findIndex((row) => row.isMe),
   });
-  return { kind, rows, noPlace, plan };
+  return { kind, rows, noPlace, live, plan };
 }
 
 /** What the page shows now. */
-function useScene(read: RankingRead, { width, height, edge }: Room): Scene {
+function useScene(
+  read: RankingRead,
+  { results, live }: Readonly<{ results: Results; live: boolean }>,
+  { width, height, edge }: Room,
+): Scene {
   const { eventId, layout } = useEvent();
   const memory = usePlaceMemory(eventId);
-  const live = useStatus() === "live";
   const lost = useSignal() === "lost";
   useEffect(() => void recallPlace(keyValueStore, eventId), [eventId]);
   const styled = useKnownLook(read.ranking !== null);
-  const kind = climbKind(read, { lost, ready: memory !== null && styled });
+  const kind = climbKind(read, { lost, ready: memory !== null && styled, results });
   return sceneOf(kind, read.ranking, {
     live,
     room: height - edge,
@@ -115,28 +113,23 @@ function useScene(read: RankingRead, { width, height, edge }: Room): Scene {
 }
 
 /** What the player's own step says while points can still be earned; in today's list it is counted from today's. */
-function useNextPlace(ranking: Ranking | null, rows: readonly ShownRow[]): NextPlace | null {
-  const live = useStatus() === "live";
-  return live ? nextPlace(rows, ranking?.me?.nextScore ?? null) : null;
-}
+const nextOf = (ranking: Ranking | null, { live, rows }: Scene): NextPlace | null =>
+  live ? nextPlace(rows, ranking?.me?.nextScore ?? null) : null;
 
 /** The climbs opened since the app started: only the first look lets the first three take their places. */
 const opened = new Set<string>();
 
 /** The players on the stairs. The phone notes where it showed its own, so it can show them come up the next time. */
-function Players({
-  read,
-  scene: { rows, noPlace, plan },
-  room,
-}: Readonly<{ read: RankingRead; scene: Scene; room: Room }>) {
+function Players({ read, scene, room }: Readonly<{ read: RankingRead; scene: Scene; room: Room }>) {
   const { eventId } = useEvent();
+  const { rows, noPlace, plan } = scene;
   const { scope, ranking } = read;
   const [opening] = useState(!opened.has(eventId));
   useEffect(() => void opened.add(eventId), [eventId]);
   // Today's list has places of its own, and nobody comes up in it.
   const whole = scope === "event";
   const { from, onArrived } = useShownPlace(eventId, whole ? ranking?.me?.rank : undefined);
-  const next = useNextPlace(ranking, rows);
+  const next = nextOf(ranking, scene);
   return (
     <Climb
       rows={rows}
@@ -161,12 +154,11 @@ function Players({
 /** The gate with nobody on the stairs, and why. */
 function Quiet({
   read,
-  scene: { kind, plan },
+  scene: { kind, live, plan },
   room,
 }: Readonly<{ read: RankingRead; scene: Scene; room: Room }>) {
   const { t } = useI18n();
   const { eventId } = useEvent();
-  const live = useStatus() === "live";
   const lost = useSignal() === "lost";
   useSaysLost(kind === "failed" && lost);
   const figure = Math.min(150, plan.line * 0.62);
@@ -181,6 +173,12 @@ function Quiet({
     return (
       <AtTheGate {...gate} before={<Art name="podium" size={figure} />}>
         <StateView size="section" title={t("ranking.off")} />
+      </AtTheGate>
+    );
+  if (kind === "soon")
+    return (
+      <AtTheGate {...gate} before={<Guide pose="crown" size={figure} />}>
+        <StateView size="section" title={t("passport.rankPending")} />
       </AtTheGate>
     );
   return (
@@ -225,23 +223,24 @@ function OnTheStairs({
 export default function RankingScreen() {
   const { t } = useI18n();
   const { eventId } = useEvent();
-  const over = useStatus() === "over";
-  const read = useRanking(eventId);
+  const { status, results, again } = useResults(eventId);
+  const read = useRanking(eventId, again);
   const { width } = useWindowDimensions();
   const [height, setHeight] = useState(0);
   const room = { width, height, edge: useBottomEdge() };
-  const scene = useScene(read, room);
+  const scene = useScene(read, { results, live: status === "live" }, room);
   const { kind, plan } = scene;
+  const final = status === "over" && results === "shown";
   const sides = -(PAGE + Math.max(0, (width - WIDEST) / 2));
   return (
     <EventPage
-      title={t(over ? "town.finalRanking" : "nav.ranking")}
+      title={t(final ? "town.finalRanking" : "nav.ranking")}
       tone="night"
       backdrop={
         <ClimbNight
           below={height - plan.line}
           above={plan.line}
-          final={kind === "players" && over}
+          final={kind === "players" && final}
         />
       }
       action={<HeaderEnd ranking={kind === "off" ? null : read.ranking} />}

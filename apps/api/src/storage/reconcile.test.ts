@@ -52,8 +52,11 @@ describe("the media reconcile", () => {
     expect(media.pages[0]?.olderThan.getTime()).toBe(NOW - RECONCILE_AGE_MS);
   });
 
-  it("asks for a small copy by its picture: it stays with it, and goes when the picture is not known", async () => {
+  it("asks for a copy by its picture: it stays with it, and goes when the picture is not known", async () => {
     const keys = [
+      at("banner", "kept"),
+      at("bannermedium", "gone"),
+      at("bannermedium", "kept"),
       at("picture", "kept"),
       at("picturesmall", "gone"),
       at("picturesmall", "kept"),
@@ -68,10 +71,16 @@ describe("the media reconcile", () => {
       };
     });
     const result = await reconcileMedia({ pool, store: media.store, now: () => NOW });
-    expect(result).toEqual({ outcome: "done", scanned: 4, unknown: 1, deleted: 1 });
-    expect(media.deleted).toEqual([[at("picturesmall", "gone")]]);
+    expect(result).toEqual({ outcome: "done", scanned: 7, unknown: 2, deleted: 2 });
+    expect(media.deleted).toEqual([[at("bannermedium", "gone"), at("picturesmall", "gone")]]);
     expect(asked).toEqual([
-      [at("picture", "kept"), at("picture", "gone"), at("submission", "photo")],
+      [
+        at("banner", "kept"),
+        at("banner", "gone"),
+        at("picture", "kept"),
+        at("picture", "gone"),
+        at("submission", "photo"),
+      ],
     ]);
   });
 

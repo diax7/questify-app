@@ -25,6 +25,7 @@ import {
   newCountdownCard,
   newTextCard,
   newCardId,
+  numbered,
   pickText,
   removeCard,
   tomorrowOnTheHour,
@@ -97,6 +98,20 @@ describe("moveWithin", () => {
     expect(moveWithin(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
     expect(moveWithin(["a", "b", "c"], 2, 1)).toEqual(["a", "b", "c"]);
     expect(moveWithin([], 0, 1)).toEqual([]);
+  });
+});
+
+describe("the entries' own numbers", () => {
+  it("are given in order, and a new entry gets one that no other has", () => {
+    expect(numbered([], 3)).toEqual([1, 2, 3]);
+    expect(numbered([1, 2, 3], 3)).toEqual([1, 2, 3]);
+    expect(numbered([3, 1, 2], 5)).toEqual([3, 1, 2, 4, 5]);
+    expect(numbered([4, 1], 3)).toEqual([4, 1, 5]);
+  });
+
+  it("stay with the entries that are left when the list is put back to a shorter one", () => {
+    expect(numbered([2, 1, 3], 2)).toEqual([2, 1]);
+    expect(numbered([2, 1, 3], 0)).toEqual([]);
   });
 });
 
@@ -315,6 +330,16 @@ describe("a block or section without words", () => {
   it("is known, for each one that waits for the organizer", () => {
     expect(waiting.filter((key) => isUnwritten(key, EMPTY_CONTENT))).toEqual(waiting);
     expect(waiting.filter((key) => isUnwritten(key, written))).toEqual([]);
+  });
+
+  it("is a card without the words it cannot do without, also when it has a title", () => {
+    const cards = [
+      { ...newTextCard("aaaaaa11"), title: { ar: "", en: "Dress code" } },
+      text("bbbbbb22", "Smart casual"),
+      newCountdownCard("cccccc33", AT),
+    ];
+    const unwritten = cards.map(({ id }) => isUnwritten(`card:${id}`, { ...EMPTY_CONTENT, cards }));
+    expect(unwritten).toEqual([true, false, true]);
   });
 
   it("is never one that the app fills itself", () => {

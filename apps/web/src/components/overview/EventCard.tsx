@@ -2,15 +2,15 @@
 
 import type { Language } from "@questify/shared";
 import { useId } from "react";
+import { EventChip } from "#src/components/event/EventChip.tsx";
 import { EventCover } from "#src/components/event/EventCover.tsx";
 import { CardStep, News, pagesOf, useCard } from "#src/components/overview/card-parts.tsx";
 import styles from "#src/components/overview/overview.module.css";
-import { nameFor, STATUS_TONE } from "#src/lib/events.ts";
+import { nameFor } from "#src/lib/events.ts";
 import type { HomeCard } from "#src/lib/home-cards.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { whenFacts } from "#src/lib/spans.ts";
 import { AppLink } from "#src/ui/AppLink.tsx";
-import { Badge } from "#src/ui/Feedback.tsx";
 import { Facts } from "#src/ui/ListRow.tsx";
 
 export type CardProps = Readonly<{
@@ -50,7 +50,7 @@ export function EventCard({ language, card, now, several }: CardProps) {
               <bdi>{nameFor(event, language)}</bdi>
             </AppLink>
           </h2>
-          <Badge tone={STATUS_TONE[event.statusNow]}>{t(`events.status.${event.statusNow}`)}</Badge>
+          <EventChip language={language} event={event} />
         </div>
         <Facts facts={[...whenFacts(event, now, language), several && organizerName]} />
         <News language={language} pages={pages} news={news} />

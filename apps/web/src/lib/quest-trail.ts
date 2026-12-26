@@ -22,19 +22,13 @@ export function readTrail(body: unknown): (QuestList & Readonly<{ photos: boolea
   return list && { ...list, photos: isRecord(body) && body["photos"] === true };
 }
 
-/** What a quest still lacks before players should meet it, the gravest first. */
-export type Lack = "off" | "description" | "arabic" | "english";
+/** What a quest still lacks before players should meet it, the gravest first. One language is enough (ADR-898). */
+export type Lack = "off" | "description";
 
 const isBlank = (text: string | null | undefined): boolean => (text ?? "").trim() === "";
 
 /** The kinds that are only a title without words that say what to do. */
 const NEEDS_WORDS: ReadonlySet<string> = new Set(["challenge", "submission"]);
-
-/** Text that is there in the other language only. */
-const lacksIn = (language: "ar" | "en", { title, description }: QuestView): boolean => {
-  const other = language === "ar" ? "en" : "ar";
-  return [title, description].some((text) => isBlank(text[language]) && !isBlank(text[other]));
-};
 
 export function lacksOf(
   quest: QuestView,
@@ -45,8 +39,6 @@ export function lacksOf(
   const lacks: Readonly<Record<Lack, boolean>> = {
     off: !questTypeShown(type, featureOn),
     description: wordless && NEEDS_WORDS.has(type),
-    arabic: lacksIn("ar", quest),
-    english: lacksIn("en", quest),
   };
   return (Object.keys(lacks) as Lack[]).filter((lack) => lacks[lack]);
 }

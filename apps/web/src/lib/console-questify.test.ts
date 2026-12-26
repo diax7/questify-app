@@ -6,6 +6,7 @@ import {
   METRIC_ART,
   campaignBodyOf,
   campaignDraftOf,
+  campaignIn,
   currentOf,
   goalOf,
   goesLive,
@@ -19,11 +20,13 @@ import {
   phaseOf,
   questBodyOf,
   questDraftOf,
+  questIn,
   questPatchOf,
   readAdminQuestify,
   refusalOf,
   saudiStamp,
   secondInterestsQuest,
+  standingIn,
   takesQuests,
   targetFixed,
   withMetric,
@@ -31,6 +34,7 @@ import {
 
 const CAMPAIGN_ID = "6f1c7a0e-0000-4000-8000-000000000001";
 const QUEST_ID = "6f1c7a0e-0000-4000-8000-000000000002";
+const OTHER_ID = "6f1c7a0e-0000-4000-8000-000000000009";
 const campaignDraft = {
   nameAr: "موسم الشتاء",
   nameEn: "Winter season",
@@ -426,7 +430,7 @@ describe("the two tabs", () => {
 
 describe("what the address opens", () => {
   const all = {
-    alwaysOn: [quest("active"), interests("6f1c7a0e-0000-4000-8000-000000000009", "retired")],
+    alwaysOn: [quest("active"), interests(OTHER_ID, "retired")],
     campaigns: [NEXT, RUNNING, ENDED],
   };
   const opened = (address: string) => openedBy(all, address, NOW);
@@ -435,7 +439,7 @@ describe("what the address opens", () => {
     expect(opened(NEXT.id)).toEqual({ kind: "campaign", campaign: NEXT });
     expect(opened(QUEST_ID)).toEqual({ kind: "quest", quest: quest("active"), campaign: null });
     expect(opened(ENDED.id)).toBeNull();
-    expect(opened("6f1c7a0e-0000-4000-8000-000000000009")).toBeNull();
+    expect(opened(OTHER_ID)).toBeNull();
     expect(opened("nothing")).toBeNull();
   });
 
@@ -443,6 +447,39 @@ describe("what the address opens", () => {
     expect(opened(newQuestIn(null))).toEqual({ kind: "quest", quest: null, campaign: null });
     expect(opened(newQuestIn(NEXT.id))).toEqual({ kind: "quest", quest: null, campaign: NEXT });
     expect(opened(newQuestIn(RUNNING.id))).toBeNull();
+  });
+});
+
+describe("whether something is another by now", () => {
+  const finished = 3;
+  const all = {
+    alwaysOn: [quest("active")],
+    campaigns: [NEXT, { ...RUNNING, quests: [interests(OTHER_ID, "draft")] }],
+  };
+  const now = {
+    alwaysOn: [{ ...quest("active"), finished }],
+    campaigns: [NEXT, { ...RUNNING, quests: [{ ...interests(OTHER_ID, "draft"), finished }] }],
+  };
+
+  it("finds a quest anywhere, and a player who finishes it changes nothing about it", () => {
+    for (const id of [QUEST_ID, OTHER_ID]) {
+      expect(questIn(all, id)?.id).toBe(id);
+      expect(questIn(now, id)).toEqual(questIn(all, id));
+    }
+    expect(questIn(now, NEXT.id)).toBeUndefined();
+  });
+
+  it("holds a campaign with everything a player gets of it", () => {
+    expect(campaignIn(now, RUNNING.id)).toEqual(campaignIn(all, RUNNING.id));
+    const added = { ...all, campaigns: [{ ...RUNNING, quests: [quest("active")] }] };
+    expect(campaignIn(added, RUNNING.id)).not.toEqual(campaignIn(all, RUNNING.id));
+    expect(campaignIn(all, QUEST_ID)).toBeUndefined();
+  });
+
+  it("holds of a campaign what its own form changes, and nothing where there is none", () => {
+    const { name, status, startsAt, endsAt } = RUNNING;
+    expect(standingIn(all, RUNNING.id)).toEqual({ name, status, startsAt, endsAt });
+    expect(Object.values(standingIn(all, "nothing"))).toEqual(Array(4).fill(undefined));
   });
 });
 

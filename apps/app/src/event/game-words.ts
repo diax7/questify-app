@@ -65,15 +65,28 @@ export function notNowOf(
   return { art, text: t(text, params) };
 }
 
+type Short = Extract<ResultAnswer, { kind: "short" }>;
+
+/** How much of what a game asks was reached. A picture is whole or not: nothing says how near it was. */
+function reachedOf({ result: read, target }: Short): Readonly<{ got: number; of: number }> | null {
+  const result = isRecord(read) ? read : {};
+  switch (target.game) {
+    case "memory_match":
+      return { got: count(result["pairs"]), of: target.pairs };
+    case "catch":
+      return { got: count(result["caught"]), of: target.caught };
+    case "tap_rush":
+      return { got: count(result["score"]), of: target.score };
+    case "slide_puzzle":
+      return null;
+  }
+}
+
 /** A short round's result beside its target (FR-217): what was found, moved, caught or scored, and what the level asks. */
-function shortLines(
-  t: Translate,
-  answer: Extract<ResultAnswer, { kind: "short" }>,
-  language: Language,
-): string {
-  const result = isRecord(answer.result) ? answer.result : {};
+function shortLine(t: Translate, { result: read, target }: Short, language: Language): string {
+  const result = isRecord(read) ? read : {};
   const number = (value: unknown) => formatNumber(count(value), language);
-  const target = answer.target;
+  const goal = () => t("play.game.goal", { target: targetWords(t, target, language) });
   switch (target.game) {
     case "catch":
       return t("play.game.shortCatch", {
@@ -90,30 +103,47 @@ function shortLines(
         pairs: number(result["pairs"]),
         total: number(target.pairs),
         moves: number(result["moves"]),
-      })} ${t("play.game.goal", { target: targetWords(t, target, language) })}`;
+      })} ${goal()}`;
     case "slide_puzzle":
-      return `${t("play.game.shortSlide", { moves: number(result["moves"]) })} ${t(
-        "play.game.goal",
-        {
-          target: targetWords(t, target, language),
-        },
-      )}`;
+      return `${t("play.game.shortSlide", { moves: number(result["moves"]) })} ${goal()}`;
   }
+}
+
+/**
+ * A round below its target. Only the memory game can end before its time, with all its pairs found in too many moves; any
+ * other short round is one whose time ran out, and says so first. It was close from half of what was asked on.
+ */
+function shortWords(t: Translate, answer: Short, language: Language): OverWords {
+  const reached = reachedOf(answer);
+  const close = reached !== null && reached.got * 2 >= reached.of;
+  const line = shortLine(t, answer, language);
+  const said = close ? `${t("town.soClose")} ${line}` : line;
+  const early = answer.target.game === "memory_match" && reached?.got === reached?.of;
+  return early ? { title: said } : { title: t("play.quiz.timeUp"), line: said };
 }
 
 /** How a round ended that paid nothing. */
 export type RoundOver = Exclude<ResultAnswer, { kind: "passed" | "waits" }>;
 
-/** In words: what was reached beside what the level asks, that it was complete before, or that it counted as played. */
-export function overLine(t: Translate, answer: RoundOver, language: Language): string {
+/** What that is called, and under it what was reached beside what the level asks. */
+export type OverWords = Readonly<{ title: string; line?: string }>;
+
+/** In words: how it ended and what was reached, that it was complete before, or that it counted as played. */
+export function overWords(t: Translate, answer: RoundOver, language: Language): OverWords {
   switch (answer.kind) {
     case "short":
-      return shortLines(t, answer, language);
+      return shortWords(t, answer, language);
     case "done":
-      return t("play.game.done");
+      return { title: t("play.game.done") };
     case "refused":
-      return t("play.game.refused");
+      return { title: t("play.game.refused") };
     case "expired":
-      return t("play.game.expired");
+      return { title: t("play.game.expired") };
   }
+}
+
+/** The same in one piece, for a line on a page. */
+export function overLine(t: Translate, answer: RoundOver, language: Language): string {
+  const { title, line } = overWords(t, answer, language);
+  return line === undefined ? title : `${title}. ${line}`;
 }

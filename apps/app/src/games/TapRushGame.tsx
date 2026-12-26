@@ -12,10 +12,11 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet } from "react-native";
 import { Art } from "#src/art/Art.tsx";
 import { useReduceMotion } from "#src/motion/settings.ts";
+import { beat, nativeDriver } from "#src/motion/timing.ts";
 import { GameStatus } from "#src/games/GameStatus.tsx";
 import { PauseCover, usePausableRound } from "#src/games/RealtimeRound.tsx";
 import { gameTime, liveTargets } from "#src/games/realtime.ts";
-import type { Room } from "#src/games/room.tsx";
+import { InRoom, type Room } from "#src/games/room.tsx";
 import { gateTap, monotonicNow, secondsLeftOf, type Finished } from "#src/games/round.ts";
 import { Directed } from "#src/i18n/Directed.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
@@ -141,7 +142,7 @@ function shakeCell(cell: Animated.Value | undefined) {
   if (cell === undefined) return;
   Animated.sequence(
     [6, -6, 4, 0].map((toValue) =>
-      Animated.timing(cell, { toValue, duration: 40, useNativeDriver: true }),
+      Animated.timing(cell, { toValue, duration: beat.press / 2, useNativeDriver: nativeDriver }),
     ),
   ).start();
 }
@@ -241,21 +242,23 @@ export function TapRushGame({
         secondsLeft={shown.left}
         reached={t("play.game.score", { score: formatNumber(shown.score, language) })}
       />
-      <Directed direction="ltr" style={[s.board, { width: (size + GAP) * params.columns }]}>
-        {grows.map((grow, index) => (
-          <Cell
-            key={index}
-            index={index}
-            columns={params.columns}
-            size={size}
-            target={(shown.cells[index] ?? -1) >= 0}
-            grow={reduce === false ? grow : STILL}
-            shake={shakes[index] ?? NO_SHAKE}
-            onTap={tap}
-          />
-        ))}
-        <PauseCover cover={round.cover} />
-      </Directed>
+      <InRoom>
+        <Directed direction="ltr" style={[s.board, { width: (size + GAP) * params.columns }]}>
+          {grows.map((grow, index) => (
+            <Cell
+              key={index}
+              index={index}
+              columns={params.columns}
+              size={size}
+              target={(shown.cells[index] ?? -1) >= 0}
+              grow={reduce === false ? grow : STILL}
+              shake={shakes[index] ?? NO_SHAKE}
+              onTap={tap}
+            />
+          ))}
+          <PauseCover cover={round.cover} />
+        </Directed>
+      </InRoom>
     </>
   );
 }

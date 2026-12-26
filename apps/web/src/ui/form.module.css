@@ -540,11 +540,13 @@ form.group > fieldset.group:has(+ fieldset.group) {
 /* A text field with a button beside it (show a password). */
 .inline {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sm);
   align-items: stretch;
 }
 
+/* Beside a long button the field keeps room for a word: the button goes under it before the field gets smaller. */
 .inline > .control {
-  flex: 1;
+  flex: 1 1 8rem;
   min-inline-size: 0;
 }

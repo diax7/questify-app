@@ -36,6 +36,7 @@ const COPIED = new Set([
   "map_pin",
   "passport_step",
   "quest",
+  "quest_bonus_slot",
   "quest_first_bonus",
   "quest_item",
   "rank_prize",
@@ -89,7 +90,6 @@ const NOT_COPIED = new Set([
   "notification",
   "organizer_alert",
   "passport_stamp",
-  "quest_bonus_slot",
   "quest_completion",
   "quest_item_miss",
   "quest_rating",
@@ -489,6 +489,14 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("duplicate an event (database)"
     expect(event?.focus_quest_id).toBe(scan?.id);
     expect(await count("passport_step", target)).toBe(2);
     expect(await count("quest_first_bonus", target)).toBe(1);
+    // each of its places comes along, free
+    const places = await f.owner<{ quest_id: string; place: number; completion_id: string | null }>(
+      "SELECT quest_id, place, completion_id FROM quest_bonus_slot WHERE event_id = $1 ORDER BY place",
+      [target],
+    );
+    expect(places).toEqual(
+      [1, 2, 3].map((place) => ({ quest_id: scan?.id, place, completion_id: null })),
+    );
     const rewards = await f.owner<{
       name_en: string;
       kind: string;

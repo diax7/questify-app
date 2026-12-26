@@ -66,6 +66,7 @@ const ENGINE_ROW = {
   day_ranked: null,
   ranking_failed: false,
   ranking_sqlstate: null,
+  rank_shown: null,
 };
 
 /** A database that answers by SQL text: `replies` match first, then the throttle and transaction defaults. */
@@ -462,6 +463,7 @@ describe("the one-statement answer (complete_quest_answer, ADR-671)", () => {
     rank_score: "41",
     rank_score_version: "900",
     rank_ranked: true,
+    rank_shown: true,
     day_day: "2026-11-04",
     day_enrollment_id: ENROLLMENT,
     day_score: "30",
@@ -517,6 +519,7 @@ describe("the one-statement answer (complete_quest_answer, ADR-671)", () => {
           score: "41",
           score_version: "900",
           ranked: true,
+          shown: true,
         },
         day: {
           event_id: EVENT,

@@ -11,6 +11,7 @@ const ROOT = join(import.meta.dirname, "..", "..");
 
 /** Packages with no web build, or one that throws or is empty (`expo-secure-store`). A type-only import is always fine. */
 const NATIVE_ONLY = [
+  "expo-brightness",
   "expo-haptics",
   "expo-notifications",
   "expo-application",

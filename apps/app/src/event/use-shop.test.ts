@@ -220,6 +220,19 @@ describe("a purchase in a crowded hall", () => {
     await hook.leaves();
   });
 
+  it("takes the words of a plain no away with its sheet, and leaves those of a lost answer on the page", async () => {
+    const { hook, reserve } = await market();
+    server.says["POST reserve"] = () => refused(409, "sold_out");
+    await reserve();
+    await hook.does(() => hook.now().actions.close());
+    expect(hook.now().actions.problem).toBeNull();
+    server.says["POST reserve"] = () => LOST;
+    await reserve();
+    await hook.does(() => hook.now().actions.close());
+    expect(hook.now().actions.problem).toEqual(MESSAGES["signIn.offline"]);
+    await hook.leaves();
+  });
+
   it("says in general words what the server's no does not explain, not that the shop is missing", async () => {
     const { hook, reserve } = await market();
     server.says["POST reserve"] = () => refused(409, "sold_out", {}, null);

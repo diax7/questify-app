@@ -151,4 +151,3 @@ The code does something else than the question recommends, and no decision says 
 | ID | Question | Until it is answered | Where |
 | --- | --- | --- | --- |
 | Q-070 | Should the iPhone app offer to paste the event link, as the event page promises? | It does not. The player scans or types the code again | `apps/web/src/components/CopyEventLink.tsx` |
-| Q-228 | Should the dashboard use an organizer's own words for "player" and "operator"? | About 190 texts kept Questify's words. They are being changed on 24 December; this row leaves the page when that work is in | FR-941 |

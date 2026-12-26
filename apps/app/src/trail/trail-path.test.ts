@@ -213,6 +213,14 @@ describe("the road", () => {
     expect(lit[1]).toEqual(new Set([false]));
   });
 
+  it("is lit from a quest that can be done again, once the fennec does not stand there", () => {
+    const again = aStage("s", [aQuest("q1", { repeatCap: 3, done: 1 }), aQuest("q2")]);
+    const first = (nextId: string) =>
+      stonesOf(plain({ name: "", stages: [{ category: again, folded: false }], nextId }), 354)[0];
+    expect(first("q2")?.every(({ lit }) => lit)).toBe(true);
+    expect(first("q1")?.some(({ lit }) => lit)).toBe(false);
+  });
+
   it("counts its stones from the stop it leaves, over the edge into the next row", () => {
     const rows = plain(trail("", [3], 1), 1.4).slice(-3);
     const [first = [], second = []] = stonesOf(rows, 354);

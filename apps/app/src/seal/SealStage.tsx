@@ -14,9 +14,11 @@ import { Moment } from "#src/components/Moment.tsx";
 import { knownIcon } from "#src/event/amount.ts";
 import type { Award } from "#src/event/award.ts";
 import { useEvent } from "#src/event/EventContext.tsx";
+import { useQuestList } from "#src/event/quest-list.ts";
+import { statusOf } from "#src/event/results-soon.ts";
 import type { Way } from "#src/event/moment.ts";
-import { useBalance } from "#src/event/purse.ts";
 import { QuestRating } from "#src/event/QuestRating.tsx";
+import { useClock } from "#src/event/use-clock.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import { Confetti } from "#src/motion/Confetti.tsx";
@@ -31,22 +33,23 @@ import { BigAmount } from "#src/seal/BigAmount.tsx";
 import { BigBeat, type BeatProps } from "#src/seal/BigBeat.tsx";
 import { bigMoment, leadsTo, type Taken } from "#src/seal/follow.ts";
 import {
+  besideOf,
   headingOf,
   itemRow,
   linesOf,
   rowsOf,
   spokenOf,
-  sumOf,
   type SealRow,
   type Speech,
 } from "#src/seal/seal-words.ts";
 import { SealBar } from "#src/seal/SealBar.tsx";
+import { sealKind } from "#src/seal/kind.ts";
 import { SealFace } from "#src/seal/SealFace.tsx";
 import { SealFoot, usePlaceToGo, type WaysOut } from "#src/seal/SealFoot.tsx";
 import { useSealSize, useSealTop } from "#src/seal/SealPicture.tsx";
 import { TurnContext } from "#src/seal/turn.ts";
 import { usePayment, type Payment, type Purse } from "#src/seal/use-payment.ts";
-import { usePurseSteps } from "#src/seal/use-purse-steps.ts";
+import { useFirstPurse, usePurseSteps } from "#src/seal/use-purse-steps.ts";
 import { WinRows } from "#src/seal/Wins.tsx";
 
 type StageProps = Readonly<{
@@ -68,21 +71,17 @@ type StageProps = Readonly<{
 /** What the words of a seal need; another event's quest is said in Questify's own words. */
 function useSpeech(award: Award | null): Speech {
   const { t, language } = useI18n();
-  const { terms, featureOn } = useEvent();
+  const { eventId, events, terms, featureOn } = useEvent();
+  // The list of quests is read again after every payment, the player's events only when they come back to the app.
+  const said = [useQuestList(eventId)?.event, events?.find(({ id }) => id === eventId)];
+  const status = statusOf(said, useClock());
   return {
     t,
     language,
     terms: award?.paidIn === "elsewhere" ? DEFAULT_TERMS : terms,
-    ranked: featureOn("ranking"),
+    // What is still counted after the end names no place: the results do (ADR-906).
+    ranked: featureOn("ranking") && status !== "over",
   };
-}
-
-/** The purse of the first beat: the bonus of a finished stage comes with the second. */
-function usePurse(eventId: string, award: Award | null): Purse | null {
-  const balance = useBalance(eventId);
-  const steps = usePurseSteps(eventId, award);
-  if (award === null) return balance === null ? null : { before: balance, after: balance };
-  return steps === null ? null : { before: steps.before, after: steps.sealed };
 }
 
 /** Whether the player has chosen a way out: the seal still plays on while its sheet falls, but nobody hears it. */
@@ -114,8 +113,7 @@ function SealWords({
     return () => clearTimeout(timer);
   }, []);
   const heading = headingOf(award, speech);
-  const { language, terms } = speech;
-  const sum = sumOf(award, language);
+  const { terms } = speech;
   return (
     <View
       ref={box}
@@ -132,11 +130,11 @@ function SealWords({
           {heading.text}
         </AppText>
       )}
-      {sum === null ? null : (
-        <AppText variant="label" style={s.sum}>
-          {sum}
+      {besideOf(award, speech).map((line) => (
+        <AppText key={line} variant="label" style={s.sum}>
+          {line}
         </AppText>
-      )}
+      ))}
       {linesOf(award, speech).map((line) => (
         <AppText key={line} variant="label" muted numberOfLines={2} style={s.line}>
           {line}
@@ -160,7 +158,7 @@ function useFirstBeat(eventId: string, award: Award | null, gone: Gone) {
   const [hit, setHit] = useState(false);
   const won = award?.mode === "won";
   const landed = hit || (award !== null && !won);
-  const purse = usePurse(eventId, award);
+  const purse = useFirstPurse(eventId, award);
   const pay = usePayment(landed, won ? award.points : 0, purse);
   useCoinSound(pay, gone);
   return {
@@ -219,7 +217,7 @@ const waitingPoints = (award: Award | null): number =>
   award?.mode === "waiting" ? award.points : 0;
 
 const typeOf = (award: Award | null, known: string | undefined): string =>
-  award?.quest?.type ?? known ?? "";
+  sealKind(award?.quest, known) ?? "";
 
 /** A game whose last try was used without a win. */
 const isLost = (taken: Taken | null): boolean => taken?.award.mode === "spent";

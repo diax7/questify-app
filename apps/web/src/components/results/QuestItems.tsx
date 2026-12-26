@@ -84,7 +84,7 @@ export function QuestItems({
       info={infoTip(t, "questItems.intro")}
       aside={
         add === undefined ? null : (
-          <Button size="sm" onClick={add}>
+          <Button changes size="sm" onClick={add}>
             <Icon name="plus" />
             {t("questItems.add")}
           </Button>

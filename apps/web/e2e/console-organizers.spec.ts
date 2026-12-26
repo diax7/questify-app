@@ -113,8 +113,11 @@ test("an admin suspends an organizer, its owner reads the reason, and the admin 
     "href",
     "/en/contact",
   );
-  // The event's state says so too, and no page offers what the API would refuse: a form is there to read.
-  await expect(theirs.getByText("Suspended", { exact: true })).toBeVisible();
+  // The event's state says so too, once, with its name over the menu; no page offers what the API would refuse: a form
+  // is there to read.
+  await expect(
+    other.page.getByRole("button", { name: /^Switch event: .* Suspended$/ }),
+  ).toBeVisible();
   await expect(theirs.getByRole("heading", { name: /^Needed/, level: 2 })).toBeVisible();
   await expect(theirs.getByRole("button", { name: /^Ask Questify/ })).toHaveCount(0);
   await other.page.goto(`${overview}/details`);
@@ -123,6 +126,17 @@ test("an admin suspends an organizer, its owner reads the reason, and the admin 
   const reward = other.page.getByRole("dialog", { name: "New reward" });
   await expect(reward.getByText("Read-only", { exact: true })).toBeVisible();
   await expect(reward.getByLabel("Name in Arabic", { exact: true })).toBeDisabled();
+  // Home and the list say it as well. The card opens the event, whose page says why, instead of its next step.
+  await other.page.goto("/en");
+  const card = theirs.getByRole("article").first();
+  await expect(card.getByText("Suspended", { exact: true })).toBeVisible();
+  await expect(card.getByRole("link", { name: "Open the event", exact: true })).toBeVisible();
+  await other.page.goto(`/en/organizers/${other.organizerId}/events`);
+  const row = theirs.getByRole("listitem");
+  await expect(row).toHaveCount(1);
+  await expect(row.getByText("Suspended", { exact: true })).toBeVisible();
+  await expect(theirs.getByRole("link", { name: "New event" })).toHaveCount(0);
+  await expect(theirs.getByRole("button", { name: /^More actions/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Reactivate" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Reactivate" }).click();

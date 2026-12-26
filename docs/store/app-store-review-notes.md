@@ -1,6 +1,6 @@
 # App Store Connect: App Review Information
 
-Where: App Store Connect > the app > the version's page > App Review Information. Brought up to date 2026-12-24 for version 1.0.1. The buttons named here
+Where: App Store Connect > the app > the version's page > App Review Information. Brought up to date 2026-12-24 for version 1.0.2. The buttons named here
 are the app's own English words; `store-forms.test.ts` fails when one of them no longer exists.
 
 **Changed since November:** location is only the city on the privacy label (ADR-856); four mini-games; Questify's own ranking and day streak; banners and slides; the texts for

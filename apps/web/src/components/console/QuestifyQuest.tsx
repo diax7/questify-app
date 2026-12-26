@@ -1,13 +1,14 @@
 "use client";
 
 import type { AdminQuest, AdminQuestify, Language } from "@questify/shared";
-import { useState } from "react";
 import { becomes } from "#src/components/console/Becomes.tsx";
 import { InBoth, type Both } from "#src/components/console/InBoth.tsx";
 import { InBothViews, QuestCard } from "#src/components/console/PlayerView.tsx";
 import { Where } from "#src/components/console/QuestifyParts.tsx";
+import { useDraft } from "#src/components/console/use-draft.ts";
 import { useQuestProblems } from "#src/components/console/use-quest-problems.ts";
 import { useSaving } from "#src/components/console/use-saving.ts";
+import { useUnchanged, type Source } from "#src/components/console/use-unchanged.ts";
 import { Fixed } from "#src/components/event/Fixed.tsx";
 import { NumberField } from "#src/components/NumberField.tsx";
 import { FormDrawer } from "#src/components/organizer/FormDrawer.tsx";
@@ -23,8 +24,10 @@ import {
   newQuestDraft,
   questBodyOf,
   questDraftOf,
+  questIn,
   questPatchOf,
   secondInterestsQuest,
+  standingIn,
   targetFixed,
   withMetric,
   type Campaign,
@@ -32,6 +35,7 @@ import {
   type QuestDraft,
 } from "#src/lib/console-questify.ts";
 import { textIn } from "#src/lib/console-daily.ts";
+import { sameValue } from "#src/lib/laid-over.ts";
 import { translatorFor } from "#src/lib/language.ts";
 import { questAction, questBecoming, questPhaseOf } from "#src/lib/questify-becoming.ts";
 import { Muted } from "#src/ui/Feedback.tsx";
@@ -47,7 +51,7 @@ const titleOf = ({ titleAr, titleEn }: QuestDraft): Both => ({ ar: titleAr, en: 
 
 type Opened = Speaks &
   Readonly<{
-    view: AdminQuestify;
+    source: Source<AdminQuestify>;
     /** Null for a new one. */
     quest: AdminQuest | null;
     /** The campaign it belongs to; null for one that is always there. */
@@ -57,9 +61,9 @@ type Opened = Speaks &
     done: () => void;
   }>;
 
-const firstDraft = ({ view, quest, campaign }: Opened): QuestDraft =>
+const firstDraft = ({ source, quest, campaign }: Opened): QuestDraft =>
   quest === null
-    ? newQuestDraft((campaign ?? { quests: view.alwaysOn }).quests, campaign !== null)
+    ? newQuestDraft((campaign ?? { quests: source.known.alwaysOn }).quests, campaign !== null)
     : questDraftOf(quest);
 
 /** The call that saves a draft, or the fields that are wrong in it. */
@@ -79,15 +83,28 @@ function saveOf(draft: QuestDraft, { quest, campaign }: Opened): Checked<Change>
   };
 }
 
+/** Whether a save would pay every player who chose interests once more. */
+const paysAgain = (all: AdminQuestify, draft: QuestDraft, quest: AdminQuest | null): boolean =>
+  secondInterestsQuest(all, draft, quest?.id ?? null);
+
+/** What a quest's form, its button and its question say comes from this much of the answer. */
+const madeFrom =
+  (draft: QuestDraft, { quest, campaign }: Opened) =>
+  (all: AdminQuestify) => [
+    quest === null ? null : questIn(all, quest.id),
+    campaign === null ? null : standingIn(all, campaign.id),
+    paysAgain(all, draft, quest),
+  ];
+
 /** What is typed about a quest, what is wrong with it, and its save; one that shows it to players for good asks first. */
 function useQuestForm(opened: Opened) {
-  const { language, view, quest, campaign, done } = opened;
+  const { language, source, quest, campaign, done } = opened;
   const t = translatorFor(language);
-  const [first] = useState(() => firstDraft(opened));
-  const [draft, setDraft] = useState(first);
+  const { draft, put } = useDraft(opened, firstDraft);
   const { problems, mark, clear, own } = useQuestProblems(language);
   const { ask, dialog } = useConfirmation(language);
   const { busy, taken, save } = useSaving(language, done, own);
+  const unchanged = useUnchanged(language);
   const send = (form: HTMLFormElement) => {
     const checked = saveOf(draft, opened);
     if (!checked.ok) {
@@ -96,7 +113,10 @@ function useQuestForm(opened: Opened) {
       return;
     }
     const go = async () => {
-      if ((await save([checked.body])) === 0) {
+      const taking = await save(async () =>
+        (await unchanged(source, madeFrom(draft, opened))) === null ? null : [checked.body],
+      );
+      if (taking === 0) {
         focusFirst(form);
       }
     };
@@ -104,7 +124,7 @@ function useQuestForm(opened: Opened) {
       void go();
       return;
     }
-    const again = secondInterestsQuest(view, draft, quest?.id ?? null);
+    const again = paysAgain(source.known, draft, quest);
     ask({
       title: t("hq.questify.live.title", { name: textIn(titleOf(draft), language) }),
       body: t("hq.questify.live.body"),
@@ -118,9 +138,9 @@ function useQuestForm(opened: Opened) {
     problems,
     busy,
     dialog,
-    unsaved: !taken && JSON.stringify(draft) !== JSON.stringify(first),
+    unsaved: !taken && !sameValue(draft, firstDraft(opened)),
     change: (part: Partial<QuestDraft>) => {
-      setDraft({ ...draft, ...part });
+      put({ ...draft, ...part });
       clear();
     },
     send,

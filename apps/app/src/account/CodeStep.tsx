@@ -35,7 +35,7 @@ export function CodeStep({
         onSubmit={() => (code.complete ? code.confirm() : undefined)}
         tone={code.busy ? "checking" : code.stands ? "wrong" : "typing"}
       />
-      <LastTry count={attemptsLeft} problem={problem} />
+      <LastTry count={attemptsLeft} problem={problem} over={code.over} />
       <AppText muted style={s.centre}>
         {t("signIn.codeNeverShare")}
       </AppText>
@@ -43,13 +43,13 @@ export function CodeStep({
   );
 }
 
-/** Under it: "Confirm" once a try has come back, and a new code when its minute is over. */
+/** Under it: "Confirm" for digits whose answer got lost, and a new code when its minute is over. */
 export function CodeAnswer({ code }: Readonly<{ code: Code }>) {
   const { t } = useI18n();
   const waits = code.resendIn > 0;
   return (
     <>
-      <Fold open={code.tried}>
+      <Fold open={code.lost}>
         <Button
           label={t("signIn.verify")}
           disabled={!code.complete}

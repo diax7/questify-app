@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthedResult, Session } from "#src/api/session.ts";
 import { HOMES_KEY } from "#src/event/kept-homes.ts";
+import { balanceOf, emptyPurses, noteBalance } from "#src/event/purse.ts";
 import { answered, refused } from "#src/testing/answers.ts";
 import { holdClock, router, screen } from "#src/testing/screen.ts";
 import { runHook } from "#src/testing/run-hook.ts";
@@ -92,6 +93,7 @@ beforeEach(() => {
   server.says = { home: home(ACTIVE), ranking: PLACES };
   phone.keeps = {};
   phone.paidCount = 0;
+  emptyPurses();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -201,6 +203,35 @@ describe("useHome", () => {
     expect(hook.now().state).toMatchObject({ home: { standing: { status: "active" } } });
     await hook.does(passes(600));
     expect(times("home")).toBe(4);
+    await hook.leaves();
+  });
+
+  it("fills the purse of every tab: what the phone kept at once, then what the server says, also when Home was left before that", async () => {
+    phone.keeps[HOMES_KEY] = JSON.stringify({ fair: { at: 1, body: bodyOf(ACTIVE) } });
+    const slow = onItsWay();
+    server.says["home"] = slow.answer;
+    const hook = await runHook(() => useHome("fair"));
+    expect(balanceOf("fair")).toBe(20);
+    await hook.does(screen.covered);
+    await hook.does(() => slow.comes(home({ ...ACTIVE, balance: 50 })));
+    expect(balanceOf("fair")).toBe(50);
+    // A quest paid on another tab. Looking at Home again brings the server's number and never the one that stood here.
+    noteBalance("fair", 90);
+    server.says["home"] = BUSY;
+    await hook.does(screen.shown);
+    expect(balanceOf("fair")).toBe(90);
+    await hook.leaves();
+  });
+
+  it("shows no purse once the shop has closed, and none for a player who is not in", async () => {
+    server.says["home"] = home({ status: "pending", waitlisted: false });
+    const hook = await runHook(() => useHome("fair"));
+    expect(balanceOf("fair")).toBeNull();
+    noteBalance("fair", 90);
+    const closed = { state: "closed", closesAt: null, deskEndsAt: null };
+    server.says["home"] = answered({ ...bodyOf(ACTIVE), shopWindow: closed });
+    await hook.does(hook.now().again);
+    expect(balanceOf("fair")).toBeNull();
     await hook.leaves();
   });
 });

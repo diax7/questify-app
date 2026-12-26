@@ -55,19 +55,27 @@ export function LightButton({ camera }: Readonly<{ camera: Camera }>) {
   );
 }
 
-type Card = Readonly<{ pose: Pose; title: MessageKey; fact?: MessageKey; way: MessageKey }>;
+type Card = Readonly<{
+  pose: Pose;
+  title: MessageKey;
+  way: MessageKey;
+  /** What a press that changed nothing is answered with. */
+  stillNo?: MessageKey;
+}>;
 
 /** Only what needs a person: a phone that was never asked shows its own question, with no card of ours before it. */
 const CARDS: Readonly<Partial<Record<CameraState, Card>>> = {
   refused: {
     pose: "photo",
     title: "scanner.permissionTitle",
-    // A browser may refuse without asking again, and no button of a page can open its settings.
-    ...(platform === "web" ? { fact: "me.cameraBrowser" } : {}),
-    way: "location.continue",
+    // A phone asks once more. A browser may refuse without asking again, and no button of a page can open its settings:
+    // whoever tried in vain is told where the camera is allowed.
+    ...(platform === "web"
+      ? { way: "common.retry", stillNo: "me.cameraBrowser" }
+      : { way: "location.continue" }),
   },
   blocked: { pose: "photo", title: "scanner.permissionTitle", way: "scanner.openSettings" },
-  broken: { pose: "repair", title: "me.cameraFailed", way: "common.retry" },
+  broken: { pose: "photo", title: "me.cameraFailed", way: "common.retry" },
 };
 
 export const needsPerson = ({ state }: Camera): boolean => CARDS[state] !== undefined;
@@ -80,12 +88,13 @@ export function CameraCard({
   const { t } = useI18n();
   const card = CARDS[camera.state];
   if (card === undefined) return null;
+  const { stillNo } = card;
   return (
     <StateView
       size={size}
       pose={card.pose}
       title={t(card.title)}
-      fact={card.fact === undefined ? undefined : t(card.fact)}
+      answer={stillNo === undefined ? undefined : { text: t(stillNo), times: camera.noes }}
       action={{ label: t(card.way), onPress: camera.act, busy: camera.asking }}
     />
   );

@@ -15,21 +15,26 @@ type HeaderProps = Readonly<{
   tab?: string;
   titleRef?: Ref<HTMLHeadingElement>;
   /**
-   * One `Badge` beside the title. Left out, the page says what its surroundings say (on an event's Overview, how the
-   * event stands: Live, Not activated yet); null for no chip at all.
+   * One `Badge` beside the title. Left out, the page says what its surroundings say (on an event's Overview, that the
+   * event is not open yet); null for no chip at all.
    */
   state?: ReactNode;
   back?: Readonly<{ href: string; label: string }>;
   /** An `InfoTip` beside the title, for a page that truly needs explaining (ADR-370). */
   info?: ReactNode;
+  /** How many there are of what the page is named after ("Players 82"); left out while nobody knows. */
+  count?: string | undefined;
   /** A line of facts under the title: a place, a time, an email. Never a sentence that explains the page. */
   meta?: ReactNode;
   /** The page's one main action, a primary `Button`. On a phone it stays at the bottom edge while the page scrolls. */
   primary?: ReactNode;
   /** It changes nothing (it prints, copies or leads on), so it stays where nothing can be changed. */
   primaryReads?: boolean;
-  /** Other actions beside it, on pages that still show several; a rebuilt page puts them into `menu`. */
-  actions?: ReactNode;
+  /**
+   * What is no action of the page and has to be in sight: the links on from Home, what chooses how the page shows its
+   * figures (a sponsor, the paper's language), what waits to be sent. A second action goes into `menu`.
+   */
+  beside?: ReactNode;
   /** A search over all the page holds, its own tabs included; on a phone it has a line to itself, under the title. */
   search?: ReactNode;
   /** A `RowMenu` with everything else that can be done with the page. */
@@ -51,7 +56,7 @@ export function PageHeader({
   back,
   picture,
   search,
-  actions,
+  beside,
   primary,
   primaryReads = false,
   menu,
@@ -71,7 +76,7 @@ export function PageHeader({
       <HeaderText {...text} />
       {given(search) ? <div className={styles.headerSearch}>{search}</div> : null}
       <HeaderTools
-        actions={actions}
+        beside={beside}
         primary={primary}
         primaryReads={primaryReads}
         menu={menu}
@@ -83,19 +88,19 @@ export function PageHeader({
 }
 
 function HeaderTools({
-  actions,
+  beside,
   primary,
   primaryReads,
   menu,
   compact,
 }: Readonly<{ compact: boolean; primaryReads: boolean }> &
-  Pick<HeaderProps, "actions" | "primary" | "menu">) {
-  if (![actions, primary, menu].some(given)) {
+  Pick<HeaderProps, "beside" | "primary" | "menu">) {
+  if (![beside, primary, menu].some(given)) {
     return null;
   }
   return (
-    <div className={given(actions) ? styles.toolbar : `${styles.toolbar} ${styles.headerTools}`}>
-      {actions}
+    <div className={given(beside) ? styles.toolbar : `${styles.toolbar} ${styles.headerTools}`}>
+      {beside}
       {given(primary) ? (
         <MainAction compact={compact} reads={primaryReads}>
           {primary}
@@ -113,10 +118,11 @@ function HeaderText({
   titleRef,
   state,
   info,
+  count,
   meta,
 }: Omit<
   HeaderProps,
-  "back" | "picture" | "actions" | "primary" | "primaryReads" | "menu" | "compact"
+  "back" | "picture" | "beside" | "primary" | "primaryReads" | "menu" | "compact"
 >) {
   return (
     <div className={styles.headerText}>
@@ -126,6 +132,7 @@ function HeaderText({
             {title}
           </h1>
         </Titled>
+        {count === undefined ? null : <span className={styles.titleCount}>{count}</span>}
         {state === undefined ? <PageState /> : state}
       </div>
       {given(meta) ? <div className={styles.meta}>{meta}</div> : null}

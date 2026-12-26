@@ -1,9 +1,4 @@
-import type { Language } from "@questify/shared";
-
-const LOCALES: Readonly<Record<Language, string>> = {
-  ar: "ar-u-ca-gregory-nu-latn",
-  en: "en-GB",
-};
+import { dateFormat, type Language } from "@questify/shared";
 
 export type Leaf = Readonly<{ days: string; month: string }>;
 
@@ -16,7 +11,7 @@ type Days = Readonly<{ startsAt: string | null; endsAt: string | null; timezone:
 export function leafOf({ startsAt, endsAt, timezone }: Days, language: Language): Leaf | null {
   if (startsAt === null) return null;
   const part = (at: string, which: "day" | "month") =>
-    new Intl.DateTimeFormat(LOCALES[language], {
+    dateFormat(language, {
       timeZone: timezone,
       ...(which === "day" ? { day: "numeric" } : { month: "short" }),
     }).format(new Date(at));

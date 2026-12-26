@@ -39,7 +39,7 @@ function Colours({ t, look, busy, save }: Readonly<{ t: Translate }> & ReturnTyp
   const name = useId();
   const title = useId();
   return (
-    <Section title={t("design.colour")} titleId={title} look="sub">
+    <Section title={t("design.colour")} titleId={title}>
       <div role="radiogroup" aria-labelledby={title} className={styles.chips}>
         {COLOURS.map((accent) => (
           <label key={accent ?? "own"} className={styles.chip}>
@@ -71,7 +71,7 @@ function LookForm({ info, first }: Readonly<{ info: EventInfo; first: Look }>) {
     <Halves
       first={colours}
       second={
-        <Section title={t("design.pictures")} look="sub">
+        <Section title={t("design.pictures")}>
           <div className={styles.pictures}>
             <ImageField
               language={language}

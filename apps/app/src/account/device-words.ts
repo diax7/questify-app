@@ -1,14 +1,14 @@
-import { formatLocalDate, withArabicComma } from "@questify/shared";
+import { withArabicComma } from "@questify/shared";
 import { Platform } from "react-native";
 import {
   daysSince,
   fallbackNameKey,
   localClock,
-  localDay,
   readsAlike,
   type Device,
 } from "#src/account/devices-flow.ts";
 import type { LineIcon } from "#src/components/Row.tsx";
+import { ownDayText } from "#src/event/when.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { daysLabel } from "#src/streaks/days.ts";
 
@@ -39,7 +39,7 @@ export function useDeviceWords(all: readonly Device[]) {
   /** The time stands beside the date only where two devices would read alike without it. */
   const signedIn = (device: Device): string => {
     const at = new Date(device.signedInAt);
-    const date = formatLocalDate(localDay(at), language);
+    const date = ownDayText(at, language);
     const whole = readsAlike(device, all, nameOf) ? `${date}, ${localClock(at)}` : date;
     return t("myDevices.signedIn", { date: withArabicComma(whole, language) });
   };
@@ -51,7 +51,7 @@ export function useDeviceWords(all: readonly Device[]) {
     if (days === 1) return t("myDevices.usedYesterday");
     return days < 30
       ? t("myDevices.usedDaysAgo", { days: daysLabel(t, days, language) })
-      : t("myDevices.usedOn", { date: formatLocalDate(localDay(used), language) });
+      : t("myDevices.usedOn", { date: ownDayText(used, language) });
   };
   return { nameOf, signedIn, lastUsed };
 }

@@ -13,12 +13,17 @@ const LANDS = beat.arrive + beat.press + beat.stamp;
 /**
  * How a ticket is torn (section 3.5): its small piece falls off, the seal comes down on what is left, and when it has
  * landed the paper is that of a used ticket, which says what became of it. Without motion it is the torn ticket at once.
+ * `told` is when that is news to say aloud: as the seal lands, or at once where nothing moves. A ticket that was used
+ * before the player came is none, unless it `stays` as one torn while they are here.
  */
-export function useTear(tear: Tear) {
-  const moves = useReduceMotion() === false;
+export function useTear(tear: Tear, stays: boolean) {
+  const reduced = useReduceMotion();
+  const moves = reduced === false;
   const plays = tear === "tears";
   const pressed = useAfter(plays, beat.arrive);
   const landed = useAfter(plays, LANDS);
+  const [waited] = useState(tear !== "torn");
+  const told = landed || (reduced === true && tear === "torn" && (stays || waited));
   const [falls] = useState(() => new Animated.Value(tear === "torn" ? 1 : 0));
   const [pales] = useState(() => new Animated.Value(tear === "torn" ? 1 : 0));
   useEffect(() => {
@@ -35,5 +40,5 @@ export function useTear(tear: Tear) {
     run.start();
     return () => run.stop();
   }, [tear, moves, falls, pales]);
-  return { falls, pales, pressed, landed };
+  return { falls, pales, pressed, landed, told };
 }

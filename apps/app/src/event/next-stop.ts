@@ -1,3 +1,4 @@
+import { isLit } from "#src/event/lantern.ts";
 import { findQuest, type Category, type Quest, type QuestsView } from "#src/event/quests-api.ts";
 
 /** Open, and something the player can do now: no answer of theirs in review, and not every meeting of the day had. */
@@ -26,6 +27,10 @@ export function nextStop({ upNextId, categories }: QuestsView): Quest | null {
   const named = upNextId === undefined ? undefined : findQuest(categories, upNextId);
   return named ?? firstOf(categories.flatMap((stage) => stage.quests).filter(isFree));
 }
+
+/** Whether nothing is left to do in the whole event, as Home says it: every lantern burns, and nothing is next. */
+export const isAllDone = (view: QuestsView): boolean =>
+  nextStop(view) === null && view.categories.every(({ quests }) => quests.every(isLit));
 
 /** Whether a quest of a stage played in order holds the ones after it no longer (`category_rule_lock` on the server). */
 const passed = (quest: Quest): boolean =>

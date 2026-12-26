@@ -296,10 +296,17 @@ describe("signUp", () => {
     const refusedStart = setup(ok({ player: { id: "p" } }, 201));
     expect(await signUp(refusedStart.deps, input)).toEqual({ type: "refused", problem: null });
     expect(refusedStart.started).toEqual([]);
-    expect(await signUp(setup(fail(422, "username_blocked")).deps, input)).toEqual({
+    expect(await signUp(setup(fail(422, "too_young")).deps, input)).toEqual({
       type: "refused",
       problem: MESSAGE,
     });
+    for (const code of ["username_blocked", "invalid_username"]) {
+      expect(await signUp(setup(fail(422, code)).deps, input)).toEqual({
+        type: "refused",
+        problem: MESSAGE,
+        aboutName: true,
+      });
+    }
     expect(await signUp(setup(fail(410, "signup_expired")).deps, input)).toEqual({
       type: "expired",
       problem: MESSAGE,
@@ -311,6 +318,7 @@ describe("signUp", () => {
     expect(await signUp(setup(fail(409, "username_taken")).deps, input)).toEqual({
       type: "refused",
       problem: MESSAGE,
+      aboutName: true,
       nameTaken: true,
     });
   });

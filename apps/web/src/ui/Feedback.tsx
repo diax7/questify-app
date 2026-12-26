@@ -1,5 +1,4 @@
 import type { CSSProperties, ReactNode } from "react";
-import { StateView } from "#src/ui/StateView.tsx";
 import styles from "#src/ui/surface.module.css";
 
 type Tone = "neutral" | "info" | "success" | "warning" | "danger";
@@ -89,17 +88,6 @@ export function Meter({
       <div className={styles.meterFill} style={{ inlineSize: `${Math.round(share * 100)}%` }} />
     </div>
   );
-}
-
-/**
- * The older pages' empty state, now drawn by `StateView`. A page that is rebuilt calls `StateView` itself, with the
- * picture of its place, and this goes with its last user (R21).
- */
-export function EmptyState({
-  children,
-  action,
-}: Readonly<{ children: ReactNode; action?: ReactNode }>) {
-  return <StateView title={children} action={action} />;
 }
 
 /** Secondary text: a hint, a date, a count. */

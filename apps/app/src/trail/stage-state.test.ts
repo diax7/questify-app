@@ -26,9 +26,9 @@ describe("a stage's sign", () => {
   it("counts its finished quests as the header does, and raises its flag by the server's rule", () => {
     expect(sign({})).toMatchObject({ name: "Night Souk", finished: 1, total: 3, done: false });
     expect(sign({}, three(DONE, DONE, DONE)).done).toBe(true);
-    // Done once is enough for the stage, though the quest can be done again and does not count as finished.
+    // Once is enough for both, though the quest can be done again.
     const again = three(DONE, DONE, { state: "open", repeatCap: 3, done: 1 });
-    expect(sign({}, again)).toMatchObject({ finished: 2, done: true });
+    expect(sign({}, again)).toMatchObject({ finished: 3, done: true });
   });
 
   it("sums up its points and quests on one line for when it is folded", () => {

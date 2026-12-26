@@ -84,8 +84,7 @@ const pages = (
   standing: PreviewStanding,
   categories: readonly PreviewCategory[] = ALL,
   off: readonly string[] = [],
-) =>
-  playBodies(categories, (feature) => !off.includes(feature), sampleOf(EVENT, standing, NOW), NOW);
+) => playBodies(categories, (feature) => !off.includes(feature), sampleOf(EVENT, standing, NOW));
 
 describe("the page of a quest that is still to do", () => {
   const page = pages("first");
@@ -110,7 +109,7 @@ describe("the page of a quest that is still to do", () => {
       rightCount: 0,
       earned: 0,
       completionId: null,
-      serverNow: NOW.toISOString(),
+      serverNow: EVENT.startsAt,
       current: null,
       answered: [],
     });

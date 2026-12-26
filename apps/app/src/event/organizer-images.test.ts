@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuthedResult } from "#src/api/session.ts";
-import { createImageUrls, PASSPORT_LOGO } from "#src/event/organizer-images.ts";
+import { createImageUrls, PASSPORT_LOGO, sizeFor } from "#src/event/organizer-images.ts";
 
 const EVENT = "11111111-2222-4333-8444-555555555555";
 const IMAGE = "66666666-7777-4888-8999-aaaaaaaaaaaa";
@@ -39,6 +39,56 @@ describe("the signed image URLs", () => {
     clock = AT + 271_000;
     expect(urls.known(EVENT, IMAGE)).toBeUndefined();
     expect(await urls.read(EVENT, IMAGE)).toMatchObject({ url: "https://bucket.example/2" });
+  });
+
+  it("reads the small copy and the picture itself once each", async () => {
+    const asked: string[] = [];
+    const urls = createImageUrls(
+      async ({ path }) => {
+        asked.push(path);
+        return ok({
+          url: `https://bucket.example/${asked.length}`,
+          expiresAt: new Date(AT + 300_000).toISOString(),
+        });
+      },
+      () => AT,
+    );
+    const both = () => Promise.all([urls.read(EVENT, IMAGE, "small"), urls.read(EVENT, IMAGE)]);
+    await both();
+    await both();
+    expect(asked).toEqual([
+      `/v1/events/${EVENT}/images/${IMAGE}?size=small`,
+      `/v1/events/${EVENT}/images/${IMAGE}`,
+    ]);
+    expect(urls.known(EVENT, IMAGE, "small")?.url).toBe("https://bucket.example/1");
+    expect(urls.known(EVENT, IMAGE)?.url).toBe("https://bucket.example/2");
+  });
+
+  it("asks for the whole picture where the server does not know a size yet, and only then", async () => {
+    const asked: string[] = [];
+    const reads = async (status: number) => {
+      const urls = createImageUrls(
+        async ({ path }) => {
+          asked.push(path.replace(/^.*images\//, ""));
+          return path.includes("?")
+            ? ({ kind: "error", status } as AuthedResult)
+            : ok({
+                url: "https://bucket.example/whole",
+                expiresAt: new Date(AT + 300_000).toISOString(),
+              });
+        },
+        () => AT,
+      );
+      return (await urls.read(EVENT, IMAGE, "medium"))?.url;
+    };
+    expect(await reads(404)).toBe("https://bucket.example/whole");
+    expect(asked).toEqual([`${IMAGE}?size=medium`, IMAGE]);
+    expect(await reads(503)).toBeUndefined();
+    expect(asked).toHaveLength(3);
+  });
+
+  it("asks for the small copy in a place up to 200 wide", () => {
+    expect([sizeFor(44), sizeFor(200), sizeFor(201)]).toEqual(["small", "small", undefined]);
   });
 
   it("asks the player's own passport for the logo of an event they have a stamp of", async () => {

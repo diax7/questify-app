@@ -28,6 +28,7 @@ import { Button } from "#src/ui/Button.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import type { MenuItems } from "#src/ui/Menu.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { Stack } from "#src/ui/Section.tsx";
@@ -135,7 +136,9 @@ function Nothing({
       art="invitation"
       title={t("studio.empty.invitations")}
       action={
-        asks ? <Button onClick={add}>{t("studio.empty.invitations.action")}</Button> : undefined
+        <FirstAction onClick={asks ? add : undefined}>
+          {t("studio.empty.invitations.action")}
+        </FirstAction>
       }
     />
   ) : (
@@ -155,7 +158,7 @@ function useRequestActions(language: Language, requests: Requests) {
   const open = asking || opened !== null;
   const answered = useAnswered(open, close);
   useDropDeadLink(read.state.kind === "ready" && (adding || editing !== null) && !open, close);
-  const done = (says: string) => (open ? answered({ says }) : say(says));
+  const done = (says: string) => (open ? answered({ says, settled: true }) : say(says));
   const { remove, dialog } = useRemoval(language, api, done);
   const menuOf = (campaign: InvitationCampaign): MenuItems => [
     owner &&

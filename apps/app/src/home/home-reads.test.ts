@@ -1,5 +1,7 @@
+import { DEFAULT_TERMS } from "@questify/shared";
 import { describe, expect, it, vi } from "vitest";
 import type { AuthedResult } from "#src/api/session.ts";
+import { configKeyOf } from "#src/config/remote.ts";
 import { HOMES_KEY } from "#src/event/kept-homes.ts";
 import { RECENT_KEY, type KeyValueStore } from "#src/event/launch.ts";
 import { keptMyEvents, loadInvitations, loadMyEvents } from "#src/home/home-reads.ts";
@@ -127,9 +129,9 @@ describe("what stands beside an event's name", () => {
       [paid("open"), paid("closed"), paid("without"), paid("new")],
       phone,
     );
-    const earned = { amount: 90, spendable: false };
+    const earned = { amount: 90, spendable: false, icon: "coin" };
     expect(rows.map(({ points }) => points)).toEqual([
-      { amount: 40, spendable: true },
+      { amount: 40, spendable: true, icon: "coin" },
       earned,
       earned,
       earned,
@@ -148,7 +150,7 @@ describe("what stands beside an event's name", () => {
       [pictured, event("b", { branding: { banner: null } }), event("c")],
       phoneWith(),
     );
-    expect(own?.banner).toBe("/v1/public/events/A/images/banner");
+    expect(own?.banner).toBe("/v1/public/events/A/images/banner?size=medium");
     expect([without?.banner, unsaid?.banner]).toEqual([null, null]);
   });
 
@@ -161,6 +163,34 @@ describe("what stands beside an event's name", () => {
       banner: null,
       points: null,
     });
+  });
+});
+
+/** The least an event's configuration says. */
+const BARE = { schemaVersion: 1, features: {}, tuning: {}, legal: { documents: [] } };
+
+const terms = (icon: string) => ({
+  ...DEFAULT_TERMS,
+  currency: { ...DEFAULT_TERMS.currency, icon },
+});
+const phoneShowing = (icon: string) =>
+  phoneWith({
+    ...homes(homeOf("a")),
+    [configKeyOf("a")]: { etag: null, body: { ...BARE, terms: terms(icon) } },
+  });
+const iconIn = async (read: Promise<Awaited<ReturnType<typeof loadMyEvents>>>) =>
+  (await read)?.events[0]?.points?.icon;
+const listed = (store: KeyValueStore) =>
+  loadMyEvents(sessionAnswering(ok({ events: [event("a", { score: 90, balance: 40 })] })), store);
+
+describe("the picture of an event's points", () => {
+  it("is its own once this phone knows it, in the list and before the list is there", async () => {
+    expect(await iconIn(listed(phoneShowing("gem")))).toBe("gem");
+    expect(await iconIn(keptMyEvents(phoneShowing("gem")))).toBe("gem");
+  });
+
+  it("is the coin for one this version has no picture of", async () => {
+    expect(await iconIn(listed(phoneShowing("rocket")))).toBe("coin");
   });
 });
 

@@ -23,7 +23,6 @@ declare const styles: {
   readonly headerTools: string;
   readonly link: string;
   readonly linkStrong: string;
-  readonly list: string;
   readonly meta: string;
   readonly meter: string;
   readonly meterFill: string;
@@ -52,6 +51,7 @@ declare const styles: {
   readonly tabs: string;
   readonly tail: string;
   readonly title: string;
+  readonly titleCount: string;
   readonly titleRow: string;
   readonly titled: string;
   readonly toolbar: string;

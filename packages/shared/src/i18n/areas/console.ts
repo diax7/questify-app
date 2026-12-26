@@ -445,7 +445,7 @@ export const CONSOLE_WORDS = {
   "hq.daily.wordsOn": { ar: "كلمات {date}", en: "Words for {date}" },
   "hq.daily.remove.title": { ar: "إزالة «{name}»؟", en: "Remove “{name}”?" },
   "hq.daily.removeWord.body": {
-    ar: "لن تكون هناك كلمة ({language}) في {date} حتى تُحدَّد غيرها.",
+    ar: "يبقى {date} بلا كلمة ({language}) حتى تُحدَّد غيرها.",
     en: "There is no {language} word on {date} until another is set.",
   },
   "hq.daily.removed": { ar: "أُزيل من الجدول", en: "Removed from the schedule" },
@@ -585,19 +585,19 @@ export const CONSOLE_WORDS = {
 
   // One player: the changes of their contacts, and the way back for an earlier one.
   "hq.player.changed.phone.returned": {
-    ar: "عاد رقم جوال سابق في {date}",
+    ar: "عاد رقم جوال سابق: {date}",
     en: "An earlier mobile number returned on {date}",
   },
   "hq.player.changed.phone.removed": {
-    ar: "أُزيل رقم الجوال في {date}",
+    ar: "أُزيل رقم الجوال: {date}",
     en: "The mobile number was removed on {date}",
   },
   "hq.player.changed.email.returned": {
-    ar: "عاد بريد سابق في {date}",
+    ar: "عاد بريد سابق: {date}",
     en: "An earlier email returned on {date}",
   },
   "hq.player.changed.email.removed": {
-    ar: "أُزيل البريد في {date}",
+    ar: "أُزيل البريد: {date}",
     en: "The email was removed on {date}",
   },
   "hq.player.giveBack": { ar: "إعادة وسيلة تواصل سابقة", en: "Give back an earlier contact" },
@@ -648,10 +648,10 @@ export const CONSOLE_WORDS = {
   "hq.questify.info": { ar: "كل الأوقات بتوقيت السعودية.", en: "All times are in Saudi time." },
   "hq.questify.finished": { ar: "المنجزون: {count}", en: "Done: {count}" },
   // What a campaign brings once it is published: the noun goes with its number.
-  "hq.questify.goes.one": { ar: "مهمة واحدة من {time}", en: "1 quest from {time}" },
-  "hq.questify.goes.two": { ar: "مهمتان من {time}", en: "2 quests from {time}" },
-  "hq.questify.goes.few": { ar: "{count} مهام من {time}", en: "{count} quests from {time}" },
-  "hq.questify.goes.many": { ar: "{count} مهمة من {time}", en: "{count} quests from {time}" },
+  "hq.questify.goes.one": { ar: "مهمة واحدة تبدأ في {time}", en: "1 quest from {time}" },
+  "hq.questify.goes.two": { ar: "مهمتان تبدآن في {time}", en: "2 quests from {time}" },
+  "hq.questify.goes.few": { ar: "{count} مهام تبدأ في {time}", en: "{count} quests from {time}" },
+  "hq.questify.goes.many": { ar: "{count} مهمة تبدأ في {time}", en: "{count} quests from {time}" },
   "hq.questify.held": { ar: "لا تشمل: {names}", en: "Not included: {names}" },
   // What a save is about to do: its button, and whom it reaches.
   "hq.questify.saveDraft": { ar: "حفظ المسودة", en: "Save draft" },
@@ -689,6 +689,11 @@ export const CONSOLE_WORDS = {
     en: "It leaves the app and can't come back. What players earned stays theirs.",
   },
   "hq.asSeen": { ar: "في التطبيق", en: "In the app" },
+  // Somebody else saved something here since the page was opened: nothing was sent, and what is typed is still there.
+  "hq.changedMeanwhile": {
+    ar: "تغيّر هذا أثناء عملك. راجعه ثم حاول مرة أخرى.",
+    en: "This changed while you worked. Check it and try again.",
+  },
 
   // The catalog: achievements, the levels and what they give, Questify's items, event templates and the XP that is paid.
   "hq.catalog.search": { ar: "بحث في الكتالوج", en: "Search catalog" },

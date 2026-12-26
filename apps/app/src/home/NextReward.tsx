@@ -8,9 +8,9 @@ import { Card } from "#src/components/Card.tsx";
 import { Meter } from "#src/components/Meter.tsx";
 import { Row, Rows } from "#src/components/Row.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
-import { ItemPreview } from "#src/questify/ItemPreview.tsx";
 import { levelProgress, type QuestifyLevel } from "#src/questify/level.ts";
 import { LevelBadge } from "#src/questify/LevelBadge.tsx";
+import { GiftAhead } from "#src/questify/NextGift.tsx";
 
 /** How far the next level is, and what waits there on the player's own character. */
 function Level({ me, level }: Readonly<{ me: Me; level: QuestifyLevel }>) {
@@ -39,10 +39,11 @@ function Level({ me, level }: Readonly<{ me: Me; level: QuestifyLevel }>) {
       </View>
       {nextReward ? (
         <View
+          accessible
           accessibilityRole="image"
           accessibilityLabel={t("locker.next", { item: nextReward.name[language] })}
         >
-          <ItemPreview item={nextReward} me={me} size={60} locked />
+          <GiftAhead item={nextReward} level={level.level + 1} me={me} />
         </View>
       ) : null}
     </Card>

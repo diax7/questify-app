@@ -11,6 +11,8 @@ export type Camera = Readonly<{
   act: () => void;
   /** The phone's question is open. */
   asking: boolean;
+  /** How many times the person asked for the camera and was refused all the same. */
+  noes: number;
   /** Whether the light is on; `undefined` where there is no light to turn on. */
   light: boolean | undefined;
   turnLight: () => void;
@@ -36,14 +38,19 @@ function usePermission(needed: boolean) {
   const [permission, request, read] = useCameraPermissions({ get: false });
   const [asked, setAsked] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [noes, setNoes] = useState(0);
   const opened = useRef(false);
   const granted = permission?.granted === true;
   const ask = async () => {
     opened.current = true;
     setAsking(true);
-    await request().catch(() => undefined);
+    const answer = await request().catch(() => undefined);
     setAsking(false);
     setAsked(true);
+    return answer?.granted === true;
+  };
+  const askAgain = async () => {
+    if (!(await ask())) setNoes((now) => now + 1);
   };
   const latest = useRef(ask);
   latest.current = ask;
@@ -59,7 +66,7 @@ function usePermission(needed: boolean) {
       here = false;
     };
   }, [needed, granted, read]);
-  return { permission, asked, asking, ask };
+  return { permission, asked, asking, noes, askAgain };
 }
 
 /** A yes that ends when the screen is left. */
@@ -73,13 +80,13 @@ function useWhile(inFront: boolean) {
 export function useCamera(on = true): Camera {
   const inFront = useInFront();
   const running = on && inFront;
-  const { permission, asked, asking, ask } = usePermission(running);
+  const { permission, asked, asking, noes, askAgain } = usePermission(running);
   // Leaving the screen turns the light off, and a camera that another app held gets a new chance on return.
   const [lit, setLit] = useWhile(inFront);
   const [broken, setBroken] = useWhile(inFront);
   const state = cameraState({ permission, asked, broken, running });
   const ways: Partial<Record<CameraState, () => void>> = {
-    refused: () => void ask(),
+    refused: () => void askAgain(),
     blocked: () => void Linking.openSettings().catch(() => undefined),
     broken: () => setBroken(false),
   };
@@ -87,6 +94,7 @@ export function useCamera(on = true): Camera {
     state,
     act: () => ways[state]?.(),
     asking,
+    noes,
     light: state === "live" && platform !== "web" ? lit : undefined,
     turnLight: () => setLit((now) => !now),
     didNotStart: () => setBroken(true),

@@ -56,6 +56,7 @@ function Setting({
   const action = t("studio.row.edit");
   const edit = forms && (
     <Button
+      changes
       size="sm"
       aria-label={t("liveOps.rowAction", { action, name: title })}
       onClick={() => forms.edit(name)}

@@ -77,7 +77,7 @@ export function useJoinDrawer(
   const shown = changes && (asks || Object.values(things).some((one) => one !== null));
   const answered = useAnswered(shown, close);
   useDropDeadLink(settled && (adding || editing !== null) && !shown, close);
-  const done = (says: string) => (shown ? answered({ says }) : say(says));
+  const done = (says: string) => (shown ? answered({ says, settled: true }) : say(says));
   return { drawers, asks, ...things, shown, done };
 }
 

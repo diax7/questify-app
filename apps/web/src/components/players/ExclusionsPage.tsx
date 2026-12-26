@@ -17,6 +17,7 @@ import { Badge } from "#src/ui/Feedback.tsx";
 import { Icon } from "#src/ui/Icon.tsx";
 import { infoTip } from "#src/ui/info.tsx";
 import { List, ListRow } from "#src/ui/ListRow.tsx";
+import { FirstAction } from "#src/ui/MainAction.tsx";
 import { PageHeader } from "#src/ui/PageHeader.tsx";
 import { PageState } from "#src/ui/PageState.tsx";
 import { Stack } from "#src/ui/Section.tsx";
@@ -75,7 +76,7 @@ function Nobody({
     <StateView
       art="podium"
       title={t("studio.empty.notRanked")}
-      action={add === undefined ? undefined : <Button onClick={add}>{t("exclusions.add")}</Button>}
+      action={<FirstAction onClick={add}>{t("exclusions.add")}</FirstAction>}
     />
   );
 }

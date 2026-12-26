@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createRanking, type RankingView } from "#src/ranking/ranking";
+import type { RankingStore } from "#src/ranking/store";
 import { TEST_DATABASE_URL } from "#test/support/test-db";
 import { questifyFixture, type QuestifyFixture } from "#test/support/questify";
+
+const board = (seen: RankingView) => seen.rows.map((row) => [row.rank, row.username, row.score]);
+const mine = ({ me, total }: RankingView) => [me?.rank, me?.score, me?.nextScore, total];
 
 /**
  * The final-rank snapshot (T-403, migration 0065, ADR-275): written once with result_place at confirmation, from one
@@ -97,6 +102,116 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("final ranks (database)", () =>
     expect(Number(once[0]?.n) - Number(before[0]?.n)).toBe(12);
     await f.owner("SELECT backfill_final_ranks()");
     expect(await f.owner<{ n: string }>("SELECT count(*) AS n FROM final_rank")).toEqual(once);
+  });
+
+  /** An event that is over with so many players, 100 points for the last, 10 more for each before. */
+  const over = async (count: number) => {
+    const event = await f.newEvent();
+    const players: { id: string; enrollment: string; name: string; score: number }[] = [];
+    for (let n = count; n > 0; n -= 1) {
+      const id = await f.newPlayer();
+      const enrollment = await f.join(event, id);
+      const score = 90 + 10 * n;
+      await f.earn(event, enrollment, { points: score });
+      players.push({ id, enrollment, name: await f.usernameOf(id), score });
+    }
+    return { event, players };
+  };
+  /** The ranking as the player reads it; `store` is Redis' copy, none unless given. */
+  const read = async (event: string, player: string | undefined, store?: RankingStore) => {
+    const logs: unknown[] = [];
+    const ranking = createRanking({ pool: f.pool, store, log: (...line) => logs.push(line) });
+    const seen = await ranking.read(event, player ?? "");
+    expect(logs).toEqual([]);
+    if (typeof seen === "string") throw new Error(seen);
+    return seen;
+  };
+  /** A copy that must not be asked: every call of it is an error. */
+  const silent = new Proxy({} as RankingStore, {
+    get: (_, call) => () => Promise.reject(new Error(`asked the copy: ${String(call)}`)),
+  });
+
+  describe("the ranking after the results (FR-606)", () => {
+    it("answers with the kept places, whoever leaves, is banned or deletes the account afterwards", async () => {
+      const { event, players } = await over(12);
+      const last = players[11];
+      const before = await read(event, last?.id);
+      expect(mine(before)).toEqual([12, 100, 110, 12]);
+      expect(await f.confirm(event)).toBe("confirmed");
+      expect(await read(event, last?.id, silent)).toEqual(before);
+      await f.owner("UPDATE enrollment SET status = 'left' WHERE id = $1", [
+        players[1]?.enrollment,
+      ]);
+      await f.owner("UPDATE enrollment SET status = 'banned' WHERE id = $1", [
+        players[2]?.enrollment,
+      ]);
+      await f.asPlayer(players[3]?.id ?? "", "SELECT * FROM erase_player($1, true, $2)", [
+        await f.deletionToken(players[3]?.id ?? ""),
+        randomUUID(),
+      ]);
+      const after = await read(event, last?.id, silent);
+      expect(mine(after)).toEqual([12, 100, 110, 12]);
+      expect(board(after)).toEqual(
+        players.slice(0, 10).map(({ name, score }, n) => [n + 1, n === 3 ? null : name, score]),
+      );
+      // Of a deleted account the place stays, and nothing of the player.
+      expect(after.rows[3]).toMatchObject({ hidden: true, avatar: null, equipment: null });
+      expect(after.rows.filter((row) => row.hidden)).toHaveLength(1);
+      expect(mine(await read(event, players[0]?.id, silent))).toEqual([1, 210, null, 12]);
+    });
+
+    it("keeps the points as they stood at the results, though some are given back later", async () => {
+      const { event, players } = await over(12);
+      await f.confirm(event);
+      for (const back of [players[4], players[10], players[11]]) {
+        await f.earn(event, back?.enrollment ?? "", { points: 500 });
+      }
+      const seen = await read(event, players[11]?.id, silent);
+      expect(mine(seen)).toEqual([12, 100, 110, 12]);
+      expect(board(seen)).toEqual(
+        players.slice(0, 10).map(({ name, score }, n) => [n + 1, name, score]),
+      );
+    });
+
+    it("follows who is there until the results are confirmed, and gives no place without points", async () => {
+      const { event, players } = await over(3);
+      await f.owner("UPDATE enrollment SET status = 'left' WHERE id = $1", [
+        players[0]?.enrollment,
+      ]);
+      expect(mine(await read(event, players[2]?.id))).toEqual([2, 100, 110, 2]);
+      const idle = await f.newPlayer();
+      await f.join(event, idle);
+      await f.confirm(event);
+      // The one who had left before stands in no place, also when they come back.
+      await f.owner("UPDATE enrollment SET status = 'active' WHERE id = $1", [
+        players[0]?.enrollment,
+      ]);
+      expect(mine(await read(event, players[0]?.id, silent))).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        2,
+      ]);
+      expect(await read(event, idle, silent)).toMatchObject({ me: null, total: 2 });
+    });
+
+    it("hides a player the reader blocked, and answers no one who does not play the event", async () => {
+      const { event, players } = await over(2);
+      await f.confirm(event);
+      await f.owner("INSERT INTO player_block (blocker_id, blocked_id) VALUES ($1, $2)", [
+        players[1]?.id,
+        players[0]?.id,
+      ]);
+      const seen = await read(event, players[1]?.id, silent);
+      expect(seen.rows[0]).toMatchObject({ rank: 1, username: null, hidden: true, score: 110 });
+      const kept = (player: string) =>
+        f.asPlayer(player, "SELECT place FROM ranking_kept($1, 10)", [event]);
+      expect(await kept(players[1]?.id ?? "")).toHaveLength(2);
+      expect(await kept(await f.newPlayer())).toEqual([]);
+      await expect(
+        f.db.outsider.query("SELECT * FROM public.ranking_kept($1, 10)", [event]),
+      ).rejects.toThrow(/permission denied/);
+    });
   });
 
   it("keeps the rank and the earned tier on an erased player's tombstone", async () => {

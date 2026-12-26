@@ -49,6 +49,25 @@ describe("news that comes by itself", () => {
     await news.leaves();
   });
 
+  it("goes on with the seconds it has left when a sheet covered it, and starts the next line with all of them", async () => {
+    const news = await runHook(() => useNotices(true));
+    await news.does(() => news.now().add([wanderer, quest]));
+    await news.does(() => vi.advanceTimersByTime(NOTICE_MS - 1000));
+    const covered: (() => void)[] = [];
+    await news.does(() => void covered.push(sheetOpened()));
+    expect(news.now().shown).toBeUndefined();
+    await news.does(() => vi.advanceTimersByTime(NOTICE_MS));
+    await news.does(() => covered.forEach((closed) => closed()));
+    expect(news.now().shown).toEqual(wanderer);
+    await news.does(() => vi.advanceTimersByTime(1000));
+    expect(news.now().shown).toEqual(quest);
+    await news.does(() => vi.advanceTimersByTime(NOTICE_MS - 1));
+    expect(news.now().shown).toEqual(quest);
+    await news.does(() => vi.advanceTimersByTime(1));
+    expect(news.now().shown).toBeUndefined();
+    await news.leaves();
+  });
+
   it("waits for a moment on the page, also when a sheet closes before it", async () => {
     const news = await runHook(() => useNotices(true));
     const closed = sheetOpened();

@@ -36,15 +36,17 @@ export function GuestsOnly({
       only ? t("office.onlyGuests", { count: formatNumber(guests, language) }) : undefined,
   });
   const label = t("joinRules.guestListOnly");
+  const asks = add !== undefined && guestsFirst(setup);
   return (
     <ListRow
-      tight
+      // On a phone a switch stands beside the words, and a button with words of its own under them.
+      tight={!asks}
       language={language}
       icon="list"
       title={label}
       state={on && guests === 0 ? <Badge tone="warning">{t("guests.empty")}</Badge> : undefined}
       action={
-        add !== undefined && guestsFirst(setup) ? (
+        asks ? (
           <AddGuests language={language} add={add} />
         ) : (
           <OnOff

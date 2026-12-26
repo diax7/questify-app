@@ -23,12 +23,15 @@ function Kept({
   tear,
   pales,
   landed,
+  told,
   children,
 }: Piece &
   Readonly<{
     pales: Animated.Value;
     /** The seal is on it, and the used paper lies over the green one. */
     landed: boolean;
+    /** What became of it is news. */
+    told: boolean;
     children: (used: boolean) => ReactNode;
   }>) {
   const { kept } = LIES[along];
@@ -43,7 +46,7 @@ function Kept({
       {tear === "whole" ? null : (
         <>
           <Animated.View
-            accessibilityRole={tears ? "alert" : undefined}
+            accessibilityRole={tears || told ? "alert" : undefined}
             aria-hidden={tears && !landed}
             style={[tears && s.over, { opacity: pales }]}
           >
@@ -85,13 +88,18 @@ function Small({
 }
 
 /** The desk's seal over the torn edge. It is `pressed` on while the ticket is torn, and was there before on a torn one. */
-function Seal({ along, tear, pressed }: Piece & Readonly<{ pressed: boolean }>) {
-  const size = SEALS[along];
+function Seal({
+  along,
+  tear,
+  pressed,
+  size,
+}: Piece & Readonly<{ pressed: boolean; size: number }>) {
   const torn = tear === "torn";
   if (!torn && !pressed) return null;
   const face = <Art name="check" size={size} />;
+  const beside = along === "down" && { end: ON_PAPER - size };
   return (
-    <View pointerEvents="none" style={[s.seal, LIES[along].seal]}>
+    <View pointerEvents="none" style={[s.seal, LIES[along].seal, beside]}>
       {torn ? (
         face
       ) : (
@@ -105,18 +113,24 @@ function Seal({ along, tear, pressed }: Piece & Readonly<{ pressed: boolean }>) 
 
 type Width = number | undefined;
 
-/** The width of the small piece beside the other one: on a small phone the prize's name needs the room more. */
-function useSmallWidth(along: Along): Width {
-  const small = useSmallPhone();
-  if (along === "across") return undefined;
-  return small ? 78 : 92;
-}
-
-/** How large the seal is on either ticket. */
-const SEALS = { down: 60, across: 72 } as const;
-/** How far the seal of a large ticket stands from its end, and what the last line of its words leaves free for it. */
+/** So much of the seal of a small ticket lies on the paper, and what the words beside it leave free for it. */
+const ON_PAPER = 17;
+export const SEAL_BESIDE = ON_PAPER + 4;
+/** How large the seal of a large ticket is, how far it stands from the end, and what the last line of words leaves free. */
+const LARGE = 72;
 const SEAL_END = 18;
-export const SEAL_ROOM = SEAL_END + SEALS.across + 12;
+export const SEAL_ROOM = SEAL_END + LARGE + 12;
+
+/**
+ * How wide the small piece beside the other one is, how large the seal, and how far that reaches `beyond` the torn edge. On
+ * a small phone the words need the room more.
+ */
+function useSizes(along: Along): Readonly<{ width: Width; seal: number; beyond: Width }> {
+  const small = useSmallPhone();
+  if (along === "across") return { width: undefined, seal: LARGE, beyond: undefined };
+  const seal = small ? 48 : 60;
+  return { width: small ? 78 : 92, seal, beyond: seal - ON_PAPER + 4 };
+}
 
 /**
  * A ticket: the piece the player keeps, and the small one the desk takes. Green while it waits and cream, torn and sealed
@@ -142,21 +156,21 @@ export function Ticket({
     kept: (used: boolean) => ReactNode;
     children: ReactNode;
   }>) {
-  const { falls, pales, pressed, landed } = useTear(tear);
-  useAloud(landed ? said : null);
-  const width = useSmallWidth(along);
-  const { frame, shade, room, beyond } = LIES[along];
+  const { falls, pales, pressed, landed, told } = useTear(tear, stays === true);
+  useAloud(told ? said : null);
+  const { width, seal, beyond } = useSizes(along);
+  const { frame, shade, room } = LIES[along];
   const piece = { along, tear };
   const torn = tear === "torn";
-  // Room for the piece that fell off, or for the half of the seal that reaches over the edge.
-  const edge = stays ? { marginEnd: width } : beyond;
+  // Room for the piece that fell off, or for what of the seal reaches over the edge.
+  const edge = { marginEnd: stays ? width : beyond };
   return (
     <View style={[frame, tear === "whole" && shade]}>
       <View style={[room, torn && sealed && edge]}>
-        <Kept {...piece} pales={pales} landed={landed}>
+        <Kept {...piece} pales={pales} landed={landed} told={told}>
           {kept}
         </Kept>
-        {sealed ? <Seal {...piece} pressed={pressed} /> : null}
+        {sealed ? <Seal {...piece} pressed={pressed} size={seal} /> : null}
       </View>
       {torn ? null : (
         <Small {...piece} width={width} falls={falls}>
@@ -181,8 +195,7 @@ const LIES = {
     frame: { flexDirection: "row" },
     shade: { borderRadius: OUTER, boxShadow: "0 9px 20px #120803A6" },
     room: { flex: 1 },
-    beyond: { marginEnd: SEALS.down / 2 + 4 },
-    seal: { top: 0, bottom: 0, end: -SEALS.down / 2, justifyContent: "center" },
+    seal: { top: 0, bottom: 0, justifyContent: "center" },
     kept: {
       flexGrow: 1,
       borderTopStartRadius: OUTER,
@@ -205,7 +218,6 @@ const LIES = {
     // Only below it: beside it the page would cut the shadow off.
     shade: { borderRadius: OUTER, boxShadow: "0 14px 16px -10px #3A241080" },
     room: {},
-    beyond: {},
     // Over the torn edge, below the line with the name.
     seal: { bottom: -28, end: SEAL_END },
     kept: {

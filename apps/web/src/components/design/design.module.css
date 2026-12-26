@@ -116,10 +116,6 @@ html:has(.top) {
 }
 
 @media (max-width: 40rem) {
-  .top h1 {
-    font-size: var(--text-xl);
-  }
-
   .top .preview {
     padding-inline: var(--space-md);
   }

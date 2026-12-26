@@ -6,8 +6,10 @@ import { eventApi, type EventInfo } from "#src/components/organizer/EventScope.t
 import {
   EVERY_FIELD,
   detailsOf,
+  movedAlong,
   openTo,
   problemsOf,
+  sentOf,
   type DetailField,
   type Details,
 } from "#src/lib/event-details.ts";
@@ -32,18 +34,24 @@ const NONE: ReadonlySet<DetailField> = new Set();
 /**
  * The state of the Details form: the event as it is saved, what was typed over it, and what is wrong with that. A field
  * is checked when it is left and when Save is pressed. A save that changes who can join, or when the event runs, asks
- * first (FR-1820, FR-1031).
+ * first (FR-1820, FR-1031). When the event is read again, what was typed stays over it and nothing else.
  */
 export function useDetails(info: EventInfo, read: EventView, again: () => Promise<void>) {
-  const [event, setEvent] = useState(read);
-  useEffect(() => setEvent(read), [read]);
-  const [typed, setTyped] = useState<Details>(() => detailsOf(read));
+  const [{ event, typed }, setState] = useState(() => ({ event: read, typed: detailsOf(read) }));
+  useEffect(
+    () =>
+      setState((state) =>
+        state.event === read
+          ? state
+          : { event: read, typed: movedAlong(state.typed, state.event, read) },
+      ),
+    [read],
+  );
   const [seen, setSeen] = useState(NONE);
   const [asking, setAsking] = useState<SaveQuestion | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const start = (from: EventView) => {
-    setEvent(from);
-    setTyped(detailsOf(from));
+    setState({ event: from, typed: detailsOf(from) });
     setSeen(NONE);
   };
   const { saving, savedAt, refused, forget, save } = useFormSave(info.language, {
@@ -55,23 +63,24 @@ export function useDetails(info: EventInfo, read: EventView, again: () => Promis
     again,
   });
   const details = openTo(typed, event);
+  const sent = sentOf(details, event);
   const found = problemsOf(typed, event);
   const send = () => {
     setAsking(null);
     if (form.current !== null) {
-      void save(form.current, editBodyOf(details, draftOf(event)));
+      void save(form.current, editBodyOf(sent, draftOf(event)));
     }
   };
   return {
     event,
     details,
     problems: { ...refused, ...shownProblems(found, seen) },
-    unsaved: hasUnsavedEdits(details, event),
+    unsaved: hasUnsavedEdits(sent, event),
     saving,
     savedAt,
     asking,
     change: (patch: Partial<Details>) => {
-      setTyped((before) => ({ ...before, ...patch }));
+      setState((state) => ({ ...state, typed: { ...state.typed, ...patch } }));
       forget();
     },
     left: (field: DetailField) => setSeen((before) => new Set([...before, field])),
@@ -79,12 +88,12 @@ export function useDetails(info: EventInfo, read: EventView, again: () => Promis
       start(event);
       forget();
     },
-    submit: (sent: HTMLFormElement) => {
-      form.current = sent;
+    submit: (submitted: HTMLFormElement) => {
+      form.current = submitted;
       setSeen(EVERY_FIELD);
       const question = saveQuestion(details, event);
       if (Object.keys(found).length > 0) {
-        focusFirst(sent);
+        focusFirst(submitted);
       } else if (question === null) {
         send();
       } else {

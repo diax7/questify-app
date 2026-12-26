@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   flashEnd,
   knowsAll,
-  lastHour,
+  lastMinutes,
   nextOpening,
+  paysTwice,
   runningNow,
   secondsCount,
 } from "#src/event/running-now.ts";
@@ -162,6 +163,27 @@ describe("the quests behind it", () => {
     expect(flashEnd(done, "race")).toBeNull();
   });
 
+  it("says that an open quest pays twice, only while its boost runs", () => {
+    const twofold = { multiplier: 2, endsAt: at(20) };
+    const quests = aList(
+      aStage("gate", [
+        aQuest("now", { boost: twofold }),
+        aQuest("done", { boost: twofold, state: "done" }),
+        aQuest("over", { boost: { multiplier: 2, endsAt: at(-1) } }),
+        aQuest("plain"),
+      ]),
+    );
+    const twice = (id: string) => paysTwice(quests, id, NOW);
+    expect(["now", "done", "over", "plain", "elsewhere"].map(twice)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(paysTwice(null, "now", NOW)).toBe(false);
+  });
+
   it("names the next opening of a quest that is still to do", () => {
     const quests = aList(
       aStage("gate", [
@@ -179,11 +201,11 @@ describe("the quests behind it", () => {
 });
 
 describe("the time left", () => {
-  it("counts by the second in the last hour only", () => {
-    expect(secondsCount(at(59), NOW)).toBe(true);
-    expect(secondsCount(at(60), NOW)).toBe(false);
-    expect(lastHour(at(60), NOW)).toBeNull();
-    expect(lastHour(new Date(NOW + 761_000).toISOString(), NOW)).toBe("12:41");
-    expect(lastHour(at(-1), NOW)).toBe("0:00");
+  it("counts by the second in the last ten minutes only, as a poll does", () => {
+    expect(secondsCount(at(9), NOW)).toBe(true);
+    expect(secondsCount(at(10), NOW)).toBe(false);
+    expect(lastMinutes(at(10), NOW)).toBeNull();
+    expect(lastMinutes(new Date(NOW + 581_000).toISOString(), NOW)).toBe("9:41");
+    expect(lastMinutes(at(-1), NOW)).toBe("0:00");
   });
 });

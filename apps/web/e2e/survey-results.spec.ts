@@ -150,14 +150,14 @@ test("opens a session's survey results from its row on the agenda", async ({ pag
   await makeQuest(page, eventOf(page), { ar: "رأيك في الجلسة" }, asked);
 
   await page.goto(base + "/sessions");
-  await page.getByRole("button", { name: "Add a session" }).first().click();
-  const added = page.getByRole("dialog", { name: "Add a session" });
+  await page.getByRole("button", { name: "Add session" }).first().click();
+  const added = page.getByRole("dialog", { name: "Add session" });
   await added.getByLabel("Title in English").fill("Closing talk");
   await added.getByLabel(/^Starts/).fill("2030-11-01T10:00");
   await added.getByLabel(/^Ends/).fill("2030-11-01T11:00");
   await openFold(added, "More options");
   await added.getByLabel(/^Linked/).selectOption({ label: "رأيك في الجلسة" });
-  await added.getByRole("button", { name: "Add a session" }).click();
+  await added.getByRole("button", { name: "Add session" }).click();
   await expect(added).toHaveCount(0);
 
   await page.getByRole("link", { name: "Closing talk" }).click();

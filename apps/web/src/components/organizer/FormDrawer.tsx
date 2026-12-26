@@ -3,6 +3,7 @@
 import type { Language } from "@questify/shared";
 import { useContext, useId, type ReactNode, type RefObject } from "react";
 import { Awaited, type Needed } from "#src/components/organizer/Awaited.tsx";
+import { useFirstOnceThere } from "#src/components/organizer/use-first-once-there.ts";
 import { useTranslator } from "#src/components/TermsScope.tsx";
 import { useOnline } from "#src/lib/use-online.ts";
 import { UnsavedHost, useReportUnsaved } from "#src/lib/use-unsaved.ts";
@@ -108,6 +109,7 @@ export function FormDrawer({
   const id = useId();
   const readOnly = useReadOnly();
   const there = needs === undefined || needs.state.kind === "ready";
+  useFirstOnceThere(first, there);
   return (
     <Drawer
       language={language}

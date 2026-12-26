@@ -29,8 +29,6 @@ export const EDITOR_WORDS = {
   "editors.scan.operator": { ar: "{operatorOne}", en: "{operatorOneCap}" },
   "editors.lacks.off": { ar: "النوع متوقف", en: "Switched off" },
   "editors.lacks.description": { ar: "بلا وصف", en: "No description" },
-  "editors.lacks.arabic": { ar: "بلا عربية", en: "No Arabic" },
-  "editors.lacks.english": { ar: "بلا إنجليزية", en: "No English" },
 
   "editors.nameAr": { ar: "الاسم بالعربية", en: "Name in Arabic" },
   "editors.nameEn": { ar: "الاسم بالإنجليزية", en: "Name in English" },

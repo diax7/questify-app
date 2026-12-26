@@ -131,7 +131,7 @@ describe("the one-page report", () => {
     expect(report.quests).toHaveLength(REPORT_LIMITS.quests);
     expect(report.rewards.map((one) => [one.name.en, one.redeemed])).toEqual([
       ["Hoodie", 30],
-      ["Cap", null],
+      ["Cap", "more"],
       ["Mug", null],
     ]);
   });
@@ -153,7 +153,7 @@ describe("the one-page report", () => {
     const [first] = build([survey(12)]).surveys;
     const choices = first?.questions[0]?.choices;
     expect(first?.questions[0]?.answered).toBe(12);
-    expect(choices?.map((choice) => choice.count)).toEqual([null, null]);
+    expect(choices?.map((choice) => choice.count)).toEqual([null, "more"]);
   });
 
   it("keeps the larger choices when a lone small one is hidden among several", () => {
@@ -165,8 +165,10 @@ describe("the one-page report", () => {
       { id: "y", text: text("Food"), count: 20 },
       { id: "z", text: text("Music"), count: 17 },
     ];
-    const [first] = build([wide]).surveys;
-    expect(first?.questions[0]?.choices?.map((choice) => choice.count)).toEqual([null, 20, null]);
+    const report = build([wide]);
+    const [first] = report.surveys;
+    expect(first?.questions[0]?.choices?.map((choice) => choice.count)).toEqual([null, 20, "more"]);
+    expect(reportSchema.parse(report)).toEqual(report);
   });
 
   it("counts written answers from the number answered, not from the quotes the door sends", () => {

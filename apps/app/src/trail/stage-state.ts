@@ -28,7 +28,7 @@ export type StageView = Readonly<{
   name: string;
   /** Finished by the server's rule: its flag is up. */
   done: boolean;
-  /** Its finished quests of all, as the header and Home count them. */
+  /** How many of its lanterns burn, as the header and Home count them. */
   finished: number;
   total: number;
   /** Why none of its quests can be played yet, or null. */

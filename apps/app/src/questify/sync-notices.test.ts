@@ -57,8 +57,10 @@ describe("syncNotices", () => {
       ...none,
       achievements: [{ id: "events-attended", tier: "bronze" as const, xp: 50 }],
     };
-    expect(linesOf(sync, catalog, "en")).toEqual(["New achievement: Wanderer (Bronze), +50 XP"]);
-    expect(linesOf(sync, catalog, "ar")).toEqual(["إنجاز جديد: رحّالة (برونزي)، ‎+50 XP"]);
+    expect(linesOf(sync, catalog, "en")).toEqual([
+      "New achievement: Wanderer (Bronze), +50\u00a0XP",
+    ]);
+    expect(linesOf(sync, catalog, "ar")).toEqual(["إنجاز جديد: رحّالة (برونزي)، ‎+50\u00a0XP"]);
   });
 
   it("leaves the XP out when the tier paid none (the amount set to 0)", () => {
@@ -79,7 +81,9 @@ describe("syncNotices", () => {
         { id: "events-attended", tier: "silver" as const, xp: 150 },
       ],
     };
-    expect(linesOf(sync, catalog, "en")).toEqual(["New achievement: Wanderer (Gold), +500 XP"]);
+    expect(linesOf(sync, catalog, "en")).toEqual([
+      "New achievement: Wanderer (Gold), +500\u00a0XP",
+    ]);
   });
 
   it("still tells the player when the catalog did not load or does not know the achievement", () => {
@@ -87,8 +91,8 @@ describe("syncNotices", () => {
       ...none,
       achievements: [{ id: "events-attended", tier: "silver" as const, xp: 150 }],
     };
-    expect(linesOf(sync, null, "en")).toEqual(["You unlocked a new achievement, +150 XP"]);
-    expect(linesOf(sync, [], "ar")).toEqual(["فتحت إنجازًا جديدًا، ‎+150 XP"]);
+    expect(linesOf(sync, null, "en")).toEqual(["You unlocked a new achievement, +150\u00a0XP"]);
+    expect(linesOf(sync, [], "ar")).toEqual(["فتحت إنجازًا جديدًا، ‎+150\u00a0XP"]);
   });
 
   it("says each Questify quest with its XP, in Western digits", () => {
@@ -102,8 +106,10 @@ describe("syncNotices", () => {
         },
       ],
     };
-    expect(linesOf(sync, catalog, "en")).toEqual(["Quest done: Play in 2 cities (+300 XP)"]);
-    expect(linesOf(sync, catalog, "ar")).toEqual(["أنجزت مهمة: العب في مدينتين (\u200e+300 XP)"]);
+    expect(linesOf(sync, catalog, "en")).toEqual(["Quest done: Play in 2 cities (+300\u00a0XP)"]);
+    expect(linesOf(sync, catalog, "ar")).toEqual([
+      "أنجزت مهمة: العب في مدينتين (\u200e+300\u00a0XP)",
+    ]);
   });
 
   it("counts a level-up alone as something written, with no toast of its own", () => {
@@ -129,10 +135,10 @@ describe("syncNotices", () => {
       },
     };
     expect(linesOf(sync, catalog, "en")).toEqual([
-      "Streak of 3 days! +50 XP",
-      "Streak of 7 days! +100 XP",
+      "Streak of 3 days! +50\u00a0XP",
+      "Streak of 7 days! +100\u00a0XP",
     ]);
-    expect(linesOf(sync, catalog, "ar")[0]).toBe("سلسلة 3 أيام! ‎+50 XP");
+    expect(linesOf(sync, catalog, "ar")[0]).toBe("سلسلة 3 أيام! ‎+50\u00a0XP");
   });
 
   it("makes no streak toast when nothing was paid or the streak is off, and counts a paid milestone as written", () => {
@@ -164,9 +170,9 @@ describe("syncNotices", () => {
       ],
     };
     expect(linesOf(sync, catalog, "en")).toEqual([
-      "New achievement: Wanderer (Gold), +300 XP",
+      "New achievement: Wanderer (Gold), +300\u00a0XP",
       "New reward: Whale ring",
-      "Quest done: A quest (+10 XP)",
+      "Quest done: A quest (+10\u00a0XP)",
     ]);
     expect(linesOf(sync, catalog, "ar")[1]).toBe("مكافأة جديدة: إطار الحوت");
   });

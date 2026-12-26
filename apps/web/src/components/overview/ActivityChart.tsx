@@ -140,7 +140,6 @@ export function ActivityLines({
   return (
     <Section
       title={t("studio.activity")}
-      look="sub"
       actions={
         today === null ? undefined : (
           <Tabs

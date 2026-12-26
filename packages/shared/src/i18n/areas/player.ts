@@ -9,8 +9,8 @@ export const PLAYER_WORDS = {
   "me.lightOff": { ar: "أطفئ الإضاءة", en: "Turn off the light" },
   "me.cameraFailed": { ar: "تعذّر تشغيل الكاميرا", en: "Couldn't start the camera" },
   "me.cameraBrowser": {
-    ar: "اسمح بالكاميرا من إعدادات المتصفح",
-    en: "Allow the camera in your browser's settings",
+    ar: "اسمح بالكاميرا من إعدادات المتصفح.",
+    en: "Allow the camera in your browser's settings.",
   },
   // Signing out in a browser without a connection: the button beside it is `common.retry`.
   "me.signOutFailed": { ar: "تعذّر تسجيل الخروج", en: "Couldn't sign out" },
@@ -28,7 +28,7 @@ export const PLAYER_WORDS = {
   "me.todayAt": { ar: "اليوم، {time}", en: "Today, {time}" },
   "me.tomorrowAt": { ar: "غدًا، {time}", en: "Tomorrow, {time}" },
   // You: the level and what comes next, the book of stamps, and the way out of an event (FR-1703).
-  "me.toGo": { ar: "بقي {xp} XP", en: "{xp} XP to go" },
+  "me.toGo": { ar: "بقي {xp}\u00a0XP", en: "{xp}\u00a0XP to go" },
   "me.of": { ar: "{done} من {total}", en: "{done} of {total}" },
   // Of the events, cities or quests a Questify quest counts: each of them is feminine in Arabic.
   "me.oneLeft": { ar: "بقيت واحدة", en: "1 left" },

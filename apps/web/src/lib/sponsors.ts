@@ -108,3 +108,7 @@ export const presentedBy = (sponsor: TeamSponsor, choices: TagChoices): readonly
 /** The names of what a sponsor presents, in the same order. */
 export const taggedLabels = (sponsor: TeamSponsor, choices: TagChoices): string[] =>
   presentedBy(sponsor, choices).map(({ label }) => label);
+
+/** How many souvenirs a sponsor presents that have no name here: the list of them was not shown to who looks. */
+export const unnamedSouvenirs = (sponsor: TeamSponsor, listed: boolean): number =>
+  listed ? 0 : sponsor.tags.filter(({ kind }) => kind === "souvenir").length;

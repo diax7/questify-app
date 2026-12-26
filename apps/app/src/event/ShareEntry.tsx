@@ -27,7 +27,7 @@ function Message({ message, link }: Readonly<{ message: string; link: string | n
         accessibilityLabel={`${t("play.share.message")} ${shareText(message, link)}`}
         style={s.message}
       >
-        <AppText>{message}</AppText>
+        <AppText own>{message}</AppText>
         {link === null ? null : (
           <AppText muted style={s.link}>
             {link}

@@ -91,8 +91,29 @@ const UNKNOWN_QUEST: QuestPictures = {
   seal: IDEA_ART.done,
 };
 
-export const questArt = (type: string): QuestPictures =>
-  isQuestType(type) ? QUEST_ART[type] : UNKNOWN_QUEST;
+/** A quest that asks for a photo and nothing else: the letter with the feather is an answer in words. */
+const PHOTO_QUEST: QuestPictures = {
+  icon: IDEA_ART.photo,
+  scene: "scene-photo",
+  seal: "seal-photo",
+};
+
+/** What a quest's pictures go by: its type, or `photo` for an answer that can only be a photo. */
+export function pictureKind({
+  type,
+  submission,
+}: Readonly<{
+  type: string;
+  submission?: Readonly<{ accepts: readonly string[] }> | null | undefined;
+}>): string {
+  const only = type === "submission" && submission?.accepts.join() === "photo";
+  return only ? "photo" : type;
+}
+
+export const questArt = (kind: string): QuestPictures => {
+  if (kind === "photo") return PHOTO_QUEST;
+  return isQuestType(kind) ? QUEST_ART[kind] : UNKNOWN_QUEST;
+};
 
 export const SESSION_ART: Readonly<Record<SessionKind, ArtName>> = {
   talk: "session-talk",
@@ -136,14 +157,17 @@ const NAMED_REWARDS: readonly (readonly [RegExp, ArtName])[] = [
   [/stargaz|telescope|observatory|رصد النجوم|تلسكوب|مرصد/i, "reward-tour"],
 ];
 
+/** The picture under a name the server sends; null for one this build does not know. */
+const picked = (pictures: Readonly<Record<string, ArtName>>, key: string | null | undefined) =>
+  typeof key === "string" && Object.hasOwn(pictures, key) ? (pictures[key] ?? null) : null;
+
 export function rewardArt(
   reward: Readonly<{ name: { ar: string; en: string }; kind: string; section?: string | null }>,
 ): ArtName {
   const name = `${reward.name.en} ${reward.name.ar}`;
   const named = NAMED_REWARDS.find(([pattern]) => pattern.test(name));
   if (named !== undefined) return named[1];
-  if (reward.kind !== "item") return REWARD_ART[reward.kind] ?? "reward-gift";
-  return REWARD_ART[reward.section ?? "gift"] ?? "reward-gift";
+  return picked(REWARD_ART, reward.kind === "item" ? reward.section : reward.kind) ?? "reward-gift";
 }
 
 export const CURRENCY_ART: Readonly<Record<CurrencyIcon, ArtName>> = {
@@ -170,9 +194,6 @@ const EARNED_CHARACTERS: Readonly<Record<string, ArtName>> = {
   oryx: "avatar-oryx",
   horse: "avatar-horse",
 };
-
-const picked = (pictures: Readonly<Record<string, ArtName>>, key: string | null | undefined) =>
-  typeof key === "string" && Object.hasOwn(pictures, key) ? (pictures[key] ?? null) : null;
 
 /** The picture of an avatar or of a character that is worn; null for one a newer server adds. */
 export const characterArt = (key: string | null | undefined): ArtName | null =>

@@ -43,7 +43,7 @@ export type RowProps = Lead &
     chooses?: boolean;
     onPress?: (() => void) | undefined;
     danger?: boolean;
-    /** What a screen reader says when the visible words are not enough. */
+    /** All of the row in one name, its title included: what stands beside the title is then not said a second time. */
     label?: string | undefined;
     /** For values that stay left to right in Arabic, such as a user name. */
     ltr?: boolean;
@@ -63,6 +63,31 @@ function Leading({ art, icon, lead, danger }: Lead & Readonly<{ danger: boolean 
   );
 }
 
+/** What stands under the title. `said`: the row's own name has it already, so here it is only seen. */
+function Under({
+  note,
+  facts,
+  said,
+  lines,
+}: Pick<RowProps, "note" | "facts"> & Readonly<{ said: boolean; lines: number }>) {
+  return (
+    <>
+      {note === undefined || note === "" ? null : (
+        <AppText muted aria-hidden={said} style={s.note} numberOfLines={lines}>
+          {note}
+        </AppText>
+      )}
+      {said && facts !== undefined ? (
+        <View aria-hidden style={s.facts}>
+          {facts}
+        </View>
+      ) : (
+        facts
+      )}
+    </>
+  );
+}
+
 function Words({
   title,
   info,
@@ -71,8 +96,9 @@ function Words({
   danger,
   ltr,
   whole,
+  said,
 }: Pick<RowProps, "title" | "info" | "note" | "facts"> &
-  Readonly<{ danger: boolean; ltr: boolean; whole: boolean | undefined }>) {
+  Readonly<{ danger: boolean; ltr: boolean; whole: boolean | undefined; said: boolean }>) {
   // Large words need more lines for the same name; it is never cut because of them.
   const large = useWordScale() >= LARGE_WORDS;
   const lines = whole === true || large ? 0 : 2;
@@ -94,12 +120,7 @@ function Words({
           {name}
         </InfoTip>
       )}
-      {note === undefined || note === "" ? null : (
-        <AppText muted style={s.note} numberOfLines={lines}>
-          {note}
-        </AppText>
-      )}
-      {facts}
+      <Under note={note} facts={facts} said={said} lines={lines} />
     </View>
   );
 }
@@ -127,8 +148,12 @@ function Ending({
 }
 
 /** What stands at the end has a box of its own: so a tag, which elsewhere starts its line, is in the middle of the row as well. */
-const AtEnd = ({ end }: Pick<RowProps, "end">) =>
-  end === undefined || end === null ? null : <View>{end}</View>;
+const AtEnd = ({ end, said }: Pick<RowProps, "end"> & Readonly<{ said: boolean }>) =>
+  end === undefined || end === null ? null : <View aria-hidden={said}>{end}</View>;
+
+/** Whether its name says what stands on it. A row that cannot be tapped has no name: what stands on it is read there. */
+const isSaid = ({ label, onPress }: Pick<RowProps, "label" | "onPress">): boolean =>
+  label !== undefined && onPress !== undefined;
 
 /** One line of a list. It is the same everywhere: a lead, one or two lines of words, and what stands at the end. */
 export function Row({
@@ -150,11 +175,12 @@ export function Row({
   label,
 }: RowProps) {
   const line = [s.row, low && s.low];
+  const said = isSaid({ label, onPress });
   const body = (
     <>
       <Leading art={art} icon={icon} lead={lead} danger={danger} />
-      <Words {...{ title, info, note, facts, danger, ltr, whole }} />
-      <AtEnd end={end} />
+      <Words {...{ title, info, note, facts, danger, ltr, whole, said }} />
+      <AtEnd end={end} said={said} />
     </>
   );
   if (onPress === undefined) return <View style={line}>{body}</View>;
@@ -231,6 +257,7 @@ const s = StyleSheet.create({
   },
   alarm: { backgroundColor: "#973A2114" },
   words: { flex: 1, gap: 1 },
+  facts: { gap: 1 },
   // The two dots under a last ي hang low.
   title: { fontSize: 16, lineHeight: 26 },
   note: { fontSize: 14, lineHeight: 21 },

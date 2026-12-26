@@ -185,6 +185,11 @@ describe.skipIf(TEST_DATABASE_URL === undefined)("console organizers over HTTP",
       expect((await call("POST", suspendPath, adminCookie, { reason })).statusCode).toBe(200);
       expect((await call("POST", suspendPath, adminCookie, { reason })).statusCode).toBe(409);
       expect((await team("GET", `/events/${eventA}`)).statusCode).toBe(200);
+      const listed = (await team("GET", "/events")).json<{ events: Row[] }>().events;
+      const suspensionOf = (id: string) =>
+        listed.find((event) => event["id"] === id)?.["suspension"];
+      expect(suspensionOf(eventA)).toMatchObject({ reason });
+      expect(suspensionOf(eventA2)).toBeNull();
       const write = await team("PUT", `/events/${eventA}/terms`, ownerCookie, {});
       expect(write.statusCode).toBe(423);
       expect(write.json()).toMatchObject({ code: "event_suspended" });

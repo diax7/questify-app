@@ -1,23 +1,28 @@
 import { formatNumber } from "@questify/shared";
-import type { ComponentProps, ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 import type { Pose } from "#src/art/Guide.tsx";
 import { questArt } from "#src/art/meaning.ts";
 import { Button } from "#src/components/Controls.tsx";
 import { Moment } from "#src/components/Moment.tsx";
 import { Failed, StateView } from "#src/components/StateView.tsx";
+import { useEvent } from "#src/event/EventContext.tsx";
 import { toldOf, type Refused } from "#src/event/outcome-text.ts";
 import type { Stamped } from "#src/event/passport.ts";
+import { useBalance } from "#src/event/purse.ts";
 import type { Revealed } from "#src/event/reveal.ts";
 import type { Scanner } from "#src/event/use-scanner.ts";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { textIn } from "#src/i18n/text.ts";
 import { BigBeat } from "#src/seal/BigBeat.tsx";
+import { SealBar } from "#src/seal/SealBar.tsx";
 import type { WaysOut } from "#src/seal/SealFoot.tsx";
 import { SealPicture } from "#src/seal/SealPicture.tsx";
 import { SealStage } from "#src/seal/SealStage.tsx";
-import { WayOn } from "#src/seal/WayOn.tsx";
+import { WAY_HEIGHT, WayOn } from "#src/seal/WayOn.tsx";
 
 type Way = Readonly<{ again: () => void; back: () => void }>;
+type WayPress = Readonly<{ label: string; onPress: () => void }>;
 
 /** How the fennec takes a refusal: some come right with time, some doors stay shut, and some codes nobody can read. */
 const POSES: Partial<Record<Refused["kind"], Pose>> = {
@@ -27,6 +32,18 @@ const POSES: Partial<Record<Refused["kind"], Pose>> = {
   limit: "guard",
 };
 
+/** The two ways on, where a seal has them, so nothing jumps from the check to what came of it. */
+function Ways({ main, other }: Readonly<{ main: WayPress; other: WayPress }>) {
+  return (
+    <>
+      <View style={s.main}>
+        <WayOn {...main} />
+      </View>
+      <Button kind="text" {...other} />
+    </>
+  );
+}
+
 /** What a scan came to when it was no win of its own: a picture, one line, and on to another code or to the trail. */
 function Came({
   again,
@@ -34,13 +51,21 @@ function Came({
   ...state
 }: Way & Pick<ComponentProps<typeof StateView>, "pose" | "art" | "title" | "alert">) {
   const { t } = useI18n();
+  const balance = useBalance(useEvent().eventId);
+  const purse = useRef<View>(null);
   return (
-    <Moment tone="paper" onBack={back}>
-      <StateView
-        {...state}
-        action={{ label: t("scanner.again"), onPress: again }}
-        second={{ label: t("moment.backToTrail"), onPress: back }}
-      />
+    <Moment
+      tone="paper"
+      onBack={back}
+      bar={<SealBar balance={balance} purse={purse} jumps={false} />}
+      footer={
+        <Ways
+          main={{ label: t("scanner.again"), onPress: again }}
+          other={{ label: t("moment.backToTrail"), onPress: back }}
+        />
+      }
+    >
+      <StateView {...state} />
     </Moment>
   );
 }
@@ -77,10 +102,10 @@ function Found({ step, again, back }: Way & Readonly<{ step: Revealed }>) {
       title={t("scanner.revealed", { name })}
       onBack={back}
       footer={
-        <>
-          <WayOn label={t("moment.backToTrail")} onPress={back} />
-          <Button kind="text" label={t("scanner.again")} onPress={again} />
-        </>
+        <Ways
+          main={{ label: t("moment.backToTrail"), onPress: back }}
+          other={{ label: t("scanner.again"), onPress: again }}
+        />
       }
     />
   );
@@ -122,3 +147,5 @@ export function ScanResult({
       );
   }
 }
+
+const s = StyleSheet.create({ main: { minHeight: WAY_HEIGHT + 3 } });

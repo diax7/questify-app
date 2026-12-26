@@ -22,8 +22,8 @@ export type TrailParts = Readonly<{
   /** The quest whose drawer is open. */
   current: string | null;
   questHref: (quest: TrailQuest) => string | undefined;
-  /** A quest's place on the page of codes. */
-  codeHref: (quest: TrailQuest) => string;
+  /** A quest's place on the page of codes; nowhere for whoever does not get to see them. */
+  codeHref: (quest: TrailQuest) => string | undefined;
   stageHref: (stage: CategoryView) => string | undefined;
   /** One more quest in a stage; left out while none can be added. */
   add: ((stage: CategoryView) => void) | undefined;

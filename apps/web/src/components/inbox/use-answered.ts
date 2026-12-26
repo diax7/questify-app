@@ -13,7 +13,10 @@ export type Answered = Readonly<{
    * left. Left out when the answered one stays in the list: the focus goes back to what opened it.
    */
   next?: string | null;
-  /** What the drawer is about was saved or is gone, so nobody is asked about what is still typed in it. */
+  /**
+   * What the drawer is about was saved or is gone, so nobody is asked about what is still typed in it. Every page whose
+   * drawer can also delete says it: the question would come after the deletion.
+   */
   settled?: boolean;
   /** What comes next, once the drawer is gone: the code that was just made. */
   after?: () => void;

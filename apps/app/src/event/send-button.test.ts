@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { draw, type Look } from "#src/testing/draw.ts";
 import type { Refusal } from "#src/event/use-refusal.ts";
 
+vi.mock("expo-router", () => ({ useIsFocused: () => true }));
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));

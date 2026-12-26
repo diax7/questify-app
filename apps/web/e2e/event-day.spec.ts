@@ -39,7 +39,7 @@ test("the event's page answers a request while it runs, and says who won and wha
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "ملتقى نجد", level: 1 })).toBeVisible();
   const numbers = main.getByRole("list", { name: "أرقام مباشرة" });
-  await expect(numbers.getByRole("link", { name: /^انضموا: 3( |$)/ })).toBeVisible();
+  await expect(numbers.getByRole("link", { name: /^اللاعبون: 3( |$)/ })).toBeVisible();
   await expect(numbers.getByRole("link", { name: "مخزون منخفض: 0" })).toHaveAttribute(
     "href",
     /\/rewards\?show=low$/,
@@ -60,7 +60,8 @@ test("the event's page answers a request while it runs, and says who won and wha
     /\/inbox$/,
   );
   if (info.project.name === "phone") {
-    expect((await rows.nth(0).boundingBox())?.y).toBeLessThan(300);
+    // Under the name, which has its line for itself, and the button: still in the upper half of the window.
+    expect((await rows.nth(0).boundingBox())?.y).toBeLessThan(780 / 2);
   }
   await expectControlsApart(page, "ar event while it runs");
 

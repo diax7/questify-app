@@ -74,7 +74,7 @@ test("a place in the bar is renamed in one language or both, shown at once, save
   await expect(arabic).toHaveAttribute("placeholder", "الجوائز");
 });
 
-test("the page is in Arabic, the bar's five stand in the bar's order, and the ranking and the profile have a name too", async ({
+test("the page is in Arabic, the bar's five stand in the bar's order, and the ranking has a name too", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
@@ -88,5 +88,12 @@ test("the page is in Arabic, the bar's five stand in the bar's order, and the ra
   await expect
     .poll(() => emptyFields(page, "أسماء الشريط", "en"))
     .toEqual(["Home", "Quests", "Scan", "Map", "Rewards"]);
-  await expect.poll(() => emptyFields(page, "الصفحات", "ar")).toEqual(["الترتيب", "ملفي"]);
+  await expect.poll(() => emptyFields(page, "الصفحات", "ar")).toEqual(["الترتيب"]);
+
+  // The phone opens the page whose name is written, which wears it as its title.
+  const pages = page.getByRole("group", { name: "الصفحات", exact: true });
+  await pages.getByLabel("الترتيب (العربية)", { exact: true }).fill("السباق");
+  await onPhone(page, async (app) => {
+    await expect(app.getByRole("heading", { name: "السباق", exact: true })).toBeVisible();
+  });
 });

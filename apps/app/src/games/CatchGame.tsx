@@ -13,7 +13,7 @@ import { Art } from "#src/art/Art.tsx";
 import { CURRENCY_ART } from "#src/art/meaning.ts";
 import { GameStatus } from "#src/games/GameStatus.tsx";
 import { PauseCover, usePausableRound } from "#src/games/RealtimeRound.tsx";
-import type { Room } from "#src/games/room.tsx";
+import { InRoom, type Room } from "#src/games/room.tsx";
 import {
   fallingItems,
   frame,
@@ -187,6 +187,7 @@ function ItemFace({ face, size }: Readonly<{ face: number; size: number }>) {
     <GamePicture
       imageId={items?.[face]}
       label={t("image.item", { n: face + 1 })}
+      size="small"
       style={box}
       fallback={<Art name={FACES[face] ?? FACES[0]} size={size} />}
     />
@@ -247,48 +248,50 @@ export function CatchGame({
         secondsLeft={shown.left}
         reached={t("play.game.caught", { caught: formatNumber(shown.caught, language) })}
       />
-      <Directed
-        direction="ltr"
-        ref={fieldView}
-        onLayout={() => fieldView.current?.measureInWindow((x) => void (fieldX.current = x))}
-        style={[s.field, { width: field.width, height: field.height }]}
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel={t("play.game.basket")}
-        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-        onAccessibilityAction={(event) =>
-          nudge(event.nativeEvent.actionName === "increment" ? 100 : -100)
-        }
-        {...responder.panHandlers}
-      >
-        {pool.map((position, slot) => {
-          const index = shown.falling[slot];
-          const face = index === undefined ? undefined : loop.current.state.items[index]?.face;
-          return face === undefined ? null : (
-            <Animated.View
-              key={slot}
-              pointerEvents="none"
-              style={[s.item, { transform: position.getTranslateTransform() }]}
-            >
-              <ItemFace face={face} size={field.item} />
-            </Animated.View>
-          );
-        })}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            s.basket,
-            {
-              width: field.basket,
-              height: field.basketHeight,
-              transform: [{ translateX: basketX }],
-            },
-          ]}
+      <InRoom>
+        <Directed
+          direction="ltr"
+          ref={fieldView}
+          onLayout={() => fieldView.current?.measureInWindow((x) => void (fieldX.current = x))}
+          style={[s.field, { width: field.width, height: field.height }]}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel={t("play.game.basket")}
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+          onAccessibilityAction={(event) =>
+            nudge(event.nativeEvent.actionName === "increment" ? 100 : -100)
+          }
+          {...responder.panHandlers}
         >
-          <View style={s.rim} />
-        </Animated.View>
-        <PauseCover cover={round.cover} />
-      </Directed>
+          {pool.map((position, slot) => {
+            const index = shown.falling[slot];
+            const face = index === undefined ? undefined : loop.current.state.items[index]?.face;
+            return face === undefined ? null : (
+              <Animated.View
+                key={slot}
+                pointerEvents="none"
+                style={[s.item, { transform: position.getTranslateTransform() }]}
+              >
+                <ItemFace face={face} size={field.item} />
+              </Animated.View>
+            );
+          })}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              s.basket,
+              {
+                width: field.basket,
+                height: field.basketHeight,
+                transform: [{ translateX: basketX }],
+              },
+            ]}
+          >
+            <View style={s.rim} />
+          </Animated.View>
+          <PauseCover cover={round.cover} />
+        </Directed>
+      </InRoom>
     </>
   );
 }

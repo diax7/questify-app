@@ -41,7 +41,7 @@ export function QuickActions({ info }: Readonly<{ info: EventInfo }>) {
       icon: "screen",
       path: "/big-screen",
     },
-    { key: "codes", label: t("studio.menu.codes"), icon: "scan", path: "/codes" },
+    gates.codes && { key: "codes", label: t("studio.menu.codes"), icon: "scan", path: "/codes" },
   ];
   return (
     <Toolbar>

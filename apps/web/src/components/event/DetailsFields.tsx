@@ -288,7 +288,6 @@ function Group({ name, ...fields }: DetailsFieldsProps & Readonly<{ name: keyof 
   return (
     <Section
       title={t(`events.section.${name}`)}
-      look="sub"
       info={name === "time" && hintKey !== null ? infoTip(t, hintKey) : undefined}
     >
       <Fields {...fields} />

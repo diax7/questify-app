@@ -39,6 +39,13 @@ export function mapName(map: TeamMap, language: Language): string {
   return first ?? second ?? "";
 }
 
+/** The maps' ids with one of them a place further on or back; the first and the last stay at their end. */
+export function steppedOrder(ids: readonly string[], id: string, by: 1 | -1): readonly string[] {
+  const to = Math.max(ids.indexOf(id) + by, 0);
+  const rest = ids.filter((other) => other !== id);
+  return [...rest.slice(0, to), id, ...rest.slice(to)];
+}
+
 /** The ids of the quests that already have a pin on any map: a quest has one pin in an event. */
 export function pinnedQuestIds(maps: readonly TeamMap[]): ReadonlySet<string> {
   const ids = maps.flatMap((map) => map.pins.map((pin) => pin.questId));

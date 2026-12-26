@@ -127,6 +127,7 @@ function WordRows<Word>({
       title: question,
       body,
       confirmLabel: action,
+      tone: "danger",
       run: async () => {
         if ((await send(leave(word))) !== null) {
           say(says);
@@ -524,11 +525,7 @@ export function AllowedWordsPage({ language }: Speaks) {
         title={t("console.nameAllow.title")}
         info={infoTip(t, "console.nameAllow.intro")}
         primary={button}
-        meta={
-          list.extra === undefined
-            ? undefined
-            : t("console.wordLists.total", { count: formatNumber(list.extra, language) })
-        }
+        count={list.extra === undefined ? undefined : formatNumber(list.extra, language)}
       />
       <Finder
         language={language}

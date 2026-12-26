@@ -26,8 +26,22 @@ const marked = (fields: Partial<Quest>, language: "ar" | "en" = "en", more?: Par
 describe("how a stop stands", () => {
   it("burns once it is done and says what it gave", () => {
     const stop = seen({ state: "done", done: 1, earned: 50 });
-    expect(stop).toMatchObject({ look: "done", points: "\u2066+50\u2069", mark: null });
+    expect(stop).toMatchObject({ look: "done", lit: true, points: "\u2066+50\u2069", mark: null });
     expect(stop.said).toBe("Falcon, Done, Points: \u2066+50\u2069");
+  });
+
+  it("burns from the first time on, and goes on saying what can still be done and what it gives", () => {
+    const again = { repeatCap: 3, done: 1, earned: 60 };
+    const mark = { label: "1 of 3" };
+    expect(seen(again)).toMatchObject({
+      look: "open",
+      lit: true,
+      points: "\u2066+60\u2069",
+      mark,
+    });
+    expect(seen({ ...again, state: "closed" })).toMatchObject({ look: "shut", lit: true });
+    expect(seen({ repeatCap: 3 })).toMatchObject({ look: "open", lit: false });
+    expect(seen({ waiting: 1 }).lit).toBe(false);
   });
 
   it("is open with what it gives", () => {

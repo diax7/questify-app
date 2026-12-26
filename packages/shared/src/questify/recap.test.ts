@@ -25,6 +25,7 @@ const accepts = (value: unknown) => eventRecapSchema.safeParse(value).success;
 describe("eventRecapSchema", () => {
   it("keeps every field of a recap", () => {
     expect(eventRecapSchema.parse(recap)).toEqual(recap);
+    expect(eventRecapSchema.parse({ ...recap, together: 1240 }).together).toBe(1240);
     const bare = {
       ...recap,
       event: { ...recap.event, city: null },
@@ -55,8 +56,10 @@ describe("eventRecapSchema", () => {
   });
 
   it("takes the quests done as a whole number from 0", () => {
-    for (const questsDone of [-1, 1.5, "3", null])
-      expect(accepts({ ...recap, questsDone })).toBe(false);
+    for (const count of [-1, 1.5, "3", null]) {
+      expect(accepts({ ...recap, questsDone: count })).toBe(false);
+      expect(accepts({ ...recap, together: count })).toBe(false);
+    }
   });
 
   it("takes souvenirs as profile items only", () => {

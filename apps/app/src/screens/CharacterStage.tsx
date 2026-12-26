@@ -11,6 +11,7 @@ import { Directed } from "#src/i18n/Directed.tsx";
 import { useI18n } from "#src/i18n/provider.tsx";
 import { useSwing } from "#src/motion/Breathe.tsx";
 import { Swap } from "#src/motion/Swap.tsx";
+import { turningPoint } from "#src/motion/turning-point.ts";
 import { LevelBadge } from "#src/questify/LevelBadge.tsx";
 import { NamePlate } from "#src/questify/NamePlate.tsx";
 import { figurePlace, mirrored, type Place, type StageRoom } from "#src/screens/stage-room.ts";
@@ -54,7 +55,7 @@ function Lamps({ room, lively }: Readonly<{ room: StageRoom; lively: boolean }>)
   ));
 }
 
-const feet = ({ x, y, width, height }: Place) => `${x + width / 2}px ${y + height}px`;
+const feet = ({ x, y, width, height }: Place) => turningPoint(x + width / 2, y + height);
 
 /** The plinth while nobody stands on it. */
 const NOBODY = "";

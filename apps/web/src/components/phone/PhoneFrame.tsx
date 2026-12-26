@@ -6,6 +6,7 @@ import {
   type MessageKey,
   type PreviewStanding,
 } from "@questify/shared";
+import { useRef, useState } from "react";
 import { LanguageKeys } from "#src/components/phone/LanguageKeys.tsx";
 import styles from "#src/components/phone/phone.module.css";
 import type { LivePhone } from "#src/components/phone/usePhone.ts";
@@ -58,7 +59,10 @@ function PhoneTools({ language, phone }: Pick<Props, "language" | "phone">) {
   );
 }
 
-/** The app itself, in a page of its own that can do nothing but draw (ADR-864). */
+/**
+ * The app itself, in a page of its own that can do nothing but draw (ADR-864). Tab goes past it: it has some thirty stops,
+ * and a sheet that is open in it keeps the focus, so Save, which comes after it, could not be reached.
+ */
 function App({ title, phone }: Readonly<{ title: string; phone: LivePhone }>) {
   const { awake, key, src, ref, loaded } = phone.frame;
   return awake ? (
@@ -71,7 +75,7 @@ function App({ title, phone }: Readonly<{ title: string; phone: LivePhone }>) {
       src={src}
       sandbox={PHONE_SANDBOX}
       referrerPolicy="no-referrer"
-      tabIndex={phone.line === "ready" ? undefined : -1}
+      tabIndex={-1}
     />
   ) : null;
 }
@@ -103,6 +107,33 @@ function Start({ standing, loading }: Readonly<{ standing: PreviewStanding; load
 }
 
 /**
+ * The app behind its glass, and the keyboard's way into it: a button that is seen while it has the focus. Escape shuts a
+ * sheet in there, and Tab leads out again. The page hears nothing of what has the focus in the app, only that it is back.
+ */
+function Glass({ language, title, phone }: Pick<Props, "language" | "phone"> & { title: string }) {
+  const t = useTranslator(language);
+  const glass = useRef<HTMLDivElement>(null);
+  const [inside, setInside] = useState(false);
+  const enter = () => {
+    glass.current?.querySelector("iframe")?.focus();
+    setInside(true);
+    window.addEventListener("focus", () => setInside(false), { once: true });
+  };
+  return (
+    <>
+      {phone.line === "ready" ? (
+        <button type="button" className={styles.enter} onClick={enter}>
+          {t("design.phone.use")}
+        </button>
+      ) : null}
+      <div ref={glass} className={styles.glass} data-inside={inside || undefined} dir="ltr">
+        <App title={title} phone={phone} />
+      </div>
+    </>
+  );
+}
+
+/**
  * The live phone beside a form: the player app as players will see it, with what is on the page, saved or not. It is a
  * phone and not a picture of one: it can be used, and nothing done in it happens.
  */
@@ -114,9 +145,7 @@ export function PhoneFrame({ language, phone, broken }: Props) {
     <section className={styles.stand} aria-label={title}>
       <PhoneTools language={language} phone={phone} />
       <div className={styles.phone} data-line={line} aria-busy={line === "starting"}>
-        <div className={styles.glass} dir="ltr">
-          {broken === undefined ? <App title={title} phone={phone} /> : null}
-        </div>
+        {broken === undefined ? <Glass language={language} title={title} phone={phone} /> : null}
         {line === "starting" ? (
           <Start standing={phone.standing} loading={t("common.loading")} />
         ) : null}

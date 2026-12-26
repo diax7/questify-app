@@ -1,7 +1,7 @@
 import { formatNumber, joinList, type MemberSession } from "@questify/shared";
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
-import { SESSION_ART, TAB_ART, questArt } from "#src/art/meaning.ts";
+import { SESSION_ART, TAB_ART, pictureKind, questArt } from "#src/art/meaning.ts";
 import { AppText } from "#src/components/AppText.tsx";
 import { Alarm, Button } from "#src/components/Controls.tsx";
 import { Row, Rows } from "#src/components/Row.tsx";
@@ -62,7 +62,7 @@ function LinkedQuest({
     .find(({ id }) => id === quest.id);
   return (
     <Row
-      art={known === undefined ? TAB_ART.quests : questArt(known.type).icon}
+      art={known === undefined ? TAB_ART.quests : questArt(pictureKind(known)).icon}
       title={textIn(quest.title, language)}
       onPress={() => leaveFor("quest", eventId, quest.id)}
     />
@@ -166,7 +166,11 @@ function Its({ visible, seat, onClose, ...shown }: Shown & Frame) {
       <State session={session} moved={shown.moved} />
       <Refused id={session.id} seat={seat} />
       <Facts {...shown} />
-      {description === "" ? null : <AppText style={s.about}>{description}</AppText>}
+      {description === "" ? null : (
+        <AppText own style={s.about}>
+          {description}
+        </AppText>
+      )}
       <View style={s.report}>
         <ReportButton subject={{ kind: "session", targetId: session.id }} />
       </View>

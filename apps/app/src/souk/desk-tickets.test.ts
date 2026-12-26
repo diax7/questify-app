@@ -1,7 +1,7 @@
 import { DEFAULT_TERMS } from "@questify/shared";
 import { describe, expect, it } from "vitest";
 import { readShop, type DeskItemNow, type ShopView } from "#src/event/shop-api.ts";
-import { withEnd, withHeld, type Held } from "#src/souk/desk-tickets.ts";
+import { readyUntil, withEnd, withHeld, type Held } from "#src/souk/desk-tickets.ts";
 import { drawingOf, picturedAtDesk, picturedOf } from "#src/souk/pictured.ts";
 
 const PIN = { en: "Lantern pin", ar: "دبوس فانوس" };
@@ -70,6 +70,26 @@ describe("the tickets under My QR", () => {
   it("are there again when the desk takes one up once more", () => {
     const left = withHeld(withHeld([], [pass("a")]), []);
     expect(statesOf(withHeld(left, [pass("a")]))).toEqual([["a", "here"]]);
+  });
+});
+
+/** What the desk has ready, or holds out, with an end. */
+const until = (id: string, time: string, state: DeskItemNow["state"] = "collecting"): Held => {
+  const held = pass(id, state);
+  return held.from === "pass" ? { ...held, item: { ...held.item, until: time } } : held;
+};
+
+describe("the time that stands with the code", () => {
+  it("is that of what lies ready, the first of them to run out", () => {
+    const both = [until("a", "2030-01-01T10:05:00Z"), until("b", "2030-01-01T10:03:00Z")];
+    expect(readyUntil(withHeld([], both))).toBe("2030-01-01T10:03:00Z");
+    // The desk no longer lists the second.
+    expect(readyUntil(withHeld(withHeld([], both), [both[0]!]))).toBe("2030-01-01T10:05:00Z");
+  });
+
+  it("is not that of a question the desk asks, nor of something without an end", () => {
+    const asks = until("a", "2030-01-01T10:01:00Z", "offered");
+    expect(readyUntil(withHeld([], [asks, sale("s"), pass("b")]))).toBeNull();
   });
 });
 

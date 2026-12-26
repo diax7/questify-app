@@ -32,6 +32,8 @@ import { Tabs } from "#src/ui/Tabs.tsx";
 import { useToast } from "#src/ui/Toast.tsx";
 
 type Props = Readonly<{ language: Language; detail: OrganizerDetail }>;
+/** What the tabs share: the admin who looks at the page, and what is done after a change. */
+type Within = Props & Readonly<{ ownId: string; done: (says: string) => void }>;
 
 /** How an event stands, for a list of them: a live one stands out. */
 function EventState({
@@ -77,7 +79,7 @@ function Events({ language, detail }: Props) {
   );
 }
 
-function Team({ language, detail, done }: Props & Readonly<{ done: (says: string) => void }>) {
+function Team({ language, detail, ownId, done }: Within) {
   const t = translatorFor(language);
   const [ending, setEnding] = useState<SignedIn | null>(null);
   return (
@@ -94,8 +96,9 @@ function Team({ language, detail, done }: Props & Readonly<{ done: (says: string
                 ? null
                 : t("console.organizer.limited", { count: formatNumber(member.limited, language) }),
             ]}
+            // Nobody ends their own sessions here: the API refuses it.
             menu={[
-              {
+              member.staffUserId !== ownId && {
                 label: t("console.staffSessions.open"),
                 icon: "signOut",
                 danger: true,
@@ -123,7 +126,7 @@ function Team({ language, detail, done }: Props & Readonly<{ done: (says: string
 const TABS = ["events", "team", "features", "history"] as const;
 
 /** The four parts of the page, one at a time. */
-function Parts({ language, detail, done }: Props & Readonly<{ done: (says: string) => void }>) {
+function Parts({ language, detail, ownId, done }: Within) {
   const t = translatorFor(language);
   const [tab, show] = useTab(TABS);
   const names = {
@@ -134,7 +137,7 @@ function Parts({ language, detail, done }: Props & Readonly<{ done: (says: strin
   };
   const parts: Readonly<Record<(typeof TABS)[number], ReactNode>> = {
     events: <Events language={language} detail={detail} />,
-    team: <Team language={language} detail={detail} done={done} />,
+    team: <Team language={language} detail={detail} ownId={ownId} done={done} />,
     features: <OrganizerFeatures language={language} organizer={detail.organizer} />,
     history: (
       <History
@@ -218,9 +221,10 @@ function Header({
 function Organizer({
   language,
   detail,
+  ownId,
   back,
   reload,
-}: Props & Readonly<{ back: Back; reload: () => void }>) {
+}: Props & Readonly<{ ownId: string; back: Back; reload: () => void }>) {
   const { say } = useToast();
   const [act, setAct] = useState<Act | null>(null);
   const { organizer, ownerEmailChange } = detail;
@@ -243,7 +247,7 @@ function Organizer({
         />
       )}
       <OwnerEmailNote language={language} change={ownerEmailChange} done={done} />
-      <Parts language={language} detail={detail} done={done} />
+      <Parts language={language} detail={detail} ownId={ownId} done={done} />
       {act === "email" ? (
         <OwnerEmailDialog
           language={language}
@@ -268,7 +272,8 @@ function Organizer({
 export function OrganizerPage({
   language,
   organizerId,
-}: Readonly<{ language: Language; organizerId: string }>) {
+  ownId,
+}: Readonly<{ language: Language; organizerId: string; ownId: string }>) {
   const t = translatorFor(language);
   const read = useConsoleRead(`${ORGANIZERS_API}/${organizerId}`, readOrganizerDetail);
   const back = { href: `/${language}/console/organizers`, label: t("console.organizer.back") };
@@ -278,6 +283,7 @@ export function OrganizerPage({
         <Organizer
           language={language}
           detail={detail}
+          ownId={ownId}
           back={back}
           reload={() => void read.reload()}
         />

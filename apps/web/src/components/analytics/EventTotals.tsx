@@ -15,7 +15,6 @@ import { useTranslator } from "#src/components/TermsScope.tsx";
 import { collectedInAll } from "#src/lib/collected.ts";
 import { queuesOf, type Queue, type QueueKey } from "#src/lib/prize-queues.ts";
 import type { Results } from "#src/lib/prizes.ts";
-import type { QuestItem } from "#src/lib/quest-items.ts";
 import type { useConsoleRead } from "#src/lib/use-console-read.ts";
 import { useDrawerAddress } from "#src/ui/address.tsx";
 import { Drawer } from "#src/ui/Drawer.tsx";
@@ -78,7 +77,7 @@ function Totals({
   participation: Participation;
   economy: Economy;
   results: Results;
-  items: readonly QuestItem[];
+  items: number;
 }>) {
   const { language } = info;
   const t = useTranslator(language);
@@ -136,7 +135,7 @@ export function EventTotals({
   participation: Read<Participation>;
   economy: Read<Economy>;
   results: Read<Results>;
-  items: Read<readonly QuestItem[]>;
+  items: Read<number>;
 }>) {
   const { language } = info;
   const t = useTranslator(language);

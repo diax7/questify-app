@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openBuilder } from "#e2e/builder.ts";
+import { CHANGED_MEANWHILE, colleague } from "#e2e/colleague.ts";
 import { openFromMenu, pickFilter } from "#e2e/nav.ts";
 import { CONTROL_PORT, WEB_ORIGIN } from "#e2e/paths.ts";
 
@@ -8,9 +9,9 @@ const CONTROL = `http://127.0.0.1:${CONTROL_PORT}`;
 /**
  * The console's App texts (T-702, FR-1765, FR-1766, FR-1757), desktop and phone, English and Arabic: every text by where
  * it shows and under the screen it is on, found by its key or its words, and changed in its row; before Save its foot says
- * where, in which language and when people read the change. The database is shared by the runs, so each project
- * edits its own key and every test leaves it as shipped. The key's shipped texts are the ones in `MESSAGES`; the app
- * downloads a change as `GET /v1/translations`.
+ * where, in which language and when people read the change. What a colleague wrote meanwhile is not saved over. The
+ * database is shared by the runs, so each project edits its own key and every test leaves it as shipped. The key's shipped
+ * texts are the ones in `MESSAGES`; the app downloads a change as `GET /v1/translations`.
  */
 const OWN = {
   desktop: { key: "common.retry", en: "Try again", ar: "إعادة المحاولة" },
@@ -118,6 +119,37 @@ test("in English an admin finds a text by its words, changes it in its row and g
   await expectNoSidewaysScroll(page);
 });
 
+test("a text is not saved over a colleague's, and Undo leaves the row alone that is open again", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await asAdmin(page, info.project.name);
+  const { key } = ownOf(info.project.name);
+  await page.goto("/en/console/translations");
+  await finderOf(page).fill(key);
+  const row = rowOf(page, key);
+  const edit = row.getByRole("button", { name: `Edit ${key}` });
+  await edit.click();
+  const box = row.getByRole("textbox", { name: "English" });
+  const save = row.getByRole("button", { name: "Save", exact: true });
+  await box.fill("My words");
+  await colleague(page, "PUT", `/translations/${key}`, { en: "Their words" });
+  await save.click();
+  await expect(page.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(box).toHaveValue("My words");
+  expect(await downloaded(page, "en", key)).toBe("Their words");
+  await save.click();
+  await expect(edit).toBeFocused();
+  expect(await downloaded(page, "en", key)).toBe("My words");
+
+  // Undo puts back what stood there before this save, which is theirs, and closes nothing that is typed in again.
+  await edit.click();
+  await box.fill("Newer words");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => downloaded(page, "en", key)).toBe("Their words");
+  await expect(box).toHaveValue("Newer words");
+});
+
 test("a place that is filled in later goes whole or stays, and Save waits until it is back", async ({
   page,
 }, info) => {
@@ -150,6 +182,22 @@ test("a place that is filled in later goes whole or stays, and Save waits until 
   await back.click();
   await expect(box).toHaveValue("{currency}: {points}");
   await expect(back).toHaveCount(0);
+
+  // A keyboard that puts a word together, as a phone's does, is left alone until the word is done.
+  await box.press("End");
+  await box.press("ArrowLeft");
+  const keyboard = await page.context().newCDPSession(page);
+  for (const text of ["ن", "نق", "نقا"]) {
+    const end = text.length;
+    await keyboard.send("Input.imeSetComposition", {
+      text,
+      selectionStart: end,
+      selectionEnd: end,
+    });
+  }
+  await keyboard.send("Input.insertText", { text: "نقاط" });
+  await expect(box).toHaveValue("{currency}: {points}نقاط");
+  await box.fill("{currency}: {points}");
 
   // A brace of one's own is no place, so it is not taken.
   await box.pressSequentially(" {oops}");
@@ -226,6 +274,12 @@ test("what no player would read has a lock where others have a pencil", async ({
   const button = rowOf(page, "studio.save.save");
   await expect(button.getByRole("img", { name: "Not shown in the app" })).toBeVisible();
   await expect(button.getByRole("button")).toHaveCount(0);
+
+  // The app brings this one along and draws it nowhere: a change would do nothing, so it cannot be made.
+  await finderOf(page).fill("common.unsavedBody");
+  const unread = rowOf(page, "common.unsavedBody");
+  await expect(unread.getByRole("img", { name: "Not shown in the app" })).toBeVisible();
+  await expect(unread.getByRole("button")).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 });
 
@@ -244,6 +298,11 @@ test("what is typed stays while the list is narrowed, and a way out that would l
   await finderOf(page).fill("nav.home");
   await expect(rowOf(page, "nav.home")).toBeVisible();
   await expect(box).toHaveValue("Unsaved wording");
+  // Taken back to the original by hand, it is open all the same: somebody is still typing in it.
+  await box.fill(en);
+  await box.pressSequentially("!");
+  await expect(box).toHaveValue(`${en}!`);
+  await box.fill("Unsaved wording");
 
   const question = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
   await placeOf(page, /^Dashboard/).click();

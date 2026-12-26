@@ -250,6 +250,7 @@ const WRITES = "writes the free picture, answers none";
 const FREE_PICTURE: Readonly<Record<string, string>> = {
   ranking_top: BESIDE,
   ranking_day_top: BESIDE,
+  ranking_kept: BESIDE,
   ranking_rows: BESIDE,
   public_player_profile: "says the worn character or the free picture, each under its own name",
   own_blocks: "whom a player blocked: what they wear now is not shown to who blocked them",

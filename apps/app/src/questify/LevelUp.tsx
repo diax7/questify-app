@@ -110,7 +110,9 @@ function Party({ reached, me, onShown }: PartyProps) {
   const room = useRoom();
   const { struck, stands, wears, land } = useSteps();
   const { level, title, items = [] } = reached;
-  const news = items.length === 0 ? [title] : items.map(({ name }) => name);
+  /** A new title stands on the plate below the character already, so it is not said a second time under it. */
+  const named = items.filter(({ kind }) => kind !== "title").map(({ name }) => name);
+  const news = items.length === 0 ? [title] : named;
   const equipment = showing(me.equipment, items);
   const look = {
     name: me.avatar,
@@ -134,14 +136,16 @@ function Party({ reached, me, onShown }: PartyProps) {
         light={<Light room={room} lit={struck} />}
         over={<NewCrest level={level} room={room} goes={stands} onLand={land} />}
       >
-        <Enter when={wears} rise={6}>
-          <AppText variant="title" maxFontSizeMultiplier={1.5} style={s.news}>
-            {joinList(
-              news.map((name) => name[language]),
-              language,
-            )}
-          </AppText>
-        </Enter>
+        {news.length === 0 ? null : (
+          <Enter when={wears} rise={6}>
+            <AppText variant="title" maxFontSizeMultiplier={1.5} style={s.news}>
+              {joinList(
+                news.map((name) => name[language]),
+                language,
+              )}
+            </AppText>
+          </Enter>
+        )}
       </StageCard>
     </View>
   );

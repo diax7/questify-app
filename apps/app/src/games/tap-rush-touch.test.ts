@@ -15,7 +15,9 @@ const board = vi.hoisted(() => ({
   inside: (at: { children?: ReactNode }) => at.children ?? null,
 }));
 
+vi.mock("#src/motion/timing.ts", () => ({ beat: { press: 80 }, nativeDriver: true }));
 vi.mock("react-native", () => ({
+  View: board.inside,
   Animated: {
     View: board.inside,
     Value: class {
