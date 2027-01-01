@@ -7,7 +7,7 @@ FROM prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cff
 FROM prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c AS prometheus
 FROM caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 AS caddy
 
-FROM grafana/grafana:13.3.4@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+FROM grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
 
 COPY --from=prometheus /bin/prometheus /bin/promtool /usr/local/bin/
 COPY --from=alertmanager /bin/alertmanager /bin/amtool /usr/local/bin/
